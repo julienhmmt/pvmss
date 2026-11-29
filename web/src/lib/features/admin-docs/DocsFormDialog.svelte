@@ -1,4 +1,5 @@
 <script lang="ts">
+	import { untrack } from 'svelte';
 	import Button from '#lib/shared/ui/Button.svelte';
 	import Dialog from '#lib/shared/ui/Dialog.svelte';
 	import FormField from '#lib/shared/ui/FormField.svelte';
@@ -59,6 +60,31 @@
 
 	// Match server/internal/httpapi/admin_docs.go's maxDocBody (4 KiB - 256 bytes headroom).
 	const MAX_DOC_BODY = 64 * 1024 - 256;
+
+	// Sentinel option appended to the category select: picking it reveals the
+	// free-text input so admins can still create a brand-new category.
+	const NEW_CATEGORY = '__new__';
+	let customCategory = $state(false);
+	$effect(() => {
+		if (showForm) {
+			const current = untrack(() => category);
+			customCategory = current.trim() !== '' && !categoryOptions.includes(current);
+		}
+	});
+	const categorySelectOptions = $derived([
+		...categoryOptions,
+		{ value: NEW_CATEGORY, label: m['docs.newCategory']() }
+	]);
+
+	function handleCategorySelect(value: string): void {
+		if (value === NEW_CATEGORY) {
+			customCategory = true;
+			onCategoryChange('');
+			return;
+		}
+		customCategory = false;
+		onCategoryChange(value);
+	}
 
 	const bodyOverLimit = $derived(bodyMd.length > MAX_DOC_BODY);
 	const bodyError = $derived(
@@ -124,20 +150,27 @@
 			</FormField>
 			<FormField label={m['docs.category']()} required>
 				{#snippet children({ id, describedBy, invalid })}
-					<TextField
-						{id}
-						{describedBy}
-						{invalid}
-						value={category}
-						oninput={(e: Event & { currentTarget: HTMLInputElement | HTMLTextAreaElement }) => onCategoryChange(e.currentTarget.value)}
-						list="docs-category-options"
-						required
-					/>
-					<datalist id="docs-category-options">
-						{#each categoryOptions as option (option)}
-							<option value={option}></option>
-						{/each}
-					</datalist>
+					{#if categoryOptions.length > 0}
+						<Select
+							{...(customCategory ? {} : { id })}
+							describedBy={customCategory ? undefined : describedBy}
+							{invalid}
+							value={customCategory ? NEW_CATEGORY : category}
+							onchange={(e: Event & { currentTarget: HTMLSelectElement }) => handleCategorySelect(e.currentTarget.value)}
+							options={categorySelectOptions}
+							placeholder={m['docs.chooseCategory']()}
+						/>
+					{/if}
+					{#if customCategory || categoryOptions.length === 0}
+						<TextField
+							{id}
+							{describedBy}
+							{invalid}
+							value={category}
+							oninput={(e: Event & { currentTarget: HTMLInputElement | HTMLTextAreaElement }) => onCategoryChange(e.currentTarget.value)}
+							required
+						/>
+					{/if}
 				{/snippet}
 			</FormField>
 			<FormField label={m['docs.audience']()}>

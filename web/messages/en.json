@@ -185,6 +185,8 @@
 	"docs.confirmDelete": "Delete this documentation page?",
 	"docs.systemProtected": "Built-in pages can be disabled but not deleted.",
 	"docs.category": "Category",
+	"docs.newCategory": "New category…",
+	"docs.chooseCategory": "Choose a category",
 	"docs.language": "Language",
 	"docs.saveAndView": "Save & View",
 	"docs.titleField": "Title",

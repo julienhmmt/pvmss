@@ -185,6 +185,8 @@
 	"docs.confirmDelete": "Diese Dokumentationsseite löschen?",
 	"docs.systemProtected": "Integrierte Seiten können deaktiviert, aber nicht gelöscht werden.",
 	"docs.category": "Kategorie",
+	"docs.newCategory": "Neue Kategorie…",
+	"docs.chooseCategory": "Kategorie wählen",
 	"docs.language": "Sprache",
 	"docs.saveAndView": "Speichern & ansehen",
 	"docs.titleField": "Titel",

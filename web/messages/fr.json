@@ -185,6 +185,8 @@
 	"docs.confirmDelete": "Supprimer cette page de documentation ?",
 	"docs.systemProtected": "Les pages intégrées peuvent être désactivées, pas supprimées.",
 	"docs.category": "Catégorie",
+	"docs.newCategory": "Nouvelle catégorie…",
+	"docs.chooseCategory": "Choisir une catégorie",
 	"docs.language": "Langue",
 	"docs.saveAndView": "Enregistrer et voir",
 	"docs.titleField": "Titre",

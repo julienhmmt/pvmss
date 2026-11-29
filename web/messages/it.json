@@ -185,6 +185,8 @@
 	"docs.confirmDelete": "Eliminare questa pagina di documentazione?",
 	"docs.systemProtected": "Le pagine integrate possono essere disattivate ma non eliminate.",
 	"docs.category": "Categoria",
+	"docs.newCategory": "Nuova categoria…",
+	"docs.chooseCategory": "Scegli una categoria",
 	"docs.language": "Lingua",
 	"docs.saveAndView": "Salva e visualizza",
 	"docs.titleField": "Titolo",
