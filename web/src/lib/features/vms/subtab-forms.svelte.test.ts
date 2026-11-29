@@ -81,7 +81,7 @@ describe('Ticket 10: VM detail power confirmation & sub-tab form hygiene', () =>
 	it('VmActionBar header mode folds the non-primary actions, Duplicate and Delete into one overflow menu', async () => {
 		storeInstance = new VmDetailStore('default', 101);
 		storeInstance.entity = sampleEntity('running');
-		const actionSpy = vi.spyOn(storeInstance, 'action').mockResolvedValue();
+		const actionSpy = vi.spyOn(storeInstance, 'action').mockResolvedValue(null);
 
 		mount(VmActionBar, { target: document.body });
 
@@ -106,7 +106,7 @@ describe('Ticket 10: VM detail power confirmation & sub-tab form hygiene', () =>
 	it('VmActionBar asks for confirmation before a forceful menu action', async () => {
 		storeInstance = new VmDetailStore('default', 101);
 		storeInstance.entity = sampleEntity('running');
-		const actionSpy = vi.spyOn(storeInstance, 'action').mockResolvedValue();
+		const actionSpy = vi.spyOn(storeInstance, 'action').mockResolvedValue(null);
 
 		mount(VmActionBar, { target: document.body });
 

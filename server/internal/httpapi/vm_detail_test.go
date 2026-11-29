@@ -382,8 +382,9 @@ func TestVMDetail_Get_StoppedVmOmitsUptime(t *testing.T) {
 //
 //nolint:paralleltest // serial: shared fake VM and database fixtures
 func TestVmAction_OwnerStartStoppedVM(t *testing.T) {
-	handler, authHandler, _, _ := newVMDetailHandler(t)
+	handler, authHandler, _, st := newVMDetailHandler(t)
 	cookie := aliceCookie(t, authHandler)
+	approveMountedISO(t, st)
 
 	// web-02 (VMID 101) is stopped, on pve-node-01, owned by alice.
 	rec, _ := serveDetailError(handler, detailRequest(http.MethodPost, "/api/v1/vms/default/101/actions", `{"action":"start"}`, cookie))
@@ -553,6 +554,7 @@ func TestVmAction_AllFiveValidActionsAccepted(t *testing.T) {
 func TestVmAction_AuditRecorded(t *testing.T) {
 	handler, authHandler, _, st := newVMDetailHandler(t)
 	cookie := aliceCookie(t, authHandler)
+	approveMountedISO(t, st)
 
 	rec, _ := serveDetailError(handler, detailRequest(http.MethodPost, "/api/v1/vms/default/101/actions", `{"action":"start"}`, cookie))
 	if rec.Code != http.StatusOK {

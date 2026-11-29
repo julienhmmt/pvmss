@@ -3,6 +3,8 @@
 	import Alert from '#lib/shared/ui/Alert.svelte';
 	import ConfirmDialog from '#lib/shared/ui/ConfirmDialog.svelte';
 	import { getToastContext } from '#lib/shared/ui/toast.svelte.js';
+	import { getChromeContext } from '#lib/features/chrome/chrome.svelte.js';
+	import { announceEjectedIso } from '#lib/features/notifications/notifications.svelte.js';
 	import { m } from '#lib/paraglide/messages.js';
 	import PlayIcon from '#lib/shared/ui/icons/PlayIcon.svelte';
 	import PowerOffIcon from '#lib/shared/ui/icons/PowerOffIcon.svelte';
@@ -20,6 +22,7 @@
 
 	const store = getVmDetailContext();
 	const toast = getToastContext();
+	const chrome = getChromeContext();
 
 	type ActionDef = {
 		kind: VmAction;
@@ -109,7 +112,8 @@
 	async function handleAction(kind: VmAction): Promise<void> {
 		const actionDef = ACTIONS.find((a) => a.kind === kind);
 		const hadErrorBefore = store.actionError;
-		await store.action(kind);
+		const ejected = await store.action(kind);
+		if (ejected) announceEjectedIso(ejected, vmName, toast, chrome.notifications);
 		// store.action sets actionError on failure and clears it on success.
 		if (store.actionError && store.actionError !== hadErrorBefore) {
 			toast.error(m['toast.vmActionFailed']({ error: store.actionError }));

@@ -270,6 +270,8 @@ func (h *VMDetail) writeActionError(w http.ResponseWriter, err error) {
 		h.writeDetailError(w, http.StatusForbidden, "forbidden", msgNotYourVM)
 	case errors.Is(err, vm.ErrNotFound):
 		h.writeDetailError(w, http.StatusNotFound, "not_found", msgVMNotFound)
+	case errors.Is(err, vm.ErrISOEjectFailed):
+		h.writeDetailError(w, http.StatusConflict, "iso_eject_failed", "the mounted ISO is unavailable and could not be disconnected")
 	case errors.Is(err, vm.ErrActionRejected):
 		h.writeDetailError(w, http.StatusBadRequest, "invalid_action", err.Error())
 	case errors.Is(err, cluster.ErrNotFound):

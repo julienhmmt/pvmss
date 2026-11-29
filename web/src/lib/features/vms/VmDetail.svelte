@@ -22,6 +22,8 @@
 	import { getTaskOutcomeLedgerContext } from '#lib/features/tasks/task-outcome-ledger.svelte.js';
 	import { getPowerActionsContext } from '#lib/features/tasks/power-actions.svelte.js';
 	import { getToastContext } from '#lib/shared/ui/toast.svelte.js';
+	import { getChromeContext } from '#lib/features/chrome/chrome.svelte.js';
+	import { announceEjectedIso } from '#lib/features/notifications/notifications.svelte.js';
 	import { page } from '$app/state';
 	import { afterNavigate, beforeNavigate, goto, replaceState } from '$app/navigation';
 	import { resolve } from '$app/paths';
@@ -66,6 +68,7 @@
 	const ledger = getTaskOutcomeLedgerContext();
 	const powerActions = getPowerActionsContext();
 	const toast = getToastContext();
+	const chrome = getChromeContext();
 
 	// Flat detail tabs (DESIGN.md §6.3): Overview answers "is it ready, and how
 	// do I connect?"; the rest are one panel each. The active tab is local
@@ -151,7 +154,8 @@
 	async function power(kind: 'start' | 'shutdown'): Promise<void> {
 		confirmingShutdown = false;
 		const name = store.entity?.name ?? '';
-		await store.action(kind);
+		const ejected = await store.action(kind);
+		if (ejected) announceEjectedIso(ejected, name, toast, chrome.notifications);
 		if (store.actionError) {
 			toast.error(m['toast.vmActionFailed']({ error: store.actionError }));
 		} else {

@@ -394,6 +394,8 @@ type actionRequest struct {
 type actionResponse struct {
 	Status string `json:"status"`
 	Upid   string `json:"upid,omitempty"`
+	// EjectedISO is set when start ejected a disabled or missing ISO first.
+	EjectedISO *vm.EjectedISO `json:"ejectedIso,omitempty"`
 }
 
 type deleteResponse struct {

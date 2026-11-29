@@ -87,8 +87,15 @@ export interface HardwareOptions {
 	};
 }
 
+/** An ISO the server ejected before a start because it was missing or disabled. */
+export interface EjectedIso {
+	file: string;
+	reason: 'missing' | 'disabled';
+}
+
 interface ActionResponse {
 	status: string;
+	ejectedIso?: EjectedIso;
 }
 
 interface DeleteResponse {
@@ -450,8 +457,9 @@ export class VmDetailStore {
 	 * that overwrote the optimistic flip with a stale projection read.
 	 * `aria-live` on the status element (constitution XII) announces the flip.
 	 */
-	async action(kind: VmAction): Promise<void> {
-		if (this.actionInFlight || this.entity === null) return;
+	async action(kind: VmAction): Promise<EjectedIso | null> {
+		if (this.actionInFlight || this.entity === null) return null;
+		let ejected: EjectedIso | null = null;
 		this.actionError = null;
 		this.actionInFlight = true;
 		this.inFlightActionKind = kind;
@@ -461,7 +469,8 @@ export class VmDetailStore {
 		this.entity = { ...this.entity, status: target };
 
 		try {
-			await post<ActionResponse>(`${this.#basePath}/actions`, { action: kind });
+			const response = await post<ActionResponse>(`${this.#basePath}/actions`, { action: kind });
+			ejected = response.ejectedIso ?? null;
 			// Converge: poll live status until it matches the optimistic target.
 			// No load() - the projection is stale until the 30s inventory tick.
 			const converged = await convergeSingle(
@@ -490,6 +499,7 @@ export class VmDetailStore {
 			this.actionInFlight = false;
 			this.inFlightActionKind = null;
 		}
+		return ejected;
 	}
 
 	/**

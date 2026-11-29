@@ -1,5 +1,6 @@
 import { beforeEach, describe, expect, it } from 'vitest';
 import {
+	isoEjectedNotification,
 	NotificationsState,
 	quotaNotification,
 	type AppNotification
@@ -61,5 +62,17 @@ describe('quotaNotification', () => {
 			at: '2026-11-16T10:00:00Z'
 		});
 		expect(quotaNotification(request('denied'))?.kind).toBe('info');
+	});
+});
+
+describe('isoEjectedNotification', () => {
+	it('names the ISO, the VM and the reason', () => {
+		const missing = isoEjectedNotification({ file: 'debian.iso', reason: 'missing' }, 'web-01');
+		const disabled = isoEjectedNotification({ file: 'debian.iso', reason: 'disabled' }, 'web-01');
+		expect(missing.message).toContain('debian.iso');
+		expect(missing.message).toContain('web-01');
+		expect(disabled.message).toContain('debian.iso');
+		expect(disabled.message).not.toBe(missing.message);
+		expect(missing.kind).toBe('info');
 	});
 });

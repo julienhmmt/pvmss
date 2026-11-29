@@ -124,6 +124,8 @@ type BulkDeps struct {
 	// waits for the dispatched Proxmox tasks to settle. Zero skips the wait:
 	// started tasks stay "accepted" with their UPID.
 	TaskWait time.Duration
+	// ISOGuard, when set, ejects a disabled or missing ISO before a start.
+	ISOGuard *ISOGuard
 }
 
 // BulkAction performs one power transition on every target in targets, in

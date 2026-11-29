@@ -39,15 +39,18 @@ type IndexRefresher interface {
 	Refresh(ctx context.Context) (time.Time, error)
 }
 
+// actionStart is the power action the pre-start ISO check hooks into.
+const actionStart = "start"
+
 // validActions is the exhaustive set of accepted power actions.
 var validActions = map[string]bool{
-	"start":    true,
-	"stop":     true,
-	"shutdown": true,
-	"reboot":   true,
-	"reset":    true,
-	"pause":    true,
-	"resume":   true,
+	actionStart: true,
+	"stop":      true,
+	"shutdown":  true,
+	"reboot":    true,
+	"reset":     true,
+	"pause":     true,
+	"resume":    true,
 }
 
 // hostnameRe validates a VM name as a hostname: alphanumeric and hyphen, no
@@ -147,13 +150,21 @@ func Action(ctx context.Context, deps BulkDeps, index *inventory.Index, clusterN
 // transition started. The UPID is empty when no cluster task was started (the
 // idempotent no-op, or a writer without the ActionTasker capability).
 func ActionTask(ctx context.Context, deps BulkDeps, index *inventory.Index, clusterName string, vmid int, action string) (string, error) {
+	result, err := ActionOutcome(ctx, deps, index, clusterName, vmid, action)
+
+	return result.UPID, err
+}
+
+// ActionOutcome is ActionTask that also reports an ISO ejected before a start
+// (deps.ISOGuard set and the mounted ISO disabled or missing).
+func ActionOutcome(ctx context.Context, deps BulkDeps, index *inventory.Index, clusterName string, vmid int, action string) (ActionResult, error) {
 	if !validActions[action] {
-		return "", fmt.Errorf("%w: %q", ErrActionRejected, action)
+		return ActionResult{}, fmt.Errorf("%w: %q", ErrActionRejected, action)
 	}
 
 	entity, err := Resolve(index, deps.Actor, clusterName, vmid)
 	if err != nil {
-		return "", err
+		return ActionResult{}, err
 	}
 
 	// Shutdown with Force skips the ACPI request and stops the VM directly.
@@ -161,7 +172,9 @@ func ActionTask(ctx context.Context, deps BulkDeps, index *inventory.Index, clus
 	// guest-agent/ACPI shutdown - the guest OS decides; if it ignores the
 	// request the VM keeps running and the user must use stop explicitly.
 	if action == "shutdown" && deps.Force {
-		return forceShutdown(ctx, deps, entity, clusterName, vmid)
+		upid, err := forceShutdown(ctx, deps, entity, clusterName, vmid)
+
+		return ActionResult{UPID: upid}, err
 	}
 
 	// Idempotence: start on a running VM and stop on a stopped
@@ -174,26 +187,31 @@ func ActionTask(ctx context.Context, deps BulkDeps, index *inventory.Index, clus
 			// Record the audit entry - the intention is real even though
 			// no Proxmox call was made.
 			if err := deps.Audit.RecordAction(ctx, deps.Actor.Username, clusterName, vmid, action); err != nil {
-				return "", fmt.Errorf(auditWrapFmt, err)
+				return ActionResult{}, fmt.Errorf(auditWrapFmt, err)
 			}
 
-			return "", nil
+			return ActionResult{}, nil
 		}
 	}
 
 	// Retry-on-lock: a VM locked by backup/migrate/snapshot/etc.
 	// rejects actions with "VM is locked (lockname)". Retry with backoff
 	// until the lock clears or the budget expires.
+	ejected, err := ejectUnavailableISO(ctx, deps, entity, clusterName, action)
+	if err != nil {
+		return ActionResult{}, err
+	}
+
 	upid, err := actionWithLockRetry(ctx, deps, entity, action)
 	if err != nil {
-		return "", fmt.Errorf("cluster action: %w", err)
+		return ActionResult{}, fmt.Errorf("cluster action: %w", err)
 	}
 
 	if err := deps.Audit.RecordAction(ctx, deps.Actor.Username, clusterName, vmid, action); err != nil {
-		return "", fmt.Errorf(auditWrapFmt, err)
+		return ActionResult{}, fmt.Errorf(auditWrapFmt, err)
 	}
 
-	return upid, nil
+	return ActionResult{UPID: upid, EjectedISO: ejected}, nil
 }
 
 // isIdempotentNoop reports whether action is a target-state transition
@@ -201,13 +219,13 @@ func ActionTask(ctx context.Context, deps BulkDeps, index *inventory.Index, clus
 // reboot/reset/shutdown/pause/resume are transitions, not target states -
 // they must always be sent.
 func isIdempotentNoop(action string) bool {
-	return action == "start" || action == "stop"
+	return action == actionStart || action == "stop"
 }
 
 // isAlreadyInTargetState reports whether the live status already matches the
 // target state of action. Only called for start/stop (isIdempotentNoop).
 func isAlreadyInTargetState(action string, live cluster.VMStatus) bool {
-	if action == "start" {
+	if action == actionStart {
 		return live == cluster.VMRunning
 	}
 

@@ -1722,6 +1722,8 @@
 	"toast.snapshotScheduleCleared": "Automatische Snapshots deaktiviert",
 	"toast.snapshotAutoTaken": "Automatischer Snapshot erstellt",
 	"toast.vmStarted": "VM „{name}“ gestartet",
+	"toast.isoEjectedMissing": "ISO {iso} wurde von „{vm}“ getrennt: sie existiert nicht mehr",
+	"toast.isoEjectedDisabled": "ISO {iso} wurde von „{vm}“ getrennt: sie wurde von den PVMSS-Administratoren deaktiviert",
 	"toast.vmBootedFromCdrom": "VM „{name}“ startet von der CD-ROM",
 	"toast.vmStopped": "VM „{name}“ gestoppt",
 	"toast.vmShutdown": "VM „{name}“ heruntergefahren",

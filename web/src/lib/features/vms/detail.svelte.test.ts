@@ -84,7 +84,7 @@ describe('VmDetailStore.action', () => {
 		await vi.advanceTimersByTimeAsync(ACTION_POLL_MS);
 
 		// Second read returns 'running' - convergence.
-		await vi.waitFor(() => expect(promise).resolves.toBeUndefined());
+		await vi.waitFor(() => expect(promise).resolves.toBeNull());
 
 		expect(store.entity?.status).toBe('running');
 		expect(store.actionInFlight).toBe(false);
@@ -179,7 +179,7 @@ describe('VmDetailStore.action', () => {
 
 		const store = makeStore();
 		const promise = store.action('start');
-		await vi.waitFor(() => expect(promise).resolves.toBeUndefined());
+		await vi.waitFor(() => expect(promise).resolves.toBeNull());
 
 		// get is called only for the live-status poll, never for the full
 		// entity reload (which would be `GET /api/v1/vms/default/100`).
@@ -199,7 +199,7 @@ describe('VmDetailStore.action', () => {
 
 		const store = makeStore({ ...baseEntity, status: 'running' });
 		const promise = store.action('stop');
-		await vi.waitFor(() => expect(promise).resolves.toBeUndefined());
+		await vi.waitFor(() => expect(promise).resolves.toBeNull());
 
 		expect(store.entity?.status).toBe('stopped');
 		expect(store.actionInFlight).toBe(false);
@@ -225,7 +225,7 @@ describe('VmDetailStore.action', () => {
 
 		await vi.advanceTimersByTimeAsync(ACTION_POLL_MS);
 		await vi.advanceTimersByTimeAsync(ACTION_POLL_MS);
-		await vi.waitFor(() => expect(promise).resolves.toBeUndefined());
+		await vi.waitFor(() => expect(promise).resolves.toBeNull());
 
 		expect(store.entity?.status).toBe('running');
 		expect(store.actionInFlight).toBe(false);

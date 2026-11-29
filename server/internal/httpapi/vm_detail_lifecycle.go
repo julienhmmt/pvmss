@@ -4,6 +4,7 @@ import (
 	"context"
 	"fmt"
 	"net/http"
+	"pvmss/server/internal/catalog"
 	"pvmss/server/internal/logctx"
 	"pvmss/server/internal/vm"
 	"strings"
@@ -133,13 +134,20 @@ func (h *VMDetail) handleAction(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	upid, err := vm.ActionTask(r.Context(), vm.BulkDeps{
+	guard, err := h.isoGuardFor(r.Context(), clusterName, req.Action)
+	if err != nil {
+		h.writeActionError(w, err)
+		return
+	}
+
+	result, err := vm.ActionOutcome(r.Context(), vm.BulkDeps{
 		Actor:        identity,
 		Writer:       writer,
 		Audit:        h.store,
 		Refresher:    h.refresherFor(clusterName),
 		StatusReader: h.statusReaderFor(clusterName),
 		Force:        req.Force,
+		ISOGuard:     guard,
 	}, index, clusterName, vmid, req.Action)
 	if err != nil {
 		h.writeActionError(w, err)
@@ -149,6 +157,7 @@ func (h *VMDetail) handleAction(w http.ResponseWriter, r *http.Request) {
 	// The POST only queues the Proxmox task; wait briefly for its outcome so a
 	// task that failed (e.g. VM locked by a pending shutdown) is not reported
 	// as success.
+	upid := result.UPID
 	status, settled := h.awaitActionTask(r.Context(), clusterName, upid)
 
 	// Refresh the projection once after the action (the caller owns refresh, not Action).
@@ -159,7 +168,24 @@ func (h *VMDetail) handleAction(w http.ResponseWriter, r *http.Request) {
 		}
 	}
 
-	h.writeActionOutcome(w, upid, status, settled)
+	h.writeActionOutcome(w, upid, status, settled, result.EjectedISO)
+}
+
+// isoGuardFor builds the pre-start ISO check; nil for any other action.
+func (h *VMDetail) isoGuardFor(ctx context.Context, clusterName, action string) (*vm.ISOGuard, error) {
+	if action != "start" {
+		return nil, nil
+	}
+
+	resources, err := catalog.ApprovedResources(ctx, h.store, clusterName)
+	if err != nil {
+		return nil, fmt.Errorf("load iso catalog: %w", err)
+	}
+
+	// No lister (unknown cluster client) only skips the presence check.
+	lister, _ := resolveCapability[vm.ISOLister](h.clients, nil, clusterName, "ISOLister")
+
+	return &vm.ISOGuard{Approved: resources.ISOs, Lister: lister}, nil
 }
 
 // handleDelete serves DELETE /vms/:cluster/:vmid. Same Resolve() gate.
