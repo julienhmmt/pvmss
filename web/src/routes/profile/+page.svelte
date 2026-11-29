@@ -40,7 +40,6 @@
 
 <section class="w-full">
 	<PageHeader
-		cinematic
 		eyebrow={m['account.eyebrow']()}
 		title={m['account.heading']()}
 		focusTarget

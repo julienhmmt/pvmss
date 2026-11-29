@@ -83,3 +83,33 @@ describe('Tabs icons', () => {
 		expect(button?.textContent).toContain('One');
 	});
 });
+
+describe('Tabs folder structure', () => {
+	afterEach(() => {
+		document.body.innerHTML = '';
+	});
+
+	it('the active tab merges into the panel and is signed by the orange top edge', () => {
+		// The folder merge is the structural contract: rounded top corners
+		// only, bottom border cancelled, negative margin onto the rail, the
+		// panel surface as fill. The orange top edge marks the selection -
+		// no pale fill anywhere.
+		mount(Tabs, { target: document.body, props: { tabs: TABS, active: 'one', look: 'folder' } });
+
+		const activeTab = document.getElementById('tab-one');
+		expect(activeTab?.className).toContain('rounded-t-xl');
+		expect(activeTab?.className).toContain('border-b-transparent');
+		expect(activeTab?.className).toContain('-mb-px');
+		expect(activeTab?.className).toContain('border-t-primary');
+		expect(activeTab?.className).toContain('bg-card');
+		expect(activeTab?.className).not.toContain('bg-sidebar-accent');
+	});
+
+	it('inactive tabs stay muted with a neutral hover, no orange tint', () => {
+		mount(Tabs, { target: document.body, props: { tabs: TABS, active: 'one', look: 'folder' } });
+
+		const inactive = document.getElementById('tab-two');
+		expect(inactive?.className).toContain('bg-muted/40');
+		expect(inactive?.className).not.toContain('bg-sidebar-accent');
+	});
+});

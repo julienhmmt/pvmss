@@ -279,7 +279,7 @@
 					<div
 						class="flex items-center rounded-lg text-sm font-medium transition-colors {active
 							? 'bg-sidebar-accent text-sidebar-accent-foreground'
-							: 'text-muted-foreground hover:bg-sidebar-accent/50 hover:text-foreground'}"
+							: 'text-muted-foreground hover:bg-muted hover:text-foreground'}"
 					>
 						<a
 							href={item.href}
@@ -291,9 +291,11 @@
 							<span class="flex-1">{item.label()}</span>
 							{#if count !== null && count > 0}
 								<span
-									class="min-w-5 rounded-full px-1.5 text-center font-mono text-2xs tabular-nums max-[369px]:hidden {item.countAccent
-										? 'bg-primary-solid text-primary-foreground'
-										: 'bg-muted text-muted-foreground'}"
+									class="min-w-5 rounded-full px-1.5 text-center font-mono text-2xs tabular-nums max-[369px]:hidden {active
+										? 'bg-sidebar-accent-foreground/20 text-sidebar-accent-foreground'
+										: item.countAccent
+											? 'bg-primary-solid text-primary-foreground'
+											: 'bg-muted text-muted-foreground'}"
 									aria-label={item.countLabel?.(count)}
 									data-testid="sidebar-count"
 								>
@@ -335,13 +337,14 @@
 								{#each drawerVms as vm (vm.vmid + vm.cluster)}
 									{@const href = resolve('/vms/[cluster]/[vmid]', { cluster: vm.cluster, vmid: String(vm.vmid) })}
 									{@const pinned = pins.has(pinKey(vm))}
+									{@const vmActive = isActive(href, true)}
 									<li class="group/pin relative">
 										<a
 											{href}
-											aria-current={isActive(href, true) ? 'page' : undefined}
-											class="flex items-center gap-2 rounded-lg px-2.5 py-1.5 text-sm transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring {isActive(href, true)
+											aria-current={vmActive ? 'page' : undefined}
+											class="flex items-center gap-2 rounded-lg px-2.5 py-1.5 text-sm transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring {vmActive
 												? 'bg-sidebar-accent font-medium text-sidebar-accent-foreground'
-												: 'text-muted-foreground hover:bg-sidebar-accent/50 hover:text-foreground'}"
+												: 'text-muted-foreground hover:bg-muted hover:text-foreground'}"
 											onclick={closeDrawer}
 										>
 											<span
@@ -360,7 +363,7 @@
 											aria-label={pinned ? m['chrome.sidebar.unpinMachine']({ name: vm.name }) : m['chrome.sidebar.pinMachine']({ name: vm.name })}
 											title={pinned ? m['chrome.sidebar.unpinMachine']({ name: vm.name }) : m['chrome.sidebar.pinMachine']({ name: vm.name })}
 											class="absolute top-1/2 right-1 -translate-y-1/2 rounded p-1 focus-visible:opacity-100 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring {pinned
-												? 'text-primary'
+												? vmActive ? 'text-sidebar-accent-foreground' : 'text-primary'
 												: 'text-muted-foreground-subtle opacity-0 group-hover/pin:opacity-100 hover:text-foreground'}"
 											onclick={() => onTogglePin(vm)}
 											data-testid="sidebar-pin"
@@ -391,7 +394,7 @@
 							aria-controls="admin-nav-group-{index}"
 							class="w-full flex items-center gap-2 rounded-lg px-3 py-2 text-left text-sm font-medium transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring {isActiveGroup(group)
 								? 'text-foreground'
-								: 'text-muted-foreground hover:bg-sidebar-accent/50 hover:text-foreground'}"
+								: 'text-muted-foreground hover:bg-muted hover:text-foreground'}"
 							onclick={() => toggleGroup(index)}
 						>
 							<SidebarIcon name={group.icon} />
@@ -421,14 +424,16 @@
 											class="flex items-center gap-2 rounded-lg px-2.5 py-1.5 text-sm transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring {active
 												? 'bg-sidebar-accent font-medium text-sidebar-accent-foreground'
 												: detail
-													? 'font-medium text-foreground hover:bg-sidebar-accent/50'
-													: 'text-muted-foreground hover:bg-sidebar-accent/50 hover:text-foreground'}"
+													? 'font-medium text-foreground hover:bg-muted'
+													: 'text-muted-foreground hover:bg-muted hover:text-foreground'}"
 											onclick={closeDrawer}
 										>
 											<span class="flex-1">{item.label()}</span>
 											{#if item.href === quotaRequestsHref && pendingQuotaCount > 0}
 												<span
-													class="min-w-5 rounded-full bg-primary-solid px-1.5 text-center font-mono text-2xs tabular-nums text-primary-foreground"
+													class="min-w-5 rounded-full px-1.5 text-center font-mono text-2xs tabular-nums {active
+												? 'bg-sidebar-accent-foreground/20 text-sidebar-accent-foreground'
+												: 'bg-primary-solid text-primary-foreground'}"
 													aria-label={m['admin.dashboard.alert.quotaRequestsPending']({ count: pendingQuotaCount })}
 													data-testid="sidebar-quota-count"
 												>
@@ -469,7 +474,7 @@
 				aria-current={isActive(docsHref) ? 'page' : undefined}
 				class="flex items-center gap-2 rounded-lg px-3 py-2 text-sm font-medium transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring {isActive(docsHref)
 					? 'bg-sidebar-accent text-sidebar-accent-foreground'
-					: 'text-muted-foreground hover:bg-sidebar-accent hover:text-sidebar-accent-foreground'}"
+					: 'text-muted-foreground hover:bg-muted hover:text-foreground'}"
 			>
 				<SidebarIcon name="help" />
 				{m['chrome.header.docs']()}
@@ -482,25 +487,28 @@
 
 		{#if session.principal}
 			{@const accountHref = resolve('/profile')}
+			{@const accountActive = isActive(accountHref, true)}
 			<!-- One account card: the profile link fills it, sign-out sits at its
 			     edge as an icon button (named by aria-label and title). -->
 			<div class="flex items-center gap-1 rounded-xl border border-sidebar-border bg-muted/40 p-1">
 				<a
 					href={accountHref}
-					aria-current={isActive(accountHref, true) ? 'page' : undefined}
+					aria-current={accountActive ? 'page' : undefined}
 					aria-label={m['chrome.sidebar.accountLink']({ name: session.principal.displayName || session.principal.username })}
-					class="flex min-w-0 flex-1 items-center gap-2.5 rounded-lg px-1.5 py-1.5 transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring {isActive(accountHref, true)
+					class="flex min-w-0 flex-1 items-center gap-2.5 rounded-lg px-1.5 py-1.5 transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring {accountActive
 						? 'bg-sidebar-accent'
 						: 'hover:bg-card'}"
 					onclick={closeDrawer}
 					data-testid="sidebar-account-link"
 				>
-					<span class="flex h-8 w-8 shrink-0 items-center justify-center rounded-full bg-sidebar-accent text-xs font-semibold text-sidebar-accent-foreground" aria-hidden="true">
+					<span class="flex h-8 w-8 shrink-0 items-center justify-center rounded-full text-xs font-semibold {accountActive
+						? 'bg-sidebar-accent-foreground/20 text-sidebar-accent-foreground'
+						: 'bg-muted text-muted-foreground'}" aria-hidden="true">
 						{initials}
 					</span>
 					<span class="flex min-w-0 flex-1 flex-col">
-						<span class="truncate text-sm font-medium leading-tight text-foreground">{session.principal.displayName || session.principal.username}</span>
-						<span class="truncate text-xs text-muted-foreground">
+						<span class="truncate text-sm font-medium leading-tight {accountActive ? 'text-sidebar-accent-foreground' : 'text-foreground'}">{session.principal.displayName || session.principal.username}</span>
+						<span class="truncate text-xs {accountActive ? 'text-sidebar-accent-foreground/80' : 'text-muted-foreground'}">
 							{session.isAdmin ? m['chrome.sidebar.adminLabel']() : m['chrome.sidebar.accountLabel']()}
 						</span>
 					</span>

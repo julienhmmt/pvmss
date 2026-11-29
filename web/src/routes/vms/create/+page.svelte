@@ -76,7 +76,6 @@
 
 <section class="w-full">
 	<PageHeader
-		cinematic
 		back={{ href: resolve('/vms'), label: m['vms.create.back']() }}
 		title={m['vms.create.heading']()}
 		focusTarget

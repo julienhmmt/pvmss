@@ -4,6 +4,12 @@
 	 * first-run questions in place (what can I have, what do I do, where do I
 	 * learn more) and vanishes by itself once a machine exists: no tour, no
 	 * "seen" flag. Spec: .scratch/pool-first-run/spec.md.
+	 *
+	 * It used to wear the CinematicBackdrop glow. Removed in the
+	 * committed-orange migration: it is a workspace surface, not a brand
+	 * page, and the welcome earns presence through structure (the solid
+	 * orange marker, the meter, the type), not decoration. The glow survives
+	 * only on login/setup/error/landing surfaces.
 	 */
 	import { onMount } from 'svelte';
 	import { resolve } from '$app/paths';
@@ -11,7 +17,6 @@
 	import { get } from '#lib/shared/api/client.js';
 	import { fetchClusterOptions } from '#lib/shared/clusters.js';
 	import Card from '#lib/shared/ui/Card.svelte';
-	import CinematicBackdrop from '#lib/shared/ui/CinematicBackdrop.svelte';
 	import ButtonLink from '#lib/shared/ui/ButtonLink.svelte';
 	import AllowanceMeter from '#lib/shared/ui/AllowanceMeter.svelte';
 	import QuotaRequestPanel from '#lib/features/quota-requests/QuotaRequestPanel.svelte';
@@ -57,7 +62,6 @@
 </script>
 
 <Card as="div" pad="none" class="relative flex flex-col items-center gap-4 overflow-hidden px-6 py-14 text-center isolate" data-testid="vm-empty-owned">
-	<CinematicBackdrop />
 	<div class="relative" aria-hidden="true">
 		<span class="flex h-16 w-16 items-center justify-center rounded-lg border border-border bg-muted text-muted-foreground">
 			<svg viewBox="0 0 24 24" class="h-7 w-7" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round">

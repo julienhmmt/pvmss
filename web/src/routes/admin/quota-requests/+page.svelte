@@ -4,7 +4,7 @@
 	import { m } from '#lib/paraglide/messages.js';
 </script>
 
-<PageHeader cinematic
+<PageHeader
 	title={m['admin.quotaRequests.title']()}
 	eyebrow={m['chrome.adminNav.policy']()}
 	description={m['admin.quotaRequests.description']()}

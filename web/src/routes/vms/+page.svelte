@@ -75,7 +75,6 @@
 		eyebrow={m['vms.list.eyebrow']()}
 		description={m['vms.list.description']()}
 		focusTarget
-		cinematic
 	>
 		{#snippet actions()}
 			<div class="flex flex-wrap items-center gap-2">

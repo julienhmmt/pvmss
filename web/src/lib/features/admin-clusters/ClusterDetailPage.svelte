@@ -163,7 +163,7 @@
 	}
 </script>
 
-<PageHeader cinematic
+<PageHeader
 	title={label}
 	eyebrow={m['admin.clusterDetail.eyebrow']()}
 	description={m['admin.clusterDetail.description']()}

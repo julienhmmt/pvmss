@@ -5,7 +5,7 @@ colors:
   primary: "oklch(56% 0.16 51deg)"
   primary-solid: "oklch(56% 0.16 51deg)"
   primary-foreground: "oklch(98.5% 0.012 80deg)"
-  primary-dark: "oklch(72% 0.17 44deg)"
+  primary-dark: "oklch(72% 0.17 51deg)"
   background: "#f7f6f4"
   foreground: "#1c1a19"
   card: "#ffffff"
@@ -188,7 +188,7 @@ colors carry state, not decoration.
   needs to be dark enough for a white label (>=4.5:1), an accent needs to be
   light enough to read against a near-black ground. One token cannot be both, so
   this one is fixed across themes and the accent moves instead.
-- **Blaze Orange Dark** (`oklch(72% 0.17 44deg)`): the dark mode _accent_ only -
+- **Blaze Orange Dark** (`oklch(72% 0.17 51deg)`): the dark mode _accent_ only -
   lifted for contrast against the dark ground (7.21:1). The solid fill stays
   `oklch(56% 0.16 51deg)` in dark mode, so a primary button is the same button
   in both themes, still reading as a control at 3.59:1 against a dark card.
@@ -236,9 +236,28 @@ button, not of the theme.
 
 ### Color Rules
 
-**The One Accent Rule.** Blaze Orange is used on <=10% of any screen. It
-appears on primary buttons, active nav, focus rings, and links - never as
-decoration, background fill, or large area color.
+**The Three-Role Rule.** Every color on screen answers one of three roles,
+and the role decides the color - never the other way round:
+
+- **Orange means action or identity.** Primary buttons, links, focus rings,
+  the sidebar's current item, the OS tile. Orange is spent only where it
+  means something.
+- **Ink means state.** Strong selected-state fills that sit next to orange
+  actions (badges, step indicators) wear warm near-black (the `--ink`
+  tokens) so a state indicator can never be confused with a clickable
+  orange action. In dark mode the ink pair inverts: light warm fill, dark
+  label, same visual weight. The folder tab is the exception that proves
+  the rule: it marks selection through structure (the merge) plus a thin
+  orange edge, because a fill cannot merge into a panel of a different
+  color.
+- **Warm neutral means everything else.** Hovers, muted fills, secondary
+  surfaces, supporting backgrounds. When in doubt, neutral.
+
+**The Hue Discipline Rule.** Every orange in the app stays in the 51deg hue
+family. Pale versions of the brand orange have no role to fill - the retired
+44deg tints read as peach/salmon precisely because they were a different
+color, not a lighter orange. If a surface seems to need a pale orange fill,
+the real answer is almost always neutral or ink.
 
 **The Warm Neutral Rule.** All neutrals are warm-tinted (hue 49-56deg in OKLCH).
 Never use pure gray, cool gray, or #000/#fff for surfaces or text.
@@ -536,12 +555,15 @@ prepared options" control.
   toggle.
 - **Tabs:** `Tabs.svelte` - `segmented` for a small closed set of views
   inside a card, `folder` for page-level section navigation (VM detail,
-  admin node detail). Folder panels carry `.pv-tabpanel`, which pulls the
-  panel 1px under the rail and squares the first rounded child's top
-  corners, so the active tab and its card read as one surface. The rail and
-  its panels must stay direct siblings in an unspaced container: a `space-y-*`
-  on the shared parent out-specifies the -1px pull and reopens the gap. Give
-  banners or alerts above the rail their own margin (`mb-4`) instead.
+  admin node detail). The active folder tab wears the panel surface and
+  covers the rail so tab and card read as one open folder; a 2px orange
+  top edge is the active signature - structure does the work, orange signs
+  it. Inactive tabs are muted with a neutral hover. Folder panels carry
+  `.pv-tabpanel`, which pulls the panel 1px under the rail and squares the
+  first rounded child's top corners. The rail and its panels must stay
+  direct siblings in an unspaced container: a `space-y-*` on the shared
+  parent out-specifies the -1px pull and reopens the gap. Give banners or
+  alerts above the rail their own margin (`mb-4`) instead.
 
 ### Tables
 
@@ -636,8 +658,9 @@ The family comes from Proxmox's `ostype`, which reports a **kernel family, not
 a distribution** - `l26` is any Linux 2.6+ guest, `win11` any modern Windows.
 That is the finest distinction the data carries, so the mark claims nothing
 finer: there is no Ubuntu-vs-Debian anchor to be had, and the tile says
-"unknown" rather than guessing. Tones: Linux → accent, Windows → success,
-unknown → muted. The glyph differs per family, so the family is never carried
+"unknown" rather than guessing. Tones: Linux → solid
+primary orange with a white glyph (the machine's identity anchor, echoing the
+primary actions), Windows → success, unknown → muted. The glyph differs per family, so the family is never carried
 by colour alone.
 
 An earlier version showed two letters of the machine's _name_ on a hash-derived
@@ -927,9 +950,9 @@ errors and the sr-only status line render once, below the header.
   Connection options will appear once it is running." / "Waiting for a graceful
   shutdown. Your files will be kept."
 
-**Tabs** (folder-style: tabs on a rail, the active tab wears the tinted
-active fill and opens onto the card panel below; flat - one panel per tab,
-deep
+**Tabs** (folder-style: the active tab merges into the panel below, signed
+by an orange top edge; flat - one
+panel per tab, deep
 links via `?tab=`, the default Overview omits it; legacy
 `?tab=configuration&sub=X` and `?tab=connect` URLs still land on the right
 panel):

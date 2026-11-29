@@ -6,10 +6,10 @@
 	 *   closed set of views inside a card - it reads as a switch.
 	 * - `folder`: file-folder tabs attached to the panel below. Right for
 	 *   page-level section navigation (VM detail, admin settings): the
-	 *   active tab wears the tinted active fill (same as the sidebar's
-	 *   current item) and covers the rail, so it reads as the open folder.
-	 *   Pair with `.pv-tabpanel` on the tabpanel below: it pulls the first
-	 *   card 1px under the rail so the tab and the card share one edge.
+	 *   active tab wears the panel surface and covers the rail, so it reads
+	 *   as the open folder, signed by a 2px orange top edge. Pair with
+	 *   `.pv-tabpanel` on the tabpanel below: it pulls the first card 1px
+	 *   under the rail so the tab and the card share one edge.
 	 *
 	 * Keyboard behaviour is the same in both: arrow keys move the selection,
 	 * Home/End jump to the first/last tab, only the active tab is in the tab
@@ -95,10 +95,14 @@
 
 	function tabClass(selected: boolean): string {
 		if (look === 'folder') {
+			// File folder: the active tab wears the panel's own surface and
+			// covers the rail, so tab and card read as one open folder. The
+			// orange top edge is the active signature - orange marks the
+			// selection without a fill that could read as a button.
 			return `relative -mb-px inline-flex h-11 shrink-0 cursor-pointer items-center gap-1.5 rounded-t-xl border px-4 text-sm whitespace-nowrap transition-colors ${focusRing} ${
 				selected
-					? 'z-10 border-border border-b-transparent bg-sidebar-accent font-semibold text-sidebar-accent-foreground'
-					: 'border-border/70 border-b-border bg-muted/40 font-medium text-muted-foreground hover:border-border hover:bg-sidebar-accent/50 hover:text-foreground'
+					? 'z-10 border-border border-b-transparent border-t-2 border-t-primary bg-card font-semibold text-foreground'
+					: 'border-border/70 border-b-border bg-muted/40 font-medium text-muted-foreground hover:border-border hover:bg-muted hover:text-foreground'
 			}`;
 		}
 		return `inline-flex min-h-10 cursor-pointer items-center gap-1.5 rounded-control px-3 py-2 text-sm font-medium transition-colors ${focusRing} ${

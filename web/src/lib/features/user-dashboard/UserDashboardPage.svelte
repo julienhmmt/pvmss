@@ -99,7 +99,7 @@
 			<div class="grid grid-cols-1 gap-3 md:grid-cols-2">
 				<a
 					href={resolve('/vms/create')}
-					class="flex min-h-24 items-center gap-3 rounded-xl border border-primary/30 bg-primary/10 p-4 transition-colors duration-150 hover:border-primary/50 hover:bg-primary/15 pv-focus"
+					class="flex min-h-24 items-center gap-3 rounded-xl border border-primary/40 bg-card p-4 transition-colors duration-150 hover:border-primary/70 hover:shadow-raised pv-focus"
 					data-testid="dashboard-create-machine"
 				>
 					<span class="grid h-10 w-10 shrink-0 place-items-center rounded-lg bg-primary-solid text-primary-foreground">

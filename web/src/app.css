@@ -29,6 +29,14 @@
      charts, focus rings and accent text use --primary. */
   --primary-solid: oklch(56% 0.16 51deg);
   --primary-foreground: oklch(98.5% 0.012 80deg);
+  /* State fill, as opposed to action fill: the active tab and other strong
+     selected states wear ink so they never read as clickable orange buttons.
+     Warm near-black tinted toward the brand hue (never pure black), with a
+     warm-white label - 13.9:1, far over AA. In dark mode the pair inverts
+     (light warm fill, dark label) so the pill keeps the same visual weight
+     against the near-black ground. */
+  --ink: oklch(25% 0.012 52deg);
+  --ink-foreground: oklch(95% 0.008 80deg);
   --secondary: oklch(96.7% 0.001 286.375deg);
   --secondary-foreground: oklch(21% 0.006 285.885deg);
   --muted: #f1eeeb;
@@ -76,10 +84,15 @@
   --sidebar-foreground: #1c1a19;
   --sidebar-primary: oklch(56% 0.16 51deg);
   --sidebar-primary-foreground: oklch(98.5% 0.012 80deg);
-  --sidebar-accent: oklch(96.5% 0.022 44deg);
-  --sidebar-accent-foreground: oklch(51% 0.15 44deg);
+  /* The selected navigation state IS the brand color: solid orange fill,
+     warm-white label (4.74:1, over AA). Retired 2026-11: the pale 44deg
+     tint read as peach because it was never the same hue as the primary
+     (51deg) - a light version of the brand orange has no role in the
+     three-role system (DESIGN.md §Color Rules). */
+  --sidebar-accent: oklch(56% 0.16 51deg);
+  --sidebar-accent-foreground: oklch(98.5% 0.012 80deg);
   --sidebar-border: #e8e4e0;
-  --sidebar-ring: oklch(66% 0.185 44deg);
+  --sidebar-ring: oklch(66% 0.185 51deg);
   --blaze-orange-50: 34 100% 97%;
   --blaze-orange-100: 28 100% 95%;
   --blaze-orange-200: 23 100% 92%;
@@ -122,7 +135,7 @@
      6.67:1 on a card). It is NOT used as a label-bearing fill, because a fill
      dark enough for a white label (4.5:1) is too dark to read as accent text
      (3.88:1) - one value cannot do both, which is why the roles are split. */
-  --primary: oklch(72% 0.17 44deg);
+  --primary: oklch(72% 0.17 51deg);
   /* Same deep orange as light mode, so a primary button is the same button in
      both themes and the label stays warm white instead of flipping to dark ink.
      Checked against the dark surfaces: 3.88:1 on --background, 3.59:1 on
@@ -130,6 +143,11 @@
      control without needing a border. */
   --primary-solid: oklch(56% 0.16 51deg);
   --primary-foreground: oklch(98.5% 0.012 80deg);
+  /* Ink inverted for dark mode: a light warm fill with a dark warm label, so
+     the active tab pill keeps the same visual weight it has in light mode
+     against the near-black ground (a dark fill would vanish into it). */
+  --ink: oklch(88% 0.012 80deg);
+  --ink-foreground: oklch(25% 0.012 52deg);
   --secondary: oklch(25% 0.006 56deg);
   --secondary-foreground: oklch(90% 0.004 95deg);
   --muted: oklch(25% 0.006 56deg);
@@ -169,7 +187,7 @@
   --border: oklch(100% 0 0deg / 0.08);
   --border-subtle: oklch(100% 0 0deg / 0.06);
   --input: oklch(100% 0 0deg / 0.12);
-  --ring: oklch(72% 0.17 44deg);
+  --ring: oklch(72% 0.17 51deg);
   --chart-1: oklch(87.9% 0.169 91.605deg);
   --chart-2: oklch(76.9% 0.188 70.08deg);
   --chart-3: oklch(66.6% 0.179 58.318deg);
@@ -177,12 +195,15 @@
   --chart-5: oklch(47.3% 0.137 46.201deg);
   --sidebar: oklch(21% 0.006 56deg);
   --sidebar-foreground: oklch(90% 0.004 95deg);
-  --sidebar-primary: oklch(72% 0.17 44deg);
+  --sidebar-primary: oklch(72% 0.17 51deg);
   --sidebar-primary-foreground: oklch(98.5% 0.012 80deg);
-  --sidebar-accent: oklch(26% 0.03 44deg);
-  --sidebar-accent-foreground: oklch(82% 0.13 44deg);
+  /* Same solid orange as light mode (see the light-theme note): a primary
+     button keeps its fill across themes, and the selected nav state is the
+     same role - the label stays warm white rather than flipping. */
+  --sidebar-accent: oklch(56% 0.16 51deg);
+  --sidebar-accent-foreground: oklch(98.5% 0.012 80deg);
   --sidebar-border: oklch(100% 0 0deg / 0.1);
-  --sidebar-ring: oklch(72% 0.17 44deg);
+  --sidebar-ring: oklch(72% 0.17 51deg);
   --elev-rest:
     0 1px 2px oklch(0% 0 0deg / 0.2), 0 1px 3px oklch(0% 0 0deg / 0.28);
   --elev-raised:
@@ -209,6 +230,8 @@
   --color-primary: var(--primary);
   --color-primary-solid: var(--primary-solid);
   --color-primary-foreground: var(--primary-foreground);
+  --color-ink: var(--ink);
+  --color-ink-foreground: var(--ink-foreground);
   --color-secondary: var(--secondary);
   --color-secondary-foreground: var(--secondary-foreground);
   --color-muted: var(--muted);
@@ -337,7 +360,7 @@
   /* Cinematic brand surface (login, admin login, setup, error). */
   .pv-cinematic-glow {
     background:
-      radial-gradient(circle at 18% 16%, oklch(72% 0.17 44deg / 0.35), transparent 52%),
+      radial-gradient(circle at 18% 16%, oklch(72% 0.17 51deg / 0.35), transparent 52%),
       radial-gradient(circle at 82% 76%, oklch(76% 0.16 75deg / 0.18), transparent 50%);
   }
   .pv-cinematic-grid {

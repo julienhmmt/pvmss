@@ -108,7 +108,7 @@
 					<p class="mt-1 text-sm text-muted-foreground">{m['vms.detail.connect.body']()}</p>
 					<div class="mt-4 flex items-center gap-2 rounded-control border border-border bg-muted/50 py-1.5 pl-3 pr-1.5">
 						<code class="min-w-0 flex-1 overflow-x-auto whitespace-nowrap font-mono text-sm" data-testid="vm-ssh-command">
-							<span class="select-none text-muted-foreground-subtle" aria-hidden="true">$&nbsp;</span>{#if sshUser === null}ssh <span class="rounded bg-primary/10 px-1 italic text-primary" data-testid="vm-ssh-user-placeholder">{userPlaceholder}</span>@{sshHost(address.address)}{:else}{command}{/if}
+							<span class="select-none text-muted-foreground-subtle" aria-hidden="true">$&nbsp;</span>{#if sshUser === null}ssh <span class="rounded bg-muted px-1 italic text-primary" data-testid="vm-ssh-user-placeholder">{userPlaceholder}</span>@{sshHost(address.address)}{:else}{command}{/if}
 						</code>
 						<CopyButton value={command} />
 					</div>

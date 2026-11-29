@@ -65,7 +65,7 @@
 						class="flex h-6 w-6 shrink-0 items-center justify-center rounded-full border text-xs font-semibold {step.state === 'done'
 							? 'border-success-soft-border bg-success-soft text-success-soft-foreground'
 							: step.state === 'current'
-								? 'border-primary bg-sidebar-accent text-sidebar-accent-foreground motion-safe:animate-pulse'
+								? 'border-transparent bg-ink text-ink-foreground motion-safe:animate-pulse'
 								: 'border-border text-muted-foreground'}"
 						aria-hidden="true"
 					>

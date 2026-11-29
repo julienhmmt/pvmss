@@ -128,7 +128,7 @@
 	<div class="grid grid-cols-2 gap-3 md:grid-cols-5">
 		<a
 			href={createUserHref}
-			class="col-span-2 flex min-h-24 items-center gap-3 rounded-xl border border-primary/30 bg-primary/10 p-4 transition-colors duration-150 hover:border-primary/50 hover:bg-primary/15 md:col-span-1 pv-focus"
+			class="col-span-2 flex min-h-24 items-center gap-3 rounded-xl border border-primary/40 bg-card p-4 transition-colors duration-150 hover:border-primary/70 hover:shadow-raised md:col-span-1 pv-focus"
 			data-testid="dashboard-create-user"
 		>
 			<span class="grid h-10 w-10 shrink-0 place-items-center rounded-lg bg-primary-solid text-primary-foreground">

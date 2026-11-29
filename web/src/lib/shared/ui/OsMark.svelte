@@ -34,10 +34,11 @@
 	};
 
 	const tones: Record<OsFamily, string> = {
-		// `bg-sidebar-accent` is the codebase's established "primary soft"
-		// surface (ProfilePicker, Pill's accent tone) - there is no
-		// `--primary-soft` token in app.css.
-		linux: 'bg-sidebar-accent text-sidebar-accent-foreground border-primary/30',
+		// Linux wears the same solid orange as the primary actions: the tile
+		// is the machine's visual anchor (DESIGN.md §Color Rules - orange
+		// means identity). Windows keeps the success tone, unknown stays
+		// muted, so the families still read apart at a glance.
+		linux: 'bg-primary-solid text-primary-foreground border-transparent',
 		windows: 'bg-success-soft text-success-soft-foreground border-success-soft-border',
 		other: 'bg-muted text-muted-foreground border-border'
 	};

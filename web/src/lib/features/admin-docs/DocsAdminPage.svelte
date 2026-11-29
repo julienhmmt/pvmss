@@ -205,7 +205,7 @@
 	<title>{m['docs.title']()} - PVMSS</title>
 </svelte:head>
 
-<PageHeader cinematic title={m['docs.title']()} eyebrow={m['chrome.adminNav.system']()}>
+<PageHeader title={m['docs.title']()} eyebrow={m['chrome.adminNav.system']()}>
 	{#snippet actions()}
 		<Button data-shortcut="new" onclick={openCreate}>{m['docs.newPage']()}</Button>
 	{/snippet}

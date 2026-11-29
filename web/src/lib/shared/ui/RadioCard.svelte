@@ -58,7 +58,7 @@
 		{disabled
 		? 'cursor-not-allowed border-border bg-muted/40 opacity-60'
 		: selected
-			? 'border-primary bg-sidebar-accent'
+			? 'border-primary bg-card shadow-card'
 			: 'border-border bg-card hover:border-foreground/30'}
 		focus-within:outline-none focus-within:ring-[3px] focus-within:ring-ring focus-within:ring-offset-3 focus-within:ring-offset-background"
 >

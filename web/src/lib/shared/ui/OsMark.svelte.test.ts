@@ -20,8 +20,9 @@ describe('OsMark', () => {
 		document.body.innerHTML = '';
 	});
 
-	it('tints a Linux guest with the accent tone', () => {
-		expect(tileFor('l26').className).toContain('bg-sidebar-accent');
+	it('wears solid primary orange for a Linux guest, echoing the primary actions', () => {
+		expect(tileFor('l26').className).toContain('bg-primary-solid');
+		expect(tileFor('l26').className).toContain('text-primary-foreground');
 	});
 
 	it('tints a Windows guest with the success tone', () => {

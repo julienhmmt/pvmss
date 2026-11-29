@@ -220,7 +220,7 @@
 									<span class="inline-flex flex-wrap items-center gap-2" data-testid="source-card-{card.value}">
 										{card.title}
 										{#if card.value === 'template'}
-											<span class="rounded-full bg-sidebar-accent px-2 py-px text-2xs font-medium text-sidebar-accent-foreground">{m['vms.create.goodFirstChoice']()}</span>
+											<span class="rounded-full bg-ink px-2 py-px text-2xs font-medium text-ink-foreground">{m['vms.create.goodFirstChoice']()}</span>
 										{/if}
 									</span>
 								{/snippet}

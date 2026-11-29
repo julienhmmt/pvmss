@@ -127,7 +127,7 @@
 
 {#if bulk.hasSelection}
 	<div
-		class="sticky top-0 z-10 mb-4 flex flex-wrap items-center gap-3 rounded-xl border border-primary/25 bg-sidebar-accent px-4 py-3 shadow-raised"
+		class="sticky top-0 z-10 mb-4 flex flex-wrap items-center gap-3 rounded-xl border border-border bg-card px-4 py-3 shadow-raised"
 		data-testid="vm-bulk-action-bar"
 	>
 		<span class="text-sm font-medium" data-testid="vm-bulk-selected-count">

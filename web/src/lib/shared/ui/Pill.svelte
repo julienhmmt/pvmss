@@ -50,8 +50,10 @@
 			dot: 'bg-info'
 		},
 		accent: {
-			wrap: 'bg-sidebar-accent text-sidebar-accent-foreground border-transparent',
-			dot: 'bg-primary'
+			// Ink, not orange: small state badges must not compete with the
+			// primary actions (DESIGN.md §Color Rules - ink means state).
+			wrap: 'bg-ink text-ink-foreground border-transparent',
+			dot: 'bg-ink-foreground/70'
 		}
 	};
 

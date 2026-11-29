@@ -50,12 +50,12 @@
 				onclick={() => onSelect(mode.id)}
 				data-testid={`create-mode-${mode.id}`}
 				class={[
-					'pv-focus group flex h-full w-full cursor-pointer flex-col gap-3 rounded-xl bg-card p-5 text-left transition-colors hover:border-primary/60 hover:bg-sidebar-accent/40',
+					'pv-focus group flex h-full w-full cursor-pointer flex-col gap-3 rounded-xl bg-card p-5 text-left transition-colors hover:border-primary/60 hover:bg-muted',
 					mode.recommended ? 'border border-primary/40' : 'border border-border'
 				]}
 			>
 				<span class="flex items-start justify-between gap-3">
-					<span class="flex h-10 w-10 shrink-0 items-center justify-center rounded-lg bg-primary/10 text-primary">
+					<span class="flex h-10 w-10 shrink-0 items-center justify-center rounded-lg bg-muted text-primary">
 						{#if mode.id === 'simple'}
 							<svg viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" class="h-5 w-5" aria-hidden="true">
 								<path d="M10 2.5l1.6 4.1 4.1 1.6-4.1 1.6L10 14l-1.6-4.2-4.1-1.6 4.1-1.6L10 2.5z" />
@@ -71,7 +71,7 @@
 						{/if}
 					</span>
 					{#if mode.recommended}
-						<span class="rounded-full bg-primary/10 px-2 py-0.5 text-xs font-medium text-primary">{m['vms.create.recommended']()}</span>
+						<span class="rounded-full bg-ink px-2 py-0.5 text-xs font-medium text-ink-foreground">{m['vms.create.recommended']()}</span>
 					{/if}
 				</span>
 				<span class="text-base font-semibold text-foreground">{mode.title()}</span>
