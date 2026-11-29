@@ -131,7 +131,7 @@
 			class="col-span-2 flex min-h-24 items-center gap-3 rounded-xl border border-primary/30 bg-primary/10 p-4 transition-colors duration-150 hover:border-primary/50 hover:bg-primary/15 md:col-span-1 pv-focus"
 			data-testid="dashboard-create-user"
 		>
-			<span class="grid h-10 w-10 shrink-0 place-items-center rounded-lg bg-primary text-primary-foreground">
+			<span class="grid h-10 w-10 shrink-0 place-items-center rounded-lg bg-primary-solid text-primary-foreground">
 				<UserIcon class="h-5 w-5" />
 			</span>
 			<span class="flex min-w-0 flex-col">
