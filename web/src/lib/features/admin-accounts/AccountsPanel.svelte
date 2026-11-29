@@ -110,10 +110,20 @@
 		}
 	}
 
+	// Enabling has no side effect, so it runs at once; disabling ends live sessions and keeps a confirm.
+	function requestToggle(account: LocalAccount): void {
+		if (account.disabled) void applyToggle(account);
+		else pendingToggle = account;
+	}
+
 	async function confirmToggle(): Promise<void> {
 		const target = pendingToggle;
 		if (target === null) return;
 		pendingToggle = null;
+		await applyToggle(target);
+	}
+
+	async function applyToggle(target: LocalAccount): Promise<void> {
 		const disabled = !target.disabled;
 		if (await store.setDisabled(target.id, disabled)) {
 			toast.success(
@@ -214,7 +224,7 @@
 											label={account.disabled
 												? m['admin.accounts.enableLabel']({ username: account.username })
 												: m['admin.accounts.disableLabel']({ username: account.username })}
-											onclick={() => (pendingToggle = account)}
+											onclick={() => requestToggle(account)}
 										>
 											{account.disabled ? m['admin.accounts.enable']() : m['admin.accounts.disable']()}
 										</Button>
@@ -378,15 +388,10 @@
 
 <ConfirmDialog
 	open={pendingToggle !== null}
-	title={pendingToggle?.disabled
-		? m['admin.accounts.enableTitle']({ username: pendingToggle.username })
-		: m['admin.accounts.disableTitle']({ username: pendingToggle?.username ?? '' })}
-	message={pendingToggle?.disabled
-		? m['admin.accounts.enableBody']()
-		: m['admin.accounts.disableBody']()}
-	confirmLabel={pendingToggle?.disabled ? m['admin.accounts.enable']() : m['admin.accounts.disable']()}
+	title={m['admin.accounts.disableTitle']({ username: pendingToggle?.username ?? '' })}
+	message={m['admin.accounts.disableBody']()}
+	confirmLabel={m['admin.accounts.disable']()}
 	cancelLabel={m['common.cancel']()}
-	tone={pendingToggle?.disabled ? 'primary' : 'destructive'}
 	confirming={store.saving}
 	testId="account-toggle-confirm"
 	onConfirm={() => void confirmToggle()}

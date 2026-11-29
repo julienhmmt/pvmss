@@ -1443,8 +1443,6 @@
 	"admin.accounts.disabledDone": "Account {username} disabled",
 	"admin.accounts.enable": "Enable",
 	"admin.accounts.enableLabel": "Enable {username}",
-	"admin.accounts.enableTitle": "Enable {username}?",
-	"admin.accounts.enableBody": "The account can sign in again with its current password.",
 	"admin.accounts.enabledDone": "Account {username} enabled",
 	"admin.accounts.deleteLabel": "Delete {username}",
 	"admin.accounts.deleteTitle": "Delete {username}?",

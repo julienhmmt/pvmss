@@ -1443,8 +1443,6 @@
 	"admin.accounts.disabledDone": "Account {username} disabilitato",
 	"admin.accounts.enable": "Abilita",
 	"admin.accounts.enableLabel": "Abilita {username}",
-	"admin.accounts.enableTitle": "Abilitare {username}?",
-	"admin.accounts.enableBody": "L'account potrà accedere di nuovo con la sua password attuale.",
 	"admin.accounts.enabledDone": "Account {username} abilitato",
 	"admin.accounts.deleteLabel": "Elimina {username}",
 	"admin.accounts.deleteTitle": "Eliminare {username}?",

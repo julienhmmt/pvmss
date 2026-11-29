@@ -1443,8 +1443,6 @@
 	"admin.accounts.disabledDone": "Compte {username} désactivé",
 	"admin.accounts.enable": "Activer",
 	"admin.accounts.enableLabel": "Activer {username}",
-	"admin.accounts.enableTitle": "Activer {username} ?",
-	"admin.accounts.enableBody": "Le compte pourra de nouveau se connecter avec son mot de passe actuel.",
 	"admin.accounts.enabledDone": "Compte {username} activé",
 	"admin.accounts.deleteLabel": "Supprimer {username}",
 	"admin.accounts.deleteTitle": "Supprimer {username} ?",
