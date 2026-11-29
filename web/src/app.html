@@ -7,15 +7,19 @@
 		<link rel="icon" type="image/svg+xml" href="%sveltekit.assets%/favicon.svg" />
 		<link rel="alternate icon" type="image/x-icon" href="%sveltekit.assets%/favicon.ico" sizes="any" />
 		<link rel="apple-touch-icon" sizes="180x180" href="%sveltekit.assets%/apple-touch-icon.png" />
-		<meta name="theme-color" content="#FF8A33" />
+		<meta name="theme-color" content="#f7f6f4" />
 		<script>
 			// First paint in the right theme; ThemeState (pvmss-theme-v1) owns it after hydration.
 			try {
 				var stored = localStorage.getItem('pvmss-theme-v1');
-				if (stored === 'dark' || (stored !== 'light' && matchMedia('(prefers-color-scheme: dark)').matches)) {
-					document.documentElement.classList.add('dark');
-				}
+				var dark = stored === 'dark' || (stored !== 'light' && matchMedia('(prefers-color-scheme: dark)').matches);
+				if (dark) document.documentElement.classList.add('dark');
 				if (localStorage.getItem('pvmss-motion-v1') === 'off') document.documentElement.setAttribute('data-motion-off', '');
+				// Both literals mirror THEME_COLOR_LIGHT / THEME_COLOR_DARK in theme.svelte.ts.
+				if (dark) {
+					var meta = document.querySelector('meta[name="theme-color"]');
+					if (meta) meta.setAttribute('content', '#2a2826');
+				}
 			} catch {
 				// localStorage or matchMedia may be unavailable in restricted contexts.
 			}

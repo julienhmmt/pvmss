@@ -78,4 +78,37 @@ describe('onVisibleRefresh', () => {
 		expect(callback).not.toHaveBeenCalled();
 		vi.useRealTimers();
 	});
+
+	it('holds no interval at all while the document is hidden', () => {
+		vi.useFakeTimers();
+		const callback = vi.fn();
+		const unsubscribe = onVisibleRefresh(callback);
+		expect(vi.getTimerCount()).toBe(1);
+
+		fireVisibilityChange('hidden');
+		expect(vi.getTimerCount()).toBe(0);
+
+		fireVisibilityChange('visible');
+		expect(callback).toHaveBeenCalledTimes(1);
+		expect(vi.getTimerCount()).toBe(1);
+
+		unsubscribe();
+		expect(vi.getTimerCount()).toBe(0);
+		vi.useRealTimers();
+	});
+
+	it('arms nothing when it mounts in a hidden tab', () => {
+		vi.useFakeTimers();
+		const callback = vi.fn();
+		Object.defineProperty(document, 'visibilityState', { configurable: true, get: () => 'hidden' });
+		const unsubscribe = onVisibleRefresh(callback);
+		expect(vi.getTimerCount()).toBe(0);
+
+		fireVisibilityChange('visible');
+		expect(callback).toHaveBeenCalledTimes(1);
+		expect(vi.getTimerCount()).toBe(1);
+
+		unsubscribe();
+		vi.useRealTimers();
+	});
 });

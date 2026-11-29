@@ -16,8 +16,8 @@ export const THEME_STORAGE_KEY = 'pvmss-theme-v1';
 
 /**
  * Surface tokens (DESIGN.md) mirrored into <meta name="theme-color"> so the
- * browser chrome matches the page background instead of the static #FF8A33
- * baked into app.html.
+ * browser chrome matches the page background. app.html carries the light value
+ * statically and the dark one in its first-paint bootstrap.
  */
 export const THEME_COLOR_LIGHT = '#f7f6f4';
 export const THEME_COLOR_DARK = '#2a2826';

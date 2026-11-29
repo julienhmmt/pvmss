@@ -215,4 +215,12 @@ describe('app.html theme bootstrap', () => {
 	it('reads the same storage key as ThemeState, so the first paint matches', () => {
 		expect(appHtml).toContain(`localStorage.getItem('${THEME_STORAGE_KEY}')`);
 	});
+
+	it('ships the light surface as the static theme-color, not the accent', () => {
+		expect(appHtml).toContain(`<meta name="theme-color" content="${THEME_COLOR_LIGHT}" />`);
+	});
+
+	it('repaints theme-color with the dark surface before hydration', () => {
+		expect(appHtml).toContain(`setAttribute('content', '${THEME_COLOR_DARK}')`);
+	});
 });

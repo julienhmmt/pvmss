@@ -28,13 +28,32 @@ export const POLL_REFRESH_MS = STALE_REFRESH_MS / 2;
  * - call it on component destroy (or return it from `onMount`).
  */
 export function onVisibleRefresh(callback: () => void): () => void {
-	const handler = (): void => {
-		if (document.visibilityState === 'visible') callback();
-	};
+	let timer: ReturnType<typeof setInterval> | null = null;
+
+	function arm(): void {
+		timer ??= setInterval(handler, POLL_REFRESH_MS);
+	}
+
+	function disarm(): void {
+		if (timer === null) return;
+		clearInterval(timer);
+		timer = null;
+	}
+
+	function handler(): void {
+		if (document.visibilityState !== 'visible') {
+			disarm();
+			return;
+		}
+		callback();
+		arm();
+	}
+
 	document.addEventListener('visibilitychange', handler);
-	const timer = setInterval(handler, POLL_REFRESH_MS);
+	// A tab opened in the background arms nothing until it is shown.
+	if (document.visibilityState === 'visible') arm();
 	return () => {
 		document.removeEventListener('visibilitychange', handler);
-		clearInterval(timer);
+		disarm();
 	};
 }
