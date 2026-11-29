@@ -1,3 +1,4 @@
+import type { EjectedIso } from './detail.svelte';
 import { getContext, setContext } from 'svelte';
 import { SvelteMap } from 'svelte/reactivity';
 import { post } from '#lib/shared/api/client.js';
@@ -22,6 +23,8 @@ export interface BulkTargetResult {
 	/** Proxmox task the action started, when one was started. */
 	upid?: string;
 	message?: string;
+	/** Set when a start ejected a missing or disabled ISO first. */
+	ejectedIso?: EjectedIso;
 }
 
 /** The full POST /api/v1/vms/bulk-action response. */

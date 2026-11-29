@@ -1,4 +1,6 @@
 <script lang="ts">
+	import { getChromeContext } from '#lib/features/chrome/chrome.svelte.js';
+	import { announceEjectedIso } from '#lib/features/notifications/notifications.svelte.js';
 	/**
 	 * AdminVmsPage - the admin-wide machine collection: every PVMSS VM of
 	 * every pool, across every cluster, with the power actions the owner has
@@ -39,6 +41,7 @@
 
 	const store = getVmListContext();
 	const toast = getToastContext();
+	const chrome = getChromeContext();
 	const tray = getTaskTrayContext();
 	const ledger = getTaskOutcomeLedgerContext();
 	const powerActions = getPowerActionsContext();
@@ -113,6 +116,7 @@
 		powerActions.begin({ cluster: machine.cluster, vmid: machine.vmid, name: machine.name, action });
 		try {
 			const result = await store.rowAction(machine.cluster, machine.vmid, action);
+			if (result.ejected) announceEjectedIso(result.ejected, machine.name, toast, chrome.notifications);
 			if (result.ok) {
 				toast.success(successToast(action, machine.name));
 			} else {

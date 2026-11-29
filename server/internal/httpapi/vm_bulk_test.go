@@ -362,9 +362,10 @@ func TestVMBulk_NonOwnedTargetZeroClientCalls(t *testing.T) {
 	if calls := cluster.FakeCallsFor(103); len(calls) != 0 {
 		t.Errorf("fake calls for 103 (non-owned) = %d, want 0", len(calls))
 	}
-	// VM 101 is alice's - one fake client call (the start).
-	if calls := cluster.FakeCallsFor(101); len(calls) != 1 {
-		t.Errorf("fake calls for 101 (owned) = %d, want 1", len(calls))
+	// VM 101 is alice's - its last fake call is the start (its unapproved
+	// ISO is ejected first, see TestBulkAction_StartEjectsDisabledISOPerCluster).
+	if calls := cluster.FakeCallsFor(101); len(calls) == 0 || calls[len(calls)-1].Action != "start" {
+		t.Errorf("fake calls for 101 (owned) = %+v, want the start last", calls)
 	}
 }
 

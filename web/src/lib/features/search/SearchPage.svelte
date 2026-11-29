@@ -1,4 +1,6 @@
 <script lang="ts">
+	import { getChromeContext } from '#lib/features/chrome/chrome.svelte.js';
+	import { announceEjectedIso } from '#lib/features/notifications/notifications.svelte.js';
 	/**
 	 * SearchPage - a navigator table: one query field, one continuous list of
 	 * matching machines across clusters. The field keeps focus while ↑/↓ move
@@ -38,6 +40,7 @@
 
 	const store = getSearchContext();
 	const toast = getToastContext();
+	const chrome = getChromeContext();
 	const tray = getTaskTrayContext();
 	const ledger = getTaskOutcomeLedgerContext();
 	const powerActions = getPowerActionsContext();
@@ -143,6 +146,7 @@
 		powerActions.begin({ cluster: machine.cluster, vmid: machine.vmid, name: machine.name, action });
 		try {
 			const result = await store.rowAction(machine.cluster, machine.vmid, action);
+			if (result.ejected) announceEjectedIso(result.ejected, machine.name, toast, chrome.notifications);
 			if (result.ok) {
 				toast.success(successToast(action, machine.name));
 			} else {

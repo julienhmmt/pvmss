@@ -1,3 +1,4 @@
+import type { EjectedIso } from '#lib/features/vms/detail.svelte.js';
 import { getContext, setContext } from 'svelte';
 import { SvelteURLSearchParams } from 'svelte/reactivity';
 import { get, post, ApiRequestError } from '#lib/shared/api/client.js';
@@ -251,12 +252,13 @@ export class SearchStore {
 		const target: VmStatus = optimisticStatus(action);
 		this.#patchRowStatus(cluster, vmid, target);
 		try {
-			await post<{ status: string }>(`/api/v1/vms/${encodeURIComponent(cluster)}/${vmid}/actions`, { action });
+			const response = await post<{ status: string; ejectedIso?: EjectedIso }>(`/api/v1/vms/${encodeURIComponent(cluster)}/${vmid}/actions`, { action });
+			const ejected = response.ejectedIso;
 			const converged: boolean = await convergeBatch({ cluster, vmid }, target, (status) => {
 				this.#patchRowStatus(cluster, vmid, status);
 			});
-			if (!converged) return { ok: false, error: m['vms.detail.errorNotConverged']() };
-			return { ok: true };
+			if (!converged) return { ok: false, error: m['vms.detail.errorNotConverged'](), ejected };
+			return { ok: true, ejected };
 		} catch (err) {
 			this.#patchRowStatus(cluster, vmid, previousStatus);
 			return { ok: false, error: err instanceof ApiRequestError ? err.message : m['vms.detail.errorAction']() };
