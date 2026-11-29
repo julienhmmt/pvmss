@@ -47,9 +47,9 @@ describe('UserDashboardPage fleet list', () => {
 
 		const ordered = [...document.querySelectorAll('ul[data-testid="dashboard-fleet-list"] li')];
 		expect(ordered).toHaveLength(3);
-		expect(ordered[0].textContent).toContain('on-one');
-		expect(ordered[1].textContent).toContain('off-one');
-		expect(ordered[2].textContent).toContain('off-two');
+		expect(ordered[0]!.textContent).toContain('on-one');
+		expect(ordered[1]!.textContent).toContain('off-one');
+		expect(ordered[2]!.textContent).toContain('off-two');
 		expect(document.querySelectorAll('[data-testid="dashboard-fleet-vm-on"]')).toHaveLength(1);
 		expect(document.querySelectorAll('[data-testid="dashboard-fleet-vm-off"]')).toHaveLength(2);
 		
