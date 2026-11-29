@@ -1750,6 +1750,7 @@
 	"error.pageTitle": "Error {status} - PVMSS",
 	"shortcuts.title": "Keyboard shortcuts",
 	"shortcuts.focusSearch": "Focus search",
+	"shortcuts.createNew": "Create a new item (admin lists)",
 	"shortcuts.toggleHelp": "Toggle this help",
 	"shortcuts.closeDialog": "Close dialog",
 	"shortcuts.submitForm": "Submit form",

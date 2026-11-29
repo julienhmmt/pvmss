@@ -73,7 +73,7 @@
 
 <PageHeader cinematic title={m['admin.clusters.heading']()} eyebrow={m['chrome.adminNav.infrastructure']()} description={m['admin.clusters.description']()}>
 	{#snippet actions()}
-		<Button onclick={() => void openForm(null)}>{m['admin.clusters.addCluster']()}</Button>
+		<Button data-shortcut="new" onclick={() => void openForm(null)}>{m['admin.clusters.addCluster']()}</Button>
 	{/snippet}
 </PageHeader>
 

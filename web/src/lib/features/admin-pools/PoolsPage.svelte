@@ -179,7 +179,7 @@
 <PageHeader cinematic title={m['admin.pools.heading']()} eyebrow={m['chrome.adminNav.infrastructure']()} description={m['admin.pools.description']()}>
 	{#snippet actions()}
 		<ClusterSelector options={clusterOptions} value={cluster} onChange={onClusterChange} id="pools-cluster" />
-		<Button onclick={openCreate}>{m['admin.pools.newPool']()}</Button>
+		<Button data-shortcut="new" onclick={openCreate}>{m['admin.pools.newPool']()}</Button>
 	{/snippet}
 </PageHeader>
 

@@ -16,6 +16,7 @@
 	import AuthRequired from '#lib/features/auth/AuthRequired.svelte';
 	import { get, UNAUTHORIZED_EVENT } from '#lib/shared/api/client.js';
 	import { setLocaleContext } from '#lib/features/chrome/locale.svelte.js';
+	import { clickCreateShortcut } from '#lib/features/chrome/create-shortcut.js';
 	import { setThemeContext } from '#lib/features/chrome/theme.svelte.js';
 	import { setStatusContext } from '#lib/features/chrome/status.svelte.js';
 	import { setChromeContext } from '#lib/features/chrome/chrome.svelte.js';
@@ -189,6 +190,8 @@
 			event.preventDefault();
 			const searchInput = document.querySelector<HTMLInputElement>('input[type="search"], [data-search="true"]');
 			searchInput?.focus();
+		} else if (event.key === 'n') {
+			if (clickCreateShortcut()) event.preventDefault();
 		} else if (event.key === '?') {
 			event.preventDefault();
 			shortcutsOpen = true;

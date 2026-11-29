@@ -239,7 +239,7 @@
 		{:else}
 			<EmptyState title={m['admin.accounts.emptyTitle']()} description={m['admin.accounts.emptyBody']()}>
 				{#snippet actions()}
-					<Button onclick={openCreate}>{m['admin.accounts.newAccount']()}</Button>
+					<Button data-shortcut="new" onclick={openCreate}>{m['admin.accounts.newAccount']()}</Button>
 				{/snippet}
 			</EmptyState>
 		{/if}

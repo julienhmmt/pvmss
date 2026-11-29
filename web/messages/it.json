@@ -1750,6 +1750,7 @@
 	"error.pageTitle": "Errore {status} - PVMSS",
 	"shortcuts.title": "Scorciatoie da tastiera",
 	"shortcuts.focusSearch": "Vai alla ricerca",
+	"shortcuts.createNew": "Crea un nuovo elemento (elenchi admin)",
 	"shortcuts.toggleHelp": "Mostra/nascondi questo aiuto",
 	"shortcuts.closeDialog": "Chiudi la finestra",
 	"shortcuts.submitForm": "Invia il modulo",

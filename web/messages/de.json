@@ -1750,6 +1750,7 @@
 	"error.pageTitle": "Fehler {status} - PVMSS",
 	"shortcuts.title": "Tastenkürzel",
 	"shortcuts.focusSearch": "Suche fokussieren",
+	"shortcuts.createNew": "Neues Element anlegen (Admin-Listen)",
 	"shortcuts.toggleHelp": "Diese Hilfe ein-/ausblenden",
 	"shortcuts.closeDialog": "Dialog schließen",
 	"shortcuts.submitForm": "Formular absenden",

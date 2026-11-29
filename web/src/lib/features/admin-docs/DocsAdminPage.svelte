@@ -207,7 +207,7 @@
 
 <PageHeader cinematic title={m['docs.title']()} eyebrow={m['chrome.adminNav.system']()}>
 	{#snippet actions()}
-		<Button onclick={openCreate}>{m['docs.newPage']()}</Button>
+		<Button data-shortcut="new" onclick={openCreate}>{m['docs.newPage']()}</Button>
 	{/snippet}
 </PageHeader>
 

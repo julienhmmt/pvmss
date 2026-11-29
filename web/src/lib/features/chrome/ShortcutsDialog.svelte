@@ -17,6 +17,7 @@
 	const SHORTCUTS: ReadonlyArray<{ keys: string; label: () => string }> = [
 		{ keys: '⌘/Ctrl + K', label: () => m['shortcuts.palette']() },
 		{ keys: '/', label: () => m['shortcuts.focusSearch']() },
+		{ keys: 'N', label: () => m['shortcuts.createNew']() },
 		{ keys: '?', label: () => m['shortcuts.toggleHelp']() },
 		{ keys: 'Esc', label: () => m['shortcuts.closeDialog']() },
 		{ keys: '⌘/Ctrl + Enter', label: () => m['shortcuts.submitForm']() }
