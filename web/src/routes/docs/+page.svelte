@@ -10,7 +10,7 @@
 	import Alert from '#lib/shared/ui/Alert.svelte';
 	import PageHeader from '#lib/shared/ui/PageHeader.svelte';
 
-	// Help & guides (DESIGN.md §6.5): the seeded documentation as a stack of
+	// Help & guides (DESIGN.md §6.6): the seeded documentation as a stack of
 	// numbered accordions (first one open), each body fetched when opened,
 	// with a short "new to virtual machines?" aside. /docs/[id] stays the
 	// deep-linkable single page.

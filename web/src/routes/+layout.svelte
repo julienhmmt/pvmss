@@ -213,7 +213,7 @@
 			void goto(resolvePath('/setup'), { replaceState: true });
 		} else if (!status.required && !status.needsAdmin && isSetupPage) {
 			// Admins land on the dashboard, where the onboarding checklist picks up.
-			void goto(resolvePath(session.principal?.isAdmin ? '/admin' : '/'), { replaceState: true });
+			void goto(resolvePath(session.principal?.isAdmin ? '/admin' : '/dashboard'), { replaceState: true });
 		}
 	});
 
@@ -223,7 +223,7 @@
 		const principal = session.principal;
 		if (principal === null || !isLoginPage) return;
 		const next = safeNext(page.url.searchParams.get('next'));
-		void goto(next ?? resolvePath(principal.isAdmin ? '/admin' : '/'), { replaceState: true });
+		void goto(next ?? resolvePath(principal.isAdmin ? '/admin' : '/dashboard'), { replaceState: true });
 	});
 	let shortcutsOpen = $state(false);
 

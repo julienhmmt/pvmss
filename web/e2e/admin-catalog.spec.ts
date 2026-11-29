@@ -266,7 +266,7 @@ test.describe('T11 admin catalog', () => {
 
 		await page.goto('/admin/nodes');
 		// Signed in without admin rights: sent home, not to the sign-in form.
-		await expect(page).toHaveURL(/\/vms$/);
+		await expect(page).toHaveURL(/\/dashboard$/);
 
 		const direct = await page.request.get('/api/v1/admin/nodes?cluster=default');
 		expect(direct.status()).toBe(403);

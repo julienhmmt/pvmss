@@ -17,8 +17,8 @@ test.describe('T02 authentication', () => {
 		await page.locator('input[autocomplete="current-password"]').fill('pvmss-alice');
 		await page.locator('#login-cluster').selectOption('default');
 		await page.locator('button[type="submit"]').click();
-		// A signed-in pool user lands on the machine list (calm workspace).
-		await expect(page).toHaveURL(/\/vms$/);
+		// A signed-in pool user lands on their dashboard (calm workspace).
+		await expect(page).toHaveURL(/\/dashboard$/);
 
 		const me = await page.request.get('/api/v1/auth/me');
 		expect(me.status()).toBe(200);
@@ -115,7 +115,7 @@ test.describe('T02 authentication', () => {
 
 		// Signed in, /login is not a page: it sends the user on.
 		await page.goto('/login');
-		await expect(page).toHaveURL(/\/vms$/);
+		await expect(page).toHaveURL(/\/dashboard$/);
 	});
 
 	test('a failed sign-in moves focus to the error and links the fields to it', async ({ page }) => {
@@ -135,7 +135,7 @@ test.describe('T02 authentication', () => {
 		await page.locator('input[autocomplete="current-password"]').fill('pvmss-alice');
 		await page.locator('#login-cluster').selectOption('default');
 		await page.locator('button[type="submit"]').click();
-		await expect(page).toHaveURL(/\/vms$/);
+		await expect(page).toHaveURL(/\/dashboard$/);
 
 		// Let the landing page's own requests (list, notifications) settle, so the
 		// first 401 comes from the navigation below, not a request still in flight.

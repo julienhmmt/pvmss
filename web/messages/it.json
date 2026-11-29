@@ -2646,5 +2646,16 @@
 	"admin.tags.dangerZone": "Zona pericolosa",
 	"admin.tags.deleteKeepsVMs": "Rimuove il tag solo dal catalogo PVMSS. Le {count} VM che lo portano lo mantengono in Proxmox, ma gli utenti non possono più sceglierlo.",
 	"admin.tags.typeToConfirm": "Digita {name} per confermare",
-	"admin.tags.protectedNote": "Questo tag contrassegna le VM gestite da PVMSS e non può essere eliminato. Il colore resta modificabile."
+	"admin.tags.protectedNote": "Questo tag contrassegna le VM gestite da PVMSS e non può essere eliminato. Il colore resta modificabile.",
+	"dashboard.pageTitle": "Dashboard - PVMSS",
+	"dashboard.title": "Dashboard",
+	"dashboard.description": "Le tue macchine e la tua quota a colpo d'occhio.",
+	"dashboard.createMachine": "Crea una macchina",
+	"dashboard.createMachineHint": "Una nuova macchina dal catalogo",
+	"dashboard.quotaTitle": "Quota macchine",
+	"dashboard.quotaUnlimited": "Macchine illimitate",
+	"dashboard.fleetTitle": "Le tue macchine",
+	"dashboard.allMachines": "Vedi tutte le macchine",
+	"dashboard.pinnedTitle": "Macchine preferite",
+	"dashboard.allOff": "Tutte le tue macchine sono spente"
 }

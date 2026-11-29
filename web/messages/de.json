@@ -2646,5 +2646,16 @@
 	"admin.tags.dangerZone": "Gefahrenbereich",
 	"admin.tags.deleteKeepsVMs": "Entfernt den Tag nur aus dem PVMSS-Katalog. Die {count} VMs mit diesem Tag behalten ihn in Proxmox, aber Benutzer können ihn nicht mehr wählen.",
 	"admin.tags.typeToConfirm": "Zur Bestätigung {name} eingeben",
-	"admin.tags.protectedNote": "Dieser Tag kennzeichnet die von PVMSS verwalteten VMs und kann nicht gelöscht werden. Die Farbe lässt sich weiterhin ändern."
+	"admin.tags.protectedNote": "Dieser Tag kennzeichnet die von PVMSS verwalteten VMs und kann nicht gelöscht werden. Die Farbe lässt sich weiterhin ändern.",
+	"dashboard.pageTitle": "Dashboard - PVMSS",
+	"dashboard.title": "Dashboard",
+	"dashboard.description": "Ihre Maschinen und Ihr Kontingent auf einen Blick.",
+	"dashboard.createMachine": "Maschine erstellen",
+	"dashboard.createMachineHint": "Eine neue Maschine aus dem Katalog",
+	"dashboard.quotaTitle": "Maschinenkontingent",
+	"dashboard.quotaUnlimited": "Unbegrenzte Maschinen",
+	"dashboard.fleetTitle": "Ihre Maschinen",
+	"dashboard.allMachines": "Alle Maschinen anzeigen",
+	"dashboard.pinnedTitle": "Angepinnte Maschinen",
+	"dashboard.allOff": "Alle Ihre Maschinen sind ausgeschaltet"
 }

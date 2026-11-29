@@ -151,8 +151,9 @@ classes live in `app.css` as `pv-cinematic-*`; motion stops under
 
 **Application direction (chosen concept: "Calm workspace"):** the signed-in app
 is a single, quiet workspace - a fixed sidebar, a sidebar that also holds search and notifications, and one
-roomy content column. The machine list is the landing page, not a metrics
-dashboard. Creation is a single-page form with a live summary rail. The machine
+roomy content column. The dashboard is the landing page - a calm home of
+quick actions, fleet status and allowance, not a metrics grid. Creation is a
+single-page form with a live summary rail. The machine
 detail page is connection-first: state, SSH, and the browser console lead;
 configuration and activity follow. The user never has to understand Proxmox to
 get a usable machine.
@@ -309,9 +310,12 @@ chosen concept ("Calm workspace") fixes three structural decisions:
 1. **Sidebar-first navigation.** A fixed left rail carries the brand, primary
    navigation, a reassurance note, preferences, and the account link. It never
    collapses into a hamburger on desktop; it reflows to a top bar only on
-   narrow viewports.
-2. **The machine list is the landing page.** No metrics dashboard, no hero
-   tiles; the heading may use the light cinematic echo, never metrics. A signed-in user lands on their machines and acts from there.
+   narrow viewports. The brand is the way home: it links the admin dashboard
+   for admins, the user dashboard for pool users.
+2. **The dashboard is the landing page.** A calm home - quick actions, the
+   fleet's status breakdown, the allowance meter - never a metrics grid, no
+   hero tiles; the heading may use the light cinematic echo, never metrics. A
+   signed-in user lands there and acts; the machine list is one click away.
 3. **One roomy content column.** The page header (`PageHeader`) names the current
    location; below it, the content column holds one task at a time.
 
@@ -549,7 +553,7 @@ The machine list is the exception: it is a custom grid of `<ul>` rows, not a
 table, because a row is an identity block rather than a set of cells. It
 borrows the vocabulary (uppercase tracked header, tabular `.num` figures) but
 not the markup, so "one table pattern" describes every table in the app except
-the landing page.
+the machine list.
 
 - **Header:** sticky band on `--muted`, 11px uppercase with 0.04em tracking, a
   hairline under it.
@@ -669,7 +673,8 @@ The label always names the source ("Set by your administrator").
 - **Do** use skeleton loading states, not spinners in the middle of content.
 - **Do** use teaching empty states with actionable next steps.
 - **Do** respect `prefers-reduced-motion` on all animations.
-- **Do** make the machine list the signed-in landing page, not a dashboard.
+- **Do** make the dashboard the signed-in landing page - a calm one: quick
+  actions, fleet status, allowance; never a metrics grid.
 - **Do** put connection instructions (SSH + console) first on the detail page.
 - **Do** distinguish running, provisioning, failed, partial, and
   no-address states explicitly.
@@ -720,9 +725,39 @@ an **eyebrow** (tracked uppercase, muted), an **`<h1 id="page-heading">`**
 (focusable), and an optional **page description** (muted, max ~65ch). The
 primary action sits at the top-right of the heading row.
 
-### 6.1 My machines (`machines`)
+### 6.1 Dashboard (`dashboard`)
 
-The signed-in landing page. A readable list, not a metrics grid.
+The signed-in landing page. A calm home, not a metrics grid: what the user can
+do, what their machines are doing, and how much allowance is left.
+
+**Heading:** title "Dashboard", description "Your machines and allowance at a
+glance.", a refresh action at the top-right. The heading uses `PageHeader
+cinematic`.
+
+**Body, in priority order:**
+
+1. **Quick actions** - two cards: "Create a machine" (accent-tinted, links to
+   the create form) and the allowance card (used/allowed with the segmented
+   meter; unlimited pools read "Unlimited machines"; a full allowance embeds
+   the quota-request panel so the next step is in place).
+2. **Fleet status** - one card for the whole fleet: a summary strip (running /
+   paused / stopped counts, each a link to the machine list pre-filtered by
+   that status, plus "View all machines"), then the machine rows - powered-on
+   machines (running and paused, a paused badge on the latter) first, stopped
+   machines appended below greyed to a deactivated look. When every machine is
+   off, a line says so above the grey rows.
+3. **Pinned machines** (only when the user has pinned any) - rows with a
+   status dot, name and node, each linking to the machine detail.
+4. **Zero machines** - the page becomes the first-run card shared with the
+   machine list: what you can have, create your first machine, open the guide.
+
+Data: one request to the machine list endpoint (the quota rides in its
+response); pinned machines are read from the per-browser pins. The dashboard
+has no aggregate endpoint of its own.
+
+### 6.2 My machines (`machines`)
+
+A readable list, not a metrics grid.
 
 **Heading:** eyebrow "YOUR WORKSPACE", title "My machines", description "A place
 for your projects. Everything you need, nothing you don't." Primary action:
@@ -790,7 +825,7 @@ for your projects. Everything you need, nothing you don't." Primary action:
    "A little help, if you need it.", one line of body, and a "Open the guide"
    text button. Never a banner; never above the list.
 
-### 6.2 Create a machine (`create`)
+### 6.3 Create a machine (`create`)
 
 A **single-page form** with a **live summary rail**. No multi-step wizard in the
 chosen concept - all sections are visible at once, the summary updates live, and
@@ -858,7 +893,7 @@ and the controls):
   focus.
 - Entered values are preserved across recoverable errors.
 
-### 6.3 Machine detail (`detail`)
+### 6.4 Machine detail (`detail`)
 
 **Connection-first.** The page answers "is it ready, and how do I connect?"
 before anything else.
@@ -938,7 +973,7 @@ panel):
   prompt input (`user@name:~$`) with a "Send" button.
 - Footer: "This is a design demonstration, not a real terminal. Try 'help'."
 
-### 6.4 Activity (`activity`)
+### 6.5 Activity (`activity`)
 
 **Heading:** eyebrow "NOTHING LOST IN THE BACKGROUND", title "Activity",
 description "Know what's happening, even after you leave a page." A "This demo
@@ -953,7 +988,7 @@ session" label at the right.
   message + time), each linking to the relevant detail. Empty state: "All quiet
   for now." with a "Go to my machines" link.
 
-### 6.5 Help & guides (`help`)
+### 6.6 Help & guides (`help`)
 
 **Heading:** eyebrow "A LITTLE GUIDANCE", title "You don't need to know
 Proxmox.", description "Start here. The infrastructure details can wait."
@@ -968,7 +1003,7 @@ Proxmox.", description "Start here. The infrastructure details can wait."
 - **Aside** - a muted card: "New to virtual machines?" with a short
   explanation and a bulleted list of concepts.
 
-### 6.6 Account (`account`)
+### 6.7 Account (`account`)
 
 **Heading:** eyebrow "YOUR PREFERENCES", title "Your account", description "A
 workspace that feels comfortable to use."
@@ -985,7 +1020,7 @@ workspace that feels comfortable to use."
   outside this prototype." (In production this is where the password change
   lives - see `/profile`; personal API tokens were removed.)
 
-### 6.7 Public pages (`/` and `/about`)
+### 6.8 Public pages (`/` and `/about`)
 
 Outside the workspace: the anonymous layout (slim header, no sidebar) and the
 only screens without the eyebrow + `PageHeader` pattern. Each opens on its own

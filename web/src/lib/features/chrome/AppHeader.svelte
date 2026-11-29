@@ -14,6 +14,7 @@
 	import SearchIcon from '#lib/shared/ui/icons/SearchIcon.svelte';
 	import Logo from '#lib/shared/ui/Logo.svelte';
 	import { m } from '#lib/paraglide/messages.js';
+	import { resolve } from '$app/paths';
 	import { afterNavigate } from '$app/navigation';
 	import { getSessionContext } from '#lib/features/auth/session.svelte.js';
 	import { fetchMyQuotaRequest } from '#lib/features/quota-requests/quota-requests.js';
@@ -77,7 +78,14 @@
 		<MenuIcon />
 	</button>
 
-	<Logo class="text-foreground" />
+	<a
+		href={session.isAdmin ? resolve('/admin') : resolve('/dashboard')}
+		aria-label={m['chrome.sidebar.brand']()}
+		class="rounded-lg focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+		data-testid="header-home-link"
+	>
+		<Logo class="text-foreground" />
+	</a>
 
 	<div class="flex-1"></div>
 	{#if notifications}

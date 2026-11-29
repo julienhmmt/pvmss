@@ -20,7 +20,7 @@
 	import Skeleton from '#lib/shared/ui/Skeleton.svelte';
 	import RadioCard from '#lib/shared/ui/RadioCard.svelte';
 
-	// Simple mode, Calm workspace layout (DESIGN.md §6.2): a single-page form
+	// Simple mode, Calm workspace layout (DESIGN.md §6.3): a single-page form
 	// with every section visible and a live, sticky summary rail that holds
 	// the submit button. The state model is the create store, unchanged:
 	// pick a starting point (profile, approved template or cloud image), a
@@ -112,7 +112,7 @@
 			(form.simpleSource === 'template' ? !templateError : !profileError)
 	);
 
-	// DESIGN.md §6.2: never render red field errors on initial mount; reveal
+	// DESIGN.md §6.3: never render red field errors on initial mount; reveal
 	// them on blur/change or after a submit attempt, and focus the first
 	// offending field on an invalid submit.
 	let submitted = $state(false);

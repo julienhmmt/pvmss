@@ -12,14 +12,13 @@
 
 	const session = getSessionContext();
 
-	// Signed-in users never land on the pitch: admins go to their dashboard,
-	// pool users to their machines - the list is the workspace landing page
-	// (DESIGN.md §5, "The machine list is the landing page").
+	// Signed-in users never land on the pitch: admins go to the admin
+	// dashboard, pool users to their dashboard - the workspace landing page.
 	onMount(() => {
 		if (session.principal?.isAdmin) {
 			void goto(resolve('/admin'));
 		} else if (session.principal) {
-			void goto(resolve('/vms'), { replace: true });
+			void goto(resolve('/dashboard'), { replace: true });
 		}
 	});
 </script>

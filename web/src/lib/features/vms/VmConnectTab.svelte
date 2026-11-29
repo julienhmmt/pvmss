@@ -1,7 +1,7 @@
 <script lang="ts">
 	/**
 	 * VmConnectTab - the connect section of the detail Overview tab (DESIGN.md
-	 * §6.3). It answers "how do I get in?": an SSH command built from the
+	 * §6.4). It answers "how do I get in?": an SSH command built from the
 	 * address the guest agent reports, or an honest "not available yet", and
 	 * the browser console as the in-browser alternative. An address is never
 	 * guessed and the SSH section only renders when the machine is running

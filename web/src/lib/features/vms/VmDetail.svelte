@@ -70,7 +70,7 @@
 	const toast = getToastContext();
 	const chrome = getChromeContext();
 
-	// Flat detail tabs (DESIGN.md §6.3): Overview answers "is it ready, and how
+	// Flat detail tabs (DESIGN.md §6.4): Overview answers "is it ready, and how
 	// do I connect?"; the rest are one panel each. The active tab is local
 	// state mirrored into the URL via replaceState (shallow, no navigation):
 	// deep links (?tab=) and reloads land on the right panel, and the switch

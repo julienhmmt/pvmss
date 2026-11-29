@@ -42,7 +42,7 @@
 		});
 	});
 
-	// Blocked states replace the form (DESIGN.md §6.2): nothing to offer
+	// Blocked states replace the form (DESIGN.md §6.3): nothing to offer
 	// yet, the allowance is used up, or the catalog could not be loaded.
 	const catalog = $derived(form.catalog);
 	const unavailable = $derived(form.catalogError !== null && catalog === null);

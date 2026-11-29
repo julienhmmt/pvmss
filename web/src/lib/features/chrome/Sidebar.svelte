@@ -228,7 +228,16 @@
 >
 	<div class="flex flex-col gap-2 px-3 pt-5">
 		<div class="flex items-center justify-between gap-2 px-2">
-			<Logo />
+			<!-- The brand is the way home: admins to their dashboard, pool users to theirs. -->
+			<a
+				href={session.isAdmin ? resolve('/admin') : resolve('/dashboard')}
+				aria-label={m['chrome.sidebar.brand']()}
+				class="rounded-lg focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+				onclick={closeDrawer}
+				data-testid="sidebar-home-link"
+			>
+				<Logo />
+			</a>
 			{#if chrome.notifications}<NotificationBell state={chrome.notifications} />{/if}
 		</div>
 		{#if session.principal?.clusterDisplayName || session.principal?.cluster}

@@ -2,7 +2,7 @@
 	import Pagination from '#lib/shared/ui/Pagination.svelte';
 	import { createPagination } from '#lib/shared/ui/list-pager.svelte.js';
 	/**
-	 * Activity (DESIGN.md §6.4): what is running right now, and what happened
+	 * Activity (DESIGN.md §6.5): what is running right now, and what happened
 	 * recently, across the user's machines. "In progress" reads the task tray
 	 * (creations, snapshot work) and the power-action registry (starts,
 	 * shutdowns); "Recent updates" is the merged audit trail of the user's

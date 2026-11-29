@@ -23,6 +23,7 @@ export function navigationItems(isAdmin: boolean): PaletteItem[] {
 	const account = page(resolve('/profile'), m['account.heading']());
 	if (!isAdmin) {
 		return [
+			page(resolve('/dashboard'), m['dashboard.title']()),
 			page(resolve('/vms'), m['chrome.sidebar.navMyMachines']()),
 			page(resolve('/vms/create'), m['vms.create.heading']()),
 			page(resolve('/activity'), m['chrome.sidebar.navActivity']()),

@@ -1,7 +1,7 @@
 <script lang="ts">
 	/**
 	 * VmStateBanners - the notices above the detail tabs, in the priority
-	 * order of DESIGN.md §6.3: the inline shutdown confirmation, then the
+	 * order of DESIGN.md §6.4: the inline shutdown confirmation, then the
 	 * provisioning panel, then failed / partial, then the busy notice. They
 	 * are inline, never modal. At most one state banner shows at a time; the
 	 * shutdown confirmation can sit above it.

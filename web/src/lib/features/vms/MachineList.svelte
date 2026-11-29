@@ -2,7 +2,7 @@
 	import { getChromeContext } from '#lib/features/chrome/chrome.svelte.js';
 	import { announceEjectedIso } from '#lib/features/notifications/notifications.svelte.js';
 	/**
-	 * MachineList - the Calm workspace machine collection (DESIGN.md §6.1).
+	 * MachineList - the Calm workspace machine collection (DESIGN.md §6.2).
 	 * A readable card-row list, not a table: each row is identity (OS mark,
 	 * name, subtitle), resources, a 7-state status pill and one labelled
 	 * action, with a muted hint line when the state needs explaining. The
