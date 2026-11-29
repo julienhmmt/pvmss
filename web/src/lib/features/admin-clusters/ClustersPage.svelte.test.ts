@@ -26,6 +26,13 @@ const cluster: AdminCluster = {
 	vmCount: 18,
 };
 
+// Edit and Remove live in the row overflow menu; open it, then return the item.
+async function openRowItem(action: 'edit' | 'remove'): Promise<HTMLButtonElement | null> {
+	document.querySelector<HTMLButtonElement>('[data-testid="cluster-more-secondary"]')!.click();
+	await tick();
+	return document.querySelector<HTMLButtonElement>(`[data-testid="cluster-${action}-secondary"]`);
+}
+
 describe('ClustersPage remove confirmation', () => {
 	beforeAll(() => setLocale('en', { reload: false }));
 	afterEach(() => {
@@ -42,7 +49,7 @@ describe('ClustersPage remove confirmation', () => {
 		mount(ClustersPage, { target: document.body, props: { store } });
 		await tick();
 
-		const removeButton = document.querySelector<HTMLButtonElement>('button[aria-label="Remove secondary"]');
+		const removeButton = await openRowItem('remove');
 		expect(removeButton).not.toBeNull();
 		removeButton!.click();
 		await tick();
@@ -86,7 +93,7 @@ describe('ClustersPage remove confirmation', () => {
 		mount(ClustersPage, { target: document.body, props: { store } });
 		await tick();
 
-		document.querySelector<HTMLButtonElement>('button[aria-label="Edit secondary"]')!.click();
+		(await openRowItem('edit'))!.click();
 		await tick();
 		document.querySelector<HTMLFormElement>('form')!.requestSubmit();
 		await tick();
@@ -101,7 +108,7 @@ describe('ClustersPage remove confirmation', () => {
 		mount(ClustersPage, { target: document.body, props: { store } });
 		await tick();
 
-		document.querySelector<HTMLButtonElement>('button[aria-label="Remove secondary"]')!.click();
+		(await openRowItem('remove'))!.click();
 		await tick();
 
 		const cancel = [...document.querySelectorAll<HTMLButtonElement>('dialog button')].find(

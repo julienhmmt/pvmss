@@ -1084,6 +1084,7 @@
 	"admin.clusters.testLabel": "Testa {name}",
 	"admin.clusters.editLabel": "Modifica {name}",
 	"admin.clusters.removeLabel": "Rimuovi {name}",
+	"admin.clusters.moreLabel": "Altre azioni per {name}",
 	"admin.clusters.removeTitle": "Rimuovere il cluster “{name}”?",
 	"admin.clusters.removeConfirm": "Il cluster viene rimosso da PVMSS. Le macchine virtuali sul cluster non vengono eliminate. Non è possibile annullare.",
 	"admin.clusters.unreachableHint": "Il cluster non è attualmente raggiungibile. Verifica URL, token e rete, poi esegui Testa.",

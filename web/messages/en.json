@@ -1084,6 +1084,7 @@
 	"admin.clusters.testLabel": "Test {name}",
 	"admin.clusters.editLabel": "Edit {name}",
 	"admin.clusters.removeLabel": "Remove {name}",
+	"admin.clusters.moreLabel": "More actions for {name}",
 	"admin.clusters.removeTitle": "Remove cluster \"{name}\"?",
 	"admin.clusters.removeConfirm": "The cluster is removed from PVMSS. Virtual machines on the cluster are not deleted. This cannot be undone.",
 	"admin.clusters.unreachableHint": "The cluster is currently not reachable. Check the URL, token, and network, then run Test.",
