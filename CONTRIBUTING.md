@@ -43,10 +43,12 @@ If you'd like to contribute, here's how:
   once. Details in [docs/tls.md](docs/tls.md).
 - `make proxy-e2e` checks the VNC console WebSocket through each proxy
   (Playwright, fake cluster source, its own database).
-- `make web-e2e-install` installs Chromium once. `make web-e2e` then runs the
-  full Playwright suite locally against the fake cluster; `make web-e2e-pve`
-  runs a read-only smoke test against the real Proxmox endpoint configured in
-  `.env`. Neither suite runs in CI.
+- `make web-e2e` runs the full Playwright suite in Docker against the fake
+  cluster. No browser is installed on the host; the first run downloads the
+  pinned Playwright image and browser artifacts stay in Docker. The host-run
+  suites are `make web-e2e-pve` (read-only smoke against the real Proxmox
+  endpoint configured in `.env`), `make proxy-e2e`, and the `make web-e2e-host`
+  fallback; those need `make web-e2e-install` once. No e2e suite runs in CI.
 - `make sonar` scans `pvmss-server` and `pvmss-web` into the shared local
   SonarQube (`~/git/gh/sonarqube`); results at `http://localhost:9000/projects`,
   stop it with `make sonar-down`.

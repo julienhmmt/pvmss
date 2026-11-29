@@ -1,0 +1,19 @@
+# Browser binaries and their OS dependencies come from this image. Keep the
+# image tag aligned with @playwright/test in package.json.
+ARG PLAYWRIGHT_VERSION=1.65.1
+FROM mcr.microsoft.com/playwright:v${PLAYWRIGHT_VERSION}-noble
+ARG PLAYWRIGHT_VERSION
+
+WORKDIR /e2e
+
+ENV PLAYWRIGHT_BROWSERS_PATH=/ms-playwright
+
+# --ignore-scripts prevents npm from downloading a second browser copy.
+RUN npm install --no-save --ignore-scripts \
+	@playwright/test@${PLAYWRIGHT_VERSION} \
+	@axe-core/playwright@4.10.2
+
+COPY web/playwright.config.ts ./
+COPY web/e2e ./e2e
+
+CMD ["npx", "playwright", "test", "--config=playwright.config.ts"]

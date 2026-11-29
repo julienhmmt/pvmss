@@ -180,7 +180,7 @@ test.describe('T11 admin catalog', () => {
 
 		await signInAlice(page.request);
 		await page.goto('/vms/create');
-		// The create page remembers the Simple mode picked above, so no chooser this time.
+		await page.getByRole('button', { name: /Simple/ }).click();
 		await expect(page.getByRole('radio').first()).toBeVisible();
 		await expect(page.getByRole('radio', { name: /XLarge/ })).toHaveCount(0);
 

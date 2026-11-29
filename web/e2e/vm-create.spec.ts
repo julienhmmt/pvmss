@@ -202,9 +202,11 @@ test.describe('T06 VM creation', () => {
 
 		await page.reload();
 
-		// Nothing is persisted, so the reload comes back empty.
+		// Nothing is persisted: the reload returns to the chooser, and re-entering
+		// detailed mode starts with an empty form.
 		await expect(page.getByText(/Draft saved|will be restored/)).toHaveCount(0);
-		// The chosen mode is remembered, so the reload lands back in the detailed wizard.
+		await expect(page.getByRole('button', { name: /Detailed/ })).toBeVisible();
+		await page.getByRole('button', { name: /Detailed/ }).click();
 		await expect(page.getByLabel('Name')).toHaveValue('');
 	});
 

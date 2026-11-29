@@ -15,6 +15,7 @@ WEB_DIR      := web
 
 # Dev Docker Compose (shortcut to avoid repeating -f ...)
 COMPOSE_DEV  := docker compose -f docker-compose.dev.yml --profile oidc
+COMPOSE_E2E  := docker compose -f docker-compose.e2e.yml
 
 # Go test variables - overridable on the command line:
 #   make test-offline GO_TEST_FLAGS=-v                 # verbose (replaces test-offline-verbose)
@@ -42,7 +43,7 @@ PVMSS_TAG ?= latest
         server-lint server-fmt server-vet server-test server-go-update \
         server-deps-update server-update server-reset \
         web-install web-deps-update web-lint web-lint-fix web-check web-test \
-        web-e2e-install web-e2e web-e2e-pve \
+        web-e2e-install web-e2e web-e2e-host web-e2e-pve \
         lint \
         sonar sonar-up sonar-down sonar-coverage sonar-lint sonar-scan sonar-scan-server sonar-scan-web sonar-query
 
@@ -261,12 +262,20 @@ web-test: ## Run web/ unit tests (vitest)
 	cd $(WEB_DIR) && bun run test
 	@echo "$(GREEN)✓ Web tests done$(NC)"
 
-web-e2e-install: ## Install Playwright Chromium for local e2e (run once)
+web-e2e-install: ## Install Playwright Chromium for host-run e2e suites (run once)
 	@echo "$(BLUE)Installing Playwright Chromium...$(NC)"
 	cd $(WEB_DIR) && bun run test:e2e:install
 	@echo "$(GREEN)✓ Playwright Chromium installed$(NC)"
 
-web-e2e: ## Run the full e2e suite locally against the fake cluster (mock)
+web-e2e: ## Run the full e2e suite in Docker against the fake cluster (mock)
+	@echo "$(BLUE)Running Playwright e2e in Docker...$(NC)"
+	@mkdir -p tmp/e2e-docker/test-results tmp/e2e-docker/playwright-report
+	@$(COMPOSE_E2E) up --build --force-recreate --abort-on-container-exit --exit-code-from playwright; \
+	status=$$?; \
+	$(COMPOSE_E2E) down --volumes --remove-orphans >/dev/null; \
+	exit $$status
+
+web-e2e-host: ## Run the full e2e suite with host-local Chromium (fallback)
 	@[ -d $(WEB_DIR)/node_modules ] || $(MAKE) web-install
 	cd $(WEB_DIR) && bun run test:e2e
 

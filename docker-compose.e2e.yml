@@ -1,0 +1,38 @@
+name: pvmss-e2e
+
+services:
+  app:
+    build:
+      context: .
+      dockerfile: Dockerfile
+    expose:
+      - "50000"
+    environment:
+      PVMSS_PORT: "50000"
+      PVMSS_CLUSTER_SOURCE: "fake"
+      LOG_LEVEL: "info"
+      LOG_FORMAT: "json"
+      LOG_OUTPUT: "stdout"
+      SESSION_SECRET: "e2e-session-secret-with-at-least-thirty-two-bytes"
+      PVMSS_COOKIE_SECURE: "false"
+      PVMSS_RATE_LIMIT_MAX: "100000"
+      PVMSS_INVENTORY_MANUAL_REFRESH_MIN_INTERVAL: "2s"
+      # bcrypt hash of "pvmss-e2e-admin" (bcrypt.MinCost), escaped for Compose.
+      ADMIN_PASSWORD_HASH: "$$2a$$04$$W8Da6bYNWJPztehxCYwifOoPpt0GfHtyMKGBtgy2PWkcCI7In6nee"
+    restart: "no"
+
+  playwright:
+    build:
+      context: .
+      dockerfile: web/Dockerfile.e2e
+    depends_on:
+      - app
+    network_mode: "service:app"
+    environment:
+      PVMSS_E2E_BASE_URL: "http://127.0.0.1:50000"
+    volumes:
+      - ./web/e2e:/e2e/e2e:ro
+      - ./web/playwright.config.ts:/e2e/playwright.config.ts:ro
+      - ./tmp/e2e-docker/test-results:/e2e/test-results
+      - ./tmp/e2e-docker/playwright-report:/e2e/playwright-report
+    restart: "no"
