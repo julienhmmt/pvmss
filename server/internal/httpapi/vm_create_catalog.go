@@ -122,7 +122,20 @@ func buildCatalogDTO(clusterName string, data catalogData) catalogDTO {
 		Profiles:         mapCatalogSlice(data.profiles, catalogProfileView),
 		Templates:        mapCatalogSlice(data.proxmoxTemplates, catalogTemplateView),
 		Tags:             catalogTagDTOs(data.tags),
+		BusSlots:         busSlotCounts(),
 	}
+}
+
+// busSlotCounts exposes the per-bus disk capacity for the create wizard as
+// string keys, mirroring vm.BusCapacity so the UI and the server check the
+// same slots.
+func busSlotCounts() map[string]int {
+	slots := make(map[string]int, len(vm.BusCapacity()))
+	for bus, capacity := range vm.BusCapacity() {
+		slots[string(bus)] = capacity
+	}
+
+	return slots
 }
 
 // mapCatalogSlice converts each item with viewOf - the catalog DTO mappers
@@ -303,7 +316,7 @@ func (h *VMCreate) attachLimits(ctx context.Context, dto *catalogDTO, clusterNam
 
 	dto.Gabarit = &catalogGabaritDTO{
 		MaxSockets: gabarit.MaxSockets, MaxCores: gabarit.MaxCores, MaxMemoryMB: gabarit.MaxMemoryMB,
-		MaxDiskPerVMGB: gabarit.MaxDiskPerVMGB, MaxNetworkCards: gabarit.MaxNetworkCards,
+		MaxDiskPerVMGB: gabarit.MaxDiskPerVMGB, MaxDisksPerVM: gabarit.MaxDisksPerVM, MaxNetworkCards: gabarit.MaxNetworkCards,
 		MaxSnapshots: gabarit.MaxSnapshots, IsolationVLANTag: gabarit.IsolationVLANTag,
 	}
 

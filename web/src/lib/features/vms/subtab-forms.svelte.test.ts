@@ -63,6 +63,7 @@ function sampleHardwareOptions(): HardwareOptions {
 			maxCores: 8,
 			maxMemoryMB: 16384,
 			maxDiskPerVMGB: 100,
+			maxDisksPerVM: 1,
 			maxNetworkCards: 4,
 			remainingBusSlots: { scsi: 3, virtio: 0, sata: 2, ide: 1 }
 		}

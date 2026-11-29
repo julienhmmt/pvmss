@@ -356,3 +356,43 @@ func TestDiskOperations_LimitIsPerVMTotal(t *testing.T) {
 		})
 	}
 }
+
+// The gabarit's MaxDisksPerVM caps the VM's total disk count, boot disk
+// included, so the detail page cannot bypass the creation-time cap.
+//
+//nolint:paralleltest // fake dataset is shared
+func TestDiskOperations_DiskCountCap(t *testing.T) {
+	t.Cleanup(cluster.ResetFake)
+
+	disks := []cluster.Disk{
+		{Key: testBootDiskKey, Bus: cluster.DiskBusSCSI, BusIndex: 0, Storage: testDiskStorage, SizeGB: 30},
+		{Key: "scsi1", Bus: cluster.DiskBusSCSI, BusIndex: 1, Storage: testDiskStorage, SizeGB: 10},
+	}
+
+	tests := []struct {
+		name    string
+		cap     int
+		wantErr error
+	}{
+		{name: "at cap refused", cap: 2, wantErr: policy.ErrGabaritExceeded},
+		{name: "below cap allowed", cap: 3, wantErr: nil},
+		{name: "zero cap unlimited", cap: 0, wantErr: nil},
+	}
+
+	for _, test := range tests {
+		t.Run(test.name, func(t *testing.T) {
+			cluster.ResetFake()
+
+			gabarit := policy.DefaultGabarit()
+			gabarit.MaxDisksPerVM = test.cap
+
+			deps := diskDependencies(diskIndexWithDisks(t, 101, disks), auth.Identity{Username: cluster.FakeUserAlice, Pool: cluster.FakePoolAlice}, 101)
+			deps.Gabarit = gabarit
+
+			_, err := vm.AddDisk(context.Background(), deps, cluster.DiskBusSCSI, testDiskStorage, 10)
+			if !errors.Is(err, test.wantErr) {
+				t.Fatalf("err = %v, want %v", err, test.wantErr)
+			}
+		})
+	}
+}

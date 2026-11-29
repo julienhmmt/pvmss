@@ -198,16 +198,18 @@ func buildCreateSpec(actor auth.Identity, req CreateRequest, plan createPlan, vm
 	}
 
 	spec := cluster.VMSpec{
-		VMID:             vmid,
-		Node:             plan.node,
-		Name:             req.Name,
-		OSType:           req.OSType,
-		Pool:             actor.Pool,
-		Tags:             tags,
-		Sockets:          plan.sockets,
-		CPUCores:         plan.cpuCores,
-		MemoryMB:         plan.memoryMB,
-		Disk:             cluster.DiskSpec{Storage: plan.storage, SizeGB: plan.diskGB, Bus: plan.bus},
+		VMID:     vmid,
+		Node:     plan.node,
+		Name:     req.Name,
+		OSType:   req.OSType,
+		Pool:     actor.Pool,
+		Tags:     tags,
+		Sockets:  plan.sockets,
+		CPUCores: plan.cpuCores,
+		MemoryMB: plan.memoryMB,
+		Disks: []cluster.DiskSpec{
+			{Storage: plan.storage, SizeGB: plan.diskGB, Bus: plan.bus},
+		},
 		Network:          cluster.NetworkSpec(nics),
 		BIOS:             bios,
 		TPM:              plan.tpm,

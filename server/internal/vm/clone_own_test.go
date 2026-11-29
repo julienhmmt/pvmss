@@ -268,6 +268,28 @@ func TestCloneOwn_GateGabarit(t *testing.T) {
 	}
 }
 
+// Gate: the VM's total disk count (boot + data disks) is checked against the
+// gabarit's MaxDisksPerVM, so a multi-disk source cannot slip past the cap.
+//
+//nolint:paralleltest // serial: shared fake VM and database fixtures
+func TestCloneOwn_GateDiskCount(t *testing.T) {
+	fixture := newCloneFixture(t)
+
+	gabarit := policy.DefaultGabarit()
+	gabarit.MaxDisksPerVM = 1
+
+	if err := fixture.service.SetPolicy(context.Background(), testClusterName, gabarit, 100); err != nil {
+		t.Fatalf("SetPolicy: %v", err)
+	}
+
+	err := fixture.cloneMutatedSource(t, func(source *cluster.VM) {
+		source.Disks = append(source.Disks, cluster.Disk{Key: "virtio0", Bus: cluster.DiskBusVirtio, Storage: source.Disks[0].Storage, SizeGB: 5})
+	}, fixture.deps())
+	if !errors.Is(err, policy.ErrGabaritExceeded) {
+		t.Fatalf("disk count ceiling: err = %v, want ErrGabaritExceeded", err)
+	}
+}
+
 // Gate: a target storage without room for the full copy is refused.
 //
 //nolint:paralleltest // serial: shared fake VM and database fixtures

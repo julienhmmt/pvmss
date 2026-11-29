@@ -13,7 +13,7 @@ describe('AdminPolicyStore', () => {
 	it('loads the server policy without local ceilings', async () => {
 		const policy = {
 			cluster: 'default',
-			gabarit: { maxSockets: 4, maxCores: 8, maxMemoryMB: 16384, maxDiskPerVmGb: 500, maxNetworkCards: 4, maxSnapshots: 5, isolationVlanTag: 0, vmidMin: 0, vmidMax: 0 },
+			gabarit: { maxSockets: 4, maxCores: 8, maxMemoryMB: 16384, maxDiskPerVmGb: 500, maxDisksPerVm: 1, maxNetworkCards: 4, maxSnapshots: 5, isolationVlanTag: 0, vmidMin: 0, vmidMax: 0 },
 			quota: { maxVmPerUser: -1 }
 		};
 		vi.stubGlobal('fetch', vi.fn().mockImplementation(() => jsonResponse(200, policy)));
@@ -25,7 +25,7 @@ describe('AdminPolicyStore', () => {
 	it('saves a partial policy and reconciles the full server response', async () => {
 		const response = {
 			cluster: 'default',
-			gabarit: { maxSockets: 4, maxCores: 8, maxMemoryMB: 16384, maxDiskPerVmGb: 10, maxNetworkCards: 4, maxSnapshots: 5, isolationVlanTag: 0, vmidMin: 0, vmidMax: 0 },
+			gabarit: { maxSockets: 4, maxCores: 8, maxMemoryMB: 16384, maxDiskPerVmGb: 10, maxDisksPerVm: 1, maxNetworkCards: 4, maxSnapshots: 5, isolationVlanTag: 0, vmidMin: 0, vmidMax: 0 },
 			quota: { maxVmPerUser: 1 }
 		};
 		const fetchMock = vi.fn().mockResolvedValue(jsonResponse(200, response));
@@ -51,7 +51,7 @@ describe('AdminPolicyStore quota overrides', () => {
 	it('loads the selected cluster overrides after the policy', async () => {
 		const policy = {
 			cluster: 'pve',
-			gabarit: { maxSockets: 4, maxCores: 8, maxMemoryMB: 16384, maxDiskPerVmGb: 500, maxNetworkCards: 4, maxSnapshots: 5, isolationVlanTag: 0, vmidMin: 0, vmidMax: 0 },
+			gabarit: { maxSockets: 4, maxCores: 8, maxMemoryMB: 16384, maxDiskPerVmGb: 500, maxDisksPerVm: 0, maxNetworkCards: 4, maxSnapshots: 5, isolationVlanTag: 0, vmidMin: 0, vmidMax: 0 },
 			quota: { maxVmPerUser: 3 }
 		};
 		const overrides = [{ cluster: 'pve', pool: 'lab', maxVms: 12, updatedBy: 'admin', updatedAt: '2026-11-01T00:00:00Z' }];
@@ -73,7 +73,7 @@ describe('AdminPolicyStore quota overrides', () => {
 	it('keeps the policy when the overrides request fails', async () => {
 		const policy = {
 			cluster: 'pve',
-			gabarit: { maxSockets: 4, maxCores: 8, maxMemoryMB: 16384, maxDiskPerVmGb: 500, maxNetworkCards: 4, maxSnapshots: 5, isolationVlanTag: 0, vmidMin: 0, vmidMax: 0 },
+			gabarit: { maxSockets: 4, maxCores: 8, maxMemoryMB: 16384, maxDiskPerVmGb: 500, maxDisksPerVm: 0, maxNetworkCards: 4, maxSnapshots: 5, isolationVlanTag: 0, vmidMin: 0, vmidMax: 0 },
 			quota: { maxVmPerUser: 3 }
 		};
 		const fetchMock = vi
@@ -96,7 +96,7 @@ describe('AdminPolicyStore quota overrides', () => {
 describe('policy export file', () => {
 	const policy = {
 		cluster: 'pve',
-		gabarit: { maxSockets: 4, maxCores: 8, maxMemoryMB: 16384, maxDiskPerVmGb: 500, maxNetworkCards: 4, maxSnapshots: 5, isolationVlanTag: 0, vmidMin: 0, vmidMax: 0, leaseDays: 0 },
+		gabarit: { maxSockets: 4, maxCores: 8, maxMemoryMB: 16384, maxDiskPerVmGb: 500, maxDisksPerVm: 1, maxNetworkCards: 4, maxSnapshots: 5, isolationVlanTag: 0, vmidMin: 0, vmidMax: 0, leaseDays: 0 },
 		quota: { maxVmPerUser: 3 }
 	};
 
@@ -122,7 +122,7 @@ describe('AdminPolicyStore.importPolicy', () => {
 
 	const policy = {
 		cluster: 'pve',
-		gabarit: { maxSockets: 4, maxCores: 8, maxMemoryMB: 16384, maxDiskPerVmGb: 500, maxNetworkCards: 4, maxSnapshots: 5, isolationVlanTag: 0, vmidMin: 0, vmidMax: 0, leaseDays: 0 },
+		gabarit: { maxSockets: 4, maxCores: 8, maxMemoryMB: 16384, maxDiskPerVmGb: 500, maxDisksPerVm: 1, maxNetworkCards: 4, maxSnapshots: 5, isolationVlanTag: 0, vmidMin: 0, vmidMax: 0, leaseDays: 0 },
 		quota: { maxVmPerUser: 3 }
 	};
 

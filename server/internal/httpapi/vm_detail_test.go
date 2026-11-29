@@ -999,6 +999,9 @@ func TestVMDetail_HardwareOptions(t *testing.T) {
 		Storages []struct {
 			Storage string `json:"storage"`
 		} `json:"storages"`
+		Limits struct {
+			RemainingBusSlots map[string]int `json:"remainingBusSlots"`
+		} `json:"limits"`
 	}
 	if err := json.Unmarshal(rec.Body.Bytes(), &body); err != nil {
 		t.Fatalf("decode hardware options: %v", err)
@@ -1010,6 +1013,19 @@ func TestVMDetail_HardwareOptions(t *testing.T) {
 	}
 
 	assertNoIneligibleStorageNames(t, storageNames)
+
+	// VM 100 holds no disks, so every bus reports its full capacity. IDE must
+	// report 2, not the hardware's 4 or the old hardcoded 3: ide2 is the
+	// CD-ROM and ide3 the cloud-init drive (vm.BusCapacity).
+	wantSlots := map[string]int{
+		string(cluster.DiskBusVirtio): 16, string(cluster.DiskBusSCSI): 31,
+		string(cluster.DiskBusSATA): 6, string(cluster.DiskBusIDE): 2,
+	}
+	for bus, want := range wantSlots {
+		if got := body.Limits.RemainingBusSlots[bus]; got != want {
+			t.Errorf("remainingBusSlots[%q] = %d, want %d", bus, got, want)
+		}
+	}
 }
 
 // TestVMDetail_CDROM exercises the PATCH /cdrom endpoint, covering handleCDROM.

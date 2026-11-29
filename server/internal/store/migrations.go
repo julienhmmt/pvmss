@@ -317,6 +317,7 @@ type Migration struct {
 var Migrations = []Migration{
 	{Version: 1, DDL: schemaV1},
 	{Version: 2, DDL: schemaV2ClusterTestResults},
+	{Version: 3, DDL: schemaV3MaxDisksPerVM},
 }
 
 // schemaV2ClusterTestResults keeps the history of explicit connection tests
@@ -337,4 +338,10 @@ CREATE INDEX cluster_test_results_cluster ON cluster_test_results (cluster, test
 INSERT INTO cluster_test_results (cluster, tested_at, status, message, version)
 	SELECT name, last_test_at, last_test_status, last_test_message, proxmox_version
 	FROM clusters WHERE last_test_at IS NOT NULL AND last_test_status IS NOT NULL;
+`
+
+// schemaV3MaxDisksPerVM adds the per-VM disk count cap (0 = no cap, the
+// shipped default) alongside the existing size cap.
+const schemaV3MaxDisksPerVM = `
+ALTER TABLE vm_limits ADD COLUMN max_disks_per_vm INTEGER NOT NULL DEFAULT 0;
 `

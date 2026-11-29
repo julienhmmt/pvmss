@@ -128,7 +128,7 @@ func TestFake_CreateVM_RecordsVMInDataset(t *testing.T) {
 		Tags:             []string{"team-web", FakeTagPvmss},
 		CPUCores:         2,
 		MemoryMB:         4096,
-		Disk:             DiskSpec{Storage: FakeStorageLocalLVM, SizeGB: 40},
+		Disks:            []DiskSpec{{Storage: FakeStorageLocalLVM, SizeGB: 40}},
 		Network:          NetworkSpec{{Bridge: FakeBridgeVMbr0, Model: string(DiskBusVirtio)}},
 		StartAfterCreate: true,
 	}
@@ -201,7 +201,7 @@ func TestFake_CreateVM_NoStartLeavesVMStopped(t *testing.T) {
 		Tags:     []string{"pvmss"},
 		CPUCores: 1,
 		MemoryMB: 2048,
-		Disk:     DiskSpec{Storage: FakeStorageLocal, SizeGB: 20},
+		Disks:    []DiskSpec{{Storage: FakeStorageLocal, SizeGB: 20}},
 		Network:  NetworkSpec{{Bridge: FakeBridgeVMbr0, Model: string(DiskBusVirtio)}},
 	}
 	if _, err := client.CreateVM(ctx, spec); err != nil {
@@ -246,7 +246,7 @@ func TestFake_TaskStatus_PollCount(t *testing.T) {
 		Tags:     []string{"pvmss"},
 		CPUCores: 1,
 		MemoryMB: 2048,
-		Disk:     DiskSpec{Storage: FakeStorageLocalLVM, SizeGB: 20},
+		Disks:    []DiskSpec{{Storage: FakeStorageLocalLVM, SizeGB: 20}},
 		Network:  NetworkSpec{{Bridge: FakeBridgeVMbr0, Model: string(DiskBusVirtio)}},
 	})
 	if err != nil {

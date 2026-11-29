@@ -60,7 +60,7 @@ func captureCPUTypeForm(t *testing.T, cpuType string) url.Values {
 	spec := VMSpec{
 		VMID: 120, Node: testNodeName, Name: "cpu-test", Pool: FakePoolAliceShort,
 		Sockets: 1, CPUCores: 2, MemoryMB: 2048,
-		Disk:    DiskSpec{Storage: FakeStorageLocalLVM, SizeGB: 16, Bus: string(DiskBusSCSI)},
+		Disks:   []DiskSpec{{Storage: FakeStorageLocalLVM, SizeGB: 16, Bus: string(DiskBusSCSI)}},
 		Network: NetworkSpec{{Bridge: FakeBridgeVMbr0, Model: string(DiskBusVirtio)}},
 		CPUType: cpuType,
 	}

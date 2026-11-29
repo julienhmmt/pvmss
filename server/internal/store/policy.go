@@ -14,6 +14,7 @@ type PolicyRow struct {
 	MaxCores         int
 	MaxMemoryMB      int
 	MaxDiskPerVMGB   int
+	MaxDisksPerVM    int
 	MaxNetworkCards  int
 	MaxSnapshots     int
 	MaxVMPerUser     int
@@ -39,10 +40,10 @@ func (s *Store) PolicyRow(ctx context.Context, cluster string) (PolicyRow, error
 
 	err := s.db.QueryRowContext(ctx, `
 		SELECT cluster, max_sockets, max_cores, max_memory_mb, max_disk_per_vm_gb,
-		       max_network_cards, max_snapshots, max_vm_per_user, isolation_vlan_tag, vmid_min, vmid_max, lease_days
+		       max_disks_per_vm, max_network_cards, max_snapshots, max_vm_per_user, isolation_vlan_tag, vmid_min, vmid_max, lease_days
 		FROM vm_limits WHERE cluster = ?`, cluster).Scan(
 		&row.Cluster, &row.MaxSockets, &row.MaxCores, &row.MaxMemoryMB,
-		&row.MaxDiskPerVMGB, &row.MaxNetworkCards, &row.MaxSnapshots,
+		&row.MaxDiskPerVMGB, &row.MaxDisksPerVM, &row.MaxNetworkCards, &row.MaxSnapshots,
 		&row.MaxVMPerUser, &row.IsolationVLANTag, &row.VMIDMin, &row.VMIDMax, &row.LeaseDays,
 	)
 	if errors.Is(err, sql.ErrNoRows) {
@@ -79,11 +80,11 @@ func replacePolicyRow(ctx context.Context, db execer, expected *PolicyRow, next 
 		res, err := db.ExecContext(ctx, `
 			INSERT INTO vm_limits (
 				cluster, max_sockets, max_cores, max_memory_mb, max_disk_per_vm_gb,
-				max_network_cards, max_snapshots, max_vm_per_user, isolation_vlan_tag, vmid_min, vmid_max, lease_days
-			) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+				max_disks_per_vm, max_network_cards, max_snapshots, max_vm_per_user, isolation_vlan_tag, vmid_min, vmid_max, lease_days
+			) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
 			ON CONFLICT(cluster) DO NOTHING`,
 			next.Cluster, next.MaxSockets, next.MaxCores, next.MaxMemoryMB,
-			next.MaxDiskPerVMGB, next.MaxNetworkCards, next.MaxSnapshots,
+			next.MaxDiskPerVMGB, next.MaxDisksPerVM, next.MaxNetworkCards, next.MaxSnapshots,
 			next.MaxVMPerUser, next.IsolationVLANTag, next.VMIDMin, next.VMIDMax, next.LeaseDays,
 		)
 		if err != nil {
@@ -100,14 +101,14 @@ func replacePolicyRow(ctx context.Context, db execer, expected *PolicyRow, next 
 	res, err := db.ExecContext(ctx, `
 		UPDATE vm_limits SET
 			max_sockets = ?, max_cores = ?, max_memory_mb = ?, max_disk_per_vm_gb = ?,
-			max_network_cards = ?, max_snapshots = ?, max_vm_per_user = ?, isolation_vlan_tag = ?, vmid_min = ?, vmid_max = ?, lease_days = ?
+			max_disks_per_vm = ?, max_network_cards = ?, max_snapshots = ?, max_vm_per_user = ?, isolation_vlan_tag = ?, vmid_min = ?, vmid_max = ?, lease_days = ?
 		WHERE cluster = ? AND max_sockets = ? AND max_cores = ? AND max_memory_mb = ?
-		  AND max_disk_per_vm_gb = ? AND max_network_cards = ? AND max_snapshots = ?
+		  AND max_disk_per_vm_gb = ? AND max_disks_per_vm = ? AND max_network_cards = ? AND max_snapshots = ?
 		  AND max_vm_per_user = ? AND isolation_vlan_tag = ? AND vmid_min = ? AND vmid_max = ? AND lease_days = ?`,
 		next.MaxSockets, next.MaxCores, next.MaxMemoryMB, next.MaxDiskPerVMGB,
-		next.MaxNetworkCards, next.MaxSnapshots, next.MaxVMPerUser, next.IsolationVLANTag, next.VMIDMin, next.VMIDMax, next.LeaseDays,
+		next.MaxDisksPerVM, next.MaxNetworkCards, next.MaxSnapshots, next.MaxVMPerUser, next.IsolationVLANTag, next.VMIDMin, next.VMIDMax, next.LeaseDays,
 		expected.Cluster, expected.MaxSockets, expected.MaxCores, expected.MaxMemoryMB,
-		expected.MaxDiskPerVMGB, expected.MaxNetworkCards, expected.MaxSnapshots,
+		expected.MaxDiskPerVMGB, expected.MaxDisksPerVM, expected.MaxNetworkCards, expected.MaxSnapshots,
 		expected.MaxVMPerUser, expected.IsolationVLANTag, expected.VMIDMin, expected.VMIDMax, expected.LeaseDays,
 	)
 	if err != nil {
@@ -126,13 +127,14 @@ func (s *Store) UpsertPolicyRow(ctx context.Context, row PolicyRow) error {
 	_, err := s.db.ExecContext(ctx, `
 		INSERT INTO vm_limits (
 			cluster, max_sockets, max_cores, max_memory_mb, max_disk_per_vm_gb,
-			max_network_cards, max_snapshots, max_vm_per_user, isolation_vlan_tag, vmid_min, vmid_max, lease_days
-		) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+			max_disks_per_vm, max_network_cards, max_snapshots, max_vm_per_user, isolation_vlan_tag, vmid_min, vmid_max, lease_days
+		) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
 		ON CONFLICT(cluster) DO UPDATE SET
 			max_sockets = excluded.max_sockets,
 			max_cores = excluded.max_cores,
 			max_memory_mb = excluded.max_memory_mb,
 			max_disk_per_vm_gb = excluded.max_disk_per_vm_gb,
+			max_disks_per_vm = excluded.max_disks_per_vm,
 			max_network_cards = excluded.max_network_cards,
 			max_snapshots = excluded.max_snapshots,
 			max_vm_per_user = excluded.max_vm_per_user,
@@ -141,7 +143,7 @@ func (s *Store) UpsertPolicyRow(ctx context.Context, row PolicyRow) error {
 			vmid_max = excluded.vmid_max,
 			lease_days = excluded.lease_days`,
 		row.Cluster, row.MaxSockets, row.MaxCores, row.MaxMemoryMB,
-		row.MaxDiskPerVMGB, row.MaxNetworkCards, row.MaxSnapshots,
+		row.MaxDiskPerVMGB, row.MaxDisksPerVM, row.MaxNetworkCards, row.MaxSnapshots,
 		row.MaxVMPerUser, row.IsolationVLANTag, row.VMIDMin, row.VMIDMax, row.LeaseDays,
 	)
 	if err != nil {
@@ -157,8 +159,8 @@ func (s *Store) UpsertPolicyRow(ctx context.Context, row PolicyRow) error {
 // soft-deleted cluster is reactivated.
 const defaultPolicySeed = `INSERT INTO vm_limits (
 	cluster, max_sockets, max_cores, max_memory_mb, max_disk_per_vm_gb,
-	max_network_cards, max_snapshots, max_vm_per_user, isolation_vlan_tag, vmid_min, vmid_max
-) VALUES (?, 4, 8, 16384, 500, 4, 5, -1, 0, 0, 0)
+	max_disks_per_vm, max_network_cards, max_snapshots, max_vm_per_user, isolation_vlan_tag, vmid_min, vmid_max
+) VALUES (?, 4, 8, 16384, 500, 0, 4, 5, -1, 0, 0, 0)
 ON CONFLICT(cluster) DO NOTHING`
 
 // NodePolicyRow reads one node's configured capacité. Missing rows are reported

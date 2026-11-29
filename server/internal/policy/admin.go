@@ -16,6 +16,7 @@ const (
 	maxCoresLimit        = 128
 	maxMemoryMBLimit     = 1048576
 	maxDiskPerVMGBLimit  = 1048576
+	maxDisksPerVMLimit   = 32
 	maxNetworkCardsLimit = 32
 	maxSnapshotsLimit    = 1000
 	maxVMPerUserLimit    = 100000
@@ -215,6 +216,7 @@ func validateGabarit(gabarit Gabarit) error {
 		{"maxCores", gabarit.MaxCores, maxCoresLimit},
 		{"maxMemoryMB", gabarit.MaxMemoryMB, maxMemoryMBLimit},
 		{"maxDiskPerVmGb", gabarit.MaxDiskPerVMGB, maxDiskPerVMGBLimit},
+		{"maxDisksPerVm", gabarit.MaxDisksPerVM, maxDisksPerVMLimit},
 		{"maxNetworkCards", gabarit.MaxNetworkCards, maxNetworkCardsLimit},
 		{"maxSnapshots", gabarit.MaxSnapshots, maxSnapshotsLimit},
 	}

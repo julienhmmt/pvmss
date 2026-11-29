@@ -65,8 +65,9 @@ func (service *Policy) recordQuotaExceeded(ctx context.Context, actor auth.Ident
 
 // CheckGabarit validates the resolved initial VM hardware in field order. A
 // zero gabarit field imposes no cap (the admin UI's "0 means no cap" hint),
-// matching the node capacité convention.
-func (service *Policy) CheckGabarit(ctx context.Context, clusterName string, sockets, cores, memoryMB, diskGB, networkCards int) error {
+// matching the node capacité convention. diskCount is the VM's total disk
+// count - the boot disk plus every data disk the VM carries.
+func (service *Policy) CheckGabarit(ctx context.Context, clusterName string, sockets, cores, memoryMB, diskGB, diskCount, networkCards int) error {
 	gabarit, err := service.Gabarit(ctx, clusterName)
 	if err != nil {
 		return fmt.Errorf("read gabarit: %w", err)
@@ -80,6 +81,7 @@ func (service *Policy) CheckGabarit(ctx context.Context, clusterName string, soc
 		{"cores", cores, gabarit.MaxCores},
 		{"memoryMB", memoryMB, gabarit.MaxMemoryMB},
 		{"diskGB", diskGB, gabarit.MaxDiskPerVMGB},
+		{"diskCount", diskCount, gabarit.MaxDisksPerVM},
 		{"networkCards", networkCards, gabarit.MaxNetworkCards},
 	}
 	for _, value := range values {
@@ -190,6 +192,8 @@ func (failure *GabaritExceededError) Error() string {
 		return fmt.Sprintf("disk size (%d GB) exceeds the configured gabarit (%d GB)", failure.Requested, failure.Maximum)
 	case "memoryMB":
 		return fmt.Sprintf("memory (%d MB) exceeds the configured gabarit (%d MB)", failure.Requested, failure.Maximum)
+	case "diskCount":
+		return fmt.Sprintf("disk count (%d) exceeds the configured gabarit (%d)", failure.Requested, failure.Maximum)
 	case "networkCards":
 		return fmt.Sprintf("network cards (%d) exceed the configured gabarit (%d)", failure.Requested, failure.Maximum)
 	default:

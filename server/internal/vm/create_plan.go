@@ -131,7 +131,7 @@ func planCreate(ctx context.Context, policyService *policy.Policy, deps CreateDe
 	if err := checkGabaritAndCapacity(ctx, policyService, gabaritRequest{
 		clusterName: clusterName, node: node,
 		sockets: sockets, cpuCores: cpuCores, memoryMB: memoryMB, diskGB: diskGB,
-		nicCount: len(nics),
+		diskCount: 1, nicCount: len(nics),
 	}); err != nil {
 		return createPlan{}, err
 	}
@@ -207,6 +207,7 @@ type gabaritRequest struct {
 	cpuCores    int
 	memoryMB    int
 	diskGB      int
+	diskCount   int
 	nicCount    int
 }
 
@@ -214,7 +215,7 @@ type gabaritRequest struct {
 // check together. Extracted from planCreate to keep
 // its cyclomatic complexity under gocyclo's ceiling.
 func checkGabaritAndCapacity(ctx context.Context, policyService *policy.Policy, req gabaritRequest) error {
-	if err := policyService.CheckGabarit(ctx, req.clusterName, req.sockets, req.cpuCores, req.memoryMB, req.diskGB, req.nicCount); err != nil {
+	if err := policyService.CheckGabarit(ctx, req.clusterName, req.sockets, req.cpuCores, req.memoryMB, req.diskGB, req.diskCount, req.nicCount); err != nil {
 		return err
 	}
 

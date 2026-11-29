@@ -34,6 +34,14 @@ func TestSetPolicy_RejectsOutOfRangeGabaritValues(t *testing.T) {
 			gabarit: policy.Gabarit{MaxSockets: 1, MaxCores: 1, MaxMemoryMB: 1, MaxDiskPerVMGB: 1048577, MaxNetworkCards: 1, MaxSnapshots: 1},
 		},
 		{
+			name:    "maxDisksPerVM too high",
+			gabarit: policy.Gabarit{MaxSockets: 1, MaxCores: 1, MaxMemoryMB: 1, MaxDiskPerVMGB: 1, MaxDisksPerVM: 33, MaxNetworkCards: 1, MaxSnapshots: 1},
+		},
+		{
+			name:    "negative maxDisksPerVM",
+			gabarit: policy.Gabarit{MaxSockets: 1, MaxCores: 1, MaxMemoryMB: 1, MaxDiskPerVMGB: 1, MaxDisksPerVM: -1, MaxNetworkCards: 1, MaxSnapshots: 1},
+		},
+		{
 			name:    "maxNetworkCards too high",
 			gabarit: policy.Gabarit{MaxSockets: 1, MaxCores: 1, MaxMemoryMB: 1, MaxDiskPerVMGB: 1, MaxNetworkCards: 33, MaxSnapshots: 1},
 		},

@@ -351,7 +351,9 @@ func templateHardware(tmpl *TemplateVM, cfg proxmoxVMConfig) {
 	tmpl.Sockets = max(cfg.int("sockets"), 1)
 	tmpl.Cores = max(cfg.int("cores"), 1)
 	tmpl.MemoryTotal = int64(cfg.int("memory")) * bytesPerMiBConfig
-	_, tmpl.DiskTotal = parseDisks(cfg)
+	disks, total := parseDisks(cfg)
+	tmpl.DiskTotal = total
+	tmpl.DiskCount = len(disks)
 	tmpl.NetworkInterfaces = parseNetworkInterfaces(cfg)
 }
 

@@ -15,7 +15,7 @@ import (
 )
 
 const importPolicyBody = `{"clusters":["default","other"],"gabarit":{"maxSockets":2,"maxCores":4,"maxMemoryMB":8192,` +
-	`"maxDiskPerVmGb":100,"maxNetworkCards":2,"maxSnapshots":3,"isolationVlanTag":0,"vmidMin":0,"vmidMax":0,"leaseDays":0},` +
+	`"maxDiskPerVmGb":100,"maxDisksPerVm":4,"maxNetworkCards":2,"maxSnapshots":3,"isolationVlanTag":0,"vmidMin":0,"vmidMax":0,"leaseDays":0},` +
 	`"quota":{"maxVmPerUser":5}}`
 
 func TestAdminPolicyImport_WritesEveryClusterAndAudits(t *testing.T) {

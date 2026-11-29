@@ -182,11 +182,18 @@ func checkInheritedTemplate(ctx context.Context, policyService *policy.Policy, c
 		return err
 	}
 
+	// The clone always inherits every template disk - a hardware override
+	// changes CPU/RAM/NICs, never the disks - so the count cap applies whether
+	// or not the rest of the gabarit is checked here or by planCreate.
+	if gabarit.MaxDisksPerVM != 0 && live.DiskCount > gabarit.MaxDisksPerVM {
+		return &policy.GabaritExceededError{Field: "diskCount", Requested: live.DiskCount, Maximum: gabarit.MaxDisksPerVM}
+	}
+
 	if hardwareOverride {
 		return nil
 	}
 
-	if err := checkCloneGabarit(ctx, policyService, clusterName, source); err != nil {
+	if err := checkCloneGabarit(ctx, policyService, clusterName, source, live.DiskCount); err != nil {
 		return err
 	}
 

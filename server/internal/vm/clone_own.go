@@ -60,7 +60,7 @@ func CloneOwn(ctx context.Context, actor auth.Identity, index inventory.LookupSo
 		return CreateResult{}, err
 	}
 
-	if err := checkCloneGabarit(ctx, policyService, clusterName, source); err != nil {
+	if err := checkCloneGabarit(ctx, policyService, clusterName, source, len(source.Disks)); err != nil {
 		return CreateResult{}, err
 	}
 
@@ -141,10 +141,12 @@ func checkCloneVLAN(isolationTag int, source Entity) error {
 }
 
 // checkCloneGabarit runs the gabarit ceiling on the source's current hardware,
-// the same ceiling planCreate applies to a requested VM.
-func checkCloneGabarit(ctx context.Context, policyService *policy.Policy, clusterName string, source Entity) error {
+// the same ceiling planCreate applies to a requested VM. diskCount is the
+// clone's total disk count: the source's own disks for an own-VM clone, the
+// template's for a template clone, so a multi-disk source cannot bypass the cap.
+func checkCloneGabarit(ctx context.Context, policyService *policy.Policy, clusterName string, source Entity, diskCount int) error {
 	return policyService.CheckGabarit(ctx, clusterName, source.Sockets, source.Cores,
-		int(source.MemoryTotal/bytesPerMiB), int(source.DiskTotal/bytesPerGiB), len(source.NetworkInterfaces))
+		int(source.MemoryTotal/bytesPerMiB), int(source.DiskTotal/bytesPerGiB), diskCount, len(source.NetworkInterfaces))
 }
 
 // checkCloneDiskSpace checks each target storage has room for the full copy of

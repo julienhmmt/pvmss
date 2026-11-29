@@ -22,6 +22,14 @@
 
 	const maxDiskGB = $derived(diskSizeCeiling(store.hardwareOptions?.limits.maxDiskPerVMGB, store.entity?.disks));
 
+	// The VM's total disk count against the admin cap (0 = uncapped): the boot
+	// disk counts, so the dialog closes the form when the cap is already met.
+	const atDiskCap = $derived.by(() => {
+		const cap = store.hardwareOptions?.limits.maxDisksPerVM;
+		if (cap === undefined || cap === 0) return false;
+		return (store.entity?.disks?.length ?? 0) >= cap;
+	});
+
 	const sizeNum = $derived(Number(sizeGB));
 	const sizeError = $derived(
 		Number.isInteger(sizeNum) && sizeNum >= 1 && sizeNum <= maxDiskGB
@@ -50,7 +58,7 @@
 	}
 
 	async function submit(): Promise<void> {
-		if (!storage || sizeError !== null) return;
+		if (!storage || sizeError !== null || atDiskCap) return;
 		if (await store.addDisk(bus, storage, sizeNum)) close();
 	}
 
@@ -67,6 +75,11 @@
 
 <Dialog bind:open labelledBy="add-disk-title" onClose={close}>
 	<h2 id="add-disk-title" class="mb-4 text-lg font-semibold">{m['vms.disks.addDialogTitle']()}</h2>
+	{#if atDiskCap}
+		<p class="mb-3 text-sm text-muted-foreground" data-testid="add-disk-at-cap">
+			{m['vms.disks.addAtCap']({ max: String(store.hardwareOptions?.limits.maxDisksPerVM ?? 0) })}
+		</p>
+	{/if}
 	<form
 		class="grid gap-3"
 		onsubmit={(event) => {
@@ -127,6 +140,7 @@
 			<Button
 				type="submit"
 				loading={store.diskInFlight}
+				disabled={atDiskCap}
 				data-testid="add-disk-submit"
 			>
 				{store.diskInFlight ? m['common.adding']() : m['vms.disks.addButton']()}

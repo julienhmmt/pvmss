@@ -191,6 +191,7 @@ type catalogGabaritDTO struct {
 	MaxCores         int `json:"maxCores"`
 	MaxMemoryMB      int `json:"maxMemoryMB"`
 	MaxDiskPerVMGB   int `json:"maxDiskPerVMGB"`
+	MaxDisksPerVM    int `json:"maxDisksPerVM"`
 	MaxNetworkCards  int `json:"maxNetworkCards"`
 	MaxSnapshots     int `json:"maxSnapshots"`
 	IsolationVLANTag int `json:"isolationVlanTag"`
@@ -234,6 +235,9 @@ type catalogDTO struct {
 	Gabarit          *catalogGabaritDTO       `json:"gabarit,omitempty"`
 	Quota            *catalogQuotaDTO         `json:"quota,omitempty"`
 	NodeCapacities   []catalogNodeCapacityDTO `json:"nodeCapacities,omitempty"`
+	// BusSlots is the per-bus disk capacity the create wizard enforces -
+	// the same numbers AddDisk uses (vm.BusCapacity), never client-derived.
+	BusSlots map[string]int `json:"busSlots,omitempty"`
 }
 
 // ServeHTTP handles POST /api/v1/vms. Creation is asynchronous:

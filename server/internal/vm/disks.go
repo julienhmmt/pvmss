@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"maps"
 	"pvmss/server/internal/auth"
 	"pvmss/server/internal/catalog"
 	"pvmss/server/internal/cluster"
@@ -43,6 +44,14 @@ var maxDisksForBus = map[cluster.DiskBus]int{
 	cluster.DiskBusIDE:    2,
 }
 
+// BusCapacity returns a copy of the per-bus disk capacity, the single source
+// of truth for disk-slot counting: AddDisk's slot check, the detail hardware
+// options' remaining slots and the create catalog's busSlots all derive from
+// it, so the three can never disagree.
+func BusCapacity() map[cluster.DiskBus]int {
+	return maps.Clone(maxDisksForBus)
+}
+
 // DiskDependencies contains the resolved VM write dependencies shared by disk operations.
 type DiskDependencies struct {
 	Index       *inventory.Index
@@ -76,14 +85,13 @@ func AddDisk(ctx context.Context, deps DiskDependencies, bus cluster.DiskBus, st
 		return cluster.Disk{}, ErrInvalidDiskSize
 	}
 
-	gabarit, err := resolveGabarit(ctx, deps.Policy, deps.Gabarit, deps.ClusterName, func(g policy.Gabarit) bool { return g.MaxDiskPerVMGB > 0 })
+	gabarit, err := resolveGabarit(ctx, deps.Policy, deps.Gabarit, deps.ClusterName, func(g policy.Gabarit) bool { return g.MaxDiskPerVMGB > 0 || g.MaxDisksPerVM > 0 })
 	if err != nil {
 		return cluster.Disk{}, err
 	}
 
-	// A zero gabarit field means no cap. The cap is the VM's total disk.
-	if total := totalDiskGB(entity.Disks) + sizeGB; gabarit.MaxDiskPerVMGB != 0 && total > gabarit.MaxDiskPerVMGB {
-		return cluster.Disk{}, fmt.Errorf("%w: the VM would total %d GB, the maximum is %d GB", ErrDiskSizeExceedsLimit, total, gabarit.MaxDiskPerVMGB)
+	if err := checkDiskGabarit(entity.Disks, gabarit, sizeGB); err != nil {
+		return cluster.Disk{}, err
 	}
 
 	maxSlots, ok := maxDisksForBus[bus]
@@ -104,6 +112,21 @@ func AddDisk(ctx context.Context, deps DiskDependencies, bus cluster.DiskBus, st
 	warnDiskFollowUp(ctx, deps, "add_disk", refreshDiskIndex(ctx, deps))
 
 	return cluster.Disk{Key: key, Bus: bus, BusIndex: nextDiskIndex(entity.Disks, bus), Storage: storage, SizeGB: sizeGB}, nil
+}
+
+// checkDiskGabarit applies the VM's disk caps to an additional disk of sizeGB.
+// A zero gabarit field means no cap: the GB cap is the VM's total disk, the
+// count cap its total number of disks (boot disk included).
+func checkDiskGabarit(disks []cluster.Disk, gabarit policy.Gabarit, sizeGB int) error {
+	if total := totalDiskGB(disks) + sizeGB; gabarit.MaxDiskPerVMGB != 0 && total > gabarit.MaxDiskPerVMGB {
+		return fmt.Errorf("%w: the VM would total %d GB, the maximum is %d GB", ErrDiskSizeExceedsLimit, total, gabarit.MaxDiskPerVMGB)
+	}
+
+	if gabarit.MaxDisksPerVM != 0 && len(disks) >= gabarit.MaxDisksPerVM {
+		return &policy.GabaritExceededError{Field: "diskCount", Requested: len(disks) + 1, Maximum: gabarit.MaxDisksPerVM}
+	}
+
+	return nil
 }
 
 // ResizeDisk grows an existing disk; online growth is allowed while the VM runs.

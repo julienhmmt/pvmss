@@ -266,12 +266,7 @@ func (h *VMDetail) handleHardwareOptions(w http.ResponseWriter, r *http.Request)
 
 	remaining := map[string]int{}
 
-	for bus, capacity := range map[cluster.DiskBus]int{
-		cluster.DiskBusVirtio: 16,
-		cluster.DiskBusSCSI:   31,
-		cluster.DiskBusSATA:   6,
-		cluster.DiskBusIDE:    3,
-	} {
+	for bus, capacity := range vm.BusCapacity() {
 		used := 0
 
 		for _, disk := range entity.Disks {
@@ -301,6 +296,7 @@ func (h *VMDetail) handleHardwareOptions(w http.ResponseWriter, r *http.Request)
 			MaxCores:          gabarit.MaxCores,
 			MaxMemoryMB:       gabarit.MaxMemoryMB,
 			MaxDiskPerVMGB:    gabarit.MaxDiskPerVMGB,
+			MaxDisksPerVM:     gabarit.MaxDisksPerVM,
 			MaxNetworkCards:   gabarit.MaxNetworkCards,
 			RemainingBusSlots: remaining,
 		},
@@ -381,26 +377,49 @@ func (h *VMDetail) writeDiskError(w http.ResponseWriter, err error) {
 		h.writeDetailError(w, http.StatusNotFound, "not_found", msgVMNotFound)
 	case errors.Is(err, vm.ErrDiskNotFound):
 		h.writeDetailError(w, http.StatusNotFound, "disk_not_found", err.Error())
-	case errors.Is(err, vm.ErrBootDiskProtected):
-		h.writeDetailError(w, http.StatusBadRequest, "boot_disk_protected", "the boot disk cannot be deleted")
-	case errors.Is(err, vm.ErrVMNotStopped):
-		h.writeDetailError(w, http.StatusBadRequest, "vm_not_stopped", err.Error())
-	case errors.Is(err, vm.ErrDiskStorageNotApproved):
-		h.writeDetailError(w, http.StatusBadRequest, "storage_not_approved", err.Error())
 	case errors.Is(err, policy.ErrUnavailable):
 		h.writeDetailError(w, http.StatusServiceUnavailable, "policy_unavailable", msgPolicyUnavailable)
-	case errors.Is(err, vm.ErrDiskSizeExceedsLimit):
-		h.writeDetailError(w, http.StatusBadRequest, "disk_size_exceeds_limit", err.Error())
-	case errors.Is(err, vm.ErrDiskSizeNotGreater):
-		h.writeDetailError(w, http.StatusBadRequest, "disk_size_not_greater", err.Error())
-	case errors.Is(err, vm.ErrBusFull):
-		h.writeDetailError(w, http.StatusBadRequest, "bus_full", err.Error())
 	case errors.Is(err, cluster.ErrNotFound):
 		h.writeDetailError(w, http.StatusBadGateway, "cluster_error", msgClusterRejected)
 	case errors.Is(err, cluster.ErrClusterRejected):
 		writeClusterRejection(w, err, h.log)
+	case h.writeDiskClientError(w, err):
+		return
 	default:
 		SetErrorMsg(w, "vm disk operation failed", err)
 		h.writeDetailError(w, http.StatusInternalServerError, "internal_error", msgInternalServerError)
 	}
+}
+
+// writeDiskClientError maps the domain and policy refusals a disk request can
+// produce to their 400 responses. It returns false for unmatched errors.
+func (h *VMDetail) writeDiskClientError(w http.ResponseWriter, err error) bool {
+	var code, message string
+
+	switch {
+	case errors.Is(err, vm.ErrBootDiskProtected):
+		code, message = "boot_disk_protected", "the boot disk cannot be deleted"
+	case errors.Is(err, vm.ErrVMNotStopped):
+		code = "vm_not_stopped"
+	case errors.Is(err, vm.ErrDiskStorageNotApproved):
+		code = "storage_not_approved"
+	case errors.Is(err, vm.ErrDiskSizeExceedsLimit):
+		code = "disk_size_exceeds_limit"
+	case errors.Is(err, policy.ErrGabaritExceeded):
+		code = "gabarit_exceeded"
+	case errors.Is(err, vm.ErrDiskSizeNotGreater):
+		code = "disk_size_not_greater"
+	case errors.Is(err, vm.ErrBusFull):
+		code = "bus_full"
+	default:
+		return false
+	}
+
+	if message == "" {
+		message = err.Error()
+	}
+
+	h.writeDetailError(w, http.StatusBadRequest, code, message)
+
+	return true
 }

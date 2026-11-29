@@ -74,7 +74,7 @@ func TestProxmox_CreateVM(t *testing.T) {
 	spec := VMSpec{
 		VMID: 105, Node: testNodeName, Name: "web-1", Pool: FakePoolAliceShort, Tags: []string{FakeTagPvmss},
 		Sockets: 1, CPUCores: 4, MemoryMB: 4096,
-		Disk:             DiskSpec{Storage: FakeStorageLocalLVM, SizeGB: 32, Bus: string(DiskBusSCSI)},
+		Disks:            []DiskSpec{{Storage: FakeStorageLocalLVM, SizeGB: 32, Bus: string(DiskBusSCSI)}},
 		Network:          NetworkSpec{{Bridge: FakeBridgeVMbr0, Model: string(DiskBusVirtio)}},
 		ISO:              &ISOSpec{Storage: FakeStorageLocal, File: "debian-12.iso"},
 		StartAfterCreate: true,
@@ -257,7 +257,7 @@ func TestProxmox_CreateVM_SocketsAndMultiNIC(t *testing.T) {
 	spec := VMSpec{
 		VMID: 106, Node: testNodeName, Name: "web-2", Pool: FakePoolAliceShort, Tags: []string{FakeTagPvmss},
 		Sockets: 2, CPUCores: 4, MemoryMB: 8192,
-		Disk: DiskSpec{Storage: FakeStorageLocalLVM, SizeGB: 32, Bus: string(DiskBusSCSI)},
+		Disks: []DiskSpec{{Storage: FakeStorageLocalLVM, SizeGB: 32, Bus: string(DiskBusSCSI)}},
 		Network: NetworkSpec{
 			{Bridge: FakeBridgeVMbr0, Model: string(DiskBusVirtio)},
 			{Bridge: FakeBridgeVMbr1, Model: "e1000"},
@@ -334,7 +334,7 @@ func captureDiskDefaultsForm(t *testing.T, bus string) url.Values {
 	spec := VMSpec{
 		VMID: 107, Node: testNodeName, Name: "disk-test", Pool: FakePoolAliceShort,
 		Sockets: 1, CPUCores: 2, MemoryMB: 2048,
-		Disk:    DiskSpec{Storage: FakeStorageLocalLVM, SizeGB: 20, Bus: bus},
+		Disks:   []DiskSpec{{Storage: FakeStorageLocalLVM, SizeGB: 20, Bus: bus}},
 		Network: NetworkSpec{{Bridge: FakeBridgeVMbr0, Model: string(DiskBusVirtio)}},
 	}
 
@@ -447,7 +447,7 @@ func captureUEFIForm(t *testing.T, bios, machine string, tpm bool) url.Values {
 	spec := VMSpec{
 		VMID: 108, Node: testNodeName, Name: "uefi-test", Pool: FakePoolAliceShort,
 		Sockets: 1, CPUCores: 2, MemoryMB: 4096,
-		Disk:    DiskSpec{Storage: FakeStorageLocalLVM, SizeGB: 32, Bus: string(DiskBusSCSI)},
+		Disks:   []DiskSpec{{Storage: FakeStorageLocalLVM, SizeGB: 32, Bus: string(DiskBusSCSI)}},
 		Network: NetworkSpec{{Bridge: FakeBridgeVMbr0, Model: string(DiskBusVirtio)}},
 		BIOS:    bios, Machine: machine, TPM: tpm,
 	}
@@ -506,7 +506,7 @@ func TestProxmox_CreateVM_NoUEFI(t *testing.T) {
 	spec := VMSpec{
 		VMID: 109, Node: testNodeName, Name: "seabios-test", Pool: FakePoolAliceShort,
 		Sockets: 1, CPUCores: 2, MemoryMB: 4096,
-		Disk:    DiskSpec{Storage: FakeStorageLocalLVM, SizeGB: 32, Bus: string(DiskBusSCSI)},
+		Disks:   []DiskSpec{{Storage: FakeStorageLocalLVM, SizeGB: 32, Bus: string(DiskBusSCSI)}},
 		Network: NetworkSpec{{Bridge: FakeBridgeVMbr0, Model: string(DiskBusVirtio)}},
 	}
 
@@ -631,7 +631,7 @@ func TestProxmox_CreateVM_OSTypeReachesForm(t *testing.T) {
 			spec := VMSpec{
 				VMID: 111, Node: testNodeName, Name: "os-test", Pool: FakePoolAliceShort,
 				Sockets: 1, CPUCores: 2, MemoryMB: 2048, OSType: tc.ostype,
-				Disk:    DiskSpec{Storage: FakeStorageLocalLVM, SizeGB: 32, Bus: string(DiskBusSCSI)},
+				Disks:   []DiskSpec{{Storage: FakeStorageLocalLVM, SizeGB: 32, Bus: string(DiskBusSCSI)}},
 				Network: NetworkSpec{{Bridge: FakeBridgeVMbr0, Model: string(DiskBusVirtio)}},
 			}
 
@@ -670,7 +670,7 @@ func captureCreateVMForm(t *testing.T, disk DiskSpec, iso *ISOSpec) url.Values {
 	spec := VMSpec{
 		VMID: 110, Node: testNodeName, Name: "boot-test", Pool: FakePoolAliceShort,
 		Sockets: 1, CPUCores: 2, MemoryMB: 2048,
-		Disk:    disk,
+		Disks:   []DiskSpec{disk},
 		Network: NetworkSpec{{Bridge: FakeBridgeVMbr0, Model: string(DiskBusVirtio)}},
 		ISO:     iso,
 	}

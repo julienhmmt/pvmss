@@ -40,6 +40,7 @@ const (
 	defaultMaxCores        = 8
 	defaultMaxMemoryMB     = 16384
 	defaultMaxDiskPerVMGB  = 500
+	defaultMaxDisksPerVM   = 0
 	defaultMaxNetworkCards = 4
 	defaultMaxSnapshots    = 5
 	defaultMaxVMPerUser    = -1
@@ -63,6 +64,7 @@ type Gabarit struct {
 	MaxCores         int
 	MaxMemoryMB      int
 	MaxDiskPerVMGB   int
+	MaxDisksPerVM    int
 	MaxNetworkCards  int
 	MaxSnapshots     int
 	IsolationVLANTag int
@@ -199,8 +201,8 @@ func (service *Policy) indexFor(clusterName string) (*inventory.Index, error) {
 func DefaultGabarit() Gabarit {
 	return Gabarit{
 		MaxSockets: defaultMaxSockets, MaxCores: defaultMaxCores, MaxMemoryMB: defaultMaxMemoryMB,
-		MaxDiskPerVMGB: defaultMaxDiskPerVMGB, MaxNetworkCards: defaultMaxNetworkCards,
-		MaxSnapshots: defaultMaxSnapshots,
+		MaxDiskPerVMGB: defaultMaxDiskPerVMGB, MaxDisksPerVM: defaultMaxDisksPerVM,
+		MaxNetworkCards: defaultMaxNetworkCards, MaxSnapshots: defaultMaxSnapshots,
 	}
 }
 
@@ -238,7 +240,8 @@ func (service *Policy) Gabarit(ctx context.Context, clusterName string) (Gabarit
 func gabaritFromRow(row store.PolicyRow) Gabarit {
 	return Gabarit{
 		MaxSockets: row.MaxSockets, MaxCores: row.MaxCores, MaxMemoryMB: row.MaxMemoryMB,
-		MaxDiskPerVMGB: row.MaxDiskPerVMGB, MaxNetworkCards: row.MaxNetworkCards,
+		MaxDiskPerVMGB: row.MaxDiskPerVMGB, MaxDisksPerVM: row.MaxDisksPerVM,
+		MaxNetworkCards:  row.MaxNetworkCards,
 		MaxSnapshots:     row.MaxSnapshots,
 		IsolationVLANTag: row.IsolationVLANTag,
 		VMIDMin:          row.VMIDMin,
@@ -271,6 +274,7 @@ func defaultPolicyRow(clusterName string) store.PolicyRow {
 		MaxCores:         defaults.MaxCores,
 		MaxMemoryMB:      defaults.MaxMemoryMB,
 		MaxDiskPerVMGB:   defaults.MaxDiskPerVMGB,
+		MaxDisksPerVM:    defaults.MaxDisksPerVM,
 		MaxNetworkCards:  defaults.MaxNetworkCards,
 		MaxSnapshots:     defaults.MaxSnapshots,
 		MaxVMPerUser:     defaultMaxVMPerUser,
@@ -286,6 +290,7 @@ func policyRowFrom(clusterName string, settings Settings) store.PolicyRow {
 		MaxCores:         settings.Gabarit.MaxCores,
 		MaxMemoryMB:      settings.Gabarit.MaxMemoryMB,
 		MaxDiskPerVMGB:   settings.Gabarit.MaxDiskPerVMGB,
+		MaxDisksPerVM:    settings.Gabarit.MaxDisksPerVM,
 		MaxNetworkCards:  settings.Gabarit.MaxNetworkCards,
 		MaxSnapshots:     settings.Gabarit.MaxSnapshots,
 		MaxVMPerUser:     settings.Allowed,

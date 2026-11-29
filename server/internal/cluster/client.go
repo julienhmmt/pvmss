@@ -454,10 +454,13 @@ type TemplateVM struct {
 	// template's config so the clone path can run the gabarit, capacity and
 	// isolation VLAN gates. Zero when the config is unreadable
 	// (DiskUnreadable is then true).
-	Sockets           int
-	Cores             int
-	MemoryTotal       int64
-	DiskTotal         int64
+	Sockets     int
+	Cores       int
+	MemoryTotal int64
+	DiskTotal   int64
+	// DiskCount is the template's total disk count (all buses), so a clone's
+	// disk cap can count what the copy inherits, not just the primary disk.
+	DiskCount         int
 	NetworkInterfaces []NetworkInterface
 }
 

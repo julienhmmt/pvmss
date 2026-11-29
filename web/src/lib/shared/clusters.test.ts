@@ -58,6 +58,7 @@ describe('Admin active cluster persistence (Ticket 12)', () => {
 							maxCores: 8,
 							maxMemoryMB: 16384,
 							maxDiskPerVmGb: 100,
+							maxDisksPerVm: 1,
 							maxNetworkCards: 4,
 							maxSnapshots: 5,
 							isolationVlanTag: 0,

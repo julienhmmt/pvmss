@@ -64,7 +64,7 @@ func TestTasks_PollTransitions(t *testing.T) {
 		Tags:     []string{cluster.FakeTagPvmss},
 		CPUCores: 1,
 		MemoryMB: 2048,
-		Disk:     cluster.DiskSpec{Storage: testStorageLocalLVM, SizeGB: 20},
+		Disks:    []cluster.DiskSpec{{Storage: testStorageLocalLVM, SizeGB: 20}},
 		Network:  cluster.NetworkSpec{{Bridge: testBridgeVmbr0, Model: testNICModelVirtio}},
 	})
 	if err != nil {
@@ -294,7 +294,7 @@ func TestTasks_PinsNonAdminToSignInCluster(t *testing.T) {
 		Tags:     []string{cluster.FakeTagPvmss},
 		CPUCores: 1,
 		MemoryMB: 2048,
-		Disk:     cluster.DiskSpec{Storage: testStorageLocalLVM, SizeGB: 20},
+		Disks:    []cluster.DiskSpec{{Storage: testStorageLocalLVM, SizeGB: 20}},
 		Network:  cluster.NetworkSpec{{Bridge: testBridgeVmbr0, Model: testNICModelVirtio}},
 	})
 	if err != nil {
@@ -351,7 +351,7 @@ func TestTasks_WithRegistry_PollsNamedCluster(t *testing.T) {
 		Tags:     []string{cluster.FakeTagPvmss},
 		CPUCores: 1,
 		MemoryMB: 2048,
-		Disk:     cluster.DiskSpec{Storage: testStorageLocalLVM, SizeGB: 20},
+		Disks:    []cluster.DiskSpec{{Storage: testStorageLocalLVM, SizeGB: 20}},
 		Network:  cluster.NetworkSpec{{Bridge: testBridgeVmbr0, Model: testNICModelVirtio}},
 	})
 	if err != nil {
@@ -424,7 +424,7 @@ func TestTasks_WithRegistry_DefaultFallback(t *testing.T) {
 	upid, err := (cluster.Fake{}).CreateVM(ctx, cluster.VMSpec{
 		VMID: vmid, Node: cluster.FakeNode01, Name: "fallback-vm", Pool: cluster.FakePoolAlice,
 		Tags: []string{cluster.FakeTagPvmss}, CPUCores: 1, MemoryMB: 2048,
-		Disk:    cluster.DiskSpec{Storage: testStorageLocalLVM, SizeGB: 20},
+		Disks:   []cluster.DiskSpec{{Storage: testStorageLocalLVM, SizeGB: 20}},
 		Network: cluster.NetworkSpec{{Bridge: testBridgeVmbr0, Model: testNICModelVirtio}},
 	})
 	if err != nil {
@@ -522,7 +522,7 @@ func TestTasks_WithRegistry_InvalidatesNamedClusterProjection(t *testing.T) {
 	upid, err := secondary.CreateVM(ctx, cluster.VMSpec{
 		VMID: vmid, Node: cluster.FakeNode01, Name: "secondary-vm", Pool: cluster.FakePoolAlice,
 		Tags: []string{cluster.FakeTagPvmss}, CPUCores: 1, MemoryMB: 2048,
-		Disk:    cluster.DiskSpec{Storage: testStorageLocalLVM, SizeGB: 20},
+		Disks:   []cluster.DiskSpec{{Storage: testStorageLocalLVM, SizeGB: 20}},
 		Network: cluster.NetworkSpec{{Bridge: testBridgeVmbr0, Model: testNICModelVirtio}},
 	})
 	if err != nil {

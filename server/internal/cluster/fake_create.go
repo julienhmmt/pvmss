@@ -3,6 +3,7 @@ package cluster
 import (
 	"context"
 	"fmt"
+	"strconv"
 )
 
 // Fake implementation of Creator. Task completion is poll-count-based,
@@ -74,19 +75,25 @@ func (fake Fake) CreateVM(_ context.Context, spec VMSpec) (string, error) {
 		status = VMRunning
 	}
 
-	var diskTotal int64
-	if spec.Disk.SizeGB > 0 {
-		diskTotal = int64(spec.Disk.SizeGB) * 1024 * 1024 * 1024
-	}
+	// The real create path materializes every spec disk, so the fake mirrors
+	// it - otherwise post-create steps like ResizeDisk find no disk to grow.
+	var (
+		diskTotal int64
+		disks     []Disk
+	)
 
-	// The real create path always materializes the primary disk (import-from
-	// or plain allocation), so the fake mirrors it - otherwise post-create
-	// steps like ResizeDisk find no disk to grow.
-	var disks []Disk
-	if spec.Disk.Storage != "" {
+	busIndex := make(map[string]int, len(spec.Disks))
+	for _, specDisk := range spec.Disks {
+		if specDisk.Storage == "" {
+			continue
+		}
+
+		diskTotal += int64(specDisk.SizeGB) * 1024 * 1024 * 1024
+		index := busIndex[specDisk.Bus]
+		busIndex[specDisk.Bus]++
 		disks = append(disks, Disk{
-			Key: spec.Disk.Bus + "0", Bus: DiskBus(spec.Disk.Bus), BusIndex: 0,
-			Storage: spec.Disk.Storage, SizeGB: spec.Disk.SizeGB,
+			Key: specDisk.Bus + strconv.Itoa(index), Bus: DiskBus(specDisk.Bus), BusIndex: index,
+			Storage: specDisk.Storage, SizeGB: specDisk.SizeGB,
 		})
 	}
 
@@ -301,8 +308,8 @@ func cdromFromSpec(spec VMSpec) CDROMState {
 func bootOrderFromSpec(spec VMSpec) []string {
 	var order []string
 
-	if spec.Disk.Storage != "" {
-		order = append(order, spec.Disk.Bus+"0")
+	if len(spec.Disks) > 0 && spec.Disks[0].Storage != "" {
+		order = append(order, spec.Disks[0].Bus+"0")
 	}
 
 	if spec.ISO != nil {

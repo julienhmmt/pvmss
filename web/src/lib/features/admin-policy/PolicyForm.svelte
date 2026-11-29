@@ -84,6 +84,7 @@
 			form.gabarit.maxCores !== original.gabarit.maxCores ||
 			form.gabarit.maxMemoryMB !== original.gabarit.maxMemoryMB ||
 			form.gabarit.maxDiskPerVmGb !== original.gabarit.maxDiskPerVmGb ||
+			form.gabarit.maxDisksPerVm !== original.gabarit.maxDisksPerVm ||
 			form.gabarit.maxNetworkCards !== original.gabarit.maxNetworkCards ||
 			form.gabarit.maxSnapshots !== original.gabarit.maxSnapshots ||
 			form.gabarit.isolationVlanTag !== original.gabarit.isolationVlanTag ||
@@ -103,6 +104,7 @@
 	const MAX_CORES = 128;
 	const MAX_MEMORY_MB = 1048576;
 	const MAX_DISK_GB = 1048576;
+	const MAX_DISKS_PER_VM = 32;
 	const MAX_NETWORK_CARDS = 32;
 	const MAX_SNAPSHOTS = 1000;
 	const MAX_VM_PER_USER = 100000;
@@ -112,6 +114,7 @@
 		{ name: 'maxCores', label: m['policy.maxCores'](), min: 0, max: MAX_CORES },
 		{ name: 'maxMemoryMB', label: m['policy.maxMemoryGiB'](), min: 0, max: MAX_MEMORY_MB },
 		{ name: 'maxDiskPerVmGb', label: m['policy.maxDisk'](), min: 0, max: MAX_DISK_GB },
+		{ name: 'maxDisksPerVm', label: m['policy.maxDiskCount'](), min: 0, max: MAX_DISKS_PER_VM },
 		{ name: 'maxNetworkCards', label: m['policy.maxNetworkCards'](), min: 0, max: MAX_NETWORK_CARDS },
 		{ name: 'maxSnapshots', label: m['policy.maxSnapshots'](), min: 0, max: MAX_SNAPSHOTS }
 	];
@@ -147,6 +150,11 @@
 			? outOfRangeMessage(m['policy.maxDisk'](), 0, MAX_DISK_GB)
 			: null
 	);
+	const maxDiskCountError = $derived(
+		outOfRange(form.gabarit.maxDisksPerVm, 0, MAX_DISKS_PER_VM)
+			? outOfRangeMessage(m['policy.maxDiskCount'](), 0, MAX_DISKS_PER_VM)
+			: null
+	);
 	const maxNetworkCardsError = $derived(
 		outOfRange(form.gabarit.maxNetworkCards, 0, MAX_NETWORK_CARDS)
 			? outOfRangeMessage(m['policy.maxNetworkCards'](), 0, MAX_NETWORK_CARDS)
@@ -179,6 +187,7 @@
 			!maxCoresError &&
 			!maxMemoryError &&
 			!maxDiskError &&
+			!maxDiskCountError &&
 			!maxNetworkCardsError &&
 			!maxSnapshotsError &&
 			!maxVmPerUserError &&
@@ -317,6 +326,7 @@
 					</legend>
 					<div class="mt-1 divide-y divide-border">
 						<LimitField label={m['policy.maxDisk']()} min={0} max={MAX_DISK_GB} unit={m['policy.unitGB']()} bind:value={form.gabarit.maxDiskPerVmGb} error={maxDiskError ?? serverErrorForField('maxDiskPerVmGb')} />
+						<LimitField label={m['policy.maxDiskCount']()} min={0} max={MAX_DISKS_PER_VM} hint={m['policy.maxDiskCountHint']()} bind:value={form.gabarit.maxDisksPerVm} error={maxDiskCountError ?? serverErrorForField('maxDisksPerVm')} />
 						<LimitField label={m['policy.maxSnapshots']()} min={0} max={MAX_SNAPSHOTS} bind:value={form.gabarit.maxSnapshots} error={maxSnapshotsError ?? serverErrorForField('maxSnapshots')} />
 					</div>
 				</fieldset>

@@ -16,7 +16,7 @@ func TestImportPolicy_PerClusterOutcomes(t *testing.T) {
 	service, _ := newPolicyService(t)
 	ctx := context.Background()
 	wanted := policy.Settings{
-		Gabarit: policy.Gabarit{MaxSockets: 2, MaxCores: 8, MaxMemoryMB: 16384, MaxDiskPerVMGB: 200, MaxNetworkCards: 2, MaxSnapshots: 4},
+		Gabarit: policy.Gabarit{MaxSockets: 2, MaxCores: 8, MaxMemoryMB: 16384, MaxDiskPerVMGB: 200, MaxDisksPerVM: 4, MaxNetworkCards: 2, MaxSnapshots: 4},
 		Allowed: 7,
 	}
 

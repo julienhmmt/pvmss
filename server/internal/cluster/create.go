@@ -74,9 +74,13 @@ type VMSpec struct {
 	Sockets  int
 	CPUCores int
 	MemoryMB int
-	Disk     DiskSpec
-	Network  NetworkSpec
-	ISO      *ISOSpec
+	// Disks is the VM's disk layout, boot disk first. The vm layer assigns
+	// each disk its bus and per-bus index; a spec with an empty list creates
+	// a diskless VM (a template clone's spec carries no disks at all - the
+	// clone copies the template's).
+	Disks   []DiskSpec
+	Network NetworkSpec
+	ISO     *ISOSpec
 	// OSType is the Proxmox kernel family ("l26", "win10", "win11"). Empty
 	// means l26 at the form layer.
 	OSType string
@@ -88,7 +92,7 @@ type VMSpec struct {
 	StartAfterCreate bool
 }
 
-// DiskSpec is the VM's single initial disk (multi-disk is).
+// DiskSpec is one virtual disk to provision at creation.
 type DiskSpec struct {
 	Storage string
 	SizeGB  int

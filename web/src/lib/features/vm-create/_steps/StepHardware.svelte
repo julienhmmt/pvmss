@@ -107,5 +107,11 @@
 				disabled={!form.uefi}
 			/>
 		</div>
+
+		<Checkbox
+			label={m['vms.create.startAfterCreate']()}
+			checked={form.startAfterCreate}
+			onToggle={(checked) => { form.startAfterCreate = checked; }}
+		/>
 	{/if}
 </div>

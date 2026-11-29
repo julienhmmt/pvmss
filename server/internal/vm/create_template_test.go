@@ -506,6 +506,21 @@ func (unreadableAtCloneClient) TemplateByVMID(_ context.Context, _ int) (cluster
 	return cluster.TemplateVM{VMID: 9000, Node: discoveryNode01, Name: "debian-12-cloud", DiskUnreadable: true}, nil
 }
 
+// multiDiskTemplateClient simulates an approved template carrying three disks:
+// the clone inherits them all, so they count against maxDisksPerVM.
+type multiDiskTemplateClient struct {
+	cluster.Fake
+}
+
+func (multiDiskTemplateClient) TemplateByVMID(_ context.Context, _ int) (cluster.TemplateVM, error) {
+	return cluster.TemplateVM{
+		VMID: 9000, Node: cluster.FakeNode02, Name: "debian-12-multidisk",
+		DiskStorage: "local-lvm", DiskSizeGB: 8, DiskBus: string(cluster.DiskBusSCSI),
+		DiskCount: 3, Sockets: 1, Cores: 2, MemoryTotal: 2048 << 20, DiskTotal: 20 << 30,
+		NetworkInterfaces: []cluster.NetworkInterface{{Index: 0, Bridge: cluster.FakeBridgeVMbr0, Model: testModelVirtio}},
+	}, nil
+}
+
 // createWithTemplates runs the clone path with an explicit TemplateReader
 // (the clone-time freshness backstop's seam).
 func createWithTemplates(t *testing.T, fixture createFixture, templates interface {
@@ -598,5 +613,32 @@ func TestCreate_TemplateClone_UnreadableFallsBackToStoredDisk(t *testing.T) {
 
 	if findCloneCall(result.VMID) == nil {
 		t.Error("clone call not recorded")
+	}
+}
+
+// TestCreate_TemplateClone_DiskCountCap - the clone inherits every template
+// disk, so a template over the maxDisksPerVM cap is refused even when the
+// request overrides the hardware (which skips the inherited gabarit check).
+//
+//nolint:paralleltest // serial: shared fake VM and database fixtures
+func TestCreate_TemplateClone_DiskCountCap(t *testing.T) {
+	fixture := newCreateFixture(t)
+
+	cluster.ResetFake()
+
+	gabarit := policy.DefaultGabarit()
+	gabarit.MaxDisksPerVM = 1
+
+	if err := policy.New(fixture.store, nil).SetPolicy(context.Background(), testClusterName, gabarit, 100); err != nil {
+		t.Fatalf("SetPolicy: %v", err)
+	}
+
+	_, err := createWithTemplates(t, fixture, multiDiskTemplateClient{}, templateRequest(9000))
+	if !errors.Is(err, policy.ErrGabaritExceeded) {
+		t.Fatalf("err = %v, want ErrGabaritExceeded", err)
+	}
+
+	if calls := cluster.FakeCalls(); len(calls) != 0 {
+		t.Fatalf("refused clone still dispatched: %+v", calls)
 	}
 }

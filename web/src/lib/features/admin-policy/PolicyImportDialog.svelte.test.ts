@@ -9,6 +9,7 @@ const gabarit = {
 	maxCores: 8,
 	maxMemoryMB: 16384,
 	maxDiskPerVmGb: 500,
+	maxDisksPerVm: 1,
 	maxNetworkCards: 4,
 	maxSnapshots: 5,
 	isolationVlanTag: 0,

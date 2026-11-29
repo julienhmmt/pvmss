@@ -14,6 +14,7 @@ export interface Gabarit {
 	maxCores: number;
 	maxMemoryMB: number;
 	maxDiskPerVmGb: number;
+	maxDisksPerVm: number;
 	maxNetworkCards: number;
 	maxSnapshots: number;
 	isolationVlanTag: number;
@@ -37,6 +38,7 @@ export interface GabaritPatch {
 	maxCores?: number;
 	maxMemoryMB?: number;
 	maxDiskPerVmGb?: number;
+	maxDisksPerVm?: number;
 	maxNetworkCards?: number;
 	maxSnapshots?: number;
 	isolationVlanTag?: number;
@@ -71,6 +73,7 @@ const GABARIT_FIELDS = [
 	'maxCores',
 	'maxMemoryMB',
 	'maxDiskPerVmGb',
+	'maxDisksPerVm',
 	'maxNetworkCards',
 	'maxSnapshots',
 	'isolationVlanTag',

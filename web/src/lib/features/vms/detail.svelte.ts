@@ -82,6 +82,7 @@ export interface HardwareOptions {
 		maxCores: number;
 		maxMemoryMB: number;
 		maxDiskPerVMGB: number;
+		maxDisksPerVM: number;
 		maxNetworkCards: number;
 		remainingBusSlots: Record<string, number>;
 	};

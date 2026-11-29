@@ -49,6 +49,7 @@ type policyGabaritDTO struct {
 	MaxCores         int `json:"maxCores"`
 	MaxMemoryMB      int `json:"maxMemoryMB"`
 	MaxDiskPerVMGB   int `json:"maxDiskPerVmGb"`
+	MaxDisksPerVM    int `json:"maxDisksPerVm"`
 	MaxNetworkCards  int `json:"maxNetworkCards"`
 	MaxSnapshots     int `json:"maxSnapshots"`
 	IsolationVLANTag int `json:"isolationVlanTag"`
@@ -72,6 +73,7 @@ type policyGabaritPatch struct {
 	MaxCores         *int `json:"maxCores"`
 	MaxMemoryMB      *int `json:"maxMemoryMB"`
 	MaxDiskPerVMGB   *int `json:"maxDiskPerVmGb"`
+	MaxDisksPerVM    *int `json:"maxDisksPerVm"`
 	MaxNetworkCards  *int `json:"maxNetworkCards"`
 	MaxSnapshots     *int `json:"maxSnapshots"`
 	IsolationVLANTag *int `json:"isolationVlanTag"`
@@ -171,6 +173,9 @@ func policyChangeDiff(before, after policy.Settings) []any {
 	if before.Gabarit.MaxDiskPerVMGB != after.Gabarit.MaxDiskPerVMGB {
 		changes = append(changes, map[string]any{auditKeyField: "gabarit.maxDiskPerVmGb", auditKeyOld: before.Gabarit.MaxDiskPerVMGB, auditKeyNew: after.Gabarit.MaxDiskPerVMGB})
 	}
+	if before.Gabarit.MaxDisksPerVM != after.Gabarit.MaxDisksPerVM {
+		changes = append(changes, map[string]any{auditKeyField: "gabarit.maxDisksPerVm", auditKeyOld: before.Gabarit.MaxDisksPerVM, auditKeyNew: after.Gabarit.MaxDisksPerVM})
+	}
 	if before.Gabarit.MaxNetworkCards != after.Gabarit.MaxNetworkCards {
 		changes = append(changes, map[string]any{auditKeyField: "gabarit.maxNetworkCards", auditKeyOld: before.Gabarit.MaxNetworkCards, auditKeyNew: after.Gabarit.MaxNetworkCards})
 	}
@@ -202,7 +207,7 @@ func (handler *AdminPolicy) readPolicy(ctx context.Context, clusterName string) 
 }
 
 func policyGabaritDTOFromModel(gabarit policy.Gabarit) policyGabaritDTO {
-	return policyGabaritDTO{MaxSockets: gabarit.MaxSockets, MaxCores: gabarit.MaxCores, MaxMemoryMB: gabarit.MaxMemoryMB, MaxDiskPerVMGB: gabarit.MaxDiskPerVMGB, MaxNetworkCards: gabarit.MaxNetworkCards, MaxSnapshots: gabarit.MaxSnapshots, IsolationVLANTag: gabarit.IsolationVLANTag, VMIDMin: gabarit.VMIDMin, VMIDMax: gabarit.VMIDMax, LeaseDays: gabarit.LeaseDays}
+	return policyGabaritDTO{MaxSockets: gabarit.MaxSockets, MaxCores: gabarit.MaxCores, MaxMemoryMB: gabarit.MaxMemoryMB, MaxDiskPerVMGB: gabarit.MaxDiskPerVMGB, MaxDisksPerVM: gabarit.MaxDisksPerVM, MaxNetworkCards: gabarit.MaxNetworkCards, MaxSnapshots: gabarit.MaxSnapshots, IsolationVLANTag: gabarit.IsolationVLANTag, VMIDMin: gabarit.VMIDMin, VMIDMax: gabarit.VMIDMax, LeaseDays: gabarit.LeaseDays}
 }
 
 func applyGabaritPatch(gabarit *policy.Gabarit, patch *policyGabaritPatch) {
@@ -228,6 +233,10 @@ func applyGabaritPatch(gabarit *policy.Gabarit, patch *policyGabaritPatch) {
 
 	if patch.MaxDiskPerVMGB != nil {
 		gabarit.MaxDiskPerVMGB = *patch.MaxDiskPerVMGB
+	}
+
+	if patch.MaxDisksPerVM != nil {
+		gabarit.MaxDisksPerVM = *patch.MaxDisksPerVM
 	}
 
 	if patch.MaxNetworkCards != nil {

@@ -1111,7 +1111,7 @@ func TestFake_CreateVM_WithISO(t *testing.T) {
 		Tags:             []string{"pvmss"},
 		CPUCores:         2,
 		MemoryMB:         4096,
-		Disk:             cluster.DiskSpec{Storage: cluster.FakeStorageLocalLVM, SizeGB: 30, Bus: string(cluster.DiskBusSCSI)},
+		Disks:            []cluster.DiskSpec{{Storage: cluster.FakeStorageLocalLVM, SizeGB: 30, Bus: string(cluster.DiskBusSCSI)}},
 		Network:          cluster.NetworkSpec{{Bridge: cluster.FakeBridgeVMbr0, Model: string(cluster.DiskBusVirtio)}},
 		ISO:              &cluster.ISOSpec{Storage: "local", File: "debian-12.iso"},
 		StartAfterCreate: false,

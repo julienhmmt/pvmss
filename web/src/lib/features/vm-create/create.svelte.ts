@@ -62,6 +62,7 @@ export interface CatalogGabarit {
 	maxCores: number;
 	maxMemoryMB: number;
 	maxDiskPerVMGB: number;
+	maxDisksPerVM: number;
 	maxNetworkCards: number;
 	maxSnapshots: number;
 	isolationVlanTag: number;
@@ -117,6 +118,9 @@ export interface VmCreateCatalog {
 	gabarit?: CatalogGabarit;
 	quota?: CatalogQuota;
 	nodeCapacities?: CatalogNodeCapacity[];
+	/** Per-bus disk capacity served by the server (vm.BusCapacity) - the same
+	 *  numbers AddDisk uses, so the wizard never derives its own. */
+	busSlots?: Record<string, number>;
 }
 
 /** One network interface card in the creation request (US2/D3a). */

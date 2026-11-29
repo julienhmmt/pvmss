@@ -380,6 +380,7 @@ type vmLimitsDTO struct {
 	MaxCores          int            `json:"maxCores"`
 	MaxMemoryMB       int            `json:"maxMemoryMB"`
 	MaxDiskPerVMGB    int            `json:"maxDiskPerVMGB"`
+	MaxDisksPerVM     int            `json:"maxDisksPerVM"`
 	MaxNetworkCards   int            `json:"maxNetworkCards"`
 	RemainingBusSlots map[string]int `json:"remainingBusSlots"`
 }
