@@ -28,7 +28,7 @@
 	<div class="relative flex items-center justify-between gap-6">
 		<a
 			href={resolve('/')}
-			class="pv-focus inline-flex items-center gap-2 rounded-[var(--radius-control)] text-base font-bold tracking-tight text-primary-foreground sm:text-lg"
+			class="pv-focus inline-flex items-center gap-2 rounded-control text-base font-bold tracking-tight text-primary-foreground sm:text-lg"
 		>
 			<Logo variant="mono" showText={false} class="text-primary-foreground" />
 			{m['shell.title']()}

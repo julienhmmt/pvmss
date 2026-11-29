@@ -262,6 +262,20 @@
   --radius-4xl: calc(var(--radius) * 2.6);
 }
 
+/* Control radius as a utility: buttons, inputs, selects, tabs (see --radius-control). */
+@utility rounded-control {
+  border-radius: var(--radius-control);
+}
+
+/* Eyebrow / small-caps label: section kickers, dt labels, sidebar group titles.
+   Color stays at the call site (muted, subtle or primary). */
+@utility eyebrow {
+  font-size: var(--text-2xs);
+  font-weight: 600;
+  text-transform: uppercase;
+  letter-spacing: 0.08em;
+}
+
 @layer base {
   * {
     @apply border-border;

@@ -421,7 +421,7 @@
 			</div>
 
 			<Card as="aside" pad="lg" aria-labelledby="vm-details-heading" class="self-start">
-				<h2 id="vm-details-heading" class="text-2xs font-semibold uppercase tracking-[0.08em] text-muted-foreground-subtle">
+				<h2 id="vm-details-heading" class="eyebrow text-muted-foreground-subtle">
 					{m['vms.detail.detailsHeading']()}
 				</h2>
 				<dl class="mt-4 grid gap-y-3 text-sm" data-testid="vm-details">
@@ -471,7 +471,7 @@
 
 				<div class="mt-6 border-t border-border pt-5">
 					<div class="flex items-center justify-between">
-						<h2 class="text-2xs font-semibold uppercase tracking-[0.08em] text-muted-foreground-subtle">{m['vms.detail.descriptionLabel']()}</h2>
+						<h2 class="eyebrow text-muted-foreground-subtle">{m['vms.detail.descriptionLabel']()}</h2>
 						{#if !editingDescription}
 							<Button variant="secondary" size="sm" onclick={startEditDescription} label={m['common.edit']()}>
 								{m['common.edit']()}

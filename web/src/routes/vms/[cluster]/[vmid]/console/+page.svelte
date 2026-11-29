@@ -126,7 +126,7 @@
 	<div class="inline-flex w-fit rounded-lg border border-border bg-muted/40 p-0.5" role="group" aria-label={m['vms.console.modeLabel']()} data-testid="vm-console-mode-switcher">
 		<button
 			type="button"
-			class="rounded-[var(--radius-control)] px-3 py-1.5 text-sm font-medium {mode === 'graphical'
+			class="rounded-control px-3 py-1.5 text-sm font-medium {mode === 'graphical'
 				? 'bg-card text-foreground shadow-card'
 				: 'text-muted-foreground hover:text-foreground'}"
 			onclick={() => switchMode('graphical')}
@@ -137,7 +137,7 @@
 		</button>
 		<button
 			type="button"
-			class="rounded-[var(--radius-control)] px-3 py-1.5 text-sm font-medium {mode === 'text'
+			class="rounded-control px-3 py-1.5 text-sm font-medium {mode === 'text'
 				? 'bg-card text-foreground shadow-card'
 				: 'text-muted-foreground hover:text-foreground'}"
 			onclick={() => switchMode('text')}
@@ -152,7 +152,7 @@
 		<ConsoleToolbar />
 	{:else}
 		<div
-			class="flex flex-1 flex-wrap items-center gap-2 rounded-[var(--radius-control)] border border-border bg-muted/40 px-2 py-1.5"
+			class="flex flex-1 flex-wrap items-center gap-2 rounded-control border border-border bg-muted/40 px-2 py-1.5"
 			data-testid="vm-serial-console-toolbar"
 		>
 			<Button
@@ -220,7 +220,7 @@
 					<p class="text-xs text-muted-foreground">{error instanceof Error ? error.message : String(error)}</p>
 					<button
 						type="button"
-						class="rounded-[var(--radius-control)] border border-border bg-background px-3 py-1.5 text-sm text-foreground hover:bg-muted"
+						class="rounded-control border border-border bg-background px-3 py-1.5 text-sm text-foreground hover:bg-muted"
 						onclick={() => window.location.reload()}
 					>
 						{m['common.reloadPage']()}

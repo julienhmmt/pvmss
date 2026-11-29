@@ -1,4 +1,5 @@
 <script lang="ts">
+	import FilePicker from '#lib/shared/ui/FilePicker.svelte';
 	import Alert from '#lib/shared/ui/Alert.svelte';
 	import Card from '#lib/shared/ui/Card.svelte';
 	import Dialog from '#lib/shared/ui/Dialog.svelte';
@@ -59,17 +60,7 @@
 	{/if}
 
 	<div class="flex flex-wrap items-center gap-3">
-		<label class="inline-flex cursor-pointer items-center rounded-[var(--radius-control)] bg-primary-solid px-4 py-2 text-sm font-medium text-primary-foreground focus-within:ring-2 focus-within:ring-ring hover:opacity-90">
-			{m['admin.db.chooseFile']()}
-			<input
-				type="file"
-				accept=".db,application/octet-stream"
-				onchange={onFileChange}
-				class="sr-only"
-				data-testid="db-import-file"
-			/>
-		</label>
-		<span class="text-sm text-muted-foreground">{selectedFileName || m['admin.db.noFileChosen']()}</span>
+		<FilePicker label={m['admin.db.chooseFile']()} accept=".db,application/octet-stream" onchange={onFileChange} fileName={selectedFileName} placeholder={m['admin.db.noFileChosen']()} testid="db-import-file" />
 	</div>
 
 	{#if store.importing}

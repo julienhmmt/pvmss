@@ -1,4 +1,5 @@
 <script lang="ts">
+	import FilePicker from '#lib/shared/ui/FilePicker.svelte';
 	import { SvelteSet } from 'svelte/reactivity';
 	import { parseProfileExport, vcpuTotal, type ProfileExportItem, type ProfileImportOutcome } from './profiles.svelte';
 	import type { ClusterOption } from '#lib/shared/clusters.js';
@@ -128,17 +129,7 @@
 			{#if fileError}<Alert>{fileError}</Alert>{/if}
 			<div class="text-sm font-medium">{m['admin.profiles.importFile']()}</div>
 			<div class="mt-1 flex flex-wrap items-center gap-3">
-				<label class="inline-flex cursor-pointer items-center rounded-[var(--radius-control)] bg-primary-solid px-4 py-2 text-sm font-medium text-primary-foreground focus-within:ring-2 focus-within:ring-ring hover:opacity-90">
-					{m['admin.profiles.importChooseFile']()}
-					<input
-						type="file"
-						accept="application/json,.json"
-						class="sr-only"
-						onchange={onFileChange}
-						data-testid="profile-import-file"
-					/>
-				</label>
-				<span class="text-sm text-muted-foreground">{selectedFileName || m['admin.profiles.importNoFileChosen']()}</span>
+				<FilePicker label={m['admin.profiles.importChooseFile']()} accept="application/json,.json" onchange={onFileChange} fileName={selectedFileName} placeholder={m['admin.profiles.importNoFileChosen']()} testid="profile-import-file" />
 			</div>
 
 			<div>

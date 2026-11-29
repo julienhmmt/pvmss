@@ -25,7 +25,7 @@
 	sitting straight on the paper ground read as faint smudges, and the row
 	needs to look like one control cluster rather than seven loose buttons. -->
 <div
-	class="flex flex-1 flex-wrap items-center gap-2 rounded-[var(--radius-control)] border border-border bg-muted/40 px-2 py-1.5"
+	class="flex flex-1 flex-wrap items-center gap-2 rounded-control border border-border bg-muted/40 px-2 py-1.5"
 	data-testid="vm-console-toolbar"
 >
 	<Button

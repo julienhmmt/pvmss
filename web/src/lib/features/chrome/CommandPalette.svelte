@@ -149,7 +149,7 @@
 		placeholder={m['palette.placeholder']()}
 		autocomplete="off"
 		spellcheck="false"
-		class="h-11 w-full rounded-[var(--radius-control)] border border-input bg-background px-3 text-sm pv-focus"
+		class="h-11 w-full rounded-control border border-input bg-background px-3 text-sm pv-focus"
 		data-testid="palette-input"
 	/>
 	<p class="sr-only" role="status" aria-live="polite">{m['palette.results']({ count: results.length })}</p>
@@ -165,7 +165,7 @@
 						role="option"
 						aria-selected={index === activeIndex}
 						tabindex="-1"
-						class="flex cursor-pointer items-baseline justify-between gap-3 rounded-[var(--radius-control)] px-2 py-2 text-sm {index === activeIndex ? 'bg-accent text-accent-foreground' : ''}"
+						class="flex cursor-pointer items-baseline justify-between gap-3 rounded-control px-2 py-2 text-sm {index === activeIndex ? 'bg-accent text-accent-foreground' : ''}"
 						onclick={() => choose(item)}
 						onkeydown={(event) => event.key === 'Enter' && choose(item)}
 						onmousemove={() => (activeIndex = index)}
