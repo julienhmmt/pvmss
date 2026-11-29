@@ -386,6 +386,7 @@
 		: m['admin.accounts.disableBody']()}
 	confirmLabel={pendingToggle?.disabled ? m['admin.accounts.enable']() : m['admin.accounts.disable']()}
 	cancelLabel={m['common.cancel']()}
+	tone={pendingToggle?.disabled ? 'primary' : 'destructive'}
 	confirming={store.saving}
 	testId="account-toggle-confirm"
 	onConfirm={() => void confirmToggle()}

@@ -1,6 +1,6 @@
 <script lang="ts">
 	/**
-	 * ConfirmDialog - a reusable destructive-action confirmation dialog.
+	 * ConfirmDialog - a reusable confirmation dialog, destructive by default.
 	 * Wraps Dialog.svelte with a title, message, cancel button, and
 	 * destructive confirm button. Used for delete/revoke actions that
 	 * need an explicit confirmation step to prevent data loss.
@@ -15,6 +15,8 @@
 		confirmLabel: string;
 		cancelLabel: string;
 		confirming?: boolean;
+		/** Confirm button style; non-destructive confirms (enable, rename) pass "primary". */
+		tone?: 'destructive' | 'primary';
 		testId?: string;
 		onConfirm: () => void;
 		onClose: () => void;
@@ -27,6 +29,7 @@
 		confirmLabel,
 		cancelLabel,
 		confirming = false,
+		tone = 'destructive',
 		testId,
 		onConfirm,
 		onClose
@@ -41,7 +44,7 @@
 	<div class="flex justify-end gap-2">
 		<Button variant="secondary" onclick={onClose}>{cancelLabel}</Button>
 		<Button
-			variant="destructive"
+			variant={tone}
 			loading={confirming}
 			onclick={onConfirm}
 			data-testid={testId}
