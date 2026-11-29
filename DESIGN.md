@@ -125,8 +125,9 @@ cluttered enterprise dashboards with excessive panels and gauges. Inside the
 workspace, the warmth comes mostly from the palette and microcopy. The two
 public pages (home and about) tell the product's story to someone who has not
 signed in yet, and may use scroll-in motion and small product illustrations
-(see **6.7 Public pages**). The login's cinematic brand surface is the other,
-narrower exception (see **Cinematic surface** below).
+(see **6.7 Public pages**). The login's cinematic brand surface and the create
+mode gate's ambient line work are the narrow exceptions (see **Cinematic
+surface** below).
 
 **Cinematic surface.** The sign-in brand panel (`BrandPanel`: orange
 `primary-solid`, radial glow, masked dot grid, a line-art scene with slow
@@ -143,11 +144,18 @@ state, and the provisioning card (`CinematicFlow`). The header card is compact
 along the bottom edge follows the machine: a calm flow while it runs, a fast
 flow while it starts, stops or is provisioned, a flat faint line when it is
 off. The same line in fast mode tops loading skeletons (`TableSkeleton`, the
-VM detail skeleton). The echo stays in the header band and loading states:
-never on tables, forms, cards inside a page or the other empty states. The
-classes live in `app.css` as `pv-cinematic-*`; motion stops under
+VM detail skeleton). The `/vms/create` mode chooser is the one workspace-page
+exception (`ModeChooserBackdrop`): a line-art computer sends a request along a
+cable to a rack, the request disappears, and a small VM lights up in a slot.
+The story sits at 35% opacity behind the gate, uses no radial corner glow, and
+fades into the paper before the cards. It disappears as soon as the simple or
+detailed wizard opens. Otherwise the echo stays in the header band and loading
+states: never on tables, forms, cards inside a page or the other empty states.
+The shared motion classes live in `app.css` as `pv-cinematic-*`; the mode
+chooser owns its 11-second story timing. Motion stops under
 `prefers-reduced-motion` and under the footer's "Stop motion" link
-(`html[data-motion-off]`), which also skips scroll-in reveals.
+(`html[data-motion-off]`), which also skips scroll-in reveals. In both cases
+the moving request is hidden and the finished VM remains visible.
 
 **Application direction (chosen concept: "Calm workspace"):** the signed-in app
 is a single, quiet workspace - a fixed sidebar, a sidebar that also holds search and notifications, and one

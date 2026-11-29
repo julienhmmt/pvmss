@@ -6,6 +6,7 @@
 	import SimpleWizard from '#lib/features/vm-create/SimpleWizard.svelte';
 	import DetailedWizard from '#lib/features/vm-create/DetailedWizard.svelte';
 	import ModeChooser from '#lib/features/vm-create/ModeChooser.svelte';
+	import ModeChooserBackdrop from '#lib/features/vm-create/ModeChooserBackdrop.svelte';
 	import ClusterSelector from '#lib/shared/ui/ClusterSelector.svelte';
 	import QuotaRequestPanel from '#lib/features/quota-requests/QuotaRequestPanel.svelte';
 	import PageHeader from '#lib/shared/ui/PageHeader.svelte';
@@ -40,6 +41,9 @@
 	const noCatalog = $derived(
 		catalog !== null && catalog.profiles.length === 0 && catalog.templates.length === 0
 	);
+	const choosingMode = $derived(
+		!session.isAdmin && !form.creationClosed && !unavailable && !quotaReached && !noCatalog && chosen === null
+	);
 
 	/** Enters a mode's wizard. */
 	function chooseMode(mode: CreateMode): void {
@@ -57,7 +61,10 @@
 	<title>{m['vms.create.title']()}</title>
 </svelte:head>
 
-<section class="w-full">
+<section class="w-full {choosingMode ? 'relative isolate' : ''}">
+	{#if choosingMode}
+		<ModeChooserBackdrop />
+	{/if}
 	<PageHeader title={m['vms.create.heading']()} focusTarget divider={false} />
 
 	{#if session.isAdmin}
