@@ -19,22 +19,10 @@
 	const form = setVmCreateContext();
 	const session = getSessionContext();
 
-	/** The mode gate: null until a card is picked; a returning user skips straight to their last mode. */
-	const MODE_KEY = 'pvmss-create-mode';
+	/** The mode gate: null until a card is picked. */
 	let chosen = $state<CreateMode | null>(null);
 
-	function readSavedMode(): CreateMode | null {
-		try {
-			const saved = localStorage.getItem(MODE_KEY);
-			return saved === 'simple' || saved === 'detailed' ? saved : null;
-		} catch {
-			return null;
-		}
-	}
-
 	onMount(() => {
-		const saved = readSavedMode();
-		if (saved) chooseMode(saved);
 		void form.loadClusters(session.principal).then(() => {
 			if (form.creationClosed) return;
 			void form.loadCatalog();
@@ -57,11 +45,6 @@
 	function chooseMode(mode: CreateMode): void {
 		form.mode = mode;
 		chosen = mode;
-		try {
-			localStorage.setItem(MODE_KEY, mode);
-		} catch {
-			// Storage blocked (private mode): the chooser simply shows again next visit.
-		}
 	}
 
 	/** Returns to the chooser, keeping every entered value. */
@@ -121,7 +104,9 @@
 				<EmptyState title={m['vms.create.blocked.noCatalogTitle']()} description={m['vms.create.blocked.noCatalogBody']()} dataTestid="vm-create-no-catalog" />
 			</Card>
 		{:else if chosen === null}
-			<ModeChooser onSelect={chooseMode} />
+			<div class="flex items-center min-[900px]:min-h-[calc(100dvh-8rem)]">
+				<ModeChooser onSelect={chooseMode} />
+			</div>
 		{:else}
 			<div class="mb-5 flex flex-wrap items-center justify-between gap-3">
 				<Button variant="secondary" size="sm" onclick={changeMode} data-testid="vm-create-change-mode">

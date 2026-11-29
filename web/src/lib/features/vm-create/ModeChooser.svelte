@@ -41,7 +41,7 @@
 	];
 </script>
 
-<div class="grid gap-3" role="group" aria-labelledby="create-mode-label">
+<div class="grid w-full gap-3" role="group" aria-labelledby="create-mode-label">
 	<p id="create-mode-label" class="sr-only">{m['vms.create.modeLabel']()}</p>
 	<div class="grid gap-3 sm:grid-cols-2">
 		{#each MODES as mode (mode.id)}

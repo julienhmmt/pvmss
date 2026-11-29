@@ -38,10 +38,14 @@ test.describe('T06 VM creation', () => {
 		await signInAlice(page.request);
 		await deleteCreatedVms(page.request);
 	});
-	test('a fresh visit opens on the mode chooser, and Simple enters the guided form', async ({
+	test('a visit opens on the mode chooser, and Simple enters the guided form', async ({
 		page
 	}) => {
-		await page.addInitScript(() => localStorage.setItem('pvmss-locale', 'en'));
+		await page.addInitScript(() => {
+			localStorage.setItem('pvmss-locale', 'en');
+			// A mode saved by an older version must not skip the chooser.
+			localStorage.setItem('pvmss-create-mode', 'detailed');
+		});
 		await signInAlice(page.request);
 		await page.goto('/vms/create');
 
