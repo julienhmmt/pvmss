@@ -323,6 +323,7 @@
 	"policy.nodesImportResultNotFound": "Knoten nicht gefunden",
 	"common.loading": "Wird geladen…",
 	"common.cancel": "Abbrechen",
+	"common.typeToConfirm": "Zur Bestätigung {name} eingeben",
 	"common.save": "Speichern",
 	"common.create": "Erstellen",
 	"common.delete": "Löschen",

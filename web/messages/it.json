@@ -323,6 +323,7 @@
 	"policy.nodesImportResultNotFound": "Nodo non trovato",
 	"common.loading": "Caricamento…",
 	"common.cancel": "Annulla",
+	"common.typeToConfirm": "Digita {name} per confermare",
 	"common.save": "Salva",
 	"common.create": "Crea",
 	"common.delete": "Elimina",

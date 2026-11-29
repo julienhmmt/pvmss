@@ -323,6 +323,7 @@
 	"policy.nodesImportResultNotFound": "Nœud introuvable",
 	"common.loading": "Chargement…",
 	"common.cancel": "Annuler",
+	"common.typeToConfirm": "Saisir {name} pour confirmer",
 	"common.save": "Enregistrer",
 	"common.create": "Créer",
 	"common.delete": "Supprimer",

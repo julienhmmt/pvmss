@@ -51,6 +51,11 @@ describe('ClustersPage remove confirmation', () => {
 		expect(document.querySelector('[data-testid="cluster-remove-confirm"]')).not.toBeNull();
 		expect(removeSpy).not.toHaveBeenCalled();
 
+		expect(document.querySelector('[data-testid="cluster-remove-confirm"]')?.hasAttribute('disabled')).toBe(true);
+		const typed = document.querySelector<HTMLInputElement>('[data-testid="cluster-remove-confirm-input"]')!;
+		typed.value = 'secondary';
+		typed.dispatchEvent(new Event('input'));
+		await tick();
 		const confirm = document.querySelector<HTMLButtonElement>('[data-testid="cluster-remove-confirm"]');
 		confirm!.click();
 		await tick();

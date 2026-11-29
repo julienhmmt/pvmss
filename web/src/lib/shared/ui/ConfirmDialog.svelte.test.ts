@@ -37,3 +37,25 @@ describe('ConfirmDialog', () => {
 		expect(confirmButton().className).not.toContain('bg-destructive');
 	});
 });
+
+describe('ConfirmDialog typed confirm', () => {
+	afterEach(() => {
+		document.body.innerHTML = '';
+	});
+
+	it('keeps confirm disabled until the exact text is typed', () => {
+		mount(ConfirmDialog, { target: document.body, props: { ...base, confirmText: 'prod' } });
+		flushSync();
+		const input = document.querySelector<HTMLInputElement>('[data-testid="confirm-input"]');
+		if (!input) throw new Error('typed-confirm input not rendered');
+		expect(confirmButton().hasAttribute('disabled')).toBe(true);
+		input.value = 'pro';
+		input.dispatchEvent(new Event('input'));
+		flushSync();
+		expect(confirmButton().hasAttribute('disabled')).toBe(true);
+		input.value = 'prod';
+		input.dispatchEvent(new Event('input'));
+		flushSync();
+		expect(confirmButton().hasAttribute('disabled')).toBe(false);
+	});
+});

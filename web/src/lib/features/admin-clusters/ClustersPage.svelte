@@ -151,6 +151,7 @@
 	confirmLabel={m['admin.clusters.remove']()}
 	cancelLabel={m['common.cancel']()}
 	confirming={store.busy === `remove:${pendingDelete?.name}`}
+	confirmText={pendingDelete?.name ?? ''}
 	testId="cluster-remove-confirm"
 	onConfirm={() => void confirmRemove()}
 	onClose={() => (pendingDelete = null)}

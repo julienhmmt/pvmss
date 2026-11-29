@@ -1,7 +1,5 @@
 <script lang="ts">
-	import Alert from '#lib/shared/ui/Alert.svelte';
-	import Dialog from '#lib/shared/ui/Dialog.svelte';
-	import Button from '#lib/shared/ui/Button.svelte';
+	import ConfirmDialog from '#lib/shared/ui/ConfirmDialog.svelte';
 	import { m } from '#lib/paraglide/messages.js';
 
 	interface Props {
@@ -19,18 +17,17 @@
 	const name = $derived(poolName.replace(/^pvmss-/, ''));
 </script>
 
-<Dialog bind:open labelledBy="delete-pool-title" {onClose}>
-	<h2 id="delete-pool-title" class="mb-2 text-lg font-semibold">{m['admin.pools.deleteTitle']({ name })}</h2>
-	<p class="text-sm text-muted-foreground">
-		{m['admin.pools.deleteConfirm']({ poolName })}
-	</p>
-	{#if error}
-		<Alert class="mt-3">{error}</Alert>
-	{/if}
-	<div class="mt-6 flex flex-col-reverse gap-2 sm:flex-row sm:justify-end">
-		<Button variant="secondary" disabled={deleting} onclick={onClose}>{m['common.cancel']()}</Button>
-		<Button variant="destructive" loading={deleting} onclick={onConfirm}>
-			{deleting ? m['common.deleting']() : m['admin.pools.deletePoolLabel']({ name })}
-		</Button>
-	</div>
-</Dialog>
+<!-- Destroys every VM and disk in the pool, so the admin types the name first. -->
+<ConfirmDialog
+	bind:open
+	title={m['admin.pools.deleteTitle']({ name })}
+	message={m['admin.pools.deleteConfirm']({ poolName })}
+	confirmLabel={deleting ? m['common.deleting']() : m['admin.pools.deletePoolLabel']({ name })}
+	cancelLabel={m['common.cancel']()}
+	confirming={deleting}
+	confirmText={name}
+	{error}
+	testId="pool-delete-confirm"
+	{onConfirm}
+	{onClose}
+/>
