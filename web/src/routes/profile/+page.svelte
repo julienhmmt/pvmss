@@ -38,7 +38,7 @@
 	<title>{m['account.title']()}</title>
 </svelte:head>
 
-<section class="mx-auto w-full max-w-reading">
+<section class="w-full">
 	<PageHeader
 		cinematic
 		eyebrow={m['account.eyebrow']()}

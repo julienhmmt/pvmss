@@ -269,7 +269,7 @@
 	<Alert data-testid="vm-detail-error">{store.error}</Alert>
 {:else if store.entity}
 	{@const entity = store.entity}
-	<header class="relative isolate mb-4 overflow-hidden rounded-xl border border-border bg-card px-5 py-4 min-[700px]:px-7 min-[700px]:py-5" data-testid="vm-detail-header">
+	<header class="relative isolate mb-6 overflow-hidden rounded-xl border border-border bg-card px-5 py-4 min-[700px]:px-7 min-[700px]:py-5" data-testid="vm-detail-header">
 		<CinematicBackdrop />
 		<!-- The header breathes with the machine: flowing while it runs, fast while it changes, flat when off. -->
 		<CinematicLine mode={headerMotion} class="absolute inset-x-0 bottom-0 {status === 'running' ? 'text-primary' : 'text-muted-foreground'}" />
