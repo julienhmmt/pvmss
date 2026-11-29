@@ -5,6 +5,8 @@
 	 * Renders a role="switch" button with aria-checked, keyboard-activatable.
 	 * The toggle's own transition is guarded by the global prefers-reduced-
 	 * motion rule in app.css (constitution XII).
+	 * The button is 24px tall around a 20px track so the touch target clears
+	 * WCAG 2.2 target-size while the switch keeps its size on screen.
 	 */
 	interface Props {
 		/** Accessible label for the switch. */
@@ -39,13 +41,17 @@
 	{disabled}
 	onclick={handleClick}
 	onkeydown={handleKeydown}
-	class="relative inline-flex h-5 w-9 shrink-0 cursor-pointer items-center rounded-full border border-border transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring disabled:cursor-not-allowed disabled:opacity-50"
-	class:bg-primary={checked}
-	class:bg-input={!checked}
+	class="group inline-flex h-6 w-9 shrink-0 cursor-pointer items-center rounded-full focus-visible:outline-none disabled:cursor-not-allowed disabled:opacity-50"
 >
 	<span
-		class="pointer-events-none block h-4 w-4 rounded-full bg-background shadow-sm transition-transform"
-		class:translate-x-4={checked}
-		class:translate-x-0.5={!checked}
-	></span>
+		class="flex h-5 w-9 items-center rounded-full border border-border transition-colors group-focus-visible:ring-2 group-focus-visible:ring-ring"
+		class:bg-primary={checked}
+		class:bg-input={!checked}
+	>
+		<span
+			class="pointer-events-none block h-4 w-4 rounded-full bg-background shadow-sm transition-transform"
+			class:translate-x-4={checked}
+			class:translate-x-0.5={!checked}
+		></span>
+	</span>
 </button>
