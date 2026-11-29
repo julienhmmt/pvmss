@@ -81,7 +81,7 @@
 				<ul class="flex flex-col gap-1.5 rounded-lg bg-muted p-1.5">
 					{#each modules as module, i (i)}
 						<li
-							class="flex h-8 items-center gap-2 rounded-md border px-2 transition-all duration-700 ease-out {online[i]
+							class="flex h-8 items-center gap-2 rounded-md border px-2 transition-[translate,opacity,background-color,border-color] duration-700 ease-[cubic-bezier(0.25,1,0.5,1)] motion-reduce:transition-none {online[i]
 								? 'translate-x-0 border-border bg-card opacity-100'
 								: 'translate-x-6 border-transparent bg-transparent opacity-30'}"
 						>
