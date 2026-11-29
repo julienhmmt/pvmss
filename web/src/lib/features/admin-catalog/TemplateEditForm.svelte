@@ -24,9 +24,9 @@
 	});
 </script>
 
-<h2 id="template-edit-title" class="text-lg font-semibold">{m['admin.templates.editTitle']({ vmid: template.vmid })}</h2>
-<p class="mt-2 text-sm text-muted-foreground">{m['admin.templates.overrideHint']()}</p>
-<form class="mt-6 grid gap-4" onsubmit={(event) => { event.preventDefault(); onSave({ ...values }); }}>
+<h3 class="text-sm font-semibold">{m['admin.templates.editTitle']({ vmid: template.vmid })}</h3>
+<p class="mt-1 text-sm text-muted-foreground">{m['admin.templates.overrideHint']()}</p>
+<form class="mt-4 grid gap-4 sm:grid-cols-2 lg:grid-cols-5" onsubmit={(event) => { event.preventDefault(); onSave({ ...values }); }}>
 	<FormField label={m['admin.templates.fieldNode']()} required>
 		{#snippet children({ id, describedBy, invalid })}
 			<TextField {id} {describedBy} {invalid} bind:value={values.node} required />
@@ -52,7 +52,7 @@
 			<TextField {id} {describedBy} {invalid} bind:value={values.diskBus} required />
 		{/snippet}
 	</FormField>
-	<div class="flex justify-end gap-2 pt-2">
+	<div class="flex justify-end gap-2 sm:col-span-2 lg:col-span-5">
 		<Button variant="secondary" onclick={onClose}>{m['policy.cancel']()}</Button>
 		<Button type="submit" disabled={saving}>{saving ? m['policy.saving']() : m['common.save']()}</Button>
 	</div>

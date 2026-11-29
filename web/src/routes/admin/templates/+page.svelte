@@ -8,7 +8,6 @@
 	import CatalogListStates from '#lib/features/admin-catalog/CatalogListStates.svelte';
 	import CatalogToolbar from '#lib/features/admin-catalog/CatalogToolbar.svelte';
 	import RemoveApprovalDialog from '#lib/features/admin-catalog/RemoveApprovalDialog.svelte';
-	import TemplateEditDialog from '#lib/features/admin-catalog/TemplateEditDialog.svelte';
 	import TemplatesTable from '#lib/features/admin-catalog/TemplatesTable.svelte';
 	import ClusterSelector from '#lib/shared/ui/ClusterSelector.svelte';
 	import { saveAdminCluster } from '#lib/shared/clusters.js';
@@ -122,6 +121,10 @@
 			onToggle={(vmid, e) => void handleToggle(vmid, e)}
 			onRemove={(vmid) => (removeTarget = vmid)}
 			onEdit={(template) => (editing = template)}
+			editingVmid={editing?.vmid ?? null}
+			saving={store.toggling?.startsWith('template:') ?? false}
+			onSave={(patch) => void handleEditSave(patch)}
+			onCancelEdit={() => (editing = null)}
 			sortBy={store.templateSortBy}
 			sortDir={store.templateSortDir}
 			onSort={(column) => store.setTemplateSort(column)}
@@ -137,12 +140,4 @@
 	name={removeTarget === null ? '' : String(removeTarget)}
 	onConfirm={confirmRemove}
 	onClose={() => (removeTarget = null)}
-/>
-
-<TemplateEditDialog
-	template={editing}
-	open={editing !== null}
-	saving={store.toggling?.startsWith('template:') ?? false}
-	onClose={() => (editing = null)}
-	onSave={handleEditSave}
 />
