@@ -98,7 +98,7 @@
 			return `relative -mb-px inline-flex h-11 shrink-0 cursor-pointer items-center gap-1.5 rounded-t-xl border px-4 text-sm whitespace-nowrap transition-colors ${focusRing} ${
 				selected
 					? 'z-10 border-border border-b-transparent bg-sidebar-accent font-semibold text-sidebar-accent-foreground'
-					: 'border-transparent font-medium text-muted-foreground hover:bg-sidebar-accent/50 hover:text-foreground'
+					: 'border-border/70 border-b-border bg-muted/40 font-medium text-muted-foreground hover:border-border hover:bg-sidebar-accent/50 hover:text-foreground'
 			}`;
 		}
 		return `inline-flex min-h-10 cursor-pointer items-center gap-1.5 rounded-control px-3 py-2 text-sm font-medium transition-colors ${focusRing} ${
