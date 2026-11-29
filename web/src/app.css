@@ -342,7 +342,7 @@
   }
   .pv-cinematic-grid {
     opacity: 0.16;
-    background-image: radial-gradient(currentColor 0.65px, transparent 0.65px);
+    background-image: radial-gradient(currentcolor 0.65px, transparent 0.65px);
     background-size: 20px 20px;
     mask-image: linear-gradient(to bottom, transparent, oklch(0% 0 0 / 0.7) 32%, transparent 92%);
   }
@@ -369,7 +369,10 @@
     50% { transform: translateY(-4px); }
   }
   @keyframes pv-cinematic-pulse-kf {
-    50% { opacity: 0.35; transform: scale(0.78); }
+    50% {
+      opacity: 0.35;
+      transform: scale(0.78);
+    }
   }
   @media (prefers-reduced-motion: reduce) {
     .pv-cinematic-flow,
