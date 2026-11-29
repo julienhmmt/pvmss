@@ -491,15 +491,7 @@
 							</Button>
 						</div>
 					{:else if entity.descriptionHtml}
-						<div
-							class="mt-3 w-full text-left text-sm leading-6 hover:cursor-text"
-							role="button"
-							tabindex="0"
-							onclick={startEditDescription}
-							onkeydown={(e) => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); startEditDescription(); } }}
-							title={m['vms.detail.clickToEdit']()}
-							data-testid="vm-description"
-						>
+						<div class="mt-3 w-full text-left text-sm leading-6" data-testid="vm-description">
 							<article class="prose prose-sm max-w-none dark:prose-invert">
 								<!-- eslint-disable-next-line svelte/no-at-html-tags -- backend renderer is XSS-safe (server/internal/httpapi/markdown.go) -->
 								{@html entity.descriptionHtml}
