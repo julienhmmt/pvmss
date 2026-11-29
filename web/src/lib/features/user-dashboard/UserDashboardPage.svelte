@@ -74,7 +74,7 @@
 	</li>
 {/snippet}
 
-<PageHeader title={m['dashboard.title']()} description={m['dashboard.description']()} cinematic>
+<PageHeader title={m['dashboard.title']()} description={m['dashboard.description']()}>
 	{#snippet actions()}
 		<Button variant="secondary" size="sm" loading={store.loading} onclick={() => void store.load()}>
 			{m['common.refresh']()}
