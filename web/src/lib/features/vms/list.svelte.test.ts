@@ -455,6 +455,28 @@ describe('VmListStore', () => {
 			await actionPromise;
 		});
 
+		it('returns the ISO the server ejected before the start', async () => {
+			const ejectedIso = { file: 'debian.iso', reason: 'missing' };
+			vi.stubGlobal(
+				'fetch',
+				vi.fn().mockImplementation((url: string) => {
+					if (url.endsWith('/actions')) return Promise.resolve(jsonResponse(200, { status: 'ok', ejectedIso }));
+					if (url === '/api/v1/vms/status') {
+						return Promise.resolve(
+							jsonResponse(200, [{ cluster: 'default', vmid: 100, status: 'running', uptime: 0 }])
+						);
+					}
+					return Promise.resolve(jsonResponse(200, oneVmResult));
+				})
+			);
+
+			const { store } = makeStore('');
+			store.result = oneVmResult;
+
+			const result = await store.rowAction('default', 100, 'start');
+			expect(result).toEqual({ ok: true, ejected: ejectedIso });
+		});
+
 		it('reports not converged when the live status never reaches the target', async () => {
 			vi.useFakeTimers();
 			try {

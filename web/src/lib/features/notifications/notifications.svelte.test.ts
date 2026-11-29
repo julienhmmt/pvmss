@@ -1,5 +1,7 @@
 import { beforeEach, describe, expect, it } from 'vitest';
+import { ToastRegion } from '#lib/shared/ui/toast.svelte.js';
 import {
+	announceEjectedIso,
 	isoEjectedNotification,
 	NotificationsState,
 	quotaNotification,
@@ -74,5 +76,25 @@ describe('isoEjectedNotification', () => {
 		expect(disabled.message).toContain('debian.iso');
 		expect(disabled.message).not.toBe(missing.message);
 		expect(missing.kind).toBe('info');
+	});
+});
+
+describe('announceEjectedIso', () => {
+	beforeEach(() => localStorage.clear());
+
+	it('shows an info toast and adds the notice to the bell', () => {
+		const toast = new ToastRegion();
+		const bell = new NotificationsState('alice');
+		announceEjectedIso({ file: 'debian.iso', reason: 'disabled' }, 'web-01', toast, bell);
+		expect(toast.items).toHaveLength(1);
+		expect(toast.items[0]?.variant).toBe('info');
+		expect(bell.items).toHaveLength(1);
+		expect(bell.items[0]?.message).toBe(toast.items[0]?.message);
+	});
+
+	it('still toasts when there is no bell (admins)', () => {
+		const toast = new ToastRegion();
+		announceEjectedIso({ file: 'debian.iso', reason: 'missing' }, 'web-01', toast, null);
+		expect(toast.items).toHaveLength(1);
 	});
 });
