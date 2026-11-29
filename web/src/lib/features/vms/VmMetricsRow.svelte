@@ -110,7 +110,7 @@
 					<p class="text-right text-sm font-semibold tabular-nums" data-testid="vm-metrics-{key}-current">
 						{current}
 						{#if values.length > 0}
-							<span class="ml-1 text-2xs font-normal text-muted-foreground-subtle">{m['vms.detail.metricsPeak']({ value: peak })}</span>
+							<span class="ml-1 text-xs font-normal text-muted-foreground-subtle">{m['vms.detail.metricsPeak']({ value: peak })}</span>
 						{/if}
 					</p>
 				</div>
