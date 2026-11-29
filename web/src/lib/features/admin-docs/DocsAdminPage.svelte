@@ -401,6 +401,7 @@
 	message={m['docs.confirmDelete']()}
 	confirmLabel={m['common.deletePermanently']()}
 	cancelLabel={m['common.cancel']()}
+	confirmText={pendingDelete?.id ?? ''}
 	testId="doc-delete-confirm"
 	onConfirm={confirmDelete}
 	onClose={() => (pendingDelete = null)}

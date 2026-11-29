@@ -403,6 +403,7 @@
 	confirmLabel={m['common.deletePermanently']()}
 	cancelLabel={m['common.cancel']()}
 	confirming={store.saving}
+	confirmText={pendingDelete?.username ?? ''}
 	testId="account-delete-confirm"
 	onConfirm={() => void confirmDelete()}
 	onClose={() => {
