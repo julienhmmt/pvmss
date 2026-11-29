@@ -48,3 +48,18 @@ describe('AdminClustersStore', () => {
 		expect(fetchMock).toHaveBeenCalled();
 	});
 });
+
+describe('AdminClustersStore busy tracking', () => {
+	it('scopes busy to the cluster being worked on', async () => {
+		const store = new AdminClustersStore();
+		let release!: () => void;
+		const pending = store.run('test:alpha', () => new Promise<void>((resolve) => (release = resolve)));
+		expect(store.rowBusy('alpha')).toBe(true);
+		expect(store.rowBusy('beta')).toBe(false);
+		expect(store.rowBusy('lpha')).toBe(false);
+		expect(store.isBusy('test:alpha')).toBe(true);
+		release();
+		await pending;
+		expect(store.rowBusy('alpha')).toBe(false);
+	});
+});

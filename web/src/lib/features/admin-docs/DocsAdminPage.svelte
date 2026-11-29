@@ -207,7 +207,7 @@
 
 <PageHeader cinematic title={m['docs.title']()} eyebrow={m['chrome.adminNav.system']()}>
 	{#snippet actions()}
-		<Button onclick={openCreate}>{m['docs.newPage']()}</Button>
+		<Button data-shortcut="new" onclick={openCreate}>{m['docs.newPage']()}</Button>
 	{/snippet}
 </PageHeader>
 
@@ -401,6 +401,7 @@
 	message={m['docs.confirmDelete']()}
 	confirmLabel={m['common.deletePermanently']()}
 	cancelLabel={m['common.cancel']()}
+	confirmText={pendingDelete?.id ?? ''}
 	testId="doc-delete-confirm"
 	onConfirm={confirmDelete}
 	onClose={() => (pendingDelete = null)}

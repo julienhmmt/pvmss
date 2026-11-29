@@ -5,7 +5,7 @@
 	import Alert from '#lib/shared/ui/Alert.svelte';
 	import PageHeader from '#lib/shared/ui/PageHeader.svelte';
 	import Button from '#lib/shared/ui/Button.svelte';
-	import ButtonLink from '#lib/shared/ui/ButtonLink.svelte';
+	import Menu from '#lib/shared/ui/Menu.svelte';
 	import ConfirmDialog from '#lib/shared/ui/ConfirmDialog.svelte';
 	import EmptyState from '#lib/shared/ui/EmptyState.svelte';
 	import Switch from '#lib/shared/ui/Switch.svelte';
@@ -73,7 +73,7 @@
 
 <PageHeader cinematic title={m['admin.clusters.heading']()} eyebrow={m['chrome.adminNav.infrastructure']()} description={m['admin.clusters.description']()}>
 	{#snippet actions()}
-		<Button onclick={() => void openForm(null)}>{m['admin.clusters.addCluster']()}</Button>
+		<Button data-shortcut="new" onclick={() => void openForm(null)}>{m['admin.clusters.addCluster']()}</Button>
 	{/snippet}
 </PageHeader>
 
@@ -123,14 +123,20 @@
 							<td data-label={m['admin.clusters.nodesVms']()}>{cluster.nodeCount} / {cluster.vmCount}</td>
 
 							<td data-label={m['admin.clusters.vmCreation']()}>
-								<Switch label={m['admin.clusters.vmCreationLabel']({ name: cluster.displayName || cluster.name })} checked={cluster.vmCreationEnabled} disabled={store.busy !== null} onToggle={() => void store.setVMCreation(cluster.name, !cluster.vmCreationEnabled)} />
+								<Switch label={m['admin.clusters.vmCreationLabel']({ name: cluster.displayName || cluster.name })} checked={cluster.vmCreationEnabled} disabled={store.rowBusy(cluster.name)} onToggle={() => void store.setVMCreation(cluster.name, !cluster.vmCreationEnabled)} />
 							</td>
 							<td data-label={m['common.actions']()}>
 								<div class="flex flex-wrap gap-2">
-									<ButtonLink variant="secondary" size="sm" href={resolve('/admin/clusters/[name]', { name: cluster.name })} label={m['admin.clusters.detailsLabel']({ name: cluster.name })}>{m['admin.clusters.details']()}</ButtonLink>
-									<Button variant="secondary" size="sm" disabled={store.busy !== null} label={m['admin.clusters.testLabel']({ name: cluster.name })} onclick={() => void store.test(cluster.name)}>{m['admin.clusters.test']()}</Button>
-									<Button variant="secondary" size="sm" disabled={store.busy !== null} label={m['admin.clusters.editLabel']({ name: cluster.name })} onclick={() => void openForm(cluster)}>{m['common.edit']()}</Button>
-									<Button variant="destructive" size="sm" disabled={store.busy !== null} label={m['admin.clusters.removeLabel']({ name: cluster.name })} onclick={() => (pendingDelete = cluster)}>{m['admin.clusters.remove']()}</Button>
+									<Button variant="secondary" size="sm" disabled={store.rowBusy(cluster.name)} label={m['admin.clusters.testLabel']({ name: cluster.name })} onclick={() => void store.test(cluster.name)}>{m['admin.clusters.test']()}</Button>
+									<Menu
+										label={m['admin.clusters.moreLabel']({ name: cluster.name })}
+										size="sm"
+										testId="cluster-more-{cluster.name}"
+										items={[
+											{ label: m['common.edit'](), disabled: store.rowBusy(cluster.name), onclick: () => void openForm(cluster), testId: `cluster-edit-${cluster.name}` },
+											{ label: m['admin.clusters.remove'](), destructive: true, disabled: store.rowBusy(cluster.name), onclick: () => (pendingDelete = cluster), testId: `cluster-remove-${cluster.name}` }
+										]}
+									/>
 								</div>
 							</td>
 						</tr>
@@ -150,7 +156,8 @@
 	message={m['admin.clusters.removeConfirm']()}
 	confirmLabel={m['admin.clusters.remove']()}
 	cancelLabel={m['common.cancel']()}
-	confirming={store.busy === `remove:${pendingDelete?.name}`}
+	confirming={store.isBusy(`remove:${pendingDelete?.name}`)}
+	confirmText={pendingDelete?.name ?? ''}
 	testId="cluster-remove-confirm"
 	onConfirm={() => void confirmRemove()}
 	onClose={() => (pendingDelete = null)}
@@ -159,7 +166,7 @@
 <ClusterFormDialog
 	bind:open={formOpen}
 	{editing}
-	saving={store.busy === 'create' || store.busy === `update:${editing?.name}`}
+	saving={store.isBusy('create') || store.isBusy(`update:${editing?.name}`)}
 	error={store.error}
 	onClose={() => (formOpen = false)}
 	onSubmit={saveCluster}

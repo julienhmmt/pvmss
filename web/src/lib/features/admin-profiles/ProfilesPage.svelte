@@ -235,7 +235,7 @@
 		<Button variant="secondary" disabled={profiles.length === 0} onclick={downloadExport}>
 			{selected.size > 0 ? m['admin.profiles.exportSelected']({ count: selected.size }) : m['admin.profiles.exportAll']()}
 		</Button>
-		<Button onclick={openCreate}>{m['admin.profiles.newProfile']()}</Button>
+		<Button data-shortcut="new" onclick={openCreate}>{m['admin.profiles.newProfile']()}</Button>
 	{/snippet}
 </PageHeader>
 

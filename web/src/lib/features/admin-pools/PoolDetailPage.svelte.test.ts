@@ -136,6 +136,10 @@ describe('PoolDetailPage', () => {
 			button.textContent?.includes('« alice »') || button.textContent?.includes('“alice”')
 		);
 		expect(confirmButton).toBeDefined();
+		const typed = document.querySelector<HTMLInputElement>('[data-testid="pool-delete-confirm-input"]')!;
+		typed.value = 'alice';
+		typed.dispatchEvent(new Event('input'));
+		await tick();
 		confirmButton?.click();
 		await tick();
 

@@ -1,10 +1,11 @@
 <script lang="ts">
-	import type { AdminTemplate, TemplateSortColumn } from './admin-catalog.svelte';
+	import type { AdminTemplate, AdminTemplatePatch, TemplateSortColumn } from './admin-catalog.svelte';
 	import EmptyState from '#lib/shared/ui/EmptyState.svelte';
 	import Pill from '#lib/shared/ui/Pill.svelte';
 	import TableHeader from '#lib/shared/ui/TableHeader.svelte';
 	import Button from '#lib/shared/ui/Button.svelte';
 	import ApprovalCell from './ApprovalCell.svelte';
+	import TemplateEditForm from './TemplateEditForm.svelte';
 	import { m } from '#lib/paraglide/messages.js';
 
 	interface Props {
@@ -13,12 +14,30 @@
 		onToggle: (vmid: number, enabled: boolean) => void;
 		onRemove: (vmid: number) => void;
 		onEdit: (template: AdminTemplate) => void;
+		/** The row whose edit form is expanded under it, if any. */
+		editingVmid: number | null;
+		saving: boolean;
+		onSave: (patch: AdminTemplatePatch) => void;
+		onCancelEdit: () => void;
 		sortBy: TemplateSortColumn;
 		sortDir: 'asc' | 'desc';
 		onSort: (column: TemplateSortColumn) => void;
 	}
 
-	let { templates, toggling, onToggle, onRemove, onEdit, sortBy, sortDir, onSort }: Props = $props();
+	let {
+		templates,
+		toggling,
+		onToggle,
+		onRemove,
+		onEdit,
+		editingVmid,
+		saving,
+		onSave,
+		onCancelEdit,
+		sortBy,
+		sortDir,
+		onSort
+	}: Props = $props();
 </script>
 
 <table class="pv-table pv-responsive-table">
@@ -91,7 +110,9 @@
 							<Button
 								variant="secondary"
 								size="sm"
-								onclick={() => onEdit(tmpl)}
+								aria-expanded={editingVmid === tmpl.vmid}
+								aria-controls="template-edit-{tmpl.vmid}"
+								onclick={() => (editingVmid === tmpl.vmid ? onCancelEdit() : onEdit(tmpl))}
 								data-testid="template-edit"
 							>
 								{m['admin.templates.edit']()}
@@ -110,6 +131,15 @@
 					</div>
 				</td>
 			</tr>
+			{#if editingVmid === tmpl.vmid}
+				<tr id="template-edit-{tmpl.vmid}" class="bg-muted/40">
+					<td colspan={7} class="px-4 py-4">
+						{#key `${tmpl.vmid}:${tmpl.node}:${tmpl.diskStorage}:${tmpl.diskSizeGB}:${tmpl.diskBus}`}
+							<TemplateEditForm template={tmpl} {saving} onClose={onCancelEdit} {onSave} />
+						{/key}
+					</td>
+				</tr>
+			{/if}
 		{:else}
 			<tr>
 				<td colspan={7} class="p-0">

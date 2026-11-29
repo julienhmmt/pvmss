@@ -402,7 +402,7 @@
 			{#if submitted && !canSubmit && !form.submitting}
 				<p class="text-xs text-muted-foreground" role="status" data-testid="vm-create-submit-hint">{submitHint}</p>
 			{/if}
-			<p class="text-2xs text-muted-foreground-subtle">{m['vms.create.summary.provisioningNote']()}</p>
+			<p class="text-xs text-muted-foreground-subtle">{m['vms.create.summary.provisioningNote']()}</p>
 		</Card>
 	</form>
 {/if}

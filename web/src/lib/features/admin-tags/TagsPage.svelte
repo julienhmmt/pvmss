@@ -86,7 +86,7 @@
 <PageHeader cinematic title={m['admin.tags.title']()} eyebrow={m['chrome.adminNav.provisioning']()}>
 	{#snippet actions()}
 		<ClusterSelector options={clusterOptions} value={cluster} onChange={onClusterChange} id="tags-cluster" />
-		<Button onclick={() => openDrawer('new')}>{m['admin.tags.newTag']()}</Button>
+		<Button data-shortcut="new" onclick={() => openDrawer('new')}>{m['admin.tags.newTag']()}</Button>
 	{/snippet}
 </PageHeader>
 

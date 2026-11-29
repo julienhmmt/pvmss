@@ -110,10 +110,20 @@
 		}
 	}
 
+	// Enabling has no side effect, so it runs at once; disabling ends live sessions and keeps a confirm.
+	function requestToggle(account: LocalAccount): void {
+		if (account.disabled) void applyToggle(account);
+		else pendingToggle = account;
+	}
+
 	async function confirmToggle(): Promise<void> {
 		const target = pendingToggle;
 		if (target === null) return;
 		pendingToggle = null;
+		await applyToggle(target);
+	}
+
+	async function applyToggle(target: LocalAccount): Promise<void> {
 		const disabled = !target.disabled;
 		if (await store.setDisabled(target.id, disabled)) {
 			toast.success(
@@ -214,7 +224,7 @@
 											label={account.disabled
 												? m['admin.accounts.enableLabel']({ username: account.username })
 												: m['admin.accounts.disableLabel']({ username: account.username })}
-											onclick={() => (pendingToggle = account)}
+											onclick={() => requestToggle(account)}
 										>
 											{account.disabled ? m['admin.accounts.enable']() : m['admin.accounts.disable']()}
 										</Button>
@@ -239,14 +249,14 @@
 		{:else}
 			<EmptyState title={m['admin.accounts.emptyTitle']()} description={m['admin.accounts.emptyBody']()}>
 				{#snippet actions()}
-					<Button onclick={openCreate}>{m['admin.accounts.newAccount']()}</Button>
+					<Button data-shortcut="new" onclick={openCreate}>{m['admin.accounts.newAccount']()}</Button>
 				{/snippet}
 			</EmptyState>
 		{/if}
 	{/if}
 </section>
 
-<Dialog bind:open={createOpen} labelledBy="account-create-title" onClose={closeCreate}>
+<Dialog bind:open={createOpen} placement="side" size="md" labelledBy="account-create-title" onClose={closeCreate}>
 	<h2 id="account-create-title" class="mb-2 text-lg font-semibold">{m['admin.accounts.newAccount']()}</h2>
 	<p class="mb-4 text-sm text-muted-foreground">{m['admin.accounts.createBody']()}</p>
 	<form
@@ -378,13 +388,9 @@
 
 <ConfirmDialog
 	open={pendingToggle !== null}
-	title={pendingToggle?.disabled
-		? m['admin.accounts.enableTitle']({ username: pendingToggle.username })
-		: m['admin.accounts.disableTitle']({ username: pendingToggle?.username ?? '' })}
-	message={pendingToggle?.disabled
-		? m['admin.accounts.enableBody']()
-		: m['admin.accounts.disableBody']()}
-	confirmLabel={pendingToggle?.disabled ? m['admin.accounts.enable']() : m['admin.accounts.disable']()}
+	title={m['admin.accounts.disableTitle']({ username: pendingToggle?.username ?? '' })}
+	message={m['admin.accounts.disableBody']()}
+	confirmLabel={m['admin.accounts.disable']()}
 	cancelLabel={m['common.cancel']()}
 	confirming={store.saving}
 	testId="account-toggle-confirm"
@@ -402,6 +408,7 @@
 	confirmLabel={m['common.deletePermanently']()}
 	cancelLabel={m['common.cancel']()}
 	confirming={store.saving}
+	confirmText={pendingDelete?.username ?? ''}
 	testId="account-delete-confirm"
 	onConfirm={() => void confirmDelete()}
 	onClose={() => {

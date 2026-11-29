@@ -109,7 +109,8 @@ export class AdminClustersStore {
 	loading = $state.raw(false);
 	error = $state.raw<string | null>(null);
 	announce = $state.raw<string | null>(null);
-	busy = $state.raw<string | null>(null);
+	/** Keys of in-flight operations ("create", "test:<name>", ...); several rows can work at once. */
+	busy = $state.raw<readonly string[]>([]);
 	/** `Date.now()` of the last completed load - `refreshIfStale()` uses it to
 	 * skip reloads fresher than the interval. */
 	lastLoadedAt = 0;
@@ -188,8 +189,17 @@ export class AdminClustersStore {
 		});
 	}
 
+	isBusy(key: string): boolean {
+		return this.busy.includes(key);
+	}
+
+	/** True while any operation on this cluster is in flight. */
+	rowBusy(name: string): boolean {
+		return this.busy.some((k) => k.endsWith(`:${name}`));
+	}
+
 	async run(key: string, operation: () => Promise<void>): Promise<boolean> {
-		this.busy = key;
+		this.busy = [...this.busy, key];
 		this.error = null;
 		try {
 			await operation();
@@ -198,7 +208,7 @@ export class AdminClustersStore {
 			this.error = error instanceof ApiRequestError ? error.message : m['admin.clusters.operationFailed']();
 			return false;
 		} finally {
-			this.busy = null;
+			this.busy = this.busy.filter((k) => k !== key);
 		}
 	}
 }
