@@ -2473,8 +2473,6 @@
 	"admin.clusterDetail.tlsCaExpires": "Expires",
 	"admin.clusterDetail.tlsFingerprints": "Pinned fingerprints",
 	"admin.clusterDetail.tlsClientCert": "Client certificate",
-	"admin.clusters.details": "Cluster details",
-	"admin.clusters.detailsLabel": "Details of {name}",
 	"palette.title": "Jump to",
 	"palette.placeholder": "Search pages and machines…",
 	"palette.groupRecent": "Recent",

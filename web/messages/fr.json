@@ -2473,8 +2473,6 @@
 	"admin.clusterDetail.tlsCaExpires": "Expiration",
 	"admin.clusterDetail.tlsFingerprints": "Empreintes épinglées",
 	"admin.clusterDetail.tlsClientCert": "Certificat client",
-	"admin.clusters.details": "Détails du cluster",
-	"admin.clusters.detailsLabel": "Détails de {name}",
 	"palette.title": "Aller à",
 	"palette.placeholder": "Chercher une page ou une machine…",
 	"palette.groupRecent": "Récents",

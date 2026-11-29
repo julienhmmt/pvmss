@@ -327,7 +327,7 @@
 	<ClusterFormDialog
 		bind:open={formOpen}
 		editing={detail}
-		saving={store.busy === `update:${name}` || store.busy === `rename:${name}`}
+		saving={store.isBusy(`update:${name}`) || store.isBusy(`rename:${name}`)}
 		error={store.error}
 		onClose={() => (formOpen = false)}
 		onSubmit={saveCluster}
