@@ -67,7 +67,7 @@ make web-lint         # eslint (web-lint-fix to fix)
 
 make lint             # server-lint + web-lint
 
-# e2e (local only; CI does not run Playwright)
+# e2e (CI runs the a11y specs only: a11y-wcag + contrast-aa + admin-catalog)
 make web-e2e          # full fake-cluster suite in Docker (mock)
 make web-e2e-pve      # read-only smoke against PROXMOX_* in .env (host Chromium)
 make web-e2e-host     # full suite with host Chromium (fallback)

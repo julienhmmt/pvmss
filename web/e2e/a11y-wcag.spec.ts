@@ -1,9 +1,11 @@
 import { test, expect, type Page } from '@playwright/test';
 import AxeBuilder from '@axe-core/playwright';
 
-// Full WCAG 2.1 A/AA axe scan of the main user and admin screens, in both
-// themes. contrast-aa.spec.ts pins specific audited elements; this one keeps
-// every rule on so a new unlabelled control or broken ARIA fails the suite.
+// Full WCAG 2.2 A/AA axe scan of the main user and admin screens: both themes
+// on desktop, light on a phone viewport (the responsive table and drawer are
+// the layouts that only exist there). contrast-aa.spec.ts pins specific
+// audited elements; this one keeps every rule on so a new unlabelled control,
+// broken ARIA or undersized target fails the suite.
 const ADMIN_PASSWORD = 'pvmss-e2e-admin';
 
 async function signInAlice(page: Page): Promise<void> {
@@ -31,16 +33,35 @@ const ROUTES: RouteScenario[] = [
 	...ADMIN_ROUTES.map((path) => ({ path, signIn: signInAdmin }))
 ];
 
-for (const colorScheme of ['light', 'dark'] as const) {
+interface Scan {
+	label: string;
+	colorScheme: 'light' | 'dark';
+	/** Omitted for the desktop default viewport. */
+	viewport?: { width: number; height: number };
+}
+
+const SCANS: Scan[] = [
+	{ label: 'light', colorScheme: 'light' },
+	{ label: 'dark', colorScheme: 'dark' },
+	{ label: 'light on mobile', colorScheme: 'light', viewport: { width: 390, height: 844 } }
+];
+
+for (const scan of SCANS) {
 	for (const route of ROUTES) {
-		test(`${route.path} has no WCAG A/AA violations in ${colorScheme}`, async ({ page }) => {
-			await page.emulateMedia({ colorScheme });
+		test(`${route.path} has no WCAG A/AA violations in ${scan.label}`, async ({ page }) => {
+			await page.emulateMedia({ colorScheme: scan.colorScheme });
+			if (scan.viewport) await page.setViewportSize(scan.viewport);
 			if (route.signIn) await route.signIn(page);
 			await page.goto(route.path);
 			await expect(page.locator('main h1')).toBeVisible({ timeout: 10_000 });
 			await page.waitForLoadState('networkidle');
 
-			const { violations } = await new AxeBuilder({ page }).withTags(['wcag2a', 'wcag2aa', 'wcag21a', 'wcag21aa']).analyze();
+			// axe-core ships target-size (WCAG 2.2 AA) disabled, so the wcag22aa
+			// tag alone would add nothing; enable it explicitly.
+			const { violations } = await new AxeBuilder({ page })
+				.options({ rules: { 'target-size': { enabled: true } } })
+				.withTags(['wcag2a', 'wcag2aa', 'wcag21a', 'wcag21aa', 'wcag22aa'])
+				.analyze();
 			const offenders = violations.flatMap((v) => v.nodes.map((node) => `[${v.id}] ${node.target.join(' ')}: ${node.failureSummary ?? v.help}`));
 			expect(offenders).toEqual([]);
 		});

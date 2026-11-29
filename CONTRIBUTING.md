@@ -48,7 +48,9 @@ If you'd like to contribute, here's how:
   pinned Playwright image and browser artifacts stay in Docker. The host-run
   suites are `make web-e2e-pve` (read-only smoke against the real Proxmox
   endpoint configured in `.env`), `make proxy-e2e`, and the `make web-e2e-host`
-  fallback; those need `make web-e2e-install` once. No e2e suite runs in CI.
+  fallback; those need `make web-e2e-install` once. CI runs only the
+  accessibility specs (`a11y-wcag` and `contrast-aa`, with `admin-catalog`
+  as their state prerequisite); the rest stay local.
 - `make sonar` scans `pvmss-server` and `pvmss-web` into the shared local
   SonarQube (`~/git/gh/sonarqube`); results at `http://localhost:9000/projects`,
   stop it with `make sonar-down`.
