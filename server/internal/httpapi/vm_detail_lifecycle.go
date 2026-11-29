@@ -133,13 +133,22 @@ func (h *VMDetail) handleAction(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	upid, err := vm.ActionTask(r.Context(), vm.BulkDeps{
+	var guard *vm.ISOGuard
+	if req.Action == "start" {
+		if guard, err = isoGuardFor(r.Context(), h.store, h.clients, clusterName); err != nil {
+			h.writeActionError(w, err)
+			return
+		}
+	}
+
+	result, err := vm.ActionOutcome(r.Context(), vm.BulkDeps{
 		Actor:        identity,
 		Writer:       writer,
 		Audit:        h.store,
 		Refresher:    h.refresherFor(clusterName),
 		StatusReader: h.statusReaderFor(clusterName),
 		Force:        req.Force,
+		ISOGuard:     guard,
 	}, index, clusterName, vmid, req.Action)
 	if err != nil {
 		h.writeActionError(w, err)
@@ -149,6 +158,7 @@ func (h *VMDetail) handleAction(w http.ResponseWriter, r *http.Request) {
 	// The POST only queues the Proxmox task; wait briefly for its outcome so a
 	// task that failed (e.g. VM locked by a pending shutdown) is not reported
 	// as success.
+	upid := result.UPID
 	status, settled := h.awaitActionTask(r.Context(), clusterName, upid)
 
 	// Refresh the projection once after the action (the caller owns refresh, not Action).
@@ -159,7 +169,7 @@ func (h *VMDetail) handleAction(w http.ResponseWriter, r *http.Request) {
 		}
 	}
 
-	h.writeActionOutcome(w, upid, status, settled)
+	h.writeActionOutcome(w, upid, status, settled, result.EjectedISO)
 }
 
 // handleDelete serves DELETE /vms/:cluster/:vmid. Same Resolve() gate.

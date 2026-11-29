@@ -42,6 +42,7 @@ type VMBulk struct {
 	store             *store.Store
 	refresher         vm.IndexRefresher
 	log               *slog.Logger
+	clients           cluster.ClientProvider
 }
 
 // registryResolver adapts the inventory Registry to ClusterIndexResolver -
@@ -100,6 +101,7 @@ func NewVMBulkWithRegistry(deps VMBulkRegistryDeps) *VMBulk {
 	return &VMBulk{
 		resolver:          registryResolver{registry: deps.Registry},
 		writerResolver:    clientWriterResolver{clients: deps.Clients, fallback: deps.Writer},
+		clients:           deps.Clients,
 		refresherResolver: registryRefresherResolver{registry: deps.Registry},
 		projection:        deps.Projection,
 		auth:              deps.Auth,
@@ -175,6 +177,9 @@ func (h *VMBulk) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		Audit:             h.store,
 		Refresher:         h.refresher,
 		TaskWait:          ActionTaskWait,
+		ISOGuardFor: func(ctx context.Context, clusterName string) (*vm.ISOGuard, error) {
+			return isoGuardFor(ctx, h.store, h.clients, clusterName)
+		},
 	}, req.Targets, req.Action)
 	h.writeJSONStatus(w, http.StatusOK, bulkActionResponseDTO{Results: results})
 }

@@ -1,4 +1,6 @@
 <script lang="ts">
+	import { getChromeContext } from '#lib/features/chrome/chrome.svelte.js';
+	import { announceEjectedIso } from '#lib/features/notifications/notifications.svelte.js';
 	/**
 	 * MachineList - the Calm workspace machine collection (DESIGN.md §6.1).
 	 * A readable card-row list, not a table: each row is identity (OS mark,
@@ -40,6 +42,7 @@
 	const store = getVmListContext();
 	const bulk = getVmBulkContext();
 	const toast = getToastContext();
+	const chrome = getChromeContext();
 	const tray = getTaskTrayContext();
 	const ledger = getTaskOutcomeLedgerContext();
 	const powerActions = getPowerActionsContext();
@@ -85,6 +88,7 @@
 		powerActions.begin({ cluster: machine.cluster, vmid: machine.vmid, name: machine.name, action: 'start' });
 		try {
 			const result = await store.rowAction(machine.cluster, machine.vmid, 'start');
+			if (result.ejected) announceEjectedIso(result.ejected, machine.name, toast, chrome.notifications);
 			if (result.ok) {
 				toast.success(m['toast.vmStarted']({ name: machine.name }));
 			} else {

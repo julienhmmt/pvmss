@@ -1,4 +1,6 @@
 import { m } from '#lib/paraglide/messages.js';
+import type { ToastRegion } from '#lib/shared/ui/toast.svelte.js';
+import type { EjectedIso } from '#lib/features/vms/detail.svelte.js';
 import type { QuotaRequest } from '#lib/features/quota-requests/quota-requests.js';
 
 export interface AppNotification {
@@ -27,6 +29,32 @@ export function quotaNotification(
 			: m['vms.create.quotaRequest.denied'](),
 		at: request.decidedAt || request.createdAt
 	};
+}
+
+/** The notice for an ISO the server ejected before starting `vm`. */
+export function isoEjectedNotification(ejected: EjectedIso, vm: string): AppNotification {
+	const params = { iso: ejected.file, vm };
+	return {
+		id: `iso-ejected-${vm}-${ejected.file}-${Date.now()}`,
+		kind: 'info',
+		message: ejected.reason === 'missing'
+			? m['toast.isoEjectedMissing'](params)
+			: m['toast.isoEjectedDisabled'](params),
+		// eslint-disable-next-line svelte/prefer-svelte-reactivity -- a one-off timestamp, never mutated
+		at: new Date().toISOString()
+	};
+}
+
+/** Shows the ejected-ISO notice as a toast and, for pool users, in the bell. */
+export function announceEjectedIso(
+	ejected: EjectedIso,
+	vm: string,
+	toast: ToastRegion,
+	bell: NotificationsState | null
+): void {
+	const notice = isoEjectedNotification(ejected, vm);
+	toast.push({ variant: 'info', message: notice.message });
+	bell?.add(notice);
 }
 
 /**

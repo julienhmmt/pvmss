@@ -44,15 +44,15 @@ func (h *VMDetail) awaitActionTask(ctx context.Context, clusterName, upid string
 // finished task is 200 ok, and anything still unknown is 202 accepted with
 // the UPID so the client can keep polling GET /api/v1/tasks/{upid}. With no
 // UPID (no cluster task was started) it keeps the plain 200 accepted contract.
-func (h *VMDetail) writeActionOutcome(w http.ResponseWriter, upid string, status cluster.TaskStatus, settled bool) {
+func (h *VMDetail) writeActionOutcome(w http.ResponseWriter, upid string, status cluster.TaskStatus, settled bool, ejected *vm.EjectedISO) {
 	switch {
 	case upid == "":
-		h.writeJSONStatus(w, http.StatusOK, actionResponse{Status: "accepted"})
+		h.writeJSONStatus(w, http.StatusOK, actionResponse{Status: "accepted", EjectedISO: ejected})
 	case settled && status.State == cluster.TaskError:
 		h.writeDetailError(w, http.StatusConflict, "task_failed", status.ExitMessage)
 	case settled:
-		h.writeJSONStatus(w, http.StatusOK, actionResponse{Status: "ok", Upid: upid})
+		h.writeJSONStatus(w, http.StatusOK, actionResponse{Status: "ok", Upid: upid, EjectedISO: ejected})
 	default:
-		h.writeJSONStatus(w, http.StatusAccepted, actionResponse{Status: "accepted", Upid: upid})
+		h.writeJSONStatus(w, http.StatusAccepted, actionResponse{Status: "accepted", Upid: upid, EjectedISO: ejected})
 	}
 }

@@ -1,5 +1,8 @@
 import { beforeEach, describe, expect, it } from 'vitest';
+import { ToastRegion } from '#lib/shared/ui/toast.svelte.js';
 import {
+	announceEjectedIso,
+	isoEjectedNotification,
 	NotificationsState,
 	quotaNotification,
 	type AppNotification
@@ -61,5 +64,37 @@ describe('quotaNotification', () => {
 			at: '2026-11-16T10:00:00Z'
 		});
 		expect(quotaNotification(request('denied'))?.kind).toBe('info');
+	});
+});
+
+describe('isoEjectedNotification', () => {
+	it('names the ISO, the VM and the reason', () => {
+		const missing = isoEjectedNotification({ file: 'debian.iso', reason: 'missing' }, 'web-01');
+		const disabled = isoEjectedNotification({ file: 'debian.iso', reason: 'disabled' }, 'web-01');
+		expect(missing.message).toContain('debian.iso');
+		expect(missing.message).toContain('web-01');
+		expect(disabled.message).toContain('debian.iso');
+		expect(disabled.message).not.toBe(missing.message);
+		expect(missing.kind).toBe('info');
+	});
+});
+
+describe('announceEjectedIso', () => {
+	beforeEach(() => localStorage.clear());
+
+	it('shows an info toast and adds the notice to the bell', () => {
+		const toast = new ToastRegion();
+		const bell = new NotificationsState('alice');
+		announceEjectedIso({ file: 'debian.iso', reason: 'disabled' }, 'web-01', toast, bell);
+		expect(toast.items).toHaveLength(1);
+		expect(toast.items[0]?.variant).toBe('info');
+		expect(bell.items).toHaveLength(1);
+		expect(bell.items[0]?.message).toBe(toast.items[0]?.message);
+	});
+
+	it('still toasts when there is no bell (admins)', () => {
+		const toast = new ToastRegion();
+		announceEjectedIso({ file: 'debian.iso', reason: 'missing' }, 'web-01', toast, null);
+		expect(toast.items).toHaveLength(1);
 	});
 });

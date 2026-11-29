@@ -10,9 +10,14 @@
 	import Button from '#lib/shared/ui/Button.svelte';
 	import ConfirmDialog from '#lib/shared/ui/ConfirmDialog.svelte';
 	import { m } from '#lib/paraglide/messages.js';
+	import { getToastContext } from '#lib/shared/ui/toast.svelte.js';
+	import { getChromeContext } from '#lib/features/chrome/chrome.svelte.js';
+	import { announceEjectedIso } from '#lib/features/notifications/notifications.svelte.js';
 
 	const bulk = getVmBulkContext();
 	const list = getVmListContext();
+	const toast = getToastContext();
+	const chrome = getChromeContext();
 
 	const ACTIONS: readonly { value: string; label: () => string }[] = [
 		{ value: 'start', label: () => m['vms.action.start']() },
@@ -70,10 +75,23 @@
 		return extra > 0 ? `${label} ${m['vms.bulk.confirm.more']({ count: extra })}` : label;
 	});
 
+	/** Tells the user about every ISO a bulk start ejected first. */
+	function announceBulkEjections(): void {
+		const items = list.result?.items ?? [];
+		for (const result of bulk.lastResult?.results ?? []) {
+			if (!result.ejectedIso) continue;
+			const name =
+				items.find((item) => item.cluster === result.cluster && item.vmid === result.vmid)?.name ??
+				`${result.cluster}:${result.vmid}`;
+			announceEjectedIso(result.ejectedIso, name, toast, chrome.notifications);
+		}
+	}
+
 	async function runAction(action: string): Promise<void> {
 		submitError = null;
 		try {
 			await bulk.submitBulkAction(action);
+			announceBulkEjections();
 		} catch (err) {
 			submitError = err instanceof Error ? err.message : m['vms.bulk.errorDefault']();
 		}

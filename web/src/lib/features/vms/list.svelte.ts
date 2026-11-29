@@ -1,3 +1,4 @@
+import type { EjectedIso } from './detail.svelte';
 import { getContext, setContext } from 'svelte';
 import { SvelteMap, SvelteURLSearchParams } from 'svelte/reactivity';
 import type { TrackedTask } from '#lib/features/tasks/tasks.svelte.js';
@@ -59,6 +60,8 @@ export interface VmListStoreOptions {
 export interface RowActionResult {
 	ok: boolean;
 	error?: string;
+	/** Set when a start ejected a missing or disabled ISO first. */
+	ejected?: EjectedIso | undefined;
 }
 
 const DEFAULT_SORT_BY: VmSortBy = 'name';
@@ -452,16 +455,17 @@ export class VmListStore {
 		this.#rowActionsInFlight += 1;
 
 		try {
-			await post<{ status: string }>(
+			const response = await post<{ status: string; ejectedIso?: EjectedIso }>(
 				`/api/v1/vms/${encodeURIComponent(cluster)}/${vmid}/actions`,
 				{ action }
 			);
+			const ejected = response.ejectedIso;
 			// Converge: poll batch live status until it matches the optimistic target.
 			const converged = await convergeBatch({ cluster, vmid }, target, (status) => {
 				this.#patchRowStatus(cluster, vmid, status);
 			});
-			if (!converged) return { ok: false, error: m['vms.detail.errorNotConverged']() };
-			return { ok: true };
+			if (!converged) return { ok: false, error: m['vms.detail.errorNotConverged'](), ejected };
+			return { ok: true, ejected };
 		} catch (err) {
 			// Revert to the captured previous status.
 			this.#patchRowStatus(cluster, vmid, previousStatus);
