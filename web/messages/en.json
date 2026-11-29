@@ -213,7 +213,7 @@
 	"policy.maxCores": "Maximum cores",
 	"policy.maxDisk": "Maximum disk per VM (GB)",
 	"policy.maxDiskCount": "Maximum disks per VM",
-	"policy.maxDiskCountHint": "Total disks, boot disk included. Templates count too on clones.",
+	"policy.maxDiskCountHint": "0 = no cap. Total disks, boot disk included. Templates count too on clones.",
 	"policy.maxMemoryGiB": "Maximum memory (GiB)",
 	"policy.maxNetworkCards": "Maximum network cards",
 	"policy.maxSnapshots": "Maximum snapshots",

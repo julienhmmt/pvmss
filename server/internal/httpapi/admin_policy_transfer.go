@@ -182,7 +182,7 @@ func completeGabarit(patch *policyGabaritPatch) (policy.Gabarit, bool) {
 
 	fields := []*int{
 		patch.MaxSockets, patch.MaxCores, patch.MaxMemoryMB, patch.MaxDiskPerVMGB,
-		patch.MaxDisksPerVM, patch.MaxNetworkCards, patch.MaxSnapshots, patch.IsolationVLANTag,
+		patch.MaxNetworkCards, patch.MaxSnapshots, patch.IsolationVLANTag,
 		patch.VMIDMin, patch.VMIDMax, patch.LeaseDays,
 	}
 	for _, field := range fields {
@@ -191,9 +191,16 @@ func completeGabarit(patch *policyGabaritPatch) (policy.Gabarit, bool) {
 		}
 	}
 
+	// maxDisksPerVm postdates older exports; missing means 0, which is
+	// already its "no cap" default, so accepting it uncaps nothing new.
+	maxDisks := 0
+	if patch.MaxDisksPerVM != nil {
+		maxDisks = *patch.MaxDisksPerVM
+	}
+
 	return policy.Gabarit{
 		MaxSockets: *patch.MaxSockets, MaxCores: *patch.MaxCores, MaxMemoryMB: *patch.MaxMemoryMB,
-		MaxDiskPerVMGB: *patch.MaxDiskPerVMGB, MaxDisksPerVM: *patch.MaxDisksPerVM, MaxNetworkCards: *patch.MaxNetworkCards,
+		MaxDiskPerVMGB: *patch.MaxDiskPerVMGB, MaxDisksPerVM: maxDisks, MaxNetworkCards: *patch.MaxNetworkCards,
 		MaxSnapshots: *patch.MaxSnapshots, IsolationVLANTag: *patch.IsolationVLANTag,
 		VMIDMin: *patch.VMIDMin, VMIDMax: *patch.VMIDMax, LeaseDays: *patch.LeaseDays,
 	}, true

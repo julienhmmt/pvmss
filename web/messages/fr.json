@@ -213,7 +213,7 @@
 	"policy.maxCores": "Nombre maximal de cœurs",
 	"policy.maxDisk": "Disque maximal par VM (Go)",
 	"policy.maxDiskCount": "Nombre maximal de disques par VM",
-	"policy.maxDiskCountHint": "Disques au total, disque de démarrage inclus. Les disques du modèle comptent aussi lors d'un clone.",
+	"policy.maxDiskCountHint": "0 = aucune limite. Disques au total, disque de démarrage inclus. Les disques du modèle comptent aussi lors d'un clone.",
 	"policy.maxMemoryGiB": "Mémoire maximale (Gio)",
 	"policy.maxNetworkCards": "Nombre maximal de cartes réseau",
 	"policy.maxSnapshots": "Nombre maximal de snapshots",

@@ -160,6 +160,9 @@ func refreshTemplateFromDiscovery(ctx context.Context, deps CreateDeps, clusterN
 // node-capacity gates apply only when the clone inherits the template's
 // hardware (no override); an overridden request is checked by planCreate.
 func checkInheritedTemplate(ctx context.Context, policyService *policy.Policy, clusterName string, hardwareOverride bool, live cluster.TemplateVM) error {
+	// shortcut: with discovery down the template's disk count is unknown, so
+	// maxDisksPerVM is not enforced here; upgrade with the stored
+	// catalog_templates.disk_count fallback (ticket 06).
 	if !templateLiveKnown(live) {
 		return nil
 	}

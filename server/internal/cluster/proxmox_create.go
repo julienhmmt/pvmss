@@ -144,11 +144,8 @@ func (p Proxmox) CreateVM(ctx context.Context, spec VMSpec) (string, error) {
 
 // setDiskFormKeys emits one disk form key per spec disk, named by its bus and
 // its position on that bus (<bus><index>). Disks with no storage are skipped.
-// Iothread is gated on SCSI - it is not supported
-// on virtio/IDE/SATA and Proxmox silently ignores the option there,
-// but emitting it only where it works keeps the form clean. The
-// controller must be virtio-scsi-single for iothread to be honored;
-// virtio-scsi-pci makes Proxmox drop it with a warning.
+// Extracted from CreateVM to keep its cyclomatic complexity under gocyclo's
+// ceiling.
 func setDiskFormKeys(form url.Values, spec VMSpec) {
 	busIndex := make(map[string]int, len(spec.Disks))
 
@@ -157,8 +154,18 @@ func setDiskFormKeys(form url.Values, spec VMSpec) {
 			continue
 		}
 
+		// import-from requires Proxmox's special <storage>:0 target syntax -
+		// a non-zero size is rejected outright by check_drive_param
+		// ("'import-from' requires special syntax"). The import lands at the
+		// source image's size; the vm layer grows the disk to the requested
+		// size after the create task completes (createFromImage).
 		diskValue := fmt.Sprintf("%s:%d,discard=on", disk.Storage, disk.SizeGB)
 
+		// Iothread is gated on SCSI - it is not supported
+		// on virtio/IDE/SATA and Proxmox silently ignores the option there,
+		// but emitting it only where it works keeps the form clean. The
+		// controller must be virtio-scsi-single for iothread to be honored;
+		// virtio-scsi-pci makes Proxmox drop it with a warning.
 		if disk.Bus == string(DiskBusSCSI) {
 			diskValue += ",iothread=1"
 		}

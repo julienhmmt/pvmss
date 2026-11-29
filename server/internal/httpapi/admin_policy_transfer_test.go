@@ -80,6 +80,33 @@ func TestAdminPolicyImport_WritesEveryClusterAndAudits(t *testing.T) {
 	}
 }
 
+// An export from before maxDisksPerVm existed still imports, as no cap.
+func TestAdminPolicyImport_LegacyWithoutMaxDisks(t *testing.T) {
+	t.Parallel()
+
+	handler, authHandler := policyHandlerWithStore(t, newAdminStore(t))
+	mux := policyMux(handler, authHandler)
+	cookie := adminCookie(t, authHandler)
+
+	legacy := strings.Replace(importPolicyBody, `"maxDisksPerVm":4,`, "", 1)
+	if recorder := postJSON(t, mux, cookie, "/api/v1/admin/policy/import", legacy); recorder.Code != http.StatusOK {
+		t.Fatalf("legacy import status = %d: %s", recorder.Code, recorder.Body.String())
+	}
+
+	var legacyPolicy struct {
+		Gabarit struct {
+			MaxDisksPerVM int `json:"maxDisksPerVm"`
+		} `json:"gabarit"`
+	}
+	if err := json.Unmarshal(getJSON(t, mux, cookie, "/api/v1/admin/policy?cluster="+auditTestCluster).Body.Bytes(), &legacyPolicy); err != nil {
+		t.Fatalf("decode legacy policy: %v", err)
+	}
+
+	if legacyPolicy.Gabarit.MaxDisksPerVM != 0 {
+		t.Fatalf("legacy maxDisksPerVm = %d, want 0", legacyPolicy.Gabarit.MaxDisksPerVM)
+	}
+}
+
 func TestAdminPolicyNodesImport_ReportsPerNodeOutcomes(t *testing.T) {
 	t.Parallel()
 

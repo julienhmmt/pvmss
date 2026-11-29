@@ -213,7 +213,7 @@
 	"policy.maxCores": "Maximale Kerne",
 	"policy.maxDisk": "Maximale Festplatte pro VM (GB)",
 	"policy.maxDiskCount": "Maximale Festplatten pro VM",
-	"policy.maxDiskCountHint": "Festplatten insgesamt, Bootdisk eingeschlossen. Beim Klonen zählen auch die Vorlagen-Disks.",
+	"policy.maxDiskCountHint": "0 = keine Begrenzung. Festplatten insgesamt, Bootdisk eingeschlossen. Beim Klonen zählen auch die Vorlagen-Disks.",
 	"policy.maxMemoryGiB": "Maximaler Arbeitsspeicher (GiB)",
 	"policy.maxNetworkCards": "Maximale Netzwerkkarten",
 	"policy.maxSnapshots": "Maximale Snapshots",

@@ -131,6 +131,9 @@ func planCreate(ctx context.Context, policyService *policy.Policy, deps CreateDe
 	if err := checkGabaritAndCapacity(ctx, policyService, gabaritRequest{
 		clusterName: clusterName, node: node,
 		sockets: sockets, cpuCores: cpuCores, memoryMB: memoryMB, diskGB: diskGB,
+		// shortcut: a create carries one disk today and template disks are
+		// counted in checkInheritedTemplate; use the request's disk count
+		// once extra disks land (ticket 05).
 		diskCount: 1, nicCount: len(nics),
 	}); err != nil {
 		return createPlan{}, err
