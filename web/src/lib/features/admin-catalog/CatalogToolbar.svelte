@@ -10,6 +10,10 @@
 	import TextField from '#lib/shared/ui/TextField.svelte';
 	import Select from '#lib/shared/ui/Select.svelte';
 	import Button from '#lib/shared/ui/Button.svelte';
+	import Menu from '#lib/shared/ui/Menu.svelte';
+	import ConfirmDialog from '#lib/shared/ui/ConfirmDialog.svelte';
+	import { getToastContext } from '#lib/shared/ui/toast.svelte.js';
+	import { bulkTargets, runBulk } from './catalog-bulk.js';
 	import { m } from '#lib/paraglide/messages.js';
 
 	type CatalogKind = 'nodes' | 'bridges' | 'storages' | 'isos' | 'templates';
@@ -321,6 +325,25 @@
 
 	let { store, kind }: Props = $props();
 	const config = $derived(CONFIG[kind]);
+
+	const toast = getToastContext();
+	// Bulk enable/disable over the filtered rows; null = no confirm open.
+	let bulkEnable = $state<boolean | null>(null);
+	let bulkRunning = $state(false);
+	const toEnable = $derived(bulkTargets(store, kind, true));
+	const toDisable = $derived(bulkTargets(store, kind, false));
+	const pendingTargets = $derived(bulkEnable === null ? [] : bulkEnable ? toEnable : toDisable);
+	const vmNodes = $derived(pendingTargets.filter((t) => t.vmCount > 0).length);
+
+	async function confirmBulk(): Promise<void> {
+		if (bulkEnable === null) return;
+		bulkRunning = true;
+		const result = await runBulk(pendingTargets, bulkEnable);
+		bulkRunning = false;
+		bulkEnable = null;
+		if (result.failed === 0) toast.success(m['admin.catalog.bulk.done']({ count: result.done }));
+		else toast.error(m['admin.catalog.bulk.partial']({ done: result.done, failed: result.failed }));
+	}
 </script>
 
 <TextField
@@ -356,3 +379,40 @@
 <span class="ml-auto text-sm text-muted-foreground" data-testid={config.countTestId}>
 	{config.countLabel(config.count(store))}
 </span>
+<Menu
+	label={m['admin.catalog.bulk.menu']()}
+	size="sm"
+	testId="catalog-bulk-menu"
+	items={[
+		{
+			label: m['admin.catalog.bulk.approveAll']({ count: toEnable.length }),
+			disabled: toEnable.length === 0 || bulkRunning,
+			onclick: () => (bulkEnable = true),
+			testId: 'catalog-bulk-enable'
+		},
+		{
+			label: m['admin.catalog.bulk.revokeAll']({ count: toDisable.length }),
+			destructive: true,
+			disabled: toDisable.length === 0 || bulkRunning,
+			onclick: () => (bulkEnable = false),
+			testId: 'catalog-bulk-disable'
+		}
+	]}
+/>
+
+<ConfirmDialog
+	open={bulkEnable !== null}
+	title={bulkEnable ? m['admin.catalog.bulk.approveTitle']() : m['admin.catalog.bulk.revokeTitle']()}
+	message={vmNodes > 0
+		? `${m['admin.catalog.bulk.body']()} ${m['admin.catalog.bulk.vmWarning']({ count: vmNodes })}`
+		: m['admin.catalog.bulk.body']()}
+	confirmLabel={bulkEnable ? m['admin.catalog.bulk.confirmApprove']() : m['admin.catalog.bulk.confirmRevoke']()}
+	cancelLabel={m['common.cancel']()}
+	tone={bulkEnable ? 'primary' : 'destructive'}
+	confirming={bulkRunning}
+	testId="catalog-bulk-confirm"
+	onConfirm={() => void confirmBulk()}
+	onClose={() => {
+		if (!bulkRunning) bulkEnable = null;
+	}}
+/>
