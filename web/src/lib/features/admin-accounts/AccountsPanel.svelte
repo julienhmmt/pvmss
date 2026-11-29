@@ -256,7 +256,7 @@
 	{/if}
 </section>
 
-<Dialog bind:open={createOpen} labelledBy="account-create-title" onClose={closeCreate}>
+<Dialog bind:open={createOpen} placement="side" size="md" labelledBy="account-create-title" onClose={closeCreate}>
 	<h2 id="account-create-title" class="mb-2 text-lg font-semibold">{m['admin.accounts.newAccount']()}</h2>
 	<p class="mb-4 text-sm text-muted-foreground">{m['admin.accounts.createBody']()}</p>
 	<form

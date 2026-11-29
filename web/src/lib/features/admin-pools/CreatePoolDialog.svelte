@@ -32,8 +32,8 @@
 	}
 </script>
 
-<Dialog bind:open labelledBy="create-user-title" {onClose}>
-	<h2 id="create-user-title" class="mb-4 text-lg font-semibold">{m['admin.pools.createTitle']()}</h2>
+<Dialog bind:open placement="side" size="md" labelledBy="create-pool-title" {onClose}>
+	<h2 id="create-pool-title" class="mb-4 text-lg font-semibold">{m['admin.pools.createTitle']()}</h2>
 	<form class="space-y-4" onsubmit={(event) => { event.preventDefault(); void submit(); }}>
 		<FormField
 			label={m['admin.pools.userName']()}
