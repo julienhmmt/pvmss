@@ -45,8 +45,8 @@
 			aria-label={label}
 		>
 			<div
-				class="h-full rounded-full bg-primary transition-[width] motion-reduce:transition-none"
-				style="width: {view.percent}%"
+				class="h-full origin-left rounded-full bg-primary transition-transform motion-reduce:transition-none"
+				style:transform="scaleX({(view.percent ?? 0) / 100})"
 			></div>
 		</div>
 	{/if}

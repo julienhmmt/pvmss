@@ -104,7 +104,7 @@
 
 {#snippet bar(pct: number)}
 	<div class="h-1.5 w-full overflow-hidden rounded-full bg-muted">
-		<div class="h-full rounded-full {TONE_BG[usageTone(pct)]} transition-[width] duration-500 motion-reduce:transition-none" style="width: {pct}%"></div>
+		<div class="h-full origin-left rounded-full {TONE_BG[usageTone(pct)]} transition-transform duration-500 motion-reduce:transition-none" style:transform="scaleX({pct / 100})"></div>
 	</div>
 {/snippet}
 

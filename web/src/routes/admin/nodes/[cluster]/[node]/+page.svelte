@@ -552,6 +552,6 @@
 {#snippet usageMeter(label: string, value: string, percent: number)}
 	<div class="space-y-1.5">
 		<div class="flex flex-wrap items-center justify-between gap-x-3 gap-y-1 text-xs"><span class="text-muted-foreground">{label}</span><span class="font-mono tabular-nums">{value}</span></div>
-		<div role="progressbar" aria-label={label} aria-valuemin="0" aria-valuemax="100" aria-valuenow={percent} class="h-1.5 overflow-hidden rounded-full bg-muted"><div class="h-full rounded-full {TONE_BG[usageTone(percent)]} transition-[width] duration-500 motion-reduce:transition-none" style="width: {percent}%"></div></div>
+		<div role="progressbar" aria-label={label} aria-valuemin="0" aria-valuemax="100" aria-valuenow={percent} class="h-1.5 overflow-hidden rounded-full bg-muted"><div class="h-full origin-left rounded-full {TONE_BG[usageTone(percent)]} transition-transform duration-500 motion-reduce:transition-none" style:transform="scaleX({percent / 100})"></div></div>
 	</div>
 {/snippet}

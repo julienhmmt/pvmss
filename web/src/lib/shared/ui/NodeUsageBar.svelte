@@ -34,8 +34,8 @@
 		aria-label={label}
 	>
 		<div
-			class="h-full rounded-full {barColor} transition-[width] motion-reduce:transition-none"
-			style="width: {percent}%"
+			class="h-full origin-left rounded-full {barColor} transition-transform motion-reduce:transition-none"
+			style:transform="scaleX({percent / 100})"
 		></div>
 	</div>
 </div>
