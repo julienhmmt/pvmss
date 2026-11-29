@@ -134,3 +134,32 @@ func TestActionOutcome_EjectFailureAbortsStart(t *testing.T) {
 		t.Errorf("audit = %v, want nothing recorded", audit.actions)
 	}
 }
+
+//nolint:paralleltest // serial: shared fake dataset
+func TestBulkAction_StartEjectsDisabledISOPerCluster(t *testing.T) {
+	resolver := bulkTestResolver(t)
+
+	var guardedClusters []string
+
+	results := vm.BulkAction(context.Background(), vm.BulkDeps{
+		Resolver: resolver, Actor: aliceIdentity(), Writer: cluster.Fake{},
+		Audit: noopAudit{}, Refresher: noopRefresher{},
+		ISOGuardFor: func(_ context.Context, clusterName string) (*vm.ISOGuard, error) {
+			guardedClusters = append(guardedClusters, clusterName)
+
+			return &vm.ISOGuard{}, nil
+		},
+	}, []vm.BulkTarget{{Cluster: testClusterName, VMID: 101}}, actionStart)
+
+	if len(results) != 1 || results[0].Status == "error" {
+		t.Fatalf("results = %+v, want one success", results)
+	}
+
+	if ejected := results[0].EjectedISO; ejected == nil || ejected.Reason != vm.ISOReasonDisabled {
+		t.Fatalf("ejectedIso = %+v, want disabled", ejected)
+	}
+
+	if len(guardedClusters) != 1 || guardedClusters[0] != testClusterName {
+		t.Errorf("guard built for %v, want [%s]", guardedClusters, testClusterName)
+	}
+}

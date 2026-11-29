@@ -4,7 +4,6 @@ import (
 	"context"
 	"fmt"
 	"net/http"
-	"pvmss/server/internal/catalog"
 	"pvmss/server/internal/logctx"
 	"pvmss/server/internal/vm"
 	"strings"
@@ -134,10 +133,12 @@ func (h *VMDetail) handleAction(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	guard, err := h.isoGuardFor(r.Context(), clusterName, req.Action)
-	if err != nil {
-		h.writeActionError(w, err)
-		return
+	var guard *vm.ISOGuard
+	if req.Action == "start" {
+		if guard, err = isoGuardFor(r.Context(), h.store, h.clients, clusterName); err != nil {
+			h.writeActionError(w, err)
+			return
+		}
 	}
 
 	result, err := vm.ActionOutcome(r.Context(), vm.BulkDeps{
@@ -169,23 +170,6 @@ func (h *VMDetail) handleAction(w http.ResponseWriter, r *http.Request) {
 	}
 
 	h.writeActionOutcome(w, upid, status, settled, result.EjectedISO)
-}
-
-// isoGuardFor builds the pre-start ISO check; nil for any other action.
-func (h *VMDetail) isoGuardFor(ctx context.Context, clusterName, action string) (*vm.ISOGuard, error) {
-	if action != "start" {
-		return nil, nil
-	}
-
-	resources, err := catalog.ApprovedResources(ctx, h.store, clusterName)
-	if err != nil {
-		return nil, fmt.Errorf("load iso catalog: %w", err)
-	}
-
-	// No lister (unknown cluster client) only skips the presence check.
-	lister, _ := resolveCapability[vm.ISOLister](h.clients, nil, clusterName, "ISOLister")
-
-	return &vm.ISOGuard{Approved: resources.ISOs, Lister: lister}, nil
 }
 
 // handleDelete serves DELETE /vms/:cluster/:vmid. Same Resolve() gate.

@@ -56,6 +56,8 @@ type BulkTargetResult struct {
 	// Status is "accepted" while that task is still running, "ok" once it
 	// finished OK, and "error" (Message = exit message) if it failed.
 	Upid string `json:"upid,omitempty"`
+	// EjectedISO is set when a start ejected a disabled or missing ISO first.
+	EjectedISO *EjectedISO `json:"ejectedIso,omitempty"`
 }
 
 // BulkActionRequest is the POST /api/v1/vms/bulk-action body. Action is one
@@ -126,6 +128,9 @@ type BulkDeps struct {
 	TaskWait time.Duration
 	// ISOGuard, when set, ejects a disabled or missing ISO before a start.
 	ISOGuard *ISOGuard
+	// ISOGuardFor builds the pre-start ISO check per target cluster in a bulk
+	// start (the catalog is per cluster). Nil skips the check.
+	ISOGuardFor func(ctx context.Context, clusterName string) (*ISOGuard, error)
 }
 
 // BulkAction performs one power transition on every target in targets, in
@@ -232,20 +237,15 @@ func bulkActionResultFor(
 		return result, nil
 	}
 
-	targetDeps := deps
-	if deps.WriterResolver != nil {
-		writer, err := deps.WriterResolver.WriterFor(target.Cluster)
-		if err != nil {
-			result.Status = bulkStatusError
-			result.Message = err.Error()
+	targetDeps, err := bulkTargetDeps(ctx, deps, target.Cluster, kind)
+	if err != nil {
+		result.Status = bulkStatusError
+		result.Message = err.Error()
 
-			return result, nil
-		}
-
-		targetDeps.Writer = writer
+		return result, nil
 	}
 
-	upid, err := ActionTask(ctx, targetDeps, index, target.Cluster, target.VMID, kind)
+	outcome, err := ActionOutcome(ctx, targetDeps, index, target.Cluster, target.VMID, kind)
 	if err != nil {
 		result.Status = bulkStatusError
 		result.Message = bulkErrorMessage(ctx, target, err)
@@ -253,8 +253,10 @@ func bulkActionResultFor(
 		return result, nil
 	}
 
+	upid := outcome.UPID
 	result.Status = bulkStatusOK
 	result.Upid = upid
+	result.EjectedISO = outcome.EjectedISO
 
 	if upid == "" {
 		return result, nil
@@ -351,4 +353,30 @@ func bulkErrorMessage(ctx context.Context, target BulkTarget, err error) string 
 		"component", "vm", "cluster", target.Cluster, "vmid", target.VMID, "error", err)
 
 	return "the cluster refused or failed the action"
+}
+
+// bulkTargetDeps binds deps to one target cluster: its writer and, for a
+// start, its pre-start ISO check.
+func bulkTargetDeps(ctx context.Context, deps BulkDeps, clusterName, kind string) (BulkDeps, error) {
+	targetDeps := deps
+
+	if deps.WriterResolver != nil {
+		writer, err := deps.WriterResolver.WriterFor(clusterName)
+		if err != nil {
+			return BulkDeps{}, err
+		}
+
+		targetDeps.Writer = writer
+	}
+
+	if kind == actionStart && deps.ISOGuardFor != nil {
+		guard, err := deps.ISOGuardFor(ctx, clusterName)
+		if err != nil {
+			return BulkDeps{}, err
+		}
+
+		targetDeps.ISOGuard = guard
+	}
+
+	return targetDeps, nil
 }
