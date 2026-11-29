@@ -59,8 +59,11 @@
 	<h2 id={TITLE_ID} class="mb-2 text-lg font-semibold">{title}</h2>
 	<p class="mb-4 text-sm text-muted-foreground">{message}</p>
 	{#if confirmText !== undefined}
+		<!-- shortcut: interpolate a sentinel and split on it to isolate the name for
+			mono styling; translations use {name} exactly once, a repeat would drop text -->
+		{@const typeParts = m['common.typeToConfirm']({ name: '@@name@@' }).split('@@name@@')}
 		<label for={TYPED_ID} class="mb-1.5 block text-sm">
-			{m['common.typeToConfirm']({ name: confirmText })}
+			{typeParts[0] ?? ''}<code class="rounded bg-muted px-1 py-0.5 font-mono text-[0.9em]">{confirmText}</code>{typeParts[1] ?? ''}
 		</label>
 		<input
 			id={TYPED_ID}

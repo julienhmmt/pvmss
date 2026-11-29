@@ -58,4 +58,15 @@ describe('ConfirmDialog typed confirm', () => {
 		flushSync();
 		expect(confirmButton().hasAttribute('disabled')).toBe(false);
 	});
+
+	it('renders the confirm text in a mono code element inside the label', () => {
+		mount(ConfirmDialog, { target: document.body, props: { ...base, confirmText: 'prod' } });
+		flushSync();
+		const label = document.querySelector<HTMLLabelElement>('label[for="confirm-dialog-typed"]');
+		const code = label?.querySelector('code');
+		expect(code?.textContent).toBe('prod');
+		expect(code?.className).toContain('font-mono');
+		expect(label?.textContent).toContain('prod');
+		expect(label?.textContent).not.toContain('@@name@@');
+	});
 });
