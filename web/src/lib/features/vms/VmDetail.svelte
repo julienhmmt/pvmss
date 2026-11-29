@@ -54,14 +54,14 @@
 	);
 
 	interface Props {
-		/** Where the back link at the top of the page goes. Admin detail keeps
-		 *  the admin machine collection as its parent; the owner view goes to
-		 *  the workspace list. */
+		/** Optional back link at the top of the page. Only the admin detail
+		 *  passes one (back to the admin machine collection); the owner view
+		 *  already reaches the machine list through the sidebar. */
 		backHref?: string;
 		backLabel?: string;
 	}
 
-	let { backHref = resolve('/vms'), backLabel = m['vms.detail.back']() }: Props = $props();
+	let { backHref, backLabel }: Props = $props();
 
 	const tray = getTaskTrayContext();
 	const ledger = getTaskOutcomeLedgerContext();
@@ -262,14 +262,16 @@
 {:else if store.entity}
 	{@const entity = store.entity}
 	<header class="mb-6 border-b border-border pb-6" data-testid="vm-detail-header">
-		<ButtonLink href={backHref} variant="secondary" size="sm" class="mb-4" data-testid="page-back-link">
-			{#snippet icon()}
-				<svg viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" class="h-3.5 w-3.5" aria-hidden="true">
-					<path d="M12 5l-5 5 5 5" />
-				</svg>
-			{/snippet}
-			{backLabel}
-		</ButtonLink>
+		{#if backHref && backLabel}
+			<ButtonLink href={backHref} variant="secondary" size="sm" class="mb-4" data-testid="page-back-link">
+				{#snippet icon()}
+					<svg viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" class="h-3.5 w-3.5" aria-hidden="true">
+						<path d="M12 5l-5 5 5 5" />
+					</svg>
+				{/snippet}
+				{backLabel}
+			</ButtonLink>
+		{/if}
 		<div class="flex flex-col gap-4 sm:flex-row sm:items-center sm:justify-between">
 			<div class="flex min-w-0 items-center gap-4">
 				<span class="max-[369px]:hidden"><OsMark ostype={entity.ostype} size="lg" /></span>

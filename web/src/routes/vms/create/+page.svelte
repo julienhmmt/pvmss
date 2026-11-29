@@ -58,12 +58,7 @@
 </svelte:head>
 
 <section class="w-full">
-	<PageHeader
-		back={{ href: resolve('/vms'), label: m['vms.create.back']() }}
-		title={m['vms.create.heading']()}
-		focusTarget
-		divider={false}
-	/>
+	<PageHeader title={m['vms.create.heading']()} focusTarget divider={false} />
 
 	{#if session.isAdmin}
 		<Alert>{m['vms.create.adminBlocked']()}</Alert>
