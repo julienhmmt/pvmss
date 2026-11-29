@@ -79,7 +79,13 @@
 				if (form.diskStorage === '') return false;
 				const maxDiskGB = gabaritCeiling(cat.gabarit?.maxDiskPerVMGB, 2048);
 				const minDiskGB = Math.max(1, form.templateMinDiskGB);
-				return Number.isInteger(form.diskSizeGB) && form.diskSizeGB >= minDiskGB && form.diskSizeGB <= maxDiskGB;
+				if (!Number.isInteger(form.diskSizeGB) || form.diskSizeGB < minDiskGB || form.diskSizeGB > maxDiskGB) return false;
+				const maxDisks = cat.gabarit?.maxDisksPerVM ?? 0;
+				if (maxDisks !== 0 && form.extraDisks.length + 1 > maxDisks) return false;
+				const extrasValid = form.extraDisks.every(
+					(extra) => extra.bus !== '' && extra.storage !== '' && Number.isInteger(extra.sizeGB) && extra.sizeGB >= 1
+				);
+				return extrasValid && form.totalDiskGB() <= maxDiskGB;
 			}
 			case 'Network':
 				return form.nics.length > 0 && form.nics.every((nic) => nic.bridge !== '');

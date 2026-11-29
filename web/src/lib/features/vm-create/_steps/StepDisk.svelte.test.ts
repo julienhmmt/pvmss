@@ -1,7 +1,8 @@
-import { describe, it, expect, vi } from 'vitest';
-import { mount } from 'svelte';
+import { describe, it, expect, vi, afterEach } from 'vitest';
+import { flushSync, mount } from 'svelte';
 import StepDisk from './StepDisk.svelte';
 import { VmCreateStore, type VmCreateCatalog } from '../create.svelte';
+import { m } from '#lib/paraglide/messages.js';
 
 vi.mock('../create.svelte', async (importOriginal) => {
 	const original = await importOriginal<typeof import('../create.svelte')>();
@@ -59,5 +60,107 @@ describe('StepDisk full-clone hint (issue 04)', () => {
 		);
 		expect(hint()).toBeNull();
 		document.body.innerHTML = '';
+	});
+});
+
+// ISO-source disk layout: bus choice, extra rows, the Windows pin and the
+// disk-count cap (multi-disk-create tickets 03/05).
+describe('StepDisk multi-disk (ISO source)', () => {
+	function isoCatalog(maxDisksPerVM: number): VmCreateCatalog {
+		return {
+			cluster: 'default',
+			nodes: ['pve-node-02'],
+			storages: [{ name: 'local-lvm', node: 'pve-node-02' }],
+			bridges: [],
+			isos: [],
+			profiles: [],
+			templates: [],
+			tags: [],
+			gabarit: { maxSockets: 4, maxCores: 8, maxMemoryMB: 16384, maxDiskPerVMGB: 500, maxDisksPerVM, maxNetworkCards: 4, maxSnapshots: 5, isolationVlanTag: 0 },
+			busSlots: { virtio: 16, scsi: 31, sata: 6, ide: 2 }
+		};
+	}
+
+	function mountISO(setup?: (store: VmCreateStore) => void, maxDisksPerVM = 0): VmCreateStore {
+		storeInstance = new VmCreateStore();
+		storeInstance.catalog = isoCatalog(maxDisksPerVM);
+		storeInstance.mode = 'detailed';
+		storeInstance.sourceType = 'iso';
+		storeInstance.node = 'pve-node-02';
+		setup?.(storeInstance);
+		mount(StepDisk, { target: document.body });
+		return storeInstance;
+	}
+
+	function addButton(): HTMLButtonElement | null {
+		return [...document.querySelectorAll('button')].find((b) => b.textContent?.includes(m['vms.create.addDisk']())) ?? null;
+	}
+
+	afterEach(() => {
+		document.body.innerHTML = '';
+	});
+
+	it('sends the chosen boot bus in the request', () => {
+		const store = mountISO((s) => {
+			s.diskBus = 'virtio';
+			s.diskStorage = 'local-lvm';
+		});
+		expect(store.buildRequest().disk?.bus).toBe('virtio');
+	});
+
+	it('adds and removes extra disk rows', () => {
+		const store = mountISO();
+		expect(document.querySelectorAll('[data-testid="extra-disk-row"]')).toHaveLength(0);
+
+		addButton()?.click();
+		flushSync();
+		expect(document.querySelectorAll('[data-testid="extra-disk-row"]')).toHaveLength(1);
+
+		document.querySelector<HTMLButtonElement>('[data-testid="extra-disk-row"] button')?.click();
+		flushSync();
+		expect(store.extraDisks).toHaveLength(0);
+	});
+
+	it('builds the request with extras after the boot disk', () => {
+		const store = mountISO((s) => {
+			s.diskStorage = 'local-lvm';
+			s.extraDisks = [{ bus: 'sata', storage: 'local-lvm', sizeGB: 10 }];
+		});
+		const request = store.buildRequest();
+		expect(request.disk?.bus).toBe('scsi');
+		expect(request.disks).toEqual([{ bus: 'sata', storage: 'local-lvm', sizeGB: 10 }]);
+	});
+
+	it('hides the add button at the disk-count cap', () => {
+		const store = mountISO(undefined, 2);
+		expect(addButton()).not.toBeNull();
+		addButton()?.click();
+		flushSync();
+		expect(store.extraDisks).toHaveLength(1);
+		expect(addButton()).toBeNull();
+	});
+
+	it('pins every bus to SATA with disabled selects on a Windows ISO', () => {
+		const store = mountISO((s) => {
+			s.ostype = 'win11';
+			s.diskBus = 'virtio';
+			s.diskStorage = 'local-lvm';
+			s.extraDisks = [{ bus: 'scsi', storage: 'local-lvm', sizeGB: 10 }];
+		});
+		const selects = [...document.querySelectorAll('select')].filter((el) => el.disabled);
+		expect(selects.length).toBeGreaterThanOrEqual(2);
+		expect(selects.every((el) => el.value === 'sata')).toBe(true);
+		const request = store.buildRequest();
+		expect(request.disk?.bus).toBe('sata');
+		expect(request.disks?.[0]?.bus).toBe('sata');
+	});
+
+	it('shows no bus selector or extras for a template source', () => {
+		mountWith(
+			{ vmid: 9001, node: 'pve-node-02', name: 'alpine', diskSizeGB: 2, diskStorage: 'local-lvm' },
+			'local-lvm'
+		);
+		expect(addButton()).toBeNull();
+		expect(document.querySelectorAll('[data-testid="extra-disk-row"]')).toHaveLength(0);
 	});
 });

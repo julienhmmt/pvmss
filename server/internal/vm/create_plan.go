@@ -21,6 +21,7 @@ type createPlan struct {
 	memoryMB         int
 	diskGB           int
 	bus              string
+	extraDisks       []diskPlan
 	nics             []nicPlan
 	isolationVLANTag int
 	uefi             bool
@@ -120,26 +121,40 @@ func planCreate(ctx context.Context, policyService *policy.Policy, deps CreateDe
 		return createPlan{}, err
 	}
 
-	// Fetch node capacities for placement scoring and storage
-	// free space from the projection for best-storage selection, then resolve
-	// and validate the placement (node/storage/NICs against the catalog).
-	node, storage, nics, err := resolvePlacement(ctx, placementRequest(req, sockets, cpuCores, memoryMB, diskGB), policyService, clusterName, resources, deps.Log)
+	bus, extras, err := resolveDiskLayout(req, bus)
 	if err != nil {
 		return createPlan{}, err
 	}
 
+	totalGB := totalDiskSize(diskGB, extras)
+
+	// Fetch node capacities for placement scoring and storage
+	// free space from the projection for best-storage selection, then resolve
+	// and validate the placement (node/storage/NICs against the catalog).
+	node, storage, nics, err := resolvePlacement(ctx, placementRequest(req, sockets, cpuCores, memoryMB, totalGB), policyService, clusterName, resources, deps.Log)
+	if err != nil {
+		return createPlan{}, err
+	}
+
+	if err := checkExtraDiskStorages(resources, node, extras); err != nil {
+		return createPlan{}, err
+	}
+
+	// Template disks are counted in checkInheritedTemplate; a template
+	// request carries no extras, so its own count here is its boot disk.
 	if err := checkGabaritAndCapacity(ctx, policyService, gabaritRequest{
 		clusterName: clusterName, node: node,
-		sockets: sockets, cpuCores: cpuCores, memoryMB: memoryMB, diskGB: diskGB,
-		// shortcut: a create carries one disk today and template disks are
-		// counted in checkInheritedTemplate; use the request's disk count
-		// once extra disks land (ticket 05).
-		diskCount: 1, nicCount: len(nics),
+		sockets: sockets, cpuCores: cpuCores, memoryMB: memoryMB, diskGB: totalGB,
+		diskCount: 1 + len(extras), nicCount: len(nics),
 	}); err != nil {
 		return createPlan{}, err
 	}
 
-	vlanTag, err := finalizePlanChecks(ctx, deps, policyService, clusterName, node, storage, diskGB)
+	if err := checkLayoutDiskSpace(ctx, deps.FreeSpace, node, storage, diskGB, extras); err != nil {
+		return createPlan{}, err
+	}
+
+	vlanTag, err := finalizePlanChecks(ctx, policyService, clusterName)
 	if err != nil {
 		return createPlan{}, err
 	}
@@ -147,7 +162,7 @@ func planCreate(ctx context.Context, policyService *policy.Policy, deps CreateDe
 	return createPlan{
 		node: node, storage: storage,
 		sockets: sockets, cpuCores: cpuCores,
-		memoryMB: memoryMB, diskGB: diskGB, bus: installDiskBus(req, bus), nics: nics,
+		memoryMB: memoryMB, diskGB: diskGB, bus: bus, extraDisks: extras, nics: nics,
 		isolationVLANTag: vlanTag, uefi: resolveUEFI(req), tpm: req.TPM,
 	}, nil
 }
@@ -227,15 +242,10 @@ func checkGabaritAndCapacity(ctx context.Context, policyService *policy.Policy, 
 	})
 }
 
-// finalizePlanChecks runs the post-capacity checks: the live disk-space
-// check and the gabarit VLAN read.
+// finalizePlanChecks reads the gabarit VLAN.
 // Returns the per-cluster isolation VLAN tag (0 = none imposed). Extracted
 // from planCreate to keep its cyclomatic complexity under gocyclo's ceiling.
-func finalizePlanChecks(ctx context.Context, deps CreateDeps, policyService *policy.Policy, clusterName, node, storage string, diskGB int) (int, error) {
-	if err := checkLiveDiskSpace(ctx, deps.FreeSpace, node, storage, diskGB); err != nil {
-		return 0, err
-	}
-
+func finalizePlanChecks(ctx context.Context, policyService *policy.Policy, clusterName string) (int, error) {
 	gabarit, err := policyService.Gabarit(ctx, clusterName)
 	if err != nil {
 		return 0, fmt.Errorf("read gabarit for vlan: %w", err)

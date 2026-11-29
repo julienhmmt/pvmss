@@ -209,6 +209,7 @@ var createErrorMappings = []createErrorMapping{
 	{vm.ErrInvalidSource, http.StatusBadRequest, "invalid_source", ""},
 	{vm.ErrInvalidRequest, http.StatusBadRequest, codeInvalidRequest, ""},
 	{vm.ErrDiskReduction, http.StatusBadRequest, "disk_reduction", ""},
+	{vm.ErrBusFull, http.StatusBadRequest, "bus_full", ""},
 	{vm.ErrInsufficientDiskSpace, http.StatusBadRequest, "insufficient_disk_space", ""},
 	{vm.ErrVMIDRangeExhausted, http.StatusConflict, "vmid_range_exhausted", "every VMID of the configured range is in use on this cluster"},
 	// cluster_error passes the full error chain (empty message → err.Error()):

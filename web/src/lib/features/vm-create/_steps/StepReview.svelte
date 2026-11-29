@@ -63,8 +63,12 @@
 			{
 				title: m['vms.create.stepDisk'](),
 				rows: [
-					{ label: m['vms.create.storage'](), value: req.disk?.storage ?? m['common.dash'](), mono: true },
-					{ label: m['vms.create.size'](), value: req.disk?.sizeGB !== undefined ? `${req.disk.sizeGB} GB` : m['common.dash']() }
+					{ label: m['vms.create.bootDisk'](), value: `${req.disk?.bus ?? m['common.dash']()} · ${req.disk?.storage ?? m['common.dash']()} · ${req.disk?.sizeGB ?? m['common.dash']()} GB`, mono: true },
+					...(req.disks ?? []).map((disk, index) => ({
+						label: m['vms.create.diskLabel']({ index: index + 2 }),
+						value: `${disk.bus ?? m['common.dash']()} · ${disk.storage ?? m['common.dash']()} · ${disk.sizeGB ?? m['common.dash']()} GB`,
+						mono: true
+					}))
 				]
 			},
 			{

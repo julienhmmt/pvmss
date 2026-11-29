@@ -130,12 +130,15 @@ type CreateRequest struct {
 	Name      string `json:"name"`
 	ProfileID string `json:"profileId,omitempty"`
 
-	Node       string         `json:"node,omitempty"`
-	Tags       []string       `json:"tags,omitempty"`
-	Sockets    int            `json:"sockets,omitempty"`
-	CPUCores   int            `json:"cpuCores,omitempty"`
-	MemoryMB   int            `json:"memoryMB,omitempty"`
-	Disk       DiskRequest    `json:"disk"`
+	Node     string      `json:"node,omitempty"`
+	Tags     []string    `json:"tags,omitempty"`
+	Sockets  int         `json:"sockets,omitempty"`
+	CPUCores int         `json:"cpuCores,omitempty"`
+	MemoryMB int         `json:"memoryMB,omitempty"`
+	Disk     DiskRequest `json:"disk"`
+	// Disks are the extra disks after the boot disk (detailed ISO creates
+	// only); rejected beside a profile or a template.
+	Disks      []DiskRequest  `json:"disks,omitempty"`
 	Network    NetworkRequest `json:"network"`
 	ISO        *ISORequest    `json:"iso,omitempty"`
 	OSType     string         `json:"ostype,omitempty"`
@@ -154,8 +157,10 @@ type CreateRequest struct {
 	StartAfterCreate bool  `json:"startAfterCreate,omitempty"`
 }
 
-// DiskRequest is the request's single initial disk.
+// DiskRequest is one initial disk. Bus empty keeps the default (scsi) on the
+// boot disk; an extra disk must name its bus.
 type DiskRequest struct {
+	Bus     string `json:"bus,omitempty"`
 	Storage string `json:"storage,omitempty"`
 	SizeGB  int    `json:"sizeGB,omitempty"`
 }

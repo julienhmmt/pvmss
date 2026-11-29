@@ -136,6 +136,29 @@ export interface NICRow {
 	model: string;
 }
 
+/** The disk buses the server accepts (vm.BusCapacity). Keep in sync. */
+export const DISK_BUSES = ['virtio', 'scsi', 'sata', 'ide'] as const;
+export type DiskBus = (typeof DISK_BUSES)[number];
+
+/** One extra disk row in the form's local state. The boot disk keeps its
+ *  own fields (diskBus/diskStorage/diskSizeGB), so a row is always an
+ *  extra - mirroring the request where `disk` is the boot disk and
+ *  `disks` the extras. */
+export interface DiskRow {
+	bus: string;
+	storage: string;
+	sizeGB: number;
+}
+
+/** One disk of the creation request: `disk` is the boot disk, `disks`
+ *  the extras (ISO creates only - the server rejects them beside a
+ *  profile or template). */
+export interface DiskRequest {
+	bus?: string;
+	storage?: string;
+	sizeGB?: number;
+}
+
 /** The single request shape both modes POST (FR-001) - no pool, no mode.
  *  The VM source is either an ISO (iso field) or a Proxmox template
  *  (templateId field), never both (US2/issue-02 D2a). */
@@ -148,7 +171,8 @@ export interface VMCreateRequest {
 	sockets?: number;
 	cpuCores?: number;
 	memoryMB?: number;
-	disk?: { storage?: string; sizeGB?: number };
+	disk?: DiskRequest;
+	disks?: DiskRequest[];
 	network?: NICRequest[];
 	iso?: { storage: string; file: string };
 	/** Guest OS (ISO path only; omitted for template clones). Server default l26. */
@@ -198,6 +222,7 @@ const FIXED_SUBMIT_ERRORS: Partial<Record<string, () => string>> = {
 	invalid_source: m['vms.create.errorInvalidSource'],
 	invalid_request: m['vms.create.errorInvalidRequest'],
 	disk_reduction: m['vms.create.errorDiskReduction'],
+	bus_full: m['vms.create.errorBusFull'],
 	insufficient_disk_space: m['vms.create.errorInsufficientDiskSpace'],
 	cluster_error: m['vms.create.errorClusterRejected'],
 	internal_error: m['vms.create.errorInternal']
@@ -220,6 +245,7 @@ const GABARIT_FIELD_LABELS: Record<string, () => string> = {
 	cores: m['vms.create.fieldLabel.cores'],
 	memoryMB: m['vms.create.fieldLabel.memoryMB'],
 	diskGB: m['vms.create.fieldLabel.diskGB'],
+	diskCount: m['vms.create.fieldLabel.diskCount'],
 	networkCards: m['vms.create.fieldLabel.networkCards']
 };
 
@@ -254,6 +280,7 @@ function translateGabaritExceeded(message: string): string {
 	const patterns: Array<{ re: RegExp; field: string; requestedGroup: number; maximumGroup: number }> = [
 		{ re: /^disk size \((\d+) GB\) exceeds the configured gabarit \((\d+) GB\)$/, field: 'diskGB', requestedGroup: 1, maximumGroup: 2 },
 		{ re: /^memory \((\d+) MB\) exceeds the configured gabarit \((\d+) MB\)$/, field: 'memoryMB', requestedGroup: 1, maximumGroup: 2 },
+		{ re: /^disk count \((\d+)\) exceeds the configured gabarit \((\d+)\)$/, field: 'diskCount', requestedGroup: 1, maximumGroup: 2 },
 		{ re: /^network cards \((\d+)\) exceed the configured gabarit \((\d+)\)$/, field: 'networkCards', requestedGroup: 1, maximumGroup: 2 },
 		{ re: /^(\w+) \((\d+)\) exceeds the configured gabarit \((\d+)\)$/, field: '', requestedGroup: 2, maximumGroup: 3 }
 	];
@@ -395,6 +422,11 @@ export class VmCreateStore {
 	memoryMB = $state(2048);
 	diskSizeGB = $state(20);
 	diskStorage = $state('');
+	/** Boot disk bus (detailed ISO creates). 'scsi' is the server default. */
+	diskBus = $state<DiskBus>('scsi');
+	/** Extra disks after the boot disk (detailed ISO creates only - the
+	 *  server rejects them beside a profile or template). */
+	extraDisks = $state<DiskRow[]>([]);
 	/** Multi-NIC rows (US2/D3a). Simple mode uses nics[0] only; detailed
 	 *  mode allows add/remove up to gabarit.maxNetworkCards. */
 	nics = $state<NICRow[]>([{ bridge: '', model: 'virtio' }]);
@@ -559,6 +591,60 @@ export class VmCreateStore {
 		this.nics.splice(index, 1);
 	}
 
+	/** Windows install from ISO: every disk is pinned to SATA, because
+	 *  Windows Setup cannot see a SCSI or virtio disk without the virtio-win
+	 *  driver. The server applies the same rewrite (installDiskBus). */
+	isWindowsInstall(): boolean {
+		return this.sourceType === 'iso' && this.ostype !== 'l26';
+	}
+
+	/** The bus a disk row is sent with: SATA under the Windows pin. */
+	effectiveDiskBus(bus: string): string {
+		return this.isWindowsInstall() ? 'sata' : bus;
+	}
+
+	/** Disk rows on a bus besides the row being edited (rowIndex -1 is the
+	 *  boot disk, otherwise an index into extraDisks). */
+	disksOnBus(bus: string, rowIndex: number): number {
+		let used = rowIndex !== -1 && this.effectiveDiskBus(this.diskBus) === bus ? 1 : 0;
+		this.extraDisks.forEach((extra, index) => {
+			if (index !== rowIndex && this.effectiveDiskBus(extra.bus) === bus) used++;
+		});
+		return used;
+	}
+
+	/** Free slots on a bus for the given row (same rowIndex convention as
+	 *  disksOnBus; -2 counts every row, as a not-yet-added disk would). */
+	slotsRemaining(bus: string, rowIndex: number): number {
+		const capacity = this.catalog?.busSlots?.[bus];
+		if (capacity === undefined) return 1;
+		return capacity - this.disksOnBus(bus, rowIndex);
+	}
+
+	/** Whether another disk row can be added: under the disk-count cap and
+	 *  with a free slot left on some bus. */
+	canAddDisk(): boolean {
+		const cap = this.catalog?.gabarit?.maxDisksPerVM ?? 0;
+		if (cap !== 0 && this.extraDisks.length + 1 >= cap) return false;
+		return DISK_BUSES.some((bus) => this.slotsRemaining(bus, -2) > 0);
+	}
+
+	/** Adds an extra disk row (detailed ISO creates). */
+	addDisk(): void {
+		if (!this.canAddDisk()) return;
+		this.extraDisks.push({ bus: 'scsi', storage: '', sizeGB: 20 });
+	}
+
+	/** Removes the extra disk row at the given index. */
+	removeDisk(index: number): void {
+		this.extraDisks.splice(index, 1);
+	}
+
+	/** Total GB across the boot disk and every extra row. */
+	totalDiskGB(): number {
+		return this.diskSizeGB + this.extraDisks.reduce((sum, extra) => sum + extra.sizeGB, 0);
+	}
+
 	/** The configured capacité for a node, if the administrator set one. */
 	nodeCapacity(node: string): CatalogNodeCapacity | undefined {
 		return this.catalog?.nodeCapacities?.find((capacity) => capacity.node === node);
@@ -672,6 +758,19 @@ export class VmCreateStore {
 		request.memoryMB = this.memoryMB;
 		request.disk = { storage: this.diskStorage, sizeGB: this.diskSizeGB };
 		request.network = this.nics.map((nic) => ({ bridge: nic.bridge, model: nic.model }));
+
+		if (this.sourceType === 'iso') {
+			// Bus and extras are ISO-only: a clone keeps the template's disk
+			// layout and the server rejects both fields beside a templateId.
+			request.disk.bus = this.effectiveDiskBus(this.diskBus);
+			if (this.extraDisks.length > 0) {
+				request.disks = this.extraDisks.map((extra) => ({
+					bus: this.effectiveDiskBus(extra.bus),
+					storage: extra.storage,
+					sizeGB: extra.sizeGB
+				}));
+			}
+		}
 
 		if (this.sourceType === 'template' && this.templateId !== 0) {
 			request.templateId = this.templateId;

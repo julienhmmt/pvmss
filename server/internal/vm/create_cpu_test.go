@@ -55,7 +55,7 @@ func TestCreate_CPUTypeFromHostFlags(t *testing.T) {
 			result, err := vm.Create(context.Background(), aliceIdentity(), testClusterName, vm.CreateRequest{
 				Cluster:   testClusterName,
 				Name:      "cpu-vm",
-				ProfileID: "small",
+				ProfileID: testProfileIDSmall,
 			}, vm.CreateDeps{
 				Store:     fixture.store,
 				Creator:   creator,

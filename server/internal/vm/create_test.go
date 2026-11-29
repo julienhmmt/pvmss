@@ -42,6 +42,8 @@ const (
 	testBIOSOVMF = "ovmf"
 
 	testISOFile = "debian-12-generic-amd64.iso"
+	// testProfileIDSmall is the seeded small profile id.
+	testProfileIDSmall = "small"
 )
 
 func newCreateFixture(t *testing.T) createFixture {
@@ -413,7 +415,7 @@ func TestCreate_SimpleModeAutoSelection(t *testing.T) {
 	result, err := fixture.create(t, aliceIdentity(), vm.CreateRequest{
 		Cluster:   testClusterName,
 		Name:      "auto-vm",
-		ProfileID: "small",
+		ProfileID: testProfileIDSmall,
 	})
 	if err != nil {
 		t.Fatalf("Create: %v", err)
