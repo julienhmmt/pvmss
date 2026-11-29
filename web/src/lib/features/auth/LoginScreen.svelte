@@ -158,7 +158,7 @@
 
 				{#if mode === 'user'}
 					<details class="group -mt-1">
-						<summary class="pv-focus flex w-fit cursor-pointer list-none items-center gap-2 rounded-[var(--radius-control)] text-xs font-medium text-muted-foreground transition-colors hover:text-foreground [&::-webkit-details-marker]:hidden">
+						<summary class="pv-focus flex w-fit cursor-pointer list-none items-center gap-2 rounded-control text-xs font-medium text-muted-foreground transition-colors hover:text-foreground [&::-webkit-details-marker]:hidden">
 							{m['login.advanced']()}
 							<ChevronDownIcon class="h-3.5 w-3.5 transition-transform duration-150 group-open:rotate-180" />
 						</summary>
@@ -202,13 +202,13 @@
 
 			<footer class="mt-9 border-t border-border pt-5 text-sm">
 				{#if mode === 'admin'}
-					<a href={resolve('/login')} class="pv-focus inline-flex rounded-[var(--radius-control)] font-medium text-muted-foreground transition-colors hover:text-foreground">
+					<a href={resolve('/login')} class="pv-focus inline-flex rounded-control font-medium text-muted-foreground transition-colors hover:text-foreground">
 						<span aria-hidden="true" class="mr-2">←</span>{m['login.backToUser']()}
 					</a>
 				{:else}
 					<div class="flex flex-wrap items-center justify-between gap-x-4 gap-y-2">
 						<span class="text-muted-foreground">{m['login.adminLinkHint']()}</span>
-						<a href={resolve('/admin/login')} class="pv-focus inline-flex rounded-[var(--radius-control)] font-medium text-primary underline-offset-4 hover:underline" data-testid="admin-login-link">
+						<a href={resolve('/admin/login')} class="pv-focus inline-flex rounded-control font-medium text-primary underline-offset-4 hover:underline" data-testid="admin-login-link">
 							{m['login.adminLink']()}<span aria-hidden="true" class="ml-1.5">→</span>
 						</a>
 					</div>

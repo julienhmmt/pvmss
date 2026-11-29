@@ -140,7 +140,7 @@
 		<Card as="div" pad="none">
 			<dl class="flex flex-wrap gap-x-10 gap-y-4 px-5 py-4">
 				<div>
-					<dt class="text-2xs font-semibold uppercase tracking-[0.06em] text-muted-foreground">
+					<dt class="eyebrow text-muted-foreground">
 						{m['admin.appinfo.version']()}
 					</dt>
 					<dd class="mt-1 font-mono text-xl font-semibold leading-none tabular-nums">
@@ -148,7 +148,7 @@
 					</dd>
 				</div>
 				<div>
-					<dt class="text-2xs font-semibold uppercase tracking-[0.06em] text-muted-foreground">
+					<dt class="eyebrow text-muted-foreground">
 						{m['admin.appinfo.clusterSource']()}
 					</dt>
 					<dd class="mt-1.5">
@@ -160,7 +160,7 @@
 					</dd>
 				</div>
 				<div>
-					<dt class="text-2xs font-semibold uppercase tracking-[0.06em] text-muted-foreground">
+					<dt class="eyebrow text-muted-foreground">
 						{m['admin.appinfo.clusterHealth']()}
 					</dt>
 					<dd class="mt-1.5">
@@ -202,7 +202,7 @@
 			<div class="grid gap-x-10 gap-y-6 xl:grid-cols-2">
 				{#each groupedConfig(store.info.config) as { group, fields } (group)}
 					<div>
-						<h3 class="text-2xs font-semibold uppercase tracking-[0.06em] text-muted-foreground">
+						<h3 class="eyebrow text-muted-foreground">
 							{m[`admin.appinfo.group.${group}`]()}
 						</h3>
 						<dl class="mt-1 divide-y divide-border">

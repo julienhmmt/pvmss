@@ -258,7 +258,7 @@
 	<div class="flex min-h-0 flex-1 flex-col gap-4 overflow-y-auto px-3 py-4">
 		<nav class="flex flex-col gap-0.5" aria-label={m['chrome.navbar.ariaLabel']()}>
 			{#if !session.isAdmin}
-				<p class="px-3 pb-1.5 text-2xs font-semibold uppercase tracking-[0.08em] text-muted-foreground-subtle" data-testid="sidebar-workspace-label">
+				<p class="px-3 pb-1.5 eyebrow text-muted-foreground-subtle" data-testid="sidebar-workspace-label">
 					{m['chrome.sidebar.workspaceLabel']()}
 				</p>
 			{/if}
@@ -371,7 +371,7 @@
 
 		{#if session.isAdmin}
 			<nav class="flex flex-col gap-1" aria-label={m['chrome.sidebar.navAdmin']()}>
-				<p class="px-3 pb-1.5 text-2xs font-semibold uppercase tracking-[0.08em] text-muted-foreground-subtle">
+				<p class="px-3 pb-1.5 eyebrow text-muted-foreground-subtle">
 					{m['chrome.sidebar.navAdmin']()}
 				</p>
 				{#each ADMIN_NAV_GROUPS as group, index (group.heading())}

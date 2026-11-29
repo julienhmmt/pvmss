@@ -73,7 +73,7 @@
 			{/if}
 		</div>
 		{#if isRunning}
-		<div class="inline-flex rounded-[var(--radius-control)] border border-border" role="group" aria-label={m['vms.detail.metricsRangeLabel']()}>
+		<div class="inline-flex rounded-control border border-border" role="group" aria-label={m['vms.detail.metricsRangeLabel']()}>
 			{#each ranges as r (r.value)}
 				<button
 					type="button"

@@ -54,7 +54,7 @@
 	}: Props = $props();
 
 	const base =
-		'inline-flex shrink-0 items-center justify-center gap-2 rounded-[var(--radius-control)] font-semibold ' +
+		'inline-flex shrink-0 items-center justify-center gap-2 rounded-control font-semibold ' +
 		'transition-[background-color,border-color,color,transform] duration-150 ' +
 		'pv-focus ' +
 		'active:translate-y-px disabled:pointer-events-none disabled:opacity-50 disabled:active:translate-y-0';

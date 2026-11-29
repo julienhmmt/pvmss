@@ -262,6 +262,20 @@
   --radius-4xl: calc(var(--radius) * 2.6);
 }
 
+/* Control radius as a utility: buttons, inputs, selects, tabs (see --radius-control). */
+@utility rounded-control {
+  border-radius: var(--radius-control);
+}
+
+/* Eyebrow / small-caps label: section kickers, dt labels, sidebar group titles.
+   Color stays at the call site (muted, subtle or primary). */
+@utility eyebrow {
+  font-size: var(--text-2xs);
+  font-weight: 600;
+  text-transform: uppercase;
+  letter-spacing: 0.08em;
+}
+
 @layer base {
   * {
     @apply border-border;
@@ -328,7 +342,7 @@
   }
   .pv-cinematic-grid {
     opacity: 0.16;
-    background-image: radial-gradient(currentColor 0.65px, transparent 0.65px);
+    background-image: radial-gradient(currentcolor 0.65px, transparent 0.65px);
     background-size: 20px 20px;
     mask-image: linear-gradient(to bottom, transparent, oklch(0% 0 0 / 0.7) 32%, transparent 92%);
   }
@@ -355,7 +369,10 @@
     50% { transform: translateY(-4px); }
   }
   @keyframes pv-cinematic-pulse-kf {
-    50% { opacity: 0.35; transform: scale(0.78); }
+    50% {
+      opacity: 0.35;
+      transform: scale(0.78);
+    }
   }
   @media (prefers-reduced-motion: reduce) {
     .pv-cinematic-flow,

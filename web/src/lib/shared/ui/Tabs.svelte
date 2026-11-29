@@ -101,7 +101,7 @@
 					: 'border-transparent font-medium text-muted-foreground hover:bg-sidebar-accent/50 hover:text-foreground'
 			}`;
 		}
-		return `inline-flex min-h-10 cursor-pointer items-center gap-1.5 rounded-[var(--radius-control)] px-3 py-2 text-sm font-medium transition-colors ${focusRing} ${
+		return `inline-flex min-h-10 cursor-pointer items-center gap-1.5 rounded-control px-3 py-2 text-sm font-medium transition-colors ${focusRing} ${
 			selected
 				? 'bg-card text-foreground shadow-card'
 				: 'text-muted-foreground hover:bg-card/60 hover:text-foreground'

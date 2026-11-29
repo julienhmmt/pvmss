@@ -275,6 +275,10 @@ product UI doesn't need it. The mono font is reserved for technical values
   button text.
 - **Caption** (500, 0.6875rem, 0.04em tracking, uppercase): Eyebrows, count
   chips, table column headers.
+- **Eyebrow** (600, 0.6875rem, 0.08em tracking, uppercase): Section kickers,
+  `dt` labels, sidebar group titles, stat labels. Use the `eyebrow` utility
+  and set the color at the call site (`text-muted-foreground`,
+  `text-muted-foreground-subtle` or `text-primary`).
 - **Mono** (400, 0.875rem, tabular numbers): Technical values, code, JSON
   previews.
 
@@ -427,7 +431,7 @@ Two radius values carry the whole system, and the split is deliberate:
   toasts and menus all share it.
 - **Every interactive control** - button, input, select, icon button, tab,
   radio card, chip - uses the single control radius (0.375rem,
-  `--radius-control` / `rounded.control`). A button next to a field then
+  `--radius-control`, utility `rounded-control`). A button next to a field then
   reads as one control set rather than two different materials.
 
 Elements nested inside a surface keep smaller radii - `rounded-lg` for
@@ -490,6 +494,9 @@ component in two semantics - which one a call site needs is a semantics decision
   is clicked, so a form reads as a set of controls, not a set of outlines.
 - **Invalid:** Border shifts to destructive, focus ring matches.
 - **Disabled:** 50% opacity, not-allowed cursor.
+- **File picker:** `FilePicker.svelte` (shared/ui): a primary-styled label
+  wrapping a hidden native file input, followed by the chosen file name or a
+  placeholder. Used by every JSON/DB import surface.
 - **Select:** Native select with `.pv-select` (appearance: none, custom chevron
   icon).
 

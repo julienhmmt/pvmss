@@ -1,4 +1,5 @@
 <script lang="ts">
+	import FilePicker from '#lib/shared/ui/FilePicker.svelte';
 	import { SvelteSet } from 'svelte/reactivity';
 	import { parsePolicyExport, type PolicyExportItem, type PolicyImportOutcome } from './policy.svelte';
 	import type { ClusterOption } from '#lib/shared/clusters.js';
@@ -109,17 +110,7 @@
 			{#if fileError}<Alert>{fileError}</Alert>{/if}
 			<div class="text-sm font-medium">{m['policy.importFile']()}</div>
 			<div class="mt-1 flex flex-wrap items-center gap-3">
-				<label class="inline-flex cursor-pointer items-center rounded-[var(--radius-control)] bg-primary-solid px-4 py-2 text-sm font-medium text-primary-foreground focus-within:ring-2 focus-within:ring-ring hover:opacity-90">
-					{m['policy.importChooseFile']()}
-					<input
-						type="file"
-						accept="application/json,.json"
-						class="sr-only"
-						onchange={onFileChange}
-						data-testid="policy-import-file"
-					/>
-				</label>
-				<span class="text-sm text-muted-foreground">{selectedFileName || m['policy.importNoFileChosen']()}</span>
+				<FilePicker label={m['policy.importChooseFile']()} accept="application/json,.json" onchange={onFileChange} fileName={selectedFileName} placeholder={m['policy.importNoFileChosen']()} testid="policy-import-file" />
 			</div>
 
 			<div>
