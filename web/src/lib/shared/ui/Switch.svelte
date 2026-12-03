@@ -41,7 +41,7 @@
 	{disabled}
 	onclick={handleClick}
 	onkeydown={handleKeydown}
-	class="group inline-flex h-6 w-9 shrink-0 cursor-pointer items-center rounded-full focus-visible:outline-none disabled:cursor-not-allowed disabled:opacity-50"
+	class="group inline-flex h-6 w-9 shrink-0 justify-center pointer-coarse:min-h-11 pointer-coarse:min-w-11 cursor-pointer items-center rounded-full focus-visible:outline-none disabled:cursor-not-allowed disabled:opacity-50"
 >
 	<span
 		class="flex h-5 w-9 items-center rounded-full border border-border transition-colors group-focus-visible:ring-2 group-focus-visible:ring-ring"

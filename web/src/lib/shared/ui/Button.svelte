@@ -60,11 +60,11 @@
 		'active:translate-y-px disabled:pointer-events-none disabled:opacity-50 disabled:active:translate-y-0';
 
 	const sizes: Record<Size, string> = {
-		sm: 'h-8 px-3 text-xs',
-		md: 'h-10 px-4 text-sm',
+		sm: 'h-8 px-3 text-xs pointer-coarse:min-h-11',
+		md: 'h-10 px-4 text-sm pointer-coarse:min-h-11',
 		lg: 'h-11 px-5 text-sm',
-		icon: 'h-10 w-10 text-sm',
-		'icon-sm': 'h-8 w-8 text-xs'
+		icon: 'h-10 w-10 text-sm pointer-coarse:min-h-11 pointer-coarse:min-w-11',
+		'icon-sm': 'h-8 w-8 text-xs pointer-coarse:min-h-11 pointer-coarse:min-w-11'
 	};
 
 	const variants: Record<Variant, string> = {

@@ -20,7 +20,7 @@
 >
 	<a
 		href={resolve('/')}
-		class="inline-flex h-9 items-center gap-2 rounded-lg px-1 text-sm font-bold sm:px-2 tracking-tight text-foreground transition-colors hover:bg-accent focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+		class="inline-flex h-9 pointer-coarse:h-11 items-center gap-2 rounded-lg px-1 text-sm font-bold sm:px-2 tracking-tight text-foreground transition-colors hover:bg-accent focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
 	>
 		<Logo showText={false} class="text-foreground" />
 		<!-- Logo only on phones: the docs link, language and theme controls need the width. -->
@@ -32,7 +32,7 @@
 	<nav class="flex items-center gap-1 sm:gap-1.5">
 		<a
 			href={resolve('/docs')}
-			class="inline-flex h-9 items-center rounded-lg px-2 text-sm font-medium text-muted-foreground sm:px-3 transition-colors hover:bg-accent hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+			class="inline-flex h-9 pointer-coarse:h-11 items-center rounded-lg px-2 text-sm font-medium text-muted-foreground sm:px-3 transition-colors hover:bg-accent hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
 		>
 			<svg viewBox="0 0 24 24" class="h-4 w-4 sm:hidden" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
 				<path d="M4 19.5A2.5 2.5 0 0 1 6.5 17H20" />
