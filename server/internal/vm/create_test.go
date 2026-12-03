@@ -155,6 +155,7 @@ func TestCreate_TemplateClone_GateRefusals(t *testing.T) {
 		{name: "cores above gabarit", tweak: func(g *policy.Gabarit) { g.MaxCores = 1 }, wantErr: policy.ErrGabaritExceeded},
 		{name: "nic vlan differs from isolation tag", tweak: func(g *policy.Gabarit) { g.IsolationVLANTag = 100 }, wantErr: vm.ErrNotApproved},
 	}
+	// Isolation 0 (no tag imposed) is covered by TestCloneOwn_NoIsolationTagKeepsSourceVLAN.
 
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {

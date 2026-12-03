@@ -126,6 +126,10 @@ func checkCloneCatalog(ctx context.Context, st *store.Store, clusterName string,
 // isolation tag. planCreate stamps that tag on every NIC; a clone must not
 // carry any other tag onto the network.
 func checkCloneVLAN(isolationTag int, source Entity) error {
+	if isolationTag == 0 {
+		return nil // no tag imposed: the clone keeps the template's own VLAN
+	}
+
 	for _, nic := range source.NetworkInterfaces {
 		vlan := 0
 		if nic.VLAN != nil {

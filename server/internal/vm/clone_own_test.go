@@ -238,6 +238,13 @@ func TestCloneOwn_GateNetworkModel(t *testing.T) {
 func TestCloneOwn_GateIsolationVLAN(t *testing.T) {
 	fixture := newCloneFixture(t)
 
+	gabarit := policy.DefaultGabarit()
+	gabarit.IsolationVLANTag = 100
+
+	if err := fixture.service.SetPolicy(context.Background(), testClusterName, gabarit, 100); err != nil {
+		t.Fatalf("SetPolicy: %v", err)
+	}
+
 	err := fixture.cloneMutatedSource(t, func(v *cluster.VM) {
 		nics := append([]cluster.NetworkInterface(nil), v.NetworkInterfaces...)
 		tag := 999
@@ -246,6 +253,24 @@ func TestCloneOwn_GateIsolationVLAN(t *testing.T) {
 	}, fixture.deps())
 	if !errors.Is(err, vm.ErrNotApproved) || !strings.Contains(err.Error(), "999") {
 		t.Fatalf("foreign VLAN tag: err = %v, want ErrNotApproved naming the tag", err)
+	}
+}
+
+// With no isolation tag (0), a tagged source clones and keeps its own VLAN.
+//
+//nolint:paralleltest // serial: shared fake VM and database fixtures
+func TestCloneOwn_NoIsolationTagKeepsSourceVLAN(t *testing.T) {
+	fixture := newCloneFixture(t)
+	source := fixture.aliceSource(t)
+
+	nics := append([]cluster.NetworkInterface(nil), source.NetworkInterfaces...)
+	tag := 952
+	nics[0].VLAN = &tag
+	source.NetworkInterfaces = nics
+	fixture.index.ByVMID[source.VMID] = source
+
+	if _, err := vm.CloneOwn(context.Background(), aliceIdentity(), fixture.index, testClusterName, source.VMID, "vlan-copy", fixture.deps()); err != nil {
+		t.Fatalf("tagged source with isolation 0: err = %v, want clone to succeed", err)
 	}
 }
 
