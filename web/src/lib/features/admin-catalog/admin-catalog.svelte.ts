@@ -216,7 +216,7 @@ export class AdminCatalogStore {
 	templateSortDir: 'asc' | 'desc' = $state('asc');
 
 	// Items on a disabled node stay stored (re-enabling restores them) but are hidden from admin pages.
-	disabledNodeNames = $derived(new Set(this.nodes.filter((n) => !n.enabled).map((n) => n.name)));
+	disabledNodeNames = $derived(new SvelteSet(this.nodes.filter((n) => !n.enabled).map((n) => n.name)));
 	#onEnabledNode = (node: string): boolean => !this.disabledNodeNames.has(node);
 
 	filteredIsos = $derived(
