@@ -5,6 +5,7 @@
 	import { afterNavigate, pushState } from '$app/navigation';
 	import { resolve } from '$app/paths';
 	import { formatBytes } from '#lib/shared/format-bytes.js';
+	import ConfirmDialog from '#lib/shared/ui/ConfirmDialog.svelte';
 	import DeletePoolConfirm from './DeletePoolConfirm.svelte';
 	import ResetPoolPasswordDialog from './ResetPoolPasswordDialog.svelte';
 	import PoolQuotaOverride from './PoolQuotaOverride.svelte';
@@ -44,6 +45,9 @@
 		onUpdateComment: (comment: string) => Promise<void>;
 		onDelete: () => Promise<boolean>;
 		onDeleted: (userDeleted: boolean) => void;
+		togglingDisabled: boolean;
+		disabledError: string | null;
+		onSetDisabled: (disabled: boolean) => Promise<void>;
 		resetting: boolean;
 		onResetPassword: (password: string) => Promise<ResetPoolCredentials>;
 	}
@@ -66,6 +70,9 @@
 		onUpdateComment,
 		onDelete,
 		onDeleted,
+		togglingDisabled,
+		disabledError,
+		onSetDisabled,
 		resetting,
 		onResetPassword
 	}: Props = $props();
@@ -90,6 +97,16 @@
 
 	let showDelete = $state(false);
 	let showReset = $state(false);
+	let showToggleDisabled = $state(false);
+
+	async function confirmToggleDisabled(): Promise<void> {
+		try {
+			await onSetDisabled(!detail?.disabled);
+			showToggleDisabled = false;
+		} catch {
+			// disabledError carries the message; keep the dialog open.
+		}
+	}
 
 	const vmsPager = createPagination('pool-vms', () => detail?.vms ?? []);
 	const activityPager = createPagination('pool-activity', () => detail?.activity ?? []);
@@ -201,6 +218,9 @@
 				tone={detail.managed ? 'accent' : 'off'}
 				label={detail.managed ? m['admin.pools.managedByPvmss']() : m['admin.pools.managedByProxmox']()}
 			/>
+			{#if detail.disabled}
+				<Pill size="md" dot={false} tone="error" label={m['admin.poolDetail.disabledPill']()} />
+			{/if}
 		{/if}
 	{/snippet}
 	{#snippet actions()}
@@ -242,6 +262,16 @@
 							<div>
 								<dt class="text-xs text-muted-foreground">{m['admin.pools.username']()}</dt>
 								<dd class="mt-1 break-all font-mono">{detail.username}</dd>
+								<dd class="mt-2">
+									<Button
+										size="sm"
+										variant="secondary"
+										onclick={() => (showToggleDisabled = true)}
+										data-testid="pool-toggle-disabled-open"
+									>
+										{detail.disabled ? m['admin.poolDetail.enableUser']() : m['admin.poolDetail.disableUser']()}
+									</Button>
+								</dd>
 								{#if detail.managed && !detail.sso}
 									<dd class="mt-2">
 										<Button
@@ -446,5 +476,26 @@
 		saving={resetting}
 		onClose={() => (showReset = false)}
 		onReset={onResetPassword}
+	/>
+{/if}
+
+{#if showToggleDisabled && detail}
+	<!-- Disabling signs the user out; enabling is harmless, so it is a primary confirm. -->
+	<ConfirmDialog
+		open={true}
+		title={detail.disabled
+			? m['admin.poolDetail.enableTitle']({ username: detail.username })
+			: m['admin.poolDetail.disableTitle']({ username: detail.username })}
+		message={detail.disabled
+			? m['admin.poolDetail.enableConfirm']({ username: detail.username })
+			: m['admin.poolDetail.disableConfirm']({ username: detail.username })}
+		confirmLabel={detail.disabled ? m['admin.poolDetail.enableUser']() : m['admin.poolDetail.disableUser']()}
+		cancelLabel={m['common.cancel']()}
+		confirming={togglingDisabled}
+		tone={detail.disabled ? 'primary' : 'destructive'}
+		error={disabledError}
+		testId="pool-toggle-disabled-confirm"
+		onConfirm={confirmToggleDisabled}
+		onClose={() => (showToggleDisabled = false)}
 	/>
 {/if}

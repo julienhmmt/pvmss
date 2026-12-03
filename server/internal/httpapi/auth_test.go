@@ -410,3 +410,31 @@ func TestAuth_LoginPVE_SuccessClearsFailureWindow(t *testing.T) {
 		}
 	}
 }
+
+//nolint:paralleltest // serial: shared fake auth and session fixtures
+func TestAuth_LoginPVE_DisabledUserGetsNoSession(t *testing.T) {
+	handler, st := newAuthHandlerWithStore(t)
+
+	if err := st.SetUserDisabled(context.Background(), auditTestCluster, cluster.FakeUserAlice, true, "admin"); err != nil {
+		t.Fatalf("SetUserDisabled: %v", err)
+	}
+
+	response := serveJSON(handler.Login, "/api/v1/auth/login", `{"username":"alice","password":"pvmss-alice"}`)
+	if response.Code != http.StatusForbidden {
+		t.Fatalf("status = %d, want %d: %s", response.Code, http.StatusForbidden, response.Body.String())
+	}
+
+	if !strings.Contains(response.Body.String(), `"account_disabled"`) {
+		t.Fatalf("body = %s, want code account_disabled", response.Body.String())
+	}
+
+	if len(response.Result().Cookies()) != 0 {
+		t.Fatal("a disabled user must not receive a session cookie")
+	}
+
+	// A wrong password must not reveal the disabled state.
+	wrong := serveJSON(handler.Login, "/api/v1/auth/login", `{"username":"alice","password":"nope"}`)
+	if wrong.Code != http.StatusUnauthorized {
+		t.Fatalf("wrong password status = %d, want %d", wrong.Code, http.StatusUnauthorized)
+	}
+}

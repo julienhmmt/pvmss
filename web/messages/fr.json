@@ -2698,5 +2698,19 @@
 	"dashboard.fleetTitle": "Vos machines",
 	"dashboard.allMachines": "Voir toutes les machines",
 	"dashboard.pinnedTitle": "Machines épinglées",
-	"dashboard.allOff": "Toutes vos machines sont arrêtées"
+	"dashboard.allOff": "Toutes vos machines sont arrêtées",
+	"accountDisabled.pageTitle": "Compte désactivé",
+	"accountDisabled.title": "Votre compte est désactivé",
+	"accountDisabled.description": "Un administrateur a désactivé votre accès à PVMSS. Vos machines ne sont pas affectées. Contactez votre administrateur pour le réactiver.",
+	"accountDisabled.backToLogin": "Retour à la connexion",
+	"admin.poolDetail.disabledPill": "Désactivé",
+	"admin.poolDetail.disableUser": "Désactiver l'utilisateur",
+	"admin.poolDetail.enableUser": "Activer l'utilisateur",
+	"admin.poolDetail.disableTitle": "Désactiver {username} ?",
+	"admin.poolDetail.disableConfirm": "{username} sera déconnecté et ne pourra plus se connecter à PVMSS tant que vous n'aurez pas réactivé le compte. Le compte Proxmox et ses machines ne sont pas modifiés.",
+	"admin.poolDetail.enableTitle": "Activer {username} ?",
+	"admin.poolDetail.enableConfirm": "{username} pourra de nouveau se connecter à PVMSS.",
+	"admin.poolDetail.disableError": "Impossible de modifier l'état du compte.",
+	"activity.action.admin_pools_disable_user": "Utilisateur désactivé",
+	"activity.action.admin_pools_enable_user": "Utilisateur activé"
 }

@@ -147,6 +147,7 @@ func registerAdminPoolRoutes(mux *http.ServeMux, adminProtect adminRouteProtect,
 	mux.Handle("POST /api/v1/admin/pools", adminProtect(http.MethodPost, http.HandlerFunc(h.ServeCreate)))
 	mux.Handle("PATCH /api/v1/admin/pools/{name}", adminProtect(http.MethodPatch, http.HandlerFunc(h.ServeUpdate)))
 	mux.Handle("PUT /api/v1/admin/pools/{name}/password", adminProtect(http.MethodPut, http.HandlerFunc(h.ServeResetPassword)))
+	mux.Handle("PUT /api/v1/admin/pools/{name}/disabled", adminProtect(http.MethodPut, http.HandlerFunc(h.ServeSetDisabled)))
 	mux.Handle("DELETE /api/v1/admin/pools/{name}", adminProtect(http.MethodDelete, http.HandlerFunc(h.ServeDelete)))
 }
 

@@ -47,6 +47,8 @@ export interface PoolDetail {
 	managed: boolean;
 	/** Created at a first SSO login: no password to reset. */
 	sso?: boolean;
+	/** Blocked in PVMSS by an admin; the Proxmox account is untouched. */
+	disabled?: boolean;
 	createdAt?: string;
 	quota: { used: number; allowed: number };
 	vms: PoolMemberVM[];
@@ -100,6 +102,8 @@ export class PoolDetailStore {
 	overrideError = $state.raw<string | null>(null);
 	resetting = $state.raw(false);
 	resetError = $state.raw<string | null>(null);
+	togglingDisabled = $state.raw(false);
+	disabledError = $state.raw<string | null>(null);
 	cluster = $state('');
 	/** `Date.now()` of the last completed load - `refreshIfStale()` uses it to
 	 * skip reloads fresher than the interval. */
@@ -222,6 +226,25 @@ export class PoolDetailStore {
 			throw err;
 		} finally {
 			this.resetting = false;
+		}
+	}
+
+	/** Blocks or unblocks the pool's user in PVMSS; throws so the dialog stays open. */
+	async setDisabled(disabled: boolean): Promise<void> {
+		if (!this.detail) return;
+		this.togglingDisabled = true;
+		this.disabledError = null;
+		try {
+			await put(
+				`/api/v1/admin/pools/${encodeURIComponent(this.detail.name)}/disabled?cluster=${encodeURIComponent(this.cluster)}`,
+				{ disabled }
+			);
+			this.detail = { ...this.detail, disabled };
+		} catch (err) {
+			this.disabledError = err instanceof ApiRequestError ? err.message : m['admin.poolDetail.disableError']();
+			throw err;
+		} finally {
+			this.togglingDisabled = false;
 		}
 	}
 

@@ -319,7 +319,20 @@ var Migrations = []Migration{
 	{Version: 2, DDL: schemaV2ClusterTestResults},
 	{Version: 3, DDL: schemaV3MaxDisksPerVM},
 	{Version: 4, DDL: schemaV4TemplateDescription},
+	{Version: 5, DDL: schemaV5DisabledUsers},
 }
+
+// schemaV5DisabledUsers is the PVMSS-side block list: a row means the cluster
+// user may not open a session, whatever Proxmox says about the account.
+const schemaV5DisabledUsers = `
+CREATE TABLE disabled_users (
+	cluster     TEXT NOT NULL,
+	username    TEXT NOT NULL,
+	disabled_by TEXT NOT NULL,
+	disabled_at TEXT NOT NULL,
+	PRIMARY KEY (cluster, username)
+);
+`
 
 // schemaV2ClusterTestResults keeps the history of explicit connection tests
 // (newest 100 per cluster, pruned by RecordClusterTest) and backfills one row

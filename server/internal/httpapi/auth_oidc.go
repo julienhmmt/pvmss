@@ -108,6 +108,19 @@ func (h *Auth) OIDCCallback(w http.ResponseWriter, r *http.Request) {
 
 	h.pveFailures.reset(failKey)
 
+	disabled, err := h.userDisabled(r.Context(), clusterName, result.Username)
+	if err != nil {
+		h.oidcFail(w, r, "internal_error", err)
+		return
+	}
+
+	if disabled {
+		logctx.FromOr(r.Context(), h.log).WarnContext(r.Context(), "oidc login refused", "component", "httpapi", "event", "auth", "result", "disabled", "user", result.Username)
+		http.Redirect(w, r, "/account-disabled", http.StatusFound)
+
+		return
+	}
+
 	// First SSO login: the realm just created the Proxmox user with no pool.
 	if !result.IsAdmin && result.Pool == "" {
 		result.Pool, err = pools.EnsureForSSO(r.Context(), client, h.clusterStore, clusterName, result.Username)

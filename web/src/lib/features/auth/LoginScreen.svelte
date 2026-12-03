@@ -1,6 +1,7 @@
 <script lang="ts">
 	import { onMount, tick } from 'svelte';
 	import { page } from '$app/state';
+	import { goto } from '$app/navigation';
 	import { resolve } from '$app/paths';
 	import Alert from '#lib/shared/ui/Alert.svelte';
 	import BrandPanel from '#lib/shared/ui/BrandPanel.svelte';
@@ -43,6 +44,10 @@
 
 	async function submit(): Promise<void> {
 		const principal = await form.submit();
+		if (form.accountDisabled) {
+			await goto(resolve('/account-disabled'));
+			return;
+		}
 		if (principal === null) {
 			await tick();
 			focusAfterError();

@@ -1,5 +1,6 @@
 import { describe, it, expect, vi } from 'vitest';
 import { mount, tick } from 'svelte';
+import { m } from '#lib/paraglide/messages.js';
 import PoolDetailPage from './PoolDetailPage.svelte';
 import type { PoolDetail } from './pool-detail.svelte';
 
@@ -26,6 +27,9 @@ function buildProps(detail: PoolDetail | null, overrides: Record<string, unknown
 			onRefresh: noop,
 			onDelete: () => Promise.resolve(true),
 			onDeleted: noop,
+			togglingDisabled: false,
+			disabledError: null,
+			onSetDisabled: async () => {},
 			resetting: false,
 			onResetPassword: () => Promise.resolve({ username: 'pvmss-alice@pve', password: 'gen-1' }),
 			...overrides
@@ -94,6 +98,23 @@ describe('PoolDetailPage', () => {
 		expect(text).toContain('pvmss-alice');
 		expect(text).toContain('web-01');
 		expect(document.querySelector('[data-testid="pool-detail-delete"]')).toBeNull();
+		document.body.innerHTML = '';
+	});
+
+	it('flags a disabled user and offers to enable it', () => {
+		mount(PoolDetailPage, buildProps(detail({ disabled: true })));
+		expect(document.body.textContent).toContain(m['admin.poolDetail.disabledPill']());
+		expect(document.querySelector('[data-testid="pool-toggle-disabled-open"]')?.textContent).toContain(m['admin.poolDetail.enableUser']());
+		document.body.innerHTML = '';
+	});
+
+	it('confirms before disabling a user', async () => {
+		const onSetDisabled = vi.fn(async () => {});
+		mount(PoolDetailPage, buildProps(detail(), { onSetDisabled }));
+		document.querySelector<HTMLButtonElement>('[data-testid="pool-toggle-disabled-open"]')?.click();
+		await tick();
+		expect(onSetDisabled).not.toHaveBeenCalled();
+		expect(document.querySelector('[data-testid="pool-toggle-disabled-confirm"]')).not.toBeNull();
 		document.body.innerHTML = '';
 	});
 

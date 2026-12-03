@@ -2698,5 +2698,19 @@
 	"dashboard.fleetTitle": "Le tue macchine",
 	"dashboard.allMachines": "Vedi tutte le macchine",
 	"dashboard.pinnedTitle": "Macchine preferite",
-	"dashboard.allOff": "Tutte le tue macchine sono spente"
+	"dashboard.allOff": "Tutte le tue macchine sono spente",
+	"accountDisabled.pageTitle": "Account disattivato",
+	"accountDisabled.title": "Il tuo account è disattivato",
+	"accountDisabled.description": "Un amministratore ha disattivato il tuo accesso a PVMSS. Le tue macchine non sono interessate. Contatta il tuo amministratore per riattivarlo.",
+	"accountDisabled.backToLogin": "Torna all'accesso",
+	"admin.poolDetail.disabledPill": "Disattivato",
+	"admin.poolDetail.disableUser": "Disattiva utente",
+	"admin.poolDetail.enableUser": "Attiva utente",
+	"admin.poolDetail.disableTitle": "Disattivare {username}?",
+	"admin.poolDetail.disableConfirm": "{username} verrà disconnesso e non potrà accedere a PVMSS finché non riattiverai l'account. L'account Proxmox e le sue macchine non vengono modificati.",
+	"admin.poolDetail.enableTitle": "Attivare {username}?",
+	"admin.poolDetail.enableConfirm": "{username} potrà accedere di nuovo a PVMSS.",
+	"admin.poolDetail.disableError": "Impossibile modificare lo stato dell'account.",
+	"activity.action.admin_pools_disable_user": "Utente disattivato",
+	"activity.action.admin_pools_enable_user": "Utente attivato"
 }

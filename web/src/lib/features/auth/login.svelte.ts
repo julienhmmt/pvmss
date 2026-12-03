@@ -64,6 +64,8 @@ export class LoginForm {
 	pveDisabled = $state.raw(false);
 	loading = $state.raw(false);
 	error = $state.raw<string | null>(null);
+	/** Set when the credentials were right but an admin turned the account off. */
+	accountDisabled = $state.raw(false);
 
 	setPveDisabled(value: boolean): void {
 		this.pveDisabled = value;
@@ -94,6 +96,7 @@ export class LoginForm {
 	async submit(): Promise<Principal | null> {
 		this.loading = true;
 		this.error = null;
+		this.accountDisabled = false;
 		try {
 			if (this.provider === 'local') {
 				const request: { username?: string; password: string } = { password: this.password };
@@ -116,6 +119,7 @@ export class LoginForm {
 			if (!username.includes('@')) request.realm = this.realm;
 			return await post<Principal>('/api/v1/auth/login', request);
 		} catch (error: unknown) {
+			this.accountDisabled = error instanceof ApiRequestError && error.code === 'account_disabled';
 			this.error = translateError(error, m['login.error.generic']);
 			return null;
 		} finally {

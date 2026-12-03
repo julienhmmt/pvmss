@@ -177,6 +177,10 @@ func (h *Auth) Login(w http.ResponseWriter, r *http.Request) {
 
 	h.pveFailures.reset(pveKey)
 
+	if h.rejectDisabledUser(w, r, clusterName, result.Username) {
+		return
+	}
+
 	displayName := clusterName
 	if h.clusterStore != nil {
 		if row, err := h.clusterStore.GetCluster(r.Context(), clusterName); err == nil && row.DisplayName != "" {

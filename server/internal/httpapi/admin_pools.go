@@ -195,7 +195,14 @@ func (h *AdminPools) ServeDetail(w http.ResponseWriter, r *http.Request) {
 		logctx.FromOr(r.Context(), h.log).WarnContext(r.Context(), "admin pool quota failed", "component", "httpapi", "pool", name, "error", err)
 		quota = policy.Quota{Used: len(detail.Members)}
 	}
+	disabled := false
+	if detail.Username != "" {
+		if disabled, err = h.store.IsUserDisabled(r.Context(), clusterName, detail.Username); err != nil {
+			logctx.FromOr(r.Context(), h.log).WarnContext(r.Context(), "admin pool disabled lookup failed", "component", "httpapi", "pool", name, "error", err)
+		}
+	}
 	writeAdminJSON(w, http.StatusOK, poolDetailDTO{
+		Disabled:  disabled,
 		Name:      detail.Name,
 		Username:  detail.Username,
 		Comment:   detail.Comment,
@@ -527,6 +534,7 @@ type poolDetailDTO struct {
 	Cluster   string          `json:"cluster"`
 	Managed   bool            `json:"managed"`
 	SSO       bool            `json:"sso"`
+	Disabled  bool            `json:"disabled"`
 	CreatedAt string          `json:"createdAt,omitempty"`
 	Quota     poolQuotaDTO    `json:"quota"`
 	VMs       []poolMemberDTO `json:"vms"`

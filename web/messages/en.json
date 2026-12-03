@@ -2698,5 +2698,19 @@
 	"dashboard.fleetTitle": "Your machines",
 	"dashboard.allMachines": "View all machines",
 	"dashboard.pinnedTitle": "Pinned machines",
-	"dashboard.allOff": "All your machines are off"
+	"dashboard.allOff": "All your machines are off",
+	"accountDisabled.pageTitle": "Account disabled",
+	"accountDisabled.title": "Your account is disabled",
+	"accountDisabled.description": "An administrator has turned off your access to PVMSS. Your machines are not affected. Contact your administrator to get it turned back on.",
+	"accountDisabled.backToLogin": "Back to sign in",
+	"admin.poolDetail.disabledPill": "Disabled",
+	"admin.poolDetail.disableUser": "Disable user",
+	"admin.poolDetail.enableUser": "Enable user",
+	"admin.poolDetail.disableTitle": "Disable {username}?",
+	"admin.poolDetail.disableConfirm": "{username} will be signed out and cannot sign in to PVMSS until you enable the account again. The Proxmox account and its machines are not touched.",
+	"admin.poolDetail.enableTitle": "Enable {username}?",
+	"admin.poolDetail.enableConfirm": "{username} will be able to sign in to PVMSS again.",
+	"admin.poolDetail.disableError": "Could not change the account state.",
+	"activity.action.admin_pools_disable_user": "User disabled",
+	"activity.action.admin_pools_enable_user": "User enabled"
 }

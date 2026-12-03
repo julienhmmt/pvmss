@@ -97,6 +97,8 @@ const ACTION_LABELS: Record<string, () => string> = {
 	'admin.pools.create': () => m['activity.action.admin_pools_create'](),
 	'admin.pools.update': () => m['activity.action.admin_pools_update'](),
 	'admin.pools.delete': () => m['activity.action.admin_pools_delete'](),
+	'admin.pools.disable_user': () => m['activity.action.admin_pools_disable_user'](),
+	'admin.pools.enable_user': () => m['activity.action.admin_pools_enable_user'](),
 	'admin.profiles.create': () => m['activity.action.admin_profiles_create'](),
 	'admin.profiles.update': () => m['activity.action.admin_profiles_update'](),
 	'admin.profiles.delete': () => m['activity.action.admin_profiles_delete'](),

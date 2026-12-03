@@ -136,6 +136,7 @@
 		'/profile',
 		'/login',
 		'/admin/login',
+		'/account-disabled',
 		'/admin/clusters',
 		'/admin/settings',
 		'/admin/appinfo',
@@ -200,7 +201,7 @@
 
 	const signedIn = $derived(session.principal !== null);
 	const hasRouteError = $derived(page.error !== null);
-	const isLoginPage = $derived(page.route.id === '/login' || page.route.id === '/admin/login');
+	const isLoginPage = $derived(page.route.id === '/login' || page.route.id === '/admin/login' || page.route.id === '/account-disabled');
 	const isSetupPage = $derived(page.route.id === '/setup');
 
 	// First-run guard: while the instance reports setup required, every page

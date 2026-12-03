@@ -36,6 +36,9 @@
 	onDelete={() => store.remove()}
 	onDeleted={(userDeleted) =>
 		void goto(userDeleted ? resolve('/admin/pools') : `${resolve('/admin/pools')}?userDeleteFailed=${encodeURIComponent(poolName)}`)}
+	togglingDisabled={store.togglingDisabled}
+	disabledError={store.disabledError}
+	onSetDisabled={(disabled) => store.setDisabled(disabled)}
 	resetting={store.resetting}
 	onResetPassword={(password) => store.resetPassword(password)}
 />

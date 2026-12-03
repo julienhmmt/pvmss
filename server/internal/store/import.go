@@ -37,6 +37,7 @@ var importableTables = []string{
 	"documentation_pages",
 	"managed_pools",
 	"pool_quota_overrides",
+	"disabled_users",
 	"audit_config",
 	"recovery_dismissals",
 }

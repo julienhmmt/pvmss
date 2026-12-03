@@ -7,6 +7,7 @@ describe('isPublicPath', () => {
 		expect(isPublicPath('/login')).toBe(true);
 		expect(isPublicPath('/admin/login')).toBe(true);
 		expect(isPublicPath('/setup')).toBe(true);
+		expect(isPublicPath('/account-disabled')).toBe(true);
 	});
 
 	it('returns true for /docs and its children', () => {

@@ -26,6 +26,15 @@ describe('LoginForm', () => {
 		expect((JSON.parse(init?.body as string) as { cluster: string }).cluster).toBe('secondary');
 	});
 
+	it('flags a disabled account instead of showing a credentials error', async () => {
+		vi.stubGlobal('fetch', vi.fn().mockResolvedValueOnce(jsonResponse(403, { code: 'account_disabled', message: 'this account is disabled' })));
+		const form = new LoginForm();
+		form.username = 'alice';
+		form.password = 'pvmss-alice';
+		expect(await form.submit()).toBeNull();
+		expect(form.accountDisabled).toBe(true);
+	});
+
 	it('sends a bare username with the default pve realm', async () => {
 		const fetchMock = vi.fn().mockResolvedValueOnce(jsonResponse(200, { username: 'alice@pve', pool: 'pool-alice', isAdmin: false, cluster: '', clusterDisplayName: '' }));
 		vi.stubGlobal('fetch', fetchMock);
