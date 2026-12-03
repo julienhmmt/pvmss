@@ -6,6 +6,9 @@
 	import Button from '#lib/shared/ui/Button.svelte';
 	import ApprovalCell from './ApprovalCell.svelte';
 	import TemplateEditForm from './TemplateEditForm.svelte';
+	import TemplateDetailsRow from './TemplateDetailsRow.svelte';
+	import TemplateHealthBadges from './TemplateHealthBadges.svelte';
+	import { TEMPLATE_TABLE_COLUMNS, formatMemory, templateVCPUs, templateWarnings } from './template-view';
 	import { m } from '#lib/paraglide/messages.js';
 
 	interface Props {
@@ -38,6 +41,13 @@
 		sortDir,
 		onSort
 	}: Props = $props();
+
+	/** The row whose details are expanded under it, if any (one at a time). */
+	let detailsVmid = $state<number | null>(null);
+
+	function toggleDetails(vmid: number): void {
+		detailsVmid = detailsVmid === vmid ? null : vmid;
+	}
 </script>
 
 <table class="pv-table pv-responsive-table">
@@ -47,6 +57,8 @@
 			<TableHeader text={m['admin.templates.vmid']()} column="vmid" activeColumn={sortBy} {sortDir} {onSort} />
 			<TableHeader text={m['admin.templates.name']()} column="name" activeColumn={sortBy} {sortDir} {onSort} />
 			<TableHeader text={m['common.node']()} column="node" activeColumn={sortBy} {sortDir} {onSort} />
+			<TableHeader text={m['common.cpu']()} column="cpu" activeColumn={sortBy} {sortDir} {onSort} numeric />
+			<TableHeader text={m['common.memory']()} column="memory" activeColumn={sortBy} {sortDir} {onSort} numeric />
 			<TableHeader text={m['admin.templates.disk']()} column="disk" activeColumn={sortBy} {sortDir} {onSort} />
 			<TableHeader
 				text={m['admin.catalog.statusColumn']()}
@@ -64,34 +76,30 @@
 			<tr class="group transition-colors hover:bg-muted/40 {tmpl.missing || tmpl.diskUnreadable ? 'opacity-60' : ''}" data-testid="template-row">
 				<td class="font-mono" data-label={m['admin.templates.vmid']()}>{tmpl.vmid}</td>
 				<td data-label={m['admin.templates.name']()}>
-					{tmpl.name !== '' ? tmpl.name : `VMID ${tmpl.vmid}`}{#if tmpl.missing}
-						<Pill
-							tone="error"
-							dot={false}
-							label={m['admin.catalog.missingBadge']()}
-							class="ml-2"
-							data-testid="template-missing-badge"
-						/>
-					{:else if tmpl.diskUnreadable}
-						<Pill
-							tone="off"
-							dot={false}
-							label={m['admin.templates.unreadableBadge']()}
-							class="ml-2"
-							data-testid="template-unreadable-badge"
-						/>
-					{/if}{#if tmpl.overrideDiscovery}
-						<Pill
-							tone="off"
-							dot={false}
-							label={m['admin.templates.overrideBadge']()}
-							class="ml-2"
-							data-testid="template-override-badge"
-						/>
+					<span class="flex flex-wrap items-center gap-2">
+						<span data-testid="template-name">{tmpl.name !== '' ? tmpl.name : `VMID ${tmpl.vmid}`}</span>
+						{#if tmpl.missing}
+							<Pill tone="error" dot={false} label={m['admin.catalog.missingBadge']()} data-testid="template-missing-badge" />
+						{:else if tmpl.diskUnreadable}
+							<Pill tone="off" dot={false} label={m['admin.templates.unreadableBadge']()} data-testid="template-unreadable-badge" />
+						{/if}
+						{#if tmpl.overrideDiscovery}
+							<Pill tone="off" dot={false} label={m['admin.templates.overrideBadge']()} data-testid="template-override-badge" />
+						{/if}
+						<TemplateHealthBadges warnings={templateWarnings(tmpl)} />
+					</span>
+					{#if tmpl.description !== ''}
+						<span class="block max-w-xs truncate text-xs text-muted-foreground" title={tmpl.description} data-testid="template-description">
+							{tmpl.description}
+						</span>
 					{/if}
 				</td>
 				<td class="font-mono" data-label={m['common.node']()}>{tmpl.node}</td>
-				<td data-label={m['admin.templates.disk']()}>
+				<td class="whitespace-nowrap tabular-nums" data-label={m['common.cpu']()} title={m['admin.templates.cpuTooltip']({ sockets: tmpl.sockets, cores: tmpl.cores })}>
+					{m['admin.templates.cpuValue']({ count: templateVCPUs(tmpl) })}
+				</td>
+				<td class="whitespace-nowrap tabular-nums" data-label={m['common.memory']()}>{formatMemory(tmpl.memoryMB)}</td>
+				<td class="whitespace-nowrap" data-label={m['admin.templates.disk']()}>
 					{tmpl.diskSizeGB} GB · {tmpl.diskStorage}
 				</td>
 				<td data-label={m['admin.catalog.statusColumn']()}>
@@ -104,9 +112,19 @@
 						onToggle={() => onToggle(tmpl.vmid, !tmpl.enabled)}
 					/>
 				</td>
-				<td data-label={m['common.actions']()}>
-					<div class="flex items-center gap-1">
+				<td class="whitespace-nowrap" data-label={m['common.actions']()}>
+					<div class="flex flex-nowrap items-center justify-end gap-2">
 						{#if !tmpl.missing}
+							<Button
+								variant="secondary"
+								size="sm"
+								aria-expanded={detailsVmid === tmpl.vmid}
+								aria-controls="template-details-{tmpl.vmid}"
+								onclick={() => toggleDetails(tmpl.vmid)}
+								data-testid="template-details-toggle"
+							>
+								{detailsVmid === tmpl.vmid ? m['admin.templates.hideDetails']() : m['admin.templates.details']()}
+							</Button>
 							<Button
 								variant="secondary"
 								size="sm"
@@ -131,9 +149,16 @@
 					</div>
 				</td>
 			</tr>
+			{#if detailsVmid === tmpl.vmid}
+				<tr id="template-details-{tmpl.vmid}">
+					<td colspan={TEMPLATE_TABLE_COLUMNS}>
+						<TemplateDetailsRow template={tmpl} />
+					</td>
+				</tr>
+			{/if}
 			{#if editingVmid === tmpl.vmid}
 				<tr id="template-edit-{tmpl.vmid}" class="bg-muted/40">
-					<td colspan={7} class="px-4 py-4">
+					<td colspan={TEMPLATE_TABLE_COLUMNS} class="px-4 py-4">
 						{#key `${tmpl.vmid}:${tmpl.node}:${tmpl.diskStorage}:${tmpl.diskSizeGB}:${tmpl.diskBus}`}
 							<TemplateEditForm template={tmpl} {saving} onClose={onCancelEdit} {onSave} />
 						{/key}
@@ -142,7 +167,7 @@
 			{/if}
 		{:else}
 			<tr>
-				<td colspan={7} class="p-0">
+				<td colspan={TEMPLATE_TABLE_COLUMNS} class="p-0">
 					<EmptyState title={m['admin.catalog.noTemplates']()} />
 				</td>
 			</tr>

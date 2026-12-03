@@ -20,6 +20,20 @@ type adminTemplateDTO struct {
 	DiskSizeGB  int    `json:"diskSizeGB"`
 	DiskBus     string `json:"diskBus"`
 	Enabled     bool   `json:"enabled"`
+	// Detail fields decoded from the list and update responses.
+	Missing             bool                       `json:"missing"`
+	DiskStorageApproved bool                       `json:"diskStorageApproved"`
+	Description         string                     `json:"description"`
+	OSType              string                     `json:"osType"`
+	Tags                []string                   `json:"tags"`
+	Agent               bool                       `json:"agent"`
+	CloudInitCapable    bool                       `json:"cloudInitCapable"`
+	Sockets             int                        `json:"sockets"`
+	Cores               int                        `json:"cores"`
+	MemoryMB            int64                      `json:"memoryMB"`
+	DiskCount           int                        `json:"diskCount"`
+	DiskTotalGB         int64                      `json:"diskTotalGB"`
+	NetworkInterfaces   []cluster.NetworkInterface `json:"networkInterfaces"`
 }
 
 // TestAdminTemplates_ListShowsDiscovered - GET /admin/templates returns the

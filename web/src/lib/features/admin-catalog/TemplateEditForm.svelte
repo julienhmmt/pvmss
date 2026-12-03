@@ -4,6 +4,8 @@
 	import Button from '#lib/shared/ui/Button.svelte';
 	import FormField from '#lib/shared/ui/FormField.svelte';
 	import TextField from '#lib/shared/ui/TextField.svelte';
+	import Textarea from '#lib/shared/ui/Textarea.svelte';
+	import { TEMPLATE_DESCRIPTION_MAX } from './template-view';
 
 	interface Props {
 		template: AdminTemplate;
@@ -20,7 +22,8 @@
 		name: template.name,
 		diskStorage: template.diskStorage,
 		diskSizeGB: template.diskSizeGB,
-		diskBus: template.diskBus
+		diskBus: template.diskBus,
+		description: template.description
 	});
 </script>
 
@@ -50,6 +53,11 @@
 	<FormField label={m['admin.templates.fieldDiskBus']()} required>
 		{#snippet children({ id, describedBy, invalid })}
 			<TextField {id} {describedBy} {invalid} bind:value={values.diskBus} required />
+		{/snippet}
+	</FormField>
+	<FormField label={m['admin.templates.description']()} hint={m['admin.templates.fieldDescriptionHint']()} class="sm:col-span-2 lg:col-span-5">
+		{#snippet children({ id, describedBy, invalid })}
+			<Textarea {id} {describedBy} {invalid} rows={3} maxLength={TEMPLATE_DESCRIPTION_MAX} showCount bind:value={values.description} />
 		{/snippet}
 	</FormField>
 	<div class="flex justify-end gap-2 sm:col-span-2 lg:col-span-5">

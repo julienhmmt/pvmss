@@ -462,6 +462,12 @@ type TemplateVM struct {
 	// disk cap can count what the copy inherits, not just the primary disk.
 	DiskCount         int
 	NetworkInterfaces []NetworkInterface
+	// Description, OSType, Tags and Agent are read from the same config so the
+	// admin template view can show them without another Proxmox call.
+	Description string
+	OSType      string
+	Tags        []string
+	Agent       bool
 }
 
 // VMSnapshot is a live snapshot entry returned by a cluster for one VM.

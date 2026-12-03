@@ -1,4 +1,5 @@
 import { get, post, put, del, ApiRequestError } from '#lib/shared/api/client.js';
+import { sortTemplates, templateWarnings } from './template-view';
 import {
 	fetchClusterOptions,
 	resolveInitialAdminCluster,
@@ -83,6 +84,33 @@ export interface AdminTemplate {
 	 *  then shows the stored (overridden) values instead of the discovered
 	 *  ones and the drift write-back is skipped. */
 	overrideDiscovery: boolean;
+	/** True when the disk's storage is an enabled catalog storage on the
+	 *  template's node (the clone-time check). */
+	diskStorageApproved: boolean;
+	/** Pinned description when overrideDiscovery is set, else the Proxmox one. */
+	description: string;
+	osType: string;
+	tags: string[];
+	agent: boolean;
+	cloudInitCapable: boolean;
+	sockets: number;
+	cores: number;
+	memoryMB: number;
+	diskCount: number;
+	diskTotalGB: number;
+	networkInterfaces: TemplateNetworkInterface[];
+}
+
+export interface TemplateNetworkInterface {
+	index: number;
+	bridge: string;
+	model: string;
+	mac: string;
+	vlan: number | null;
+	rateMbps: number | null;
+	firewall: boolean;
+	mtu: number;
+	ipAddresses: string[];
 }
 
 /** The editable field set of a catalog_templates row, sent on PUT
@@ -93,6 +121,7 @@ export interface AdminTemplatePatch {
 	diskStorage: string;
 	diskSizeGB: number;
 	diskBus: string;
+	description: string;
 }
 
 interface ToggleResponse {
@@ -182,6 +211,7 @@ export class AdminCatalogStore {
 	templateStorageFilter = $state('');
 	templateNodeFilter = $state('');
 	templateEnabledFilter: 'all' | 'enabled' | 'disabled' = $state('all');
+	templateWarningFilter: 'all' | 'warning' | 'clean' = $state('all');
 	templateSortBy: TemplateSortColumn = $state('vmid');
 	templateSortDir: 'asc' | 'desc' = $state('asc');
 
@@ -316,6 +346,9 @@ export class AdminCatalogStore {
 				if (this.templateNodeFilter && tmpl.node !== this.templateNodeFilter) return false;
 				if (this.templateEnabledFilter === 'enabled' && !tmpl.enabled) return false;
 				if (this.templateEnabledFilter === 'disabled' && tmpl.enabled) return false;
+				const warned = templateWarnings(tmpl).length > 0;
+				if (this.templateWarningFilter === 'warning' && !warned) return false;
+				if (this.templateWarningFilter === 'clean' && warned) return false;
 				return true;
 			}),
 			this.templateSortBy,
@@ -413,6 +446,7 @@ export class AdminCatalogStore {
 		this.templateStorageFilter = '';
 		this.templateNodeFilter = '';
 		this.templateEnabledFilter = 'all';
+		this.templateWarningFilter = 'all';
 		this.templateSortBy = 'vmid';
 		this.templateSortDir = 'asc';
 	}
@@ -702,7 +736,7 @@ export type ISOSortColumn = 'file' | 'storage' | 'node' | 'size' | 'enabled';
 export type StorageSortColumn = 'name' | 'node' | 'type' | 'usage' | 'enabled';
 export type BridgeSortColumn = 'name' | 'node' | 'active' | 'comment' | 'enabled';
 export type NodeSortColumn = 'name' | 'status' | 'vmCount' | 'cpuUsage' | 'memoryUsage' | 'enabled';
-export type TemplateSortColumn = 'vmid' | 'name' | 'node' | 'disk' | 'enabled';
+export type TemplateSortColumn = 'vmid' | 'name' | 'node' | 'cpu' | 'memory' | 'disk' | 'enabled';
 
 function sortBridges(bridges: AdminBridge[], sortBy: BridgeSortColumn, dir: 'asc' | 'desc'): AdminBridge[] {
 	const sorted = [...bridges].sort((a, b) => {
@@ -775,31 +809,6 @@ function sortIsos(isos: AdminISO[], sortBy: ISOSortColumn, dir: 'asc' | 'desc'):
 				break;
 			case 'enabled':
 				cmp = Number(a.enabled) - Number(b.enabled) || a.file.localeCompare(b.file);
-				break;
-		}
-		return cmp;
-	});
-	return dir === 'asc' ? sorted : sorted.reverse();
-}
-
-function sortTemplates(templates: AdminTemplate[], sortBy: TemplateSortColumn, dir: 'asc' | 'desc'): AdminTemplate[] {
-	const sorted = [...templates].sort((a, b) => {
-		let cmp = 0;
-		switch (sortBy) {
-			case 'vmid':
-				cmp = a.vmid - b.vmid || a.name.localeCompare(b.name);
-				break;
-			case 'name':
-				cmp = a.name.localeCompare(b.name) || a.vmid - b.vmid;
-				break;
-			case 'node':
-				cmp = a.node.localeCompare(b.node) || a.vmid - b.vmid;
-				break;
-			case 'disk':
-				cmp = a.diskSizeGB - b.diskSizeGB || a.diskStorage.localeCompare(b.diskStorage) || a.vmid - b.vmid;
-				break;
-			case 'enabled':
-				cmp = Number(a.enabled) - Number(b.enabled) || a.vmid - b.vmid;
 				break;
 		}
 		return cmp;

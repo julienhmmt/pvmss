@@ -300,13 +300,25 @@
 						() => m['admin.templates.filterDisabledOnly']()
 					],
 					'template-enabled-filter'
-				)
+				),
+				{
+					options: () => [
+						{ value: 'all', label: m['admin.templates.filterHealthAll']() },
+						{ value: 'warning', label: m['admin.templates.filterWarningOnly']() },
+						{ value: 'clean', label: m['admin.templates.filterCleanOnly']() }
+					],
+					get: (s) => s.templateWarningFilter,
+					set: (s, v) => (s.templateWarningFilter = v as 'all' | 'warning' | 'clean'),
+					label: () => m['admin.templates.healthLabel'](),
+					testid: 'template-warning-filter'
+				}
 			],
 			active: (s) =>
 				s.templateSearch !== '' ||
 				s.templateStorageFilter !== '' ||
 				s.templateNodeFilter !== '' ||
 				s.templateEnabledFilter !== 'all' ||
+				s.templateWarningFilter !== 'all' ||
 				s.templateSortBy !== 'vmid' ||
 				s.templateSortDir !== 'asc',
 			reset: (s) => s.resetTemplateFilters(),
@@ -346,6 +358,7 @@
 	}
 </script>
 
+<div class="flex min-w-0 flex-1 basis-64 flex-wrap items-center gap-3">
 <TextField
 	type="search"
 	class="w-full sm:w-64"
@@ -376,7 +389,9 @@
 		{config.resetLabel()}
 	</Button>
 {/if}
-<span class="ml-auto text-sm text-muted-foreground" data-testid={config.countTestId}>
+</div>
+<div class="ml-auto flex shrink-0 items-center gap-3">
+<span class="whitespace-nowrap text-xs text-muted-foreground" data-testid={config.countTestId}>
 	{config.countLabel(config.count(store))}
 </span>
 <Menu
@@ -399,6 +414,7 @@
 		}
 	]}
 />
+</div>
 
 <ConfirmDialog
 	open={bulkEnable !== null}

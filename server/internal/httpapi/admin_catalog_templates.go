@@ -9,7 +9,26 @@ import (
 	"pvmss/server/internal/cluster"
 	"pvmss/server/internal/store"
 	"strconv"
+	"strings"
+	"unicode/utf8"
 )
+
+// maxTemplateDescriptionRunes bounds the admin-pinned template description.
+const maxTemplateDescriptionRunes = 1000
+
+// errTemplateDescriptionTooLong is returned for a description over the limit.
+var errTemplateDescriptionTooLong = errors.New("description must be at most 1000 characters")
+
+// normalizeTemplateDescription trims the admin's description and enforces the
+// rune-count limit (runes, not bytes, so accented text is not penalised).
+func normalizeTemplateDescription(raw string) (string, error) {
+	desc := strings.TrimSpace(raw)
+	if utf8.RuneCountInString(desc) > maxTemplateDescriptionRunes {
+		return "", errTemplateDescriptionTooLong
+	}
+
+	return desc, nil
+}
 
 // adminTemplateDTO is the admin response shape for one discovered template.
 // missing is true for a stored approval whose template Proxmox no longer
@@ -25,6 +44,48 @@ type adminTemplateDTO struct {
 	Missing           bool   `json:"missing"`
 	DiskUnreadable    bool   `json:"diskUnreadable"`
 	OverrideDiscovery bool   `json:"overrideDiscovery"`
+	// DiskStorageApproved is true when the disk's storage is an enabled
+	// catalog storage on the template's node.
+	DiskStorageApproved bool                       `json:"diskStorageApproved"`
+	Description         string                     `json:"description"`
+	OSType              string                     `json:"osType"`
+	Tags                []string                   `json:"tags"`
+	Agent               bool                       `json:"agent"`
+	CloudInitCapable    bool                       `json:"cloudInitCapable"`
+	Sockets             int                        `json:"sockets"`
+	Cores               int                        `json:"cores"`
+	MemoryMB            int64                      `json:"memoryMB"`
+	DiskCount           int                        `json:"diskCount"`
+	DiskTotalGB         int64                      `json:"diskTotalGB"`
+	NetworkInterfaces   []cluster.NetworkInterface `json:"networkInterfaces"`
+}
+
+// templateDTOFromApproval maps one admin approval view to its response shape.
+// Nil slices are normalised to empty ones so the JSON carries [] never null.
+func templateDTOFromApproval(tmpl catalog.TemplateApproval) adminTemplateDTO {
+	tags := tmpl.Tags
+	if tags == nil {
+		tags = []string{}
+	}
+
+	nics := tmpl.NetworkInterfaces
+	if nics == nil {
+		nics = []cluster.NetworkInterface{}
+	}
+
+	return adminTemplateDTO{
+		VMID: tmpl.VMID, Node: tmpl.Node, Name: tmpl.Name,
+		DiskStorage: tmpl.DiskStorage,
+		DiskSizeGB:  tmpl.DiskSizeGB, DiskBus: tmpl.DiskBus, Enabled: tmpl.Enabled,
+		Missing: tmpl.Missing, DiskUnreadable: tmpl.DiskUnreadable,
+		OverrideDiscovery:   tmpl.OverrideDiscovery,
+		DiskStorageApproved: tmpl.DiskStorageApproved,
+		Description:         tmpl.Description, OSType: tmpl.OSType, Tags: tags,
+		Agent: tmpl.Agent, CloudInitCapable: tmpl.CloudInitCapable,
+		Sockets: tmpl.Sockets, Cores: tmpl.Cores, MemoryMB: tmpl.MemoryTotal >> 20,
+		DiskCount: tmpl.DiskCount, DiskTotalGB: tmpl.DiskTotal >> 30,
+		NetworkInterfaces: nics,
+	}
 }
 
 // ServeTemplates handles GET /api/v1/admin/templates.
@@ -51,13 +112,7 @@ func (h *AdminCatalog) ServeTemplates(w http.ResponseWriter, r *http.Request) {
 
 	dto := make([]adminTemplateDTO, len(templates))
 	for i, tmpl := range templates {
-		dto[i] = adminTemplateDTO{
-			VMID: tmpl.VMID, Node: tmpl.Node, Name: tmpl.Name,
-			DiskStorage: tmpl.DiskStorage,
-			DiskSizeGB:  tmpl.DiskSizeGB, DiskBus: tmpl.DiskBus, Enabled: tmpl.Enabled,
-			Missing: tmpl.Missing, DiskUnreadable: tmpl.DiskUnreadable,
-			OverrideDiscovery: tmpl.OverrideDiscovery,
-		}
+		dto[i] = templateDTOFromApproval(tmpl)
 	}
 
 	writeAdminJSON(w, http.StatusOK, dto)
@@ -167,6 +222,7 @@ type templateUpdateRequest struct {
 	DiskStorage string `json:"diskStorage"`
 	DiskSizeGB  int    `json:"diskSizeGB"`
 	DiskBus     string `json:"diskBus"`
+	Description string `json:"description"`
 }
 
 // ServeTemplateUpdate handles PUT /api/v1/admin/templates/{cluster}/{vmid}.
@@ -203,9 +259,17 @@ func (h *AdminCatalog) ServeTemplateUpdate(w http.ResponseWriter, r *http.Reques
 		return
 	}
 
+	description, err := normalizeTemplateDescription(req.Description)
+	if err != nil {
+		writeAdminError(w, http.StatusBadRequest, "invalid_request", errTemplateDescriptionTooLong.Error())
+
+		return
+	}
+
 	values := store.TemplateValues{
 		Node: req.Node, Name: req.Name,
 		DiskStorage: req.DiskStorage, DiskSizeGB: req.DiskSizeGB, DiskBus: req.DiskBus,
+		Description: description,
 	}
 	if err := catalog.UpdateTemplate(r.Context(), h.store, clusterName, vmid, values); err != nil {
 		if errors.Is(err, catalog.ErrTemplateNotFound) {
@@ -229,7 +293,7 @@ func (h *AdminCatalog) ServeTemplateUpdate(w http.ResponseWriter, r *http.Reques
 	writeAdminJSON(w, http.StatusOK, adminTemplateDTO{
 		VMID: vmid, Node: req.Node, Name: req.Name,
 		DiskStorage: req.DiskStorage, DiskSizeGB: req.DiskSizeGB, DiskBus: req.DiskBus,
-		OverrideDiscovery: true,
+		OverrideDiscovery: true, Description: description,
 	})
 }
 

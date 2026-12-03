@@ -318,6 +318,7 @@ var Migrations = []Migration{
 	{Version: 1, DDL: schemaV1},
 	{Version: 2, DDL: schemaV2ClusterTestResults},
 	{Version: 3, DDL: schemaV3MaxDisksPerVM},
+	{Version: 4, DDL: schemaV4TemplateDescription},
 }
 
 // schemaV2ClusterTestResults keeps the history of explicit connection tests
@@ -344,4 +345,11 @@ INSERT INTO cluster_test_results (cluster, tested_at, status, message, version)
 // shipped default) alongside the existing size cap.
 const schemaV3MaxDisksPerVM = `
 ALTER TABLE vm_limits ADD COLUMN max_disks_per_vm INTEGER NOT NULL DEFAULT 0;
+`
+
+// schemaV4TemplateDescription adds the admin-pinned template description.
+// NULL means no pin: the list shows the Proxmox description, and a pinned
+// row (override_discovery) shows this column.
+const schemaV4TemplateDescription = `
+ALTER TABLE catalog_templates ADD COLUMN description TEXT;
 `

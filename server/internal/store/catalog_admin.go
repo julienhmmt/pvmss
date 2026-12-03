@@ -67,6 +67,9 @@ type CatalogTemplateEnabled struct {
 	// the catalog admin list then skips the discovery-wins write-back for
 	// this row.
 	OverrideDiscovery bool
+	// Description is the pinned description; only read when OverrideDiscovery
+	// is set. The drift write-back never touches it.
+	Description string
 }
 
 // CatalogTag is one catalog_tags row.
@@ -257,14 +260,14 @@ func (s *Store) SetProfileEnabled(ctx context.Context, cluster, id string, enabl
 // disabled) with their enabled state, ordered by vmid.
 func (s *Store) CatalogTemplatesEnabled(ctx context.Context, cluster string) ([]CatalogTemplateEnabled, error) {
 	return queryCatalog(ctx, s.db, "catalog templates enabled",
-		`SELECT vmid, node, name, disk_storage, disk_size_gb, disk_bus, enabled, override_discovery
+		`SELECT vmid, node, name, disk_storage, disk_size_gb, disk_bus, enabled, override_discovery, COALESCE(description, '')
 		 FROM catalog_templates WHERE cluster = ? ORDER BY vmid`,
 		[]any{cluster},
 		func(rows *sql.Rows) (CatalogTemplateEnabled, error) {
 			var t CatalogTemplateEnabled
 
 			var override int
-			if err := rows.Scan(&t.VMID, &t.Node, &t.Name, &t.DiskStorage, &t.DiskSizeGB, &t.DiskBus, &t.Enabled, &override); err != nil {
+			if err := rows.Scan(&t.VMID, &t.Node, &t.Name, &t.DiskStorage, &t.DiskSizeGB, &t.DiskBus, &t.Enabled, &override, &t.Description); err != nil {
 				return t, err
 			}
 
@@ -284,6 +287,8 @@ type TemplateValues struct {
 	DiskSizeGB        int
 	DiskBus           string
 	OverrideDiscovery bool
+	// Description is stored as NULL when empty (no pin).
+	Description string
 }
 
 // InsertTemplate inserts a new template row with the given enabled state.
@@ -303,9 +308,9 @@ func (s *Store) InsertTemplate(ctx context.Context, cluster string, vmid int, va
 // catalog admin list stops overwriting these fields with discovery values.
 func (s *Store) UpdateTemplate(ctx context.Context, cluster string, vmid int, values TemplateValues) error {
 	return execUpdateOne(ctx, s.db,
-		`UPDATE catalog_templates SET node = ?, name = ?, disk_storage = ?, disk_size_gb = ?, disk_bus = ?, override_discovery = ?
+		`UPDATE catalog_templates SET node = ?, name = ?, disk_storage = ?, disk_size_gb = ?, disk_bus = ?, override_discovery = ?, description = NULLIF(?, '')
 		 WHERE cluster = ? AND vmid = ?`,
-		[]any{values.Node, values.Name, values.DiskStorage, values.DiskSizeGB, values.DiskBus, values.OverrideDiscovery, cluster, vmid},
+		[]any{values.Node, values.Name, values.DiskStorage, values.DiskSizeGB, values.DiskBus, values.OverrideDiscovery, values.Description, cluster, vmid},
 	)
 }
 

@@ -17,6 +17,7 @@
 	import { createPagination } from '#lib/shared/ui/list-pager.svelte.js';
 	import { getToastContext } from '#lib/shared/ui/toast.svelte.js';
 	import { onVisibleRefresh } from '#lib/shared/visibility-refresh.js';
+	import { TEMPLATE_TABLE_COLUMNS } from '#lib/features/admin-catalog/template-view.js';
 	import { m } from '#lib/paraglide/messages.js';
 
 	const store = setAdminCatalogContext();
@@ -99,7 +100,7 @@
 	error={store.error}
 	toggleError={store.toggleError}
 	onRetry={() => void store.loadTemplates()}
-	columns={6}
+	columns={TEMPLATE_TABLE_COLUMNS}
 	totalCount={store.templates.length}
 	filteredCount={store.filteredTemplates.length}
 	loadedLabel={m['admin.templates.templatesLoaded']({ count: store.filteredTemplates.length })}

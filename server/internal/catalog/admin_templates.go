@@ -30,6 +30,8 @@ func reconcileTemplateApproval(
 
 	approval.Enabled = stored.Enabled
 	approval.OverrideDiscovery = stored.OverrideDiscovery
+	// The drift write-back below never writes description: it is only read
+	// on pinned rows, and a drift write only happens on unpinned rows.
 
 	// When the admin pinned the row, the stored values
 	// are authoritative - show them instead of the discovered ones
@@ -43,6 +45,7 @@ func reconcileTemplateApproval(
 		approval.DiskStorage = stored.DiskStorage
 		approval.DiskSizeGB = stored.DiskSizeGB
 		approval.DiskBus = stored.DiskBus
+		approval.Description = stored.Description
 
 		return approval, nil
 	}
@@ -63,13 +66,41 @@ func reconcileTemplateApproval(
 // with Enabled left false - the caller sets it from the stored row.
 func newTemplateApproval(tmpl cluster.TemplateVM) TemplateApproval {
 	return TemplateApproval{
-		VMID:        tmpl.VMID,
-		Node:        tmpl.Node,
-		Name:        tmpl.Name,
-		DiskStorage: tmpl.DiskStorage,
-		DiskSizeGB:  tmpl.DiskSizeGB,
-		DiskBus:     tmpl.DiskBus,
+		VMID:              tmpl.VMID,
+		Node:              tmpl.Node,
+		Name:              tmpl.Name,
+		DiskStorage:       tmpl.DiskStorage,
+		DiskSizeGB:        tmpl.DiskSizeGB,
+		DiskBus:           tmpl.DiskBus,
+		Description:       tmpl.Description,
+		OSType:            tmpl.OSType,
+		Tags:              tmpl.Tags,
+		Agent:             tmpl.Agent,
+		CloudInitCapable:  tmpl.CloudInitCapable,
+		Sockets:           tmpl.Sockets,
+		Cores:             tmpl.Cores,
+		MemoryTotal:       tmpl.MemoryTotal,
+		DiskCount:         tmpl.DiskCount,
+		DiskTotal:         tmpl.DiskTotal,
+		NetworkInterfaces: tmpl.NetworkInterfaces,
 	}
+}
+
+// approvedStorageKeys indexes the enabled (name, node) catalog storages.
+func approvedStorageKeys(ctx context.Context, st *store.Store, clusterName string) (map[nameNodeKey]bool, error) {
+	rows, err := st.CatalogStoragesEnabled(ctx, clusterName)
+	if err != nil {
+		return nil, err
+	}
+
+	keys := make(map[nameNodeKey]bool, len(rows))
+	for _, row := range rows {
+		if row.Enabled {
+			keys[nameNodeKey{Name: row.Name, Node: row.Node}] = true
+		}
+	}
+
+	return keys, nil
 }
 
 // templateDrift reports whether a stored approval row's field values differ

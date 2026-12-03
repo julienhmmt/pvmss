@@ -91,6 +91,22 @@ type TemplateApproval struct {
 	// The list then shows the stored (overridden) values
 	// instead of the discovered ones and skips the drift write-back.
 	OverrideDiscovery bool
+	// DiskStorageApproved is true when the disk's (storage, node) pair is an
+	// enabled catalog storage - the same check the clone path applies.
+	DiskStorageApproved bool
+	// Hardware and details mirror the discovered template. Description is the
+	// pinned value when OverrideDiscovery is set, else the Proxmox description.
+	Description       string
+	OSType            string
+	Tags              []string
+	Agent             bool
+	CloudInitCapable  bool
+	Sockets           int
+	Cores             int
+	MemoryTotal       int64
+	DiskCount         int
+	DiskTotal         int64
+	NetworkInterfaces []cluster.NetworkInterface
 }
 
 // AdminListNodes returns every node the cluster reports, unioned with its
@@ -365,6 +381,11 @@ func AdminListTemplates(ctx context.Context, st *store.Store, client cluster.Cli
 		storedByVMID[row.VMID] = row
 	}
 
+	approvedStorage, err := approvedStorageKeys(ctx, st, clusterName)
+	if err != nil {
+		return nil, err
+	}
+
 	discoveredByVMID := make(map[int]bool, len(discovered))
 	for _, tmpl := range discovered {
 		discoveredByVMID[tmpl.VMID] = true
@@ -376,6 +397,8 @@ func AdminListTemplates(ctx context.Context, st *store.Store, client cluster.Cli
 		if err != nil {
 			return nil, err
 		}
+
+		approval.DiskStorageApproved = approvedStorage[nameNodeKey{Name: approval.DiskStorage, Node: approval.Node}]
 
 		out = append(out, approval)
 	}
@@ -394,6 +417,7 @@ func AdminListTemplates(ctx context.Context, st *store.Store, client cluster.Cli
 		approval.Enabled = row.Enabled
 		approval.Missing = true
 		approval.OverrideDiscovery = row.OverrideDiscovery
+		approval.Description = row.Description
 
 		out = append(out, approval)
 	}

@@ -199,7 +199,7 @@ func (p Proxmox) ListTemplates(ctx context.Context) ([]TemplateVM, error) {
 		// Degrade per template instead of aborting the whole list
 		// one unreadable config must not blank the admin page or block every
 		// toggle.
-		diskStorage, diskSizeGB, diskBus, err := proxmoxTemplateDisk(ctx, rest, row.Node, row.VMID)
+		cfg, err := fetchVMConfig(ctx, rest, row.Node, row.VMID)
 		if err != nil {
 			//nolint:sloglint // Proxmox has no injected logger yet; ticket 06 (observability) adds one
 			slog.WarnContext(ctx, "template config unreadable, keeping row without disk fields",
@@ -212,14 +212,7 @@ func (p Proxmox) ListTemplates(ctx context.Context) ([]TemplateVM, error) {
 			continue
 		}
 
-		templates = append(templates, TemplateVM{
-			VMID:        row.VMID,
-			Node:        row.Node,
-			Name:        row.Name,
-			DiskStorage: diskStorage,
-			DiskSizeGB:  diskSizeGB,
-			DiskBus:     diskBus,
-		})
+		templates = append(templates, templateFromConfig(row.VMID, row.Node, row.Name, cfg))
 	}
 
 	return templates, nil
@@ -264,19 +257,7 @@ func (p Proxmox) TemplateByVMID(ctx context.Context, vmid int) (TemplateVM, erro
 		return TemplateVM{VMID: found.VMID, Node: found.Node, Name: found.Name, DiskUnreadable: true}, nil
 	}
 
-	diskStorage, diskSizeGB, diskBus := templateDiskFromConfig(cfg)
-
-	tmpl := TemplateVM{
-		VMID:        found.VMID,
-		Node:        found.Node,
-		Name:        found.Name,
-		DiskStorage: diskStorage,
-		DiskSizeGB:  diskSizeGB,
-		DiskBus:     diskBus,
-	}
-	templateHardware(&tmpl, cfg)
-
-	return tmpl, nil
+	return templateFromConfig(found.VMID, found.Node, found.Name, cfg), nil
 }
 
 // StorageFreeSpace returns the available bytes on a storage backend on a node.
@@ -297,26 +278,6 @@ func (p Proxmox) StorageFreeSpace(ctx context.Context, node, storage string) (in
 	}
 
 	return row.Avail, nil
-}
-
-// proxmoxTemplateDisk reads the template's primary disk (the first scsi/virtio/
-// sata/ide key) from its config, returning (storage, sizeGB, bus, cloudInitCapable).
-// The primary disk is the first non-cdrom, non-cloudinit disk found in bus-family
-// priority order (scsi → virtio → sata → ide); Proxmox templates typically have a
-// single disk. Disk parsing reuses parseDiskValue (proxmox_config.go) so the format
-// "local-lvm:vm-101-disk-0,size=32G" is handled the same way as the disk tab and
-// the create wizard. CloudInitCapable is true when the fixed ide3 slot
-// (cloudInitDiskKey) holds a cloud-init drive - the same slot EnsureCloudInitDrive
-// writes, so a template that already has one is cloud-init capable.
-func proxmoxTemplateDisk(ctx context.Context, rest proxmoxRESTClient, node string, vmid int) (storage string, sizeGB int, bus string, err error) {
-	cfg, err := fetchVMConfig(ctx, rest, node, vmid)
-	if err != nil {
-		return "", 0, "", err
-	}
-
-	storage, sizeGB, bus = templateDiskFromConfig(cfg)
-
-	return storage, sizeGB, bus, nil
 }
 
 // templateDiskFromConfig picks the primary disk from an already-read config.
@@ -345,16 +306,39 @@ func templateDiskFromConfig(cfg proxmoxVMConfig) (storage string, sizeGB int, bu
 	return "", 0, ""
 }
 
-// templateHardware fills the hardware and NIC fields of a template row from
-// its config. Sockets and cores default to 1, as hydrateVM does for VMs.
-func templateHardware(tmpl *TemplateVM, cfg proxmoxVMConfig) {
-	tmpl.Sockets = max(cfg.int("sockets"), 1)
-	tmpl.Cores = max(cfg.int("cores"), 1)
-	tmpl.MemoryTotal = int64(cfg.int("memory")) * bytesPerMiBConfig
-	disks, total := parseDisks(cfg)
-	tmpl.DiskTotal = total
-	tmpl.DiskCount = len(disks)
-	tmpl.NetworkInterfaces = parseNetworkInterfaces(cfg)
+// templateFromConfig builds one discovered template from its config read:
+// primary disk, hardware, NICs and the admin-facing metadata. Sockets and
+// cores default to 1, as hydrateVM does for VMs.
+func templateFromConfig(vmid int, node, name string, cfg proxmoxVMConfig) TemplateVM {
+	diskStorage, diskSizeGB, diskBus := templateDiskFromConfig(cfg)
+	disks, diskTotal := parseDisks(cfg)
+
+	return TemplateVM{
+		VMID:              vmid,
+		Node:              node,
+		Name:              name,
+		DiskStorage:       diskStorage,
+		DiskSizeGB:        diskSizeGB,
+		DiskBus:           diskBus,
+		Sockets:           max(cfg.int("sockets"), 1),
+		Cores:             max(cfg.int("cores"), 1),
+		MemoryTotal:       int64(cfg.int("memory")) * bytesPerMiBConfig,
+		DiskTotal:         diskTotal,
+		DiskCount:         len(disks),
+		NetworkInterfaces: parseNetworkInterfaces(cfg),
+		Description:       cfg.str("description"),
+		OSType:            cfg.str("ostype"),
+		Tags:              splitProxmoxTags(cfg.str("tags")),
+		Agent:             agentEnabled(cfg.str("agent")),
+		CloudInitCapable:  hasCloudInitDrive(cfg),
+	}
+}
+
+// hasCloudInitDrive reports whether the fixed cloud-init slot holds a drive.
+func hasCloudInitDrive(cfg proxmoxVMConfig) bool {
+	val := cfg.str(cloudInitDiskKey)
+
+	return val != "" && val != proxmoxEmptyVolume
 }
 
 // proxmoxNodeRow is one row of /nodes: the node name plus the cluster's own

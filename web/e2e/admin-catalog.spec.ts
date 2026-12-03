@@ -20,6 +20,14 @@ async function signInAlice(request: APIRequestContext): Promise<void> {
 // The regex is matched against the cell's raw textContent, which carries the
 // markup's surrounding whitespace (a cell renders as "local "), so the anchors
 // have to tolerate it - otherwise nothing matches.
+/** A template row, matched on its own name cell (the description shares the row's cells). */
+function templateRow(page: Page, name: string) {
+	const escaped = name.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+	return page
+		.locator('tr')
+		.filter({ has: page.getByTestId('template-name').filter({ hasText: new RegExp(`^\\s*${escaped}\\s*$`) }) });
+}
+
 function exactRow(page: Page, name: string, context?: string) {
 	const escaped = name.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
 	const row = page.locator('tr').filter({ has: page.locator('td', { hasText: new RegExp(`^\\s*${escaped}\\s*$`) }) });
@@ -241,12 +249,12 @@ test.describe('T11 admin catalog', () => {
 
 		// No template is approved initially (the schema ships no demo rows).
 		// Enable debian-12-cloud and verify the approval survives a reload.
-		const debianSwitch = exactRow(page, 'debian-12-cloud').getByRole('switch');
+		const debianSwitch = templateRow(page, 'debian-12-cloud').getByRole('switch');
 		await expect(debianSwitch).toHaveAttribute('aria-checked', 'false');
 		await debianSwitch.click();
 		await expect(debianSwitch).toHaveAttribute('aria-checked', 'true');
 		await page.reload();
-		await expect(exactRow(page, 'debian-12-cloud').getByRole('switch')).toHaveAttribute('aria-checked', 'true');
+		await expect(templateRow(page, 'debian-12-cloud').getByRole('switch')).toHaveAttribute('aria-checked', 'true');
 
 		// SC: the approval surfaces in the user's create wizard.
 		await signInAlice(page.request);

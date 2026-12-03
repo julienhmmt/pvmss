@@ -1,4 +1,5 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
+import { adminTemplateFixture } from '../../../test/admin-template-fixture';
 import { AdminCatalogStore, type AdminBridge, type AdminISO, type AdminNode, type AdminStorage, type AdminTemplate } from './admin-catalog.svelte';
 
 function jsonResponse(status: number, body: unknown): Response {
@@ -93,9 +94,9 @@ const nodes: AdminNode[] = [
 ];
 
 const templates: AdminTemplate[] = [
-	{ vmid: 9000, node: 'pve-node-02', name: 'debian-12-cloud', diskStorage: 'local-lvm', diskSizeGB: 8, diskBus: 'scsi', enabled: true, missing: false, diskUnreadable: false, overrideDiscovery: false },
-	{ vmid: 9001, node: 'pve-node-02', name: 'alpine-appliance', diskStorage: 'local', diskSizeGB: 2, diskBus: 'scsi', enabled: false, missing: false, diskUnreadable: false, overrideDiscovery: false },
-	{ vmid: 9002, node: 'pve-node-01', name: 'rocky-9-base', diskStorage: 'local-lvm', diskSizeGB: 32, diskBus: 'virtio', enabled: false, missing: false, diskUnreadable: false, overrideDiscovery: false }
+	adminTemplateFixture({ vmid: 9000, node: 'pve-node-02', name: 'debian-12-cloud', diskStorage: 'local-lvm', diskSizeGB: 8, diskBus: 'scsi', enabled: true }),
+	adminTemplateFixture({ vmid: 9001, node: 'pve-node-02', name: 'alpine-appliance', diskStorage: 'local', diskSizeGB: 2, diskBus: 'scsi', enabled: false }),
+	adminTemplateFixture({ vmid: 9002, node: 'pve-node-01', name: 'rocky-9-base', diskStorage: 'local-lvm', diskSizeGB: 32, diskBus: 'virtio', enabled: false })
 ];
 
 describe('AdminCatalogStore', () => {
@@ -701,6 +702,43 @@ describe('AdminCatalogStore', () => {
 			expect(store.filteredTemplates.map((t) => t.node)).toEqual(['pve-node-02', 'pve-node-02', 'pve-node-01']);
 		});
 
+		it('filters by health warning and resets it', () => {
+			const store = new AdminCatalogStore();
+			store.templates = [
+				adminTemplateFixture({ vmid: 9000 }),
+				adminTemplateFixture({ vmid: 9001, agent: false }),
+				adminTemplateFixture({ vmid: 9002, diskStorageApproved: false })
+			];
+
+			store.templateWarningFilter = 'warning';
+			expect(store.filteredTemplates.map((t) => t.vmid)).toEqual([9001, 9002]);
+
+			store.templateWarningFilter = 'clean';
+			expect(store.filteredTemplates.map((t) => t.vmid)).toEqual([9000]);
+
+			store.resetTemplateFilters();
+			expect(store.templateWarningFilter).toBe('all');
+			expect(store.filteredTemplates.length).toBe(3);
+		});
+
+		it('sorts by cpu (sockets x cores) and memory', () => {
+			const store = new AdminCatalogStore();
+			store.templates = [
+				adminTemplateFixture({ vmid: 9000, sockets: 1, cores: 4, memoryMB: 1024 }),
+				adminTemplateFixture({ vmid: 9001, sockets: 2, cores: 2, memoryMB: 4096 }),
+				adminTemplateFixture({ vmid: 9002, sockets: 1, cores: 2, memoryMB: 512 })
+			];
+
+			store.templateSortBy = 'cpu';
+			expect(store.filteredTemplates.map((t) => t.vmid)).toEqual([9002, 9000, 9001]);
+
+			store.templateSortBy = 'memory';
+			expect(store.filteredTemplates.map((t) => t.vmid)).toEqual([9002, 9000, 9001]);
+
+			store.templateSortDir = 'desc';
+			expect(store.filteredTemplates.map((t) => t.vmid)).toEqual([9001, 9000, 9002]);
+		});
+
 		it('templateStorageOptions and templateNodeOptions derive from the rows', () => {
 			const store = new AdminCatalogStore();
 			store.templates = templates;
@@ -766,7 +804,7 @@ describe('AdminCatalogStore', () => {
 
 			await store.updateTemplate(9000, {
 				node: 'pve-node-02', name: 'debian-12-cloud', 
-				diskStorage: 'local', diskSizeGB: 4, diskBus: 'virtio'
+				diskStorage: 'local', diskSizeGB: 4, diskBus: 'virtio', description: ''
 			});
 
 			const updated = store.templates.find((t) => t.vmid === 9000);
@@ -796,7 +834,7 @@ describe('AdminCatalogStore', () => {
 
 			await expect(store.updateTemplate(9000, {
 				node: 'pve-node-02', name: 'debian-12-cloud', 
-				diskStorage: 'local', diskSizeGB: 4, diskBus: 'virtio'
+				diskStorage: 'local', diskSizeGB: 4, diskBus: 'virtio', description: ''
 			})).rejects.toBeTruthy();
 
 			const unchanged = store.templates.find((t) => t.vmid === 9000);

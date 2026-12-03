@@ -1,21 +1,18 @@
 import { afterEach, beforeAll, describe, expect, it, vi } from 'vitest';
 import { flushSync, mount } from 'svelte';
 import TemplatesTable from './TemplatesTable.svelte';
-import type { AdminTemplate } from './admin-catalog.svelte';
+import { adminTemplateFixture } from '../../../test/admin-template-fixture';
 import { setLocale } from '#lib/paraglide/runtime.js';
+import { TEMPLATE_TABLE_COLUMNS } from './template-view';
 
-const tmpl = {
+const tmpl = adminTemplateFixture({
 	vmid: 9000,
 	name: 'debian',
 	node: 'pve1',
 	diskStorage: 'local-lvm',
 	diskSizeGB: 10,
-	diskBus: 'scsi',
-	enabled: true,
-	missing: false,
-	diskUnreadable: false,
-	overrideDiscovery: false
-} as AdminTemplate;
+	diskBus: 'scsi'
+});
 
 function props(editingVmid: number | null, onSave = vi.fn(), onEdit = vi.fn(), onCancelEdit = vi.fn()) {
 	return {
@@ -68,5 +65,81 @@ describe('TemplatesTable inline edit', () => {
 		flushSync();
 		document.querySelector<HTMLFormElement>('#template-edit-9000 form')!.requestSubmit();
 		expect(onSave).toHaveBeenCalledWith(expect.objectContaining({ node: 'pve1', diskSizeGB: 10 }));
+	});
+});
+
+describe('TemplatesTable columns and details', () => {
+	beforeAll(async () => {
+		await setLocale('en', { reload: false });
+	});
+	afterEach(() => {
+		document.body.replaceChildren();
+	});
+
+	it('edit and details rows span every column', () => {
+		mount(TemplatesTable, { target: document.body, props: props(9000) });
+		flushSync();
+		const headers = document.querySelectorAll('thead th').length;
+		expect(headers).toBe(TEMPLATE_TABLE_COLUMNS);
+		expect(document.querySelector('#template-edit-9000 td')?.getAttribute('colspan')).toBe(String(TEMPLATE_TABLE_COLUMNS));
+	});
+
+	it('expands the details row with aria-expanded and shows the full description', () => {
+		mount(TemplatesTable, { target: document.body, props: props(null) });
+		flushSync();
+		const toggle = document.querySelector<HTMLButtonElement>('[data-testid="template-details-toggle"]')!;
+		expect(toggle.getAttribute('aria-expanded')).toBe('false');
+		toggle.click();
+		flushSync();
+		expect(toggle.getAttribute('aria-expanded')).toBe('true');
+		const details = document.querySelector('#template-details-9000');
+		expect(details?.querySelector('[data-testid="template-details"]')?.textContent).toContain('Compute');
+		expect(details?.textContent).toContain('vmbr0');
+	});
+
+	it('repeats the description in details only when the row clipped it', () => {
+			const long = 'A long description that the row clips with an ellipsis because it is wider than its cell';
+			mount(TemplatesTable, {
+				target: document.body,
+				props: { ...props(null), templates: [adminTemplateFixture({ vmid: 9002, description: long })] }
+			});
+			flushSync();
+			document.querySelector<HTMLButtonElement>('[data-testid="template-details-toggle"]')!.click();
+			flushSync();
+			expect(document.querySelector('[data-testid="template-details-description"]')?.textContent).toContain(long);
+		});
+
+		it('leaves the description and empty values out of the panel when short', () => {
+			mount(TemplatesTable, { target: document.body, props: props(null) });
+			flushSync();
+			document.querySelector<HTMLButtonElement>('[data-testid="template-details-toggle"]')!.click();
+			flushSync();
+			const panel = document.querySelector('[data-testid="template-details"]');
+			expect(panel?.querySelector('[data-testid="template-details-description"]')).toBeNull();
+			expect(panel?.textContent).not.toContain('No tags');
+		});
+
+		it('puts Details beside Modifier in the same actions cell', () => {
+		mount(TemplatesTable, { target: document.body, props: props(null) });
+		flushSync();
+		const details = document.querySelector<HTMLButtonElement>('[data-testid="template-details-toggle"]')!;
+		const edit = document.querySelector<HTMLButtonElement>('[data-testid="template-edit"]')!;
+		expect(details.parentElement).toBe(edit.parentElement);
+		expect(details.tagName).toBe('BUTTON');
+	});
+
+	it('shows a warning badge per health problem', () => {
+		const unhealthy = adminTemplateFixture({ vmid: 9001, description: '', agent: false, diskStorageApproved: false });
+		mount(TemplatesTable, { target: document.body, props: { ...props(null), templates: [unhealthy] } });
+		flushSync();
+		expect(document.querySelector('[data-testid="template-warning-storage"]')).not.toBeNull();
+		expect(document.querySelector('[data-testid="template-warning-description"]')).not.toBeNull();
+		expect(document.querySelector('[data-testid="template-warning-agent"]')).not.toBeNull();
+	});
+
+	it('shows no badges for a healthy template', () => {
+		mount(TemplatesTable, { target: document.body, props: props(null) });
+		flushSync();
+		expect(document.querySelector('[data-testid^="template-warning-"]')).toBeNull();
 	});
 });
