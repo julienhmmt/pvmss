@@ -47,7 +47,7 @@
      subject to that floor). This keeps a visible step below
      --muted-foreground (6.46:1) while clearing AA itself (4.57:1 on
      --background, 4.94:1 on --card). */
-  --muted-foreground-subtle: #766f6a;
+  --muted-foreground-subtle: #6b645f;
   --accent: #f1eeeb;
   --accent-foreground: #1c1a19;
   --destructive: oklch(57.7% 0.245 27.325deg);

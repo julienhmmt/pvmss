@@ -65,7 +65,7 @@ and `DESIGN.md`.
 44deg)` so white labels and accent text clear AA. A separate
   `--primary-solid` (same value) carries label-bearing fills; in dark mode
   `--primary` lifts to `oklch(72% 0.17 44deg)` while `--primary-solid` stays.
-- `--muted-foreground-subtle`: `#766f6a` light / `oklch(62% 0.012 56deg)` dark
+- `--muted-foreground-subtle`: `#6b645f` light / `oklch(62% 0.012 56deg)` dark
   (see §5).
 - Dark `--foreground`: `oklch(90% 0.004 95deg)` (was 96%).
 - Dark `--muted-foreground`: `oklch(65% 0.01 56deg)` (was 72%).
@@ -109,7 +109,7 @@ on `--card`. The mockup values failed WCAG AA for body text and the token is
 mostly used for text (labels, char counters, footer text), so the shipped
 values were lifted - the tables above record the mockup spec, not what ships:
 
-- **Light**: shipped `#766f6a` (was `#8d8681`, ≈ 3.5:1 on `--card`) → 4.57:1 on
+- **Light**: shipped `#6b645f` (was `#8d8681`, ≈ 3.5:1 on `--card`) → 4.57:1 on
   `--background`, 4.94:1 on `--card`. Clears AA for body text while staying a
   visible step below `--muted-foreground` (6.46:1).
 - **Dark**: shipped `oklch(62% 0.012 56deg)` (was 60%, ≈ 3.6:1) → 5.20:1 on

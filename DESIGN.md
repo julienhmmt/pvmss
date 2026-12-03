@@ -11,7 +11,7 @@ colors:
   card: "#ffffff"
   muted: "#f1eeeb"
   muted-foreground: "#5f5854"
-  muted-foreground-subtle: "#766f6a"
+  muted-foreground-subtle: "#6b645f"
   border: "#e8e4e0"
   border-subtle: "#f1eeeb"
   destructive: "oklch(57.7% 0.245 27.325deg)"
@@ -212,7 +212,7 @@ colors carry state, not decoration.
 - **Ink** (#1c1a19): Primary text. Near-black with warm undertone - never use
   #000.
 - **Muted Ink** (#5f5854): Secondary text, labels, hints.
-- **Subtle Ink** (#766f6a): Tertiary text, placeholders, metadata. Keeps a
+- **Subtle Ink** (#6b645f): Tertiary text, placeholders, metadata. Keeps a
   visible step below Muted Ink while still clearing AA on the paper ground
   (4.57:1) - it carries real text, not just borders.
 - **Warm Border** (#e8e4e0): Borders, dividers, input borders. Subtle but
