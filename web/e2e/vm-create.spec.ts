@@ -192,6 +192,43 @@ test.describe('T06 VM creation', () => {
 		await expect(page.getByText('VM "web-e2e-02" created')).toBeVisible({ timeout: 20000 });
 	});
 
+	test('detailed ISO create: boot disk bus and an extra disk reach the request', async ({ page }) => {
+		await page.addInitScript(() => localStorage.setItem('pvmss-locale', 'en'));
+		await signInAlice(page.request);
+		await page.goto('/vms/create');
+
+		await page.getByRole('button', { name: /Detailed/ }).click();
+		await page.getByLabel('Name').fill('web-e2e-disks');
+		await page.getByLabel('Node').selectOption('pve-node-02');
+		await page.getByRole('tab', { name: 'Disk' }).click();
+		await page.getByLabel('Storage').first().selectOption('ceph-data');
+		await page.getByLabel('Bus').first().selectOption('virtio');
+
+		await expect(page.getByTestId('disk-total')).toHaveCount(0);
+		await page.getByRole('button', { name: 'Add disk' }).click();
+		const row = page.getByTestId('extra-disk-row');
+		await expect(row).toHaveCount(1);
+		await row.getByLabel('Bus').selectOption('sata');
+		await row.getByLabel('Storage').selectOption('ceph-data');
+		await row.getByLabel('Size').fill('5');
+		await expect(page.getByTestId('disk-total')).toContainText('2 disks');
+
+		await page.getByRole('tab', { name: 'Network' }).click();
+		await page.getByLabel('Bridge').selectOption('vmbr2');
+		await page.getByRole('tab', { name: 'Review' }).click();
+		await page.getByRole('switch', { name: 'Show the JSON request' }).click();
+
+		const outgoing = (await page.getByTestId('review-request').textContent()) ?? '';
+		expect(outgoing).toContain('"bus": "virtio"');
+		expect(outgoing).toContain('"bus": "sata"');
+		expect(outgoing).toContain('"sizeGB": 5');
+
+		submittedNames.push('web-e2e-disks');
+		await page.getByRole('button', { name: 'Create VM' }).click();
+		await expect(page).toHaveURL(/\/vms$/);
+		await expect(page.getByText('VM "web-e2e-disks" created')).toBeVisible({ timeout: 20000 });
+	});
+
 	test('no draft: reloading mid-fill starts fresh', async ({ page }) => {
 		await page.addInitScript(() => localStorage.setItem('pvmss-locale', 'en'));
 		await signInAlice(page.request);
