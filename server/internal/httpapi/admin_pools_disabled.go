@@ -4,7 +4,6 @@ import (
 	"errors"
 	"fmt"
 	"net/http"
-	"pvmss/server/internal/logctx"
 	"pvmss/server/internal/pools"
 	"strconv"
 )
@@ -48,8 +47,13 @@ func (h *AdminPools) ServeSetDisabled(w http.ResponseWriter, r *http.Request) {
 	}
 
 	if request.Disabled {
+		// Fail loudly: the block is stored but the user may still hold a session,
+		// so the admin must see the failure and retry (the call is idempotent).
 		if err := h.store.DeleteAccountSessions(r.Context(), clusterName, username); err != nil {
-			logctx.FromOr(r.Context(), h.log).WarnContext(r.Context(), "disabled user session revocation failed", "component", "httpapi", "cluster", clusterName, "user", username, "error", err)
+			SetErrorMsg(w, "disabled user session revocation failed", err)
+			writeAdminError(w, http.StatusInternalServerError, "session_revocation_failed", "user disabled but open sessions could not be ended, retry")
+
+			return
 		}
 	}
 

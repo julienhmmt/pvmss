@@ -67,3 +67,20 @@ func TestAdminPools_SetDisabled_Guards(t *testing.T) {
 		})
 	}
 }
+
+//nolint:paralleltest // serial: shared fake and session fixtures
+func TestAdminPools_SetDisabled_SessionRevocationFailureIsReported(t *testing.T) {
+	handler, authHandler, st := newAdminPoolsHandlerWithStore(t)
+	admin := adminCookie(t, authHandler)
+
+	if _, err := st.DB().ExecContext(context.Background(), `DROP TABLE sessions`); err != nil {
+		t.Fatalf("drop sessions: %v", err)
+	}
+
+	path := "/api/v1/admin/pools/" + cluster.FakePoolAlice + "/disabled?cluster=default"
+
+	rec := adminPoolsRequest(t, handler.ServeSetDisabled, http.MethodPut, path, admin, disableBody)
+	if rec.Code != http.StatusInternalServerError {
+		t.Fatalf("status = %d, want %d: %s", rec.Code, http.StatusInternalServerError, rec.Body.String())
+	}
+}
