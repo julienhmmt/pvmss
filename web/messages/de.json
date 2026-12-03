@@ -1689,6 +1689,7 @@
 	"chrome.sidebar.brand": "PVMSS",
 	"chrome.sidebar.machinesToggle": "Maschinenliste ein-/ausblenden",
 	"chrome.sidebar.machinesEmpty": "Noch keine VMs",
+	"chrome.sidebar.machinesViewMore": "{count} weitere anzeigen",
 	"chrome.sidebar.navAdmin": "Administration",
 	"chrome.sidebar.navAbout": "Über",
 	"chrome.sidebar.quotaUsed": [

@@ -86,7 +86,7 @@
 	// Machines drawer (below the "Machines" nav link): a small owned-VMs list
 	// a pool user can pop open without leaving whatever page they're on.
 	// Admins have no personal pool (never own VMs), so the link is hidden.
-	let machinesOpen = $state(false);
+	let machinesOpen = $state(!session.isAdmin);
 	let machinesVms = $state.raw<VmListItem[]>([]);
 	let machinesLoading = $state.raw(false);
 	let machinesLoaded = $state.raw(false);
@@ -94,7 +94,7 @@
 	// Pinned machines stay in the drawer even when it is closed, and lead it when open.
 	const pinUser = $derived(session.principal?.username ?? '');
 	let pins = $state.raw<ReadonlySet<string>>(new Set());
-	const DRAWER_LIMIT = 8;
+	const DRAWER_LIMIT = 5;
 	const drawerVms = $derived(
 		machinesOpen
 			? orderPinnedFirst(machinesVms, pins, DRAWER_LIMIT)
@@ -104,16 +104,16 @@
 		pins = togglePin(pinUser, pins, pinKey(vm));
 	}
 	onMount(() => {
-		if (session.isAdmin || pinUser === '') return;
-		pins = readPins(pinUser);
-		if (pins.size > 0) void loadMachines();
+		if (session.isAdmin) return;
+		if (pinUser !== '') pins = readPins(pinUser);
+		void loadMachines();
 	});
 
 	async function loadMachines(): Promise<void> {
 		machinesLoading = true;
 		try {
 			// shortcut: pinned machines are found in the first 50 by name; add an ids filter if pools grow past that.
-			const result = await get<VmListResult>(`/api/v1/vms?pageSize=${pins.size > 0 ? 50 : DRAWER_LIMIT}&sortBy=name`);
+			const result = await get<VmListResult>(`/api/v1/vms?pageSize=${pins.size > 0 ? 50 : DRAWER_LIMIT}&sortBy=vmid&sortDir=desc`);
 			machinesVms = result.items;
 			machineCount = result.total; // same total: no separate count request
 			machinesLoaded = true;
@@ -374,6 +374,16 @@
 										</button>
 									</li>
 								{/each}
+								{#if machinesOpen && machineCount !== null && machineCount > drawerVms.length}
+									<li>
+										<a
+											href={resolve('/vms')}
+											onclick={closeDrawer}
+											class="block rounded-lg px-2.5 py-1.5 text-xs font-medium text-primary hover:bg-muted focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+											data-testid="sidebar-machines-more"
+										>{m['chrome.sidebar.machinesViewMore']({ count: machineCount - drawerVms.length })}</a>
+									</li>
+								{/if}
 							{/if}
 						</ul>
 					{/if}
