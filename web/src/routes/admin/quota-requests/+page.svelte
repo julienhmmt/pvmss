@@ -6,7 +6,7 @@
 
 <PageHeader
 	title={m['admin.quotaRequests.title']()}
-	eyebrow={m['chrome.adminNav.policy']()}
+	eyebrow={m['chrome.adminNav.overview']()}
 	description={m['admin.quotaRequests.description']()}
 	titleId="quota-requests-title"
 />

@@ -69,7 +69,7 @@
 	<title>{m['admin.storages.title']()}</title>
 </svelte:head>
 
-<PageHeader title={m['admin.storages.heading']()} eyebrow={m['chrome.adminNav.resources']()}>
+<PageHeader title={m['admin.storages.heading']()} eyebrow={m['chrome.adminNav.infrastructure']()}>
 	{#snippet actions()}
 		<ClusterSelector
 			options={store.clusterOptions}

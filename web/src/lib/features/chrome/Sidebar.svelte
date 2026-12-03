@@ -3,8 +3,8 @@
 	 * Sidebar - the Calm workspace rail (DESIGN.md §5). Pool users get the
 	 * three-item workspace nav (My machines, Activity, Help & guides) under a
 	 * "Personal workspace" label, and a bottom block with a reassurance note,
-	 * preferences and an account link. Admins keep their Dashboard / Search /
-	 * About items and the collapsible admin groups; they have no personal
+	 * preferences and an account link. Admins keep their Search / About items
+	 * and the collapsible admin groups (Overview holds their Dashboard); they have no personal
 	 * pool, so no machines, activity or account link. Active nav uses
 	 * aria-current="page" + tint fill.
 	 *
@@ -156,11 +156,10 @@
 
 	// Pool users: the three workspace destinations (DESIGN.md §5). Create and
 	// detail are states of "My machines", not items of their own. Admins keep
-	// Dashboard (they are redirected from / to /admin), Search and About.
+	// Search and About here; their Dashboard lives in the admin Overview group.
 	const mainNav = $derived<MainNavItem[]>(
 		session.isAdmin
 			? [
-					{ href: resolve('/admin'), label: () => m['chrome.sidebar.navDashboard'](), icon: 'home' },
 					{ href: resolve('/search'), label: () => m['chrome.sidebar.navSearch'](), icon: 'search' },
 					{ href: resolve('/about'), label: () => m['chrome.sidebar.navAbout'](), icon: 'info' }
 				]

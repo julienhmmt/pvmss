@@ -58,7 +58,7 @@
 	<title>{m['admin.bridges.title']()}</title>
 </svelte:head>
 
-<PageHeader title={m['admin.bridges.heading']()} eyebrow={m['chrome.adminNav.resources']()}>
+<PageHeader title={m['admin.bridges.heading']()} eyebrow={m['chrome.adminNav.infrastructure']()}>
 	{#snippet actions()}
 		<ClusterSelector
 			options={store.clusterOptions}

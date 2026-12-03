@@ -79,17 +79,17 @@ describe('SidebarNavigationState', () => {
 		expect(vmDetail('/admin/vms/default')).toBeNull();
 	});
 
-	it('does not duplicate the Dashboard link inside an admin group', () => {
+	it('lists each admin destination exactly once, with the Dashboard under Overview', () => {
 		const hrefs = ADMIN_NAV_GROUPS.flatMap((group) => group.items.map((item) => item.href));
-		expect(hrefs).not.toContain('/admin');
 		expect(new Set(hrefs).size).toBe(hrefs.length);
+		expect(ADMIN_NAV_GROUPS[0]?.items.map((item) => item.href)).toContain('/admin');
 	});
 
-	it('groups admin navigation into Infrastructure, Resources, Provisioning, Policy and System', () => {
+	it('groups admin navigation into Overview, Infrastructure, Catalog, Users & limits and System', () => {
 		const headings = ADMIN_NAV_GROUPS.map((group) => group.heading());
-		expect(headings).toEqual(['Infrastructure', 'Resources', 'Provisioning', 'Policy', 'System']);
-		const resourceItems = (ADMIN_NAV_GROUPS[1]?.items ?? []).map((item) => item.href);
-		expect(resourceItems).toContain('/admin/docs');
+		expect(headings).toEqual(['Overview', 'Infrastructure', 'Catalog', 'Users & limits', 'System']);
+		const systemItems = (ADMIN_NAV_GROUPS[4]?.items ?? []).map((item) => item.href);
+		expect(systemItems).toContain('/admin/docs');
 	});
 
 	it('lets the user close and reopen the active group', () => {

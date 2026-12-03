@@ -107,52 +107,53 @@ interface AdminNavGroup {
  */
 export const ADMIN_NAV_GROUPS: readonly AdminNavGroup[] = [
 	{
+		heading: () => m['chrome.adminNav.overview'](),
+		icon: 'dashboard',
+		items: [
+			{ href: resolve('/admin'), label: () => m['chrome.sidebar.navDashboard']() },
+			{ href: resolve('/admin/vms'), label: () => m['chrome.adminNav.vms'](), exact: false, detail: vmDetail },
+			{ href: resolve('/admin/quota-requests'), label: () => m['chrome.adminNav.quotaRequests']() }
+		]
+	},
+	{
 		heading: () => m['chrome.adminNav.infrastructure'](),
 		icon: 'infrastructure',
 		items: [
-			{ href: resolve('/admin/nodes'), label: () => m['chrome.adminNav.nodes'](), exact: false, detail: nodeDetail },
 			{ href: resolve('/admin/clusters'), label: () => m['chrome.adminNav.clusters'](), exact: false, detail: clusterDetail },
-			{ href: resolve('/admin/pools'), label: () => m['chrome.adminNav.pools'](), exact: false, detail: poolDetail },
-			{ href: resolve('/admin/vms'), label: () => m['chrome.adminNav.vms'](), exact: false, detail: vmDetail }
+			{ href: resolve('/admin/nodes'), label: () => m['chrome.adminNav.nodes'](), exact: false, detail: nodeDetail },
+			{ href: resolve('/admin/storages'), label: () => m['chrome.adminNav.storages']() },
+			{ href: resolve('/admin/bridges'), label: () => m['chrome.adminNav.bridges']() }
 		]
 	},
 	{
-		heading: () => m['chrome.adminNav.resources'](),
+		heading: () => m['chrome.adminNav.catalog'](),
 		icon: 'catalog',
 		items: [
-			{ href: resolve('/admin/storages'), label: () => m['chrome.adminNav.storages']() },
 			{ href: resolve('/admin/isos'), label: () => m['chrome.adminNav.isos']() },
 			// Cloud images (.img) are disabled for now: they do not work reliably yet.
 			// { href: resolve('/admin/images'), label: () => m['chrome.adminNav.images']() },
-			{ href: resolve('/admin/bridges'), label: () => m['chrome.adminNav.bridges']() },
-			{ href: resolve('/admin/docs'), label: () => m['chrome.adminNav.documentation']() }
-		]
-	},
-	{
-		heading: () => m['chrome.adminNav.provisioning'](),
-		icon: 'shield',
-		items: [
 			{ href: resolve('/admin/templates'), label: () => m['chrome.adminNav.templates']() },
 			{ href: resolve('/admin/profiles'), label: () => m['chrome.adminNav.profiles']() },
 			{ href: resolve('/admin/tags'), label: () => m['chrome.adminNav.tags']() }
 		]
 	},
 	{
-		heading: () => m['chrome.adminNav.policy'](),
+		heading: () => m['chrome.adminNav.usersAndLimits'](),
 		icon: 'policy',
 		items: [
+			{ href: resolve('/admin/pools'), label: () => m['chrome.adminNav.pools'](), exact: false, detail: poolDetail },
 			{ href: resolve('/admin/policy'), label: () => m['chrome.adminNav.limits']() },
-			{ href: resolve('/admin/policy/nodes'), label: () => m['chrome.adminNav.nodeCapacity']() },
-			{ href: resolve('/admin/quota-requests'), label: () => m['chrome.adminNav.quotaRequests']() }
+			{ href: resolve('/admin/policy/nodes'), label: () => m['chrome.adminNav.nodeCapacity']() }
 		]
 	},
 	{
 		heading: () => m['chrome.adminNav.system'](),
 		icon: 'system',
 		items: [
-			{ href: resolve('/admin/appinfo'), label: () => m['chrome.adminNav.appInfo']() },
+			{ href: resolve('/admin/settings'), label: () => m['chrome.adminNav.settings']() },
 			{ href: resolve('/admin/recovery'), label: () => m['chrome.adminNav.recovery']() },
-			{ href: resolve('/admin/settings'), label: () => m['chrome.adminNav.settings']() }
+			{ href: resolve('/admin/appinfo'), label: () => m['chrome.adminNav.appInfo']() },
+			{ href: resolve('/admin/docs'), label: () => m['chrome.adminNav.documentation']() }
 		]
 	}
 ];

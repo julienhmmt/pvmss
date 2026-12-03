@@ -59,7 +59,7 @@ describe('navigationItems', () => {
 	it('offers quota requests to an admin under the policy group', () => {
 		const entry = navigationItems(true).find((item) => item.href === '/admin/quota-requests');
 		expect(entry?.group).toBe('admin');
-		expect(entry?.hint).toBe(m['chrome.adminNav.policy']());
+		expect(entry?.hint).toBe(m['chrome.adminNav.overview']());
 	});
 
 	it('gives an admin the dashboard and every admin page, grouped as admin', () => {
