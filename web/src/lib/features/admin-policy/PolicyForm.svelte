@@ -290,7 +290,7 @@
 
 			<div class="border-t border-border">
 				<fieldset class="min-w-0">
-					<legend class="float-none w-full px-6 pt-4 text-2xs font-semibold uppercase tracking-wider text-muted-foreground-subtle">
+					<legend class="float-none w-full px-6 pt-4 text-xs font-semibold text-muted-foreground-subtle">
 						<span class="flex items-center gap-1.5"><CpuIcon class="h-3.5 w-3.5" />{m['policy.cpuGroup']()}</span>
 					</legend>
 					<div class="mt-1 divide-y divide-border">
@@ -302,7 +302,7 @@
 
 			<div class="border-t border-border">
 				<fieldset class="min-w-0">
-					<legend class="float-none w-full px-6 pt-4 text-2xs font-semibold uppercase tracking-wider text-muted-foreground-subtle">
+					<legend class="float-none w-full px-6 pt-4 text-xs font-semibold text-muted-foreground-subtle">
 						<span class="flex items-center gap-1.5"><MemoryIcon class="h-3.5 w-3.5" />{m['policy.memoryGroup']()}</span>
 					</legend>
 					<div class="mt-1 divide-y divide-border">
@@ -321,7 +321,7 @@
 
 			<div class="border-t border-border">
 				<fieldset class="min-w-0">
-					<legend class="float-none w-full px-6 pt-4 text-2xs font-semibold uppercase tracking-wider text-muted-foreground-subtle">
+					<legend class="float-none w-full px-6 pt-4 text-xs font-semibold text-muted-foreground-subtle">
 						<span class="flex items-center gap-1.5"><HardDriveIcon class="h-3.5 w-3.5" />{m['policy.storageGroup']()}</span>
 					</legend>
 					<div class="mt-1 divide-y divide-border">
@@ -334,7 +334,7 @@
 
 			<div class="border-t border-border">
 				<fieldset class="min-w-0">
-					<legend class="float-none w-full px-6 pt-4 text-2xs font-semibold uppercase tracking-wider text-muted-foreground-subtle">
+					<legend class="float-none w-full px-6 pt-4 text-xs font-semibold text-muted-foreground-subtle">
 						<span class="flex items-center gap-1.5"><NetworkIcon class="h-3.5 w-3.5" />{m['policy.networkGroup']()}</span>
 					</legend>
 					<div class="mt-1 divide-y divide-border">

@@ -28,7 +28,7 @@
 		<div class="grid gap-x-8 gap-y-6 md:grid-cols-2">
 			{#each lists as list (list.key)}
 				<section data-testid="dashboard-busy-{list.key}">
-					<h3 class="mb-3 text-xs font-semibold tracking-wide text-muted-foreground uppercase">{list.title}</h3>
+					<h3 class="mb-3 text-sm font-semibold text-muted-foreground">{list.title}</h3>
 					<ol class="space-y-3">
 						{#each list.rows as vm, i (`${vm.clusterKey}/${vm.vmid}`)}
 							{@const pct = Math.min(100, list.value(vm))}

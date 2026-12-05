@@ -25,11 +25,11 @@
 	>
 		<span class="inline-flex items-center gap-1.5 rounded-full border border-success-soft-border bg-success-soft px-2 py-0.5 text-xs font-medium text-success-soft-foreground">
 			<span class="h-1.5 w-1.5 rounded-full bg-success"></span>
-			{running}
+			{running} {m['common.running']()}
 		</span>
 		<span class="inline-flex items-center gap-1.5 rounded-full border border-border bg-muted px-2 py-0.5 text-xs font-medium text-muted-foreground">
 			<span class="h-1.5 w-1.5 rounded-full bg-muted-foreground"></span>
-			{stopped}
+			{stopped} {m['common.stopped']()}
 		</span>
 	</div>
 {:else}

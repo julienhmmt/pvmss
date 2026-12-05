@@ -137,7 +137,7 @@
 
 	{#each groups as group (group.id)}
 		<section class="mb-8" aria-labelledby="tags-group-{group.id}" data-testid="tags-group-{group.id}">
-			<h2 id="tags-group-{group.id}" class="mb-3 text-xs font-medium uppercase tracking-wider text-muted-foreground">
+			<h2 id="tags-group-{group.id}" class="mb-3 text-sm font-medium text-muted-foreground">
 				{group.title} <span class="ml-1">{group.items.length}</span>
 			</h2>
 			{#if group.items.length === 0}
