@@ -2,12 +2,11 @@ package catalog_test
 
 import (
 	"context"
-	"slices"
-	"testing"
-
 	"pvmss/server/internal/catalog"
 	"pvmss/server/internal/cluster"
 	"pvmss/server/internal/store"
+	"slices"
+	"testing"
 )
 
 const (
@@ -22,7 +21,7 @@ func detailsTemplate(vmid int, storage string) cluster.TemplateVM {
 		VMID: vmid, Node: node01, Name: "tmpl", DiskStorage: storage, DiskSizeGB: 8, DiskBus: testProfileBus,
 		Description: "from proxmox", OSType: "l26", Tags: []string{"golden"}, Agent: true,
 		Sockets: 2, Cores: 4, MemoryTotal: 4096 << 20, DiskCount: 2, DiskTotal: 16 << 30,
-		NetworkInterfaces: []cluster.NetworkInterface{{Bridge: "vmbr0"}},
+		NetworkInterfaces: []cluster.NetworkInterface{{Bridge: bridgeVMbr0}},
 	}
 }
 
@@ -62,7 +61,7 @@ func TestAdminListTemplates_CarriesHardwareAndDetails(t *testing.T) {
 		t.Errorf("details = %+v", got)
 	}
 
-	if len(got.NetworkInterfaces) != 1 || got.NetworkInterfaces[0].Bridge != "vmbr0" {
+	if len(got.NetworkInterfaces) != 1 || got.NetworkInterfaces[0].Bridge != bridgeVMbr0 {
 		t.Errorf("NetworkInterfaces = %+v", got.NetworkInterfaces)
 	}
 }

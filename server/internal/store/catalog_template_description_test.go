@@ -3,17 +3,19 @@ package store_test
 import (
 	"context"
 	"database/sql"
-	"testing"
-
 	"pvmss/server/internal/store"
+	"testing"
 )
 
 // TestCatalogTemplateDescription_RoundTrip covers the nullable description
 // column added by schema v4: a stored pin reads back, and an empty pin is
 // stored as NULL and reads back as "".
 func TestCatalogTemplateDescription_RoundTrip(t *testing.T) {
+	t.Parallel()
+
 	st := openClusterStore(t)
 	ctx := context.Background()
+
 	const vmid = 9100
 
 	base := store.TemplateValues{Node: catalogTestNode, Name: "tmpl", DiskStorage: "local-lvm", DiskSizeGB: 8, DiskBus: "scsi"}
@@ -23,6 +25,7 @@ func TestCatalogTemplateDescription_RoundTrip(t *testing.T) {
 
 	pinned := base
 	pinned.Description = "pinned by admin"
+
 	if err := st.UpdateTemplate(ctx, catalogTestCluster, vmid, pinned); err != nil {
 		t.Fatalf("UpdateTemplate pinned: %v", err)
 	}
@@ -38,6 +41,7 @@ func TestCatalogTemplateDescription_RoundTrip(t *testing.T) {
 
 	cleared := base
 	cleared.Description = ""
+
 	if err := st.UpdateTemplate(ctx, catalogTestCluster, vmid, cleared); err != nil {
 		t.Fatalf("UpdateTemplate cleared: %v", err)
 	}

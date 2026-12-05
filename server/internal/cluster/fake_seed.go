@@ -38,9 +38,9 @@ const (
 	FakeUserBob    = "bob@pve"
 	FakeUserAdmin  = "admin@pve"
 	FakeTagPvmss   = "pvmss"
-	// fakeOSType is the kernel family the fake reports for a guest, mirroring
-	// the hardcoded ostype the real create path sends (proxmox_create.go).
-	fakeOSType = "l26"
+	// linuxOSType is Proxmox's Linux kernel family, shared by the fake
+	// dataset and the real create path (proxmox_create.go).
+	linuxOSType = "l26"
 	// FakeStorageLocalLVM is the approved local LVM fixture.
 	FakeStorageLocalLVM = "local-lvm"
 	// FakeStorageLocal is the deterministic default fake storage ("local").
@@ -160,13 +160,13 @@ var fakeTemplates = []TemplateVM{
 		VMID: 9000, Node: FakeNode02, Name: "debian-12-cloud", CloudInitCapable: true, DiskStorage: FakeStorageLocalLVM, DiskSizeGB: 8, DiskBus: string(DiskBusSCSI),
 		Sockets: 1, Cores: 2, MemoryTotal: 2048 * bytesPerMiBConfig, DiskTotal: 8 << 30, DiskCount: 1,
 		NetworkInterfaces: []NetworkInterface{{Index: 0, Bridge: FakeBridgeVMbr0, Model: string(DiskBusVirtio)}},
-		Description:       "Debian 12 cloud image, cloud-init ready", OSType: "l26", Tags: []string{"golden", "linux"}, Agent: true,
+		Description:       "Debian 12 cloud image, cloud-init ready", OSType: linuxOSType, Tags: []string{"golden", "linux"}, Agent: true,
 	},
 	{
 		VMID: 9001, Node: FakeNode02, Name: "alpine-appliance", CloudInitCapable: false, DiskStorage: FakeStorageLocal, DiskSizeGB: 2, DiskBus: string(DiskBusSCSI),
 		Sockets: 1, Cores: 1, MemoryTotal: 512 * bytesPerMiBConfig, DiskTotal: 2 << 30, DiskCount: 1,
 		NetworkInterfaces: []NetworkInterface{{Index: 0, Bridge: FakeBridgeVMbr0, Model: string(DiskBusVirtio)}},
-		OSType:            "l26",
+		OSType:            linuxOSType,
 	},
 }
 
@@ -221,7 +221,7 @@ func seedFakeHardware(vms []VM) {
 		vms[index].Agent = vms[index].VMID != 103
 		// The real create path always sends ostype=l26 (proxmox_create.go),
 		// so seeded VMs mirror it.
-		vms[index].OSType = "l26"
+		vms[index].OSType = linuxOSType
 	}
 
 	// A few guests are Windows so the list's OS mark has more than one family

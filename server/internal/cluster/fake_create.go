@@ -116,7 +116,7 @@ func (fake Fake) CreateVM(_ context.Context, spec VMSpec) (string, error) {
 
 	osType := spec.OSType
 	if osType == "" {
-		osType = fakeOSType
+		osType = linuxOSType
 	}
 
 	state.vms = append(state.vms, VM{
@@ -272,7 +272,7 @@ func (fake Fake) CloneVM(_ context.Context, spec CloneSpec) (string, error) {
 				Pool:    spec.Pool,
 				Status:  VMStopped,
 				Tags:    []string{"pvmss"},
-				OSType:  fakeOSType,
+				OSType:  linuxOSType,
 				Sockets: 1,
 				Disks: []Disk{{
 					Key:      diskKey,

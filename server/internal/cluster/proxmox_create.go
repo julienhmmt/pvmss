@@ -87,7 +87,7 @@ func (p Proxmox) CreateVM(ctx context.Context, spec VMSpec) (string, error) {
 	// Empty falls back to Linux.
 	ostype := spec.OSType
 	if ostype == "" {
-		ostype = "l26"
+		ostype = linuxOSType
 	}
 
 	form.Set("ostype", ostype)

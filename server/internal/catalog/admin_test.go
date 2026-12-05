@@ -406,7 +406,7 @@ func TestSetBridgeEnabled_UnknownReturnsError(t *testing.T) {
 		t.Fatalf("SetBridgeEnabled unknown: got %v, want cluster.ErrNotFound", err)
 	}
 
-	if err := catalog.SetBridgeEnabled(ctx, st, cluster.Fake{}, "default", "pve-node-02", "vmbr0", true); !errors.Is(err, cluster.ErrNotFound) {
+	if err := catalog.SetBridgeEnabled(ctx, st, cluster.Fake{}, "default", "pve-node-02", bridgeVMbr0, true); !errors.Is(err, cluster.ErrNotFound) {
 		t.Fatalf("SetBridgeEnabled wrong node: got %v, want cluster.ErrNotFound", err)
 	}
 }
@@ -480,7 +480,7 @@ func TestSetBridgeEnabled_ToggleOffPersists(t *testing.T) {
 	st := openAdminStore(t)
 	ctx := context.Background()
 
-	if err := catalog.SetBridgeEnabled(ctx, st, cluster.Fake{}, "default", "pve-node-01", "vmbr0", false); err != nil {
+	if err := catalog.SetBridgeEnabled(ctx, st, cluster.Fake{}, "default", "pve-node-01", bridgeVMbr0, false); err != nil {
 		t.Fatalf("SetBridgeEnabled off: %v", err)
 	}
 
@@ -490,12 +490,12 @@ func TestSetBridgeEnabled_ToggleOffPersists(t *testing.T) {
 	}
 
 	for _, b := range bridges {
-		if b.Name == "vmbr0" && b.Enabled {
+		if b.Name == bridgeVMbr0 && b.Enabled {
 			t.Error("vmbr0 should be disabled after toggle off")
 		}
 	}
 
-	if err := catalog.SetBridgeEnabled(ctx, st, cluster.Fake{}, "default", "pve-node-01", "vmbr0", true); err != nil {
+	if err := catalog.SetBridgeEnabled(ctx, st, cluster.Fake{}, "default", "pve-node-01", bridgeVMbr0, true); err != nil {
 		t.Fatalf("SetBridgeEnabled on: %v", err)
 	}
 
@@ -505,7 +505,7 @@ func TestSetBridgeEnabled_ToggleOffPersists(t *testing.T) {
 	}
 
 	for _, b := range bridges {
-		if b.Name == "vmbr0" && !b.Enabled {
+		if b.Name == bridgeVMbr0 && !b.Enabled {
 			t.Error("vmbr0 should be enabled after re-toggle on")
 		}
 	}
