@@ -10,7 +10,7 @@
 <section class="relative isolate mx-auto mt-2 grid w-full max-w-6xl items-center gap-14 overflow-hidden rounded-2xl border border-border bg-card px-6 pt-10 pb-12 sm:px-10 lg:grid-cols-[1.05fr_1fr] lg:pt-16 lg:pb-16">
 	<CinematicBackdrop />
 	<div class="fade-in flex flex-col items-center text-center lg:items-start lg:text-left">
-		<p class="text-xs font-semibold tracking-[0.16em] text-primary uppercase">{m['shell.title']()}</p>
+		<p class="text-sm font-semibold text-primary">{m['shell.title']()}</p>
 		<h1 class="mt-2 text-4xl leading-[1.04] font-semibold tracking-[-0.045em] text-balance sm:text-5xl lg:text-6xl">
 			{m['home.hero.title']()}
 		</h1>

@@ -82,9 +82,6 @@
 	<div class="flex flex-col justify-center px-6 py-10 sm:px-12 sm:py-14 lg:px-16 xl:px-24">
 		<div class="mx-auto w-full max-w-[26rem]">
 			<header class="mb-8">
-				<p class="mb-3 text-xs font-semibold tracking-[0.16em] text-primary uppercase">
-					{mode === 'admin' ? m['login.adminEyebrow']() : m['login.userEyebrow']()}
-				</p>
 				<h1 id="page-heading" tabindex="-1" class="text-3xl font-semibold tracking-[-0.035em] outline-none">
 					{mode === 'admin' ? m['login.adminHeading']() : m['login.heading']()}
 				</h1>

@@ -28,9 +28,8 @@
 
 	<div class="grid items-center gap-10 px-6 py-12 sm:px-12 sm:py-16 lg:grid-cols-[1fr_1.1fr] lg:py-20">
 		<div class="fade-in">
-			<p class="text-[0.6875rem] font-semibold tracking-[0.18em] text-primary-foreground/75 uppercase">{m['chrome.context.about']()}</p>
 			<!-- Screen-change focus target (DESIGN.md §9), same contract as PageHeader. -->
-			<h1 id="page-heading" tabindex="-1" class="mt-4 max-w-[12ch] text-4xl leading-[1.02] font-semibold tracking-[-0.05em] text-balance focus:outline-none sm:text-6xl">
+			<h1 id="page-heading" tabindex="-1" class="max-w-[12ch] text-4xl leading-[1.02] font-semibold tracking-[-0.05em] text-balance focus:outline-none sm:text-6xl">
 				{m['about.hero.title']()}
 			</h1>
 			<p class="mt-6 max-w-[46ch] text-base leading-7 text-primary-foreground/85">{m['about.hero.lead']()}</p>

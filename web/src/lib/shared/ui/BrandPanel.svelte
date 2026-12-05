@@ -12,10 +12,10 @@
 	const isAuth = $derived(mode === 'login' || mode === 'admin' || mode === 'setup');
 	const copy = $derived(
 		mode === 'admin'
-			? { eyebrow: m['login.adminEyebrow'](), tagline: m['login.adminBrandTagline'](), description: m['login.adminBrandDescription'](), footnote: m['login.adminBrandFootnote']() }
+			? { tagline: m['login.adminBrandTagline'](), description: m['login.adminBrandDescription'](), footnote: m['login.adminBrandFootnote']() }
 			: mode === 'setup'
-				? { eyebrow: m['setup.brandEyebrow'](), tagline: m['setup.brandTagline'](), description: m['setup.brandDescription'](), footnote: m['setup.brandFootnote']() }
-				: { eyebrow: m['login.brandEyebrow'](), tagline: m['login.brandTagline'](), description: m['login.brandDescription'](), footnote: m['login.brandFootnote']() }
+				? { tagline: m['setup.brandTagline'](), description: m['setup.brandDescription'](), footnote: m['setup.brandFootnote']() }
+				: { tagline: m['login.brandTagline'](), description: m['login.brandDescription'](), footnote: m['login.brandFootnote']() }
 	);
 </script>
 
@@ -46,9 +46,6 @@
 	{:else if isAuth}
 		<div class="relative my-auto py-10 lg:py-8">
 			<div class="max-w-xl">
-				<p class="mb-4 text-[0.6875rem] font-semibold tracking-[0.18em] text-primary-foreground/75 uppercase">
-					{copy.eyebrow}
-				</p>
 				<h2 class="max-w-[13ch] text-3xl font-semibold leading-[1.04] tracking-[-0.045em] sm:text-4xl xl:text-5xl">
 					{copy.tagline}
 				</h2>
@@ -96,7 +93,6 @@
 		</div>
 	{:else}
 		<div class="relative my-auto py-10 lg:py-8">
-			<p class="mb-4 text-[0.6875rem] font-semibold tracking-[0.18em] text-primary-foreground/75 uppercase">{m['error.brandEyebrow']()}</p>
 			<h2 class="max-w-[13ch] text-3xl font-semibold leading-[1.04] tracking-[-0.045em] sm:text-4xl xl:text-5xl">{m['error.brandTagline']()}</h2>
 			<p class="mt-5 max-w-[44ch] text-sm leading-6 text-primary-foreground/80">{m['error.brandDescription']()}</p>
 

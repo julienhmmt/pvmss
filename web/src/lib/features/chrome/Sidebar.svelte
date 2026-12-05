@@ -218,6 +218,12 @@
 	}
 	// The palette shortcut as the user's keyboard writes it.
 	const paletteKeys = typeof navigator !== 'undefined' && /Mac|iPhone|iPad/.test(navigator.userAgent) ? '⌘K' : 'Ctrl K';
+
+	function statusLabel(status: string): string {
+		if (status === 'running') return m['machine.status.running']();
+		if (status === 'paused') return m['machine.status.paused']();
+		return m['machine.status.stopped']();
+	}
 </script>
 
 <aside
@@ -350,11 +356,12 @@
 												class="inline-block size-1.5 shrink-0 rounded-full {vm.status === 'running'
 													? 'bg-success'
 													: vm.status === 'paused'
-														? 'bg-destructive'
+														? 'bg-warning'
 														: 'bg-muted-foreground-subtle'}"
 												aria-hidden="true"
 											></span>
 											<span class="truncate pr-6">{vm.name}</span>
+											<span class="sr-only">{statusLabel(vm.status)}</span>
 										</a>
 										<button
 											type="button"
@@ -363,7 +370,7 @@
 											title={pinned ? m['chrome.sidebar.unpinMachine']({ name: vm.name }) : m['chrome.sidebar.pinMachine']({ name: vm.name })}
 											class="absolute top-1/2 right-1 -translate-y-1/2 rounded p-1 focus-visible:opacity-100 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring {pinned
 												? vmActive ? 'text-sidebar-accent-foreground' : 'text-primary'
-												: 'text-muted-foreground-subtle opacity-0 group-hover/pin:opacity-100 hover:text-foreground'}"
+												: 'text-muted-foreground-subtle opacity-0 group-hover/pin:opacity-100 pointer-coarse:opacity-100 hover:text-foreground'}"
 											onclick={() => onTogglePin(vm)}
 											data-testid="sidebar-pin"
 										>

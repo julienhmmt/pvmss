@@ -64,6 +64,9 @@
 				aria-hidden="true"
 			></span>
 			<span class="min-w-0 flex-1 truncate font-medium {greyed ? 'text-muted-foreground' : 'text-foreground'}">{vm.name}</span>
+			{#if vm.status !== 'paused'}
+				<span class="sr-only">{vm.status === 'running' ? m['machine.status.running']() : m['machine.status.stopped']()}</span>
+			{/if}
 			{#if vm.status === 'paused'}
 				<span class="shrink-0 rounded-full bg-warning-soft px-2 py-0.5 text-xs font-medium text-warning-soft-foreground">
 					{m['machine.status.paused']()}
