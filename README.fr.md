@@ -31,16 +31,19 @@ PVMSS est une application web (API REST Go + SPA SvelteKit) qui passe par l'API 
 
 **Pour les utilisateurs**
 
-- Connexion avec ses identifiants Proxmox ou en SSO (le realm OpenID Proxmox du cluster, voir [docs/oidc.md](docs/oidc.md)), puis **Mes VM** : statut en direct, actions d'alimentation groupées, une console sur chaque ligne.
-- **Création de VM** depuis une ISO approuvée ou un template Proxmox, avec profils matériels, placement automatique, multi-NIC, UEFI/TPM et tags curés.
-- **Exploitation d'une VM** : alimentation, disques, cartes réseau, CPU/RAM, snapshots (manuels et planifiés), duplication, baux, métriques et journal d'activité.
+- Connexion avec ses identifiants Proxmox ou en SSO (le realm OpenID Proxmox du cluster, voir [docs/oidc.md](docs/oidc.md)). Un **tableau de bord** affiche votre quota, l'état de votre parc et vos machines épinglées ; **Mes machines** liste toutes les VM avec statut en direct, filtres partageables par lien, actions d'alimentation groupées et une console sur chaque ligne.
+- **Création de VM** depuis une ISO approuvée ou un template Proxmox, en mode simple (une page) ou détaillé (cinq étapes) : profils matériels, placement automatique, multi-NIC, UEFI/TPM, valeurs par défaut adaptées à Windows, tags curés. Quota atteint ? Envoyez une demande de quota depuis la même page.
+- **Exploitation d'une VM** : alimentation, disques, cartes réseau, CPU/RAM, snapshots (manuels et planifiés), duplication, baux, métriques, et un journal d'activité exportable en CSV.
 - **Consoles** : noVNC et série dans le navigateur, relayées par PVMSS.
+- **Partout** : une palette de commandes (Cmd/Ctrl+K), une page d'activité, thèmes clair/sombre, et une interface pensée pour le clavier et visant le niveau WCAG 2.1 AA.
 
 **Pour les administrateurs**
 
-- Plusieurs clusters Proxmox, avec la création de VM activable ou non par cluster ; un catalogue approuvé (nœuds, stockages, ISO, templates, bridges), des tags, et des profils matériels réordonnables et exportables/importables en JSON entre clusters.
-- Utilisateurs libre-service (utilisateur Proxmox + pool + ACL en une étape), quotas, plafonds de capacité par nœud, demandes de quota.
-- Migration entre nœuds, tableau de bord, journal d'audit, export/import de la base, éditeur de documentation intégrée.
+- Plusieurs clusters Proxmox, avec tests de connexion et historique, TLS mutuel, et création de VM activable ou non par cluster ; un catalogue approuvé (nœuds, stockages, ISO, templates, bridges), des tags, et des profils matériels réordonnables et exportables/importables en JSON entre clusters.
+- Utilisateurs libre-service (utilisateur Proxmox + pool + ACL en une étape), réinitialisation de mot de passe, désactivation de compte, quotas avec dérogations par pool, plafonds de capacité par nœud, et boîte de demandes de quota.
+- Un tableau de bord avec liste de démarrage et alertes à traiter, des pages de détail de nœud, une vue de toutes les machines, la migration entre nœuds, et un assistant de récupération qui reprend les pools et tags laissés par une installation précédente.
+- Journal d'audit exportable en CSV, export/import de la base, comptes administrateurs locaux, et éditeur de documentation intégrée.
+- Exploitation : métriques Prometheus, traces OpenTelemetry, sortie syslog SIEM, et chart Helm.
 
 L'inventaire complet, route par route, est dans [docs/FEATURES.md](docs/FEATURES.md) (en anglais).
 
@@ -171,7 +174,6 @@ Il n'y a pas de migration : la v0.4 est une réécriture et n'importe rien de la
 ## Limites connues
 
 - Seul Proxmox VE 9.x et plus récent est pris en charge.
-- Le durcissement de la sécurité se poursuit ; pas encore de test d'intrusion formel.
 - Pas de VM gérées par HA, pas de migration entre clusters ; SDN et règles de pare-feu restent dans Proxmox.
 - Le SSO passe par un realm OpenID Proxmox configuré par cluster (voir [docs/oidc.md](docs/oidc.md)) ; la déconnexion est locale uniquement.
 

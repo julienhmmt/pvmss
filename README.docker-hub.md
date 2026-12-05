@@ -10,23 +10,24 @@ The complete, route-by-route inventory lives in [docs/FEATURES.md](https://githu
 
 ### For users
 
-- **Sign in**: Authenticate with Proxmox credentials (`pve` or `pam` realm) on the cluster of your choice.
-- **My VMs**: VM list of the sign-in cluster, linkable search/status filters, live status refresh, bulk power actions with per-VM results, and quick console access.
-- **Create VM wizard**: Simple (single-page) and Detailed (5-step) modes from approved **ISOs** or **Proxmox templates** (linked or full clone). Choose hardware profiles or custom CPU/RAM/disk, auto-placement with capacity scoring, multi-NIC (bridge + model), UEFI (no Secure Boot) / TPM 2.0, curated tags, and CD-ROM boot priority.
-- **Operate a VM**: 7 power actions (`start`, `shutdown`, `stop`, `reboot`, `reset`, `pause`, `resume`), rename, Markdown description, delete; disk add/grow/detach; NIC edit (bridge, model, VLAN, rate limit); CPU/RAM/tags/CD-ROM; snapshots (create/rollback/delete, optional RAM) plus a daily/weekly automatic schedule with retention; duplicate a VM into a full clone; lease expiry and extension on lease-enabled clusters; historical (hour/day/week) and live streaming metrics; per-VM activity log.
+- **Sign in**: Authenticate with Proxmox credentials (`pve` or `pam` realm) on the cluster of your choice, or through SSO with the cluster's Proxmox OpenID realm ([docs/oidc.md](https://github.com/julienhmmt/pvmss/blob/main/docs/oidc.md)).
+- **Dashboard**: Allowance meter, fleet status breakdown, pinned machines and quick actions.
+- **My machines**: VM list of the sign-in cluster, linkable search/status filters, live status refresh, bulk power actions with per-VM results, and quick console access.
+- **Create VM wizard**: Simple (single-page) and Detailed (5-step) modes from approved **ISOs** or **Proxmox templates** (linked or full clone). Choose hardware profiles or custom CPU/RAM/disk, auto-placement with capacity scoring, multi-NIC (bridge + model), UEFI (no Secure Boot) / TPM 2.0, Windows-ready defaults (SATA disk, e1000 NIC), curated tags, and CD-ROM boot priority. Out of quota? Send a quota request from the same page.
+- **Operate a VM**: 7 power actions (`start`, `shutdown`, `stop`, `reboot`, `reset`, `pause`, `resume`), rename, Markdown description, delete; disk add/grow/detach; NIC edit (bridge, model, VLAN, rate limit); CPU/RAM/tags/CD-ROM; snapshots (create/rollback/delete, optional RAM) plus a daily/weekly automatic schedule with retention; duplicate a VM into a full clone; lease expiry and extension on lease-enabled clusters; historical (hour/day/week) and live streaming metrics; per-VM activity log with CSV export.
 - **Consoles**: Built-in noVNC graphical console and serial (xterm.js) console, both WebSocket-proxied through PVMSS with single-use tickets.
-- **Activity & nodes**: Track running and recent operations across your VMs (`/activity`) and inspect live node capacity (`/nodes`).
+- **Activity & nodes**: Track running and recent operations across your VMs (`/activity`) and inspect live node capacity (`/nodes`). A command palette (Cmd/Ctrl+K) jumps to any page, machine or documentation article.
 - **Profile & preferences**: Manage your password, theme, and language (**English**, **French**, **German** and **Italian**), with built-in user documentation (`/docs`).
 
 ### For administrators
 
 - **Dual admin sign-in**: Sign in with a Proxmox account holding `Permissions.Modify` on `/` (`Administrator` / `PVMSS_Admin`; `PVEAdmin` lacks it), or with a PVMSS local administrator account (bootstrap owner via `ADMIN_PASSWORD_HASH` plus DB-managed local admin accounts) that works even when clusters are unreachable.
-- **Multi-cluster management**: Connect multiple Proxmox environments, test connectivity, monitor health, rename a cluster id, and adopt pools/tags a previous PVMSS install left on a cluster (**Admin > Recovery**).
+- **Multi-cluster management**: Connect multiple Proxmox environments (CA, pinned fingerprints, mutual TLS), test connectivity with history, monitor health, switch VM creation on or off per cluster, rename a cluster id, and adopt pools/tags a previous PVMSS install left on a cluster (**Admin > Recovery**).
 - **Catalog curation**: Approve nodes, storages, ISOs, VM templates, and network bridges; manage hardware profiles and curated tags; reconcile stale approvals against live cluster discovery.
-- **User pool provisioning**: Create a self-service user (Proxmox user + resource pool + ACL) in one step, with cascade deletion.
+- **User pool provisioning**: Create a self-service user (Proxmox user + resource pool + ACL) in one step, reset their password, disable their account in PVMSS only, or delete everything in cascade.
 - **Live VM migration**: Migrate a PVMSS-managed VM to another approved online node in the same cluster with preflight checks and task tracking.
 - **Policies & quotas**: Configure per-cluster gabarit limits (sockets, cores, memory, disk per VM, NICs, snapshots, isolation VLAN), per-pool VM quotas with per-pool overrides, and per-node capacity caps. Approving a user's quota request writes an override for that user's pool.
-- **System & operations**: Admin dashboard, runtime app info, runtime log-level switch, audit log with retention and prune preview, SQLite backup export and two-phase import, Prometheus `/metrics` endpoint, and in-app bilingual documentation CMS.
+- **System & operations**: Admin dashboard with first-run checklist and needs-attention alerts, all-machines view, node detail pages, runtime app info, runtime log-level switch, audit log with CSV export, retention and prune preview, SQLite backup export and two-phase import, Prometheus `/metrics`, OpenTelemetry tracing, SIEM syslog output, and in-app bilingual documentation CMS.
 
 > **Note on cloud-init**: Cloud-init authoring (native forms, cloud-image imports, cloud-init snippet templates) was removed from PVMSS on 2026-10-31; only a read-only cloud-init inspection endpoint remains. Cloned VMs inherit the sign-in baked into their Proxmox VM template, and ISO installs use the account created during installation. See [docs/cloud-init.md](https://github.com/julienhmmt/pvmss/blob/main/docs/cloud-init.md).
 
@@ -194,9 +195,8 @@ helm install pvmss ./helm -n pvmss --create-namespace -f my-values.yaml
 
 ## Limitations
 
-- Security hardening is ongoing; no formal third-party penetration test has been performed yet.
 - No HA-managed VMs, no cross-cluster VM migration, and SDN / firewall rules remain managed in Proxmox.
-- Proxmox OIDC realms cannot sign in to PVMSS yet (only `pve` and `pam` realms are supported, plus PVMSS local administrator accounts).
+- SSO goes through a Proxmox OpenID realm set per cluster; logout is local only.
 - Cloud-init customization and cloud-image imports were removed on 2026-10-31; build the sign-in into your Proxmox VM templates instead.
 - ISO images and VM templates are uploaded/created in Proxmox and then approved in PVMSS.
 

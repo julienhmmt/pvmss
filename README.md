@@ -31,16 +31,19 @@ PVMSS is a web application (Go REST API + SvelteKit SPA) that drives every VM ac
 
 **For users**
 
-- Sign in with Proxmox credentials or SSO (the cluster's Proxmox OpenID realm, see [docs/oidc.md](docs/oidc.md)) and see **My VMs**: live status, bulk power actions, a console in every row.
-- **Create a VM** from an approved ISO or a Proxmox template, with hardware profiles, auto-placement, multi-NIC, UEFI/TPM and curated tags.
-- **Operate a VM**: power actions, disks, NICs, CPU/RAM, snapshots (manual and scheduled), duplication, leases, metrics and activity log.
+- Sign in with Proxmox credentials or SSO (the cluster's Proxmox OpenID realm, see [docs/oidc.md](docs/oidc.md)). A **dashboard** shows your allowance, fleet status and pinned machines; **My machines** lists every VM with live status, linkable filters, bulk power actions and a console in every row.
+- **Create a VM** from an approved ISO or a Proxmox template, in a simple one-page mode or a detailed five-step one: hardware profiles, auto-placement, multi-NIC, UEFI/TPM, Windows-ready defaults, curated tags. Out of quota? Send a quota request from the same page.
+- **Operate a VM**: power actions, disks, NICs, CPU/RAM, snapshots (manual and scheduled), duplication, leases, metrics, and an activity log you can export to CSV.
 - **Consoles**: noVNC and serial in the browser, proxied through PVMSS.
+- **Everywhere**: a command palette (Cmd/Ctrl+K), an activity page, light/dark themes, and a keyboard-first, WCAG 2.1 AA-targeted interface.
 
 **For administrators**
 
-- Several Proxmox clusters, with VM creation switchable on or off per cluster; an approved catalog (nodes, storages, ISOs, templates, bridges), tags, and hardware profiles that can be reordered and exported/imported as JSON across clusters.
-- Self-service users (Proxmox user + pool + ACL in one step), quotas, per-node capacity caps, quota requests.
-- Node-to-node migration, dashboard, audit log, database export/import, in-app documentation editor.
+- Several Proxmox clusters, with connection tests and history, mutual TLS, and VM creation switchable on or off per cluster; an approved catalog (nodes, storages, ISOs, templates, bridges), tags, and hardware profiles that can be reordered and exported/imported as JSON across clusters.
+- Self-service users (Proxmox user + pool + ACL in one step), password reset, account disabling, quotas with per-pool overrides, per-node capacity caps, and a quota request inbox.
+- A dashboard with a first-run checklist and needs-attention alerts, node detail pages, an all-machines view, node-to-node migration, and a recovery assistant that adopts pools and tags left by an earlier install.
+- Audit log with CSV export, database export/import, local administrator accounts, and an in-app documentation editor.
+- Operations: Prometheus metrics, OpenTelemetry tracing, SIEM syslog output, and a Helm chart.
 
 The complete, route-by-route inventory lives in [docs/FEATURES.md](docs/FEATURES.md).
 
@@ -177,7 +180,6 @@ There is no migration: v0.4 is a rewrite and imports nothing from v0.3. Deploy i
 ## Limitations
 
 - Only Proxmox VE 9.x and newer are supported.
-- Security hardening is ongoing; no formal penetration test yet.
 - No HA-managed VMs, no cross-cluster migration; SDN and firewall rules stay in Proxmox.
 - SSO goes through a Proxmox OpenID realm set per cluster (see [docs/oidc.md](docs/oidc.md)); logout is local only.
 
