@@ -11,10 +11,10 @@
 	<div class="pv-cinematic-grid absolute inset-0 -z-10" aria-hidden="true"></div>
 	<div class="mb-8 flex w-full justify-center"><CinematicFlow class="text-primary-foreground" /></div>
 	<h2 id="home-closing-heading" class="max-w-3xl text-3xl leading-[1.04] font-semibold tracking-[-0.045em] text-balance sm:text-5xl">{m['home.closing.title']()}</h2>
-	<p class="mt-4 max-w-xl text-primary-foreground/80">{m['home.closing.description']()}</p>
+	<p class="mt-4 max-w-xl text-primary-foreground">{m['home.closing.description']()}</p>
 	<div class="mt-8 flex flex-wrap justify-center gap-3">
 		<ButtonLink href={resolve('/login')} variant="secondary" size="lg">{m['home.cta.login']()}</ButtonLink>
-		<ButtonLink href={resolve('/about')} variant="ghost" size="lg" class="text-primary-foreground! hover:bg-primary-foreground/10! hover:text-primary-foreground!" data-testid="home-capabilities-about-link">
+		<ButtonLink href={resolve('/about')} variant="ghost" size="lg" class="text-primary-foreground! hover:bg-black/10! hover:text-primary-foreground!" data-testid="home-capabilities-about-link">
 			{m['capabilities.aboutTitle']()}
 		</ButtonLink>
 	</div>

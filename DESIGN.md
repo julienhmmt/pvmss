@@ -2,7 +2,7 @@
 name: PVMSS
 description: Proxmox VM Self-Service portal - warm, human infrastructure management
 colors:
-  primary: "oklch(56% 0.16 51deg)"
+  primary: "oklch(53% 0.155 51deg)"
   primary-solid: "oklch(56% 0.16 51deg)"
   primary-foreground: "oklch(98.5% 0.012 80deg)"
   primary-dark: "oklch(72% 0.17 51deg)"
@@ -133,29 +133,26 @@ surface** below).
 `primary-solid`, radial glow, masked dot grid, a line-art scene with slow
 packet / float / pulse motion) carries the product's threshold moments. Use it
 in full on screens a user meets before or outside the workspace: `/login`,
-`/admin/login`, `/setup`, error and 404 pages, and the public home's closing
-call to action. Elsewhere it appears only as a light echo
-(`CinematicBackdrop`: the same glow and dot grid toned down on a normal card,
-so every control keeps its usual tokens): the public home hero, every admin
-page header and every workspace page header (`PageHeader cinematic`: VMs,
-create, VM detail, activity, docs, search, account), the first-run empty
-state, and the provisioning card (`CinematicFlow`). The header card is compact
-(16px / 20px vertical padding). On the VM detail header a `CinematicLine`
-along the bottom edge follows the machine: a calm flow while it runs, a fast
-flow while it starts, stops or is provisioned, a flat faint line when it is
-off. The same line in fast mode tops loading skeletons (`TableSkeleton`, the
-VM detail skeleton). The `/vms/create` mode chooser is the one workspace-page
-exception (`ModeChooserBackdrop`): a line-art computer sends a request along a
-cable to a rack, the request disappears, and a small VM lights up in a slot.
-The story sits at 35% opacity behind the gate, uses no radial corner glow, and
-fades into the paper before the cards. It disappears as soon as the simple or
-detailed wizard opens. Otherwise the echo stays in the header band and loading
-states: never on tables, forms, cards inside a page or the other empty states.
-The shared motion classes live in `app.css` as `pv-cinematic-*`; the mode
-chooser owns its 11-second story timing. Motion stops under
-`prefers-reduced-motion` and under the footer's "Stop motion" link
-(`html[data-motion-off]`), which also skips scroll-in reveals. In both cases
-the moving request is hidden and the finished VM remains visible.
+`/admin/login`, `/setup`, error and 404 pages, and the public closing calls to
+action. The lighter echo (`CinematicBackdrop`: the same glow and dot grid
+toned down on a normal card, so every control keeps its usual tokens) belongs
+to the public pages only: the home hero and selected about cards. Workspace
+and admin page headers are bare, the VM detail header is bare, and the
+first-run empty state earns presence through structure rather than a glow.
+Two narrow motion echoes may still appear in the workspace: the provisioning
+card's `CinematicFlow`, and a fast `CinematicLine` at the top of loading
+skeletons (`TableSkeleton`, the VM detail skeleton). The `/vms/create` mode
+chooser is the one workspace-page exception (`ModeChooserBackdrop`): a
+line-art computer sends a request along a cable to a rack, the request
+disappears, and a small VM lights up in a slot. The story sits at 35% opacity
+behind the gate, uses no radial corner glow, and fades into the paper before
+the cards. It disappears as soon as the simple or detailed wizard opens.
+Otherwise the echo stays out of tables, forms, cards inside a page and the
+other empty states. The shared motion classes live in `app.css` as
+`pv-cinematic-*`; the mode chooser owns its 11-second story timing. Motion
+stops under `prefers-reduced-motion` and under the footer's "Stop motion"
+link (`html[data-motion-off]`), which also skips scroll-in reveals. In both
+cases the moving request is hidden and the finished VM remains visible.
 
 **Application direction (chosen concept: "Calm workspace"):** the signed-in app
 is a single, quiet workspace - a fixed sidebar, a sidebar that also holds search and notifications, and one
@@ -169,7 +166,7 @@ get a usable machine.
 **Key Characteristics:**
 
 - Warm paper background (#f7f6f4) with white card surfaces
-- Single orange accent (oklch 56% 0.16 51deg) used sparingly
+- Single orange accent family (51deg; 53% light accent, 56% solid fill) used sparingly
 - OKLCH color space for all semantic colors with soft background variants
 - Archivo Variable as the sole typeface (headings, body, labels, data)
 - 12px surface radius (0.75rem) with 6px control radius (0.375rem)
@@ -185,21 +182,28 @@ colors carry state, not decoration.
 
 ### Primary
 
-- **Blaze Orange** (`oklch(56% 0.16 51deg)`): the accent. Active nav state,
-  focus rings, links, tints (`bg-primary/10`), status dots, meters and chart
-  strokes. Used on <=10% of any screen. Deepened from
-  the original 66% lightness so accent text clears AA on the paper ground
-  (4.56:1); at 66% it sat at 3.09:1.
+- **Blaze Orange** (`oklch(53% 0.155 51deg)`): the light-theme accent. Links,
+  focus rings, status dots, meters and chart strokes. Used on <=10% of any
+  screen. Deepened from the original 66% lightness so accent text clears AA on
+  the paper ground (about 5.17:1) and on the public pages' translucent brand
+  accents; at 66% it sat at 3.09:1 on paper.
 - **Blaze Orange Solid** (`oklch(56% 0.16 51deg)`): the fill under a label -
-  primary buttons, active tabs, step badges. Deliberately _not_ the same token
-  as the accent, because the two roles want opposite things in dark mode: a fill
-  needs to be dark enough for a white label (>=4.5:1), an accent needs to be
-  light enough to read against a near-black ground. One token cannot be both, so
-  this one is fixed across themes and the accent moves instead.
+  primary buttons, the sidebar's current item, the Linux OS tile and other
+  action or identity chips. Active folder tabs deliberately do not use it.
+  Deliberately _not_ the same token as the accent, because the two roles want
+  opposite things in dark mode: a fill needs to be dark enough for a white
+  label (4.72:1, over the 4.5:1 AA floor), an accent needs to be light enough
+  to read against a near-black ground. One token cannot be both, so this one
+  is fixed across themes and the accent moves instead. Warm-white copy on the
+  fill is never alpha-reduced: even 90% opacity drops below AA for normal
+  text, so hierarchy on orange comes from size and weight, not transparency.
+  A translucent warm-white fill under that copy is the same failure in the
+  other direction because it lightens the orange ground; label-bearing chips
+  on orange stay outline-only or use a fill that keeps AA.
 - **Blaze Orange Dark** (`oklch(72% 0.17 51deg)`): the dark mode _accent_ only -
-  lifted for contrast against the dark ground (7.21:1). The solid fill stays
+  lifted for contrast against the dark ground (over 7:1). The solid fill stays
   `oklch(56% 0.16 51deg)` in dark mode, so a primary button is the same button
-  in both themes, still reading as a control at 3.59:1 against a dark card.
+  in both themes, still reading as a control at about 3.6:1 against a dark card.
 
 ### Neutral
 
@@ -209,12 +213,17 @@ colors carry state, not decoration.
   paper ground.
 - **Warm Muted** (#f1eeeb): Muted backgrounds, secondary surfaces, accent
   backgrounds, table header bands.
-- **Ink** (#1c1a19): Primary text. Near-black with warm undertone - never use
-  #000.
+- **Ink** (#1c1a19): Primary text (`--foreground`). Near-black with warm
+  undertone - never use #000.
+- **State Ink** (`--ink`): the selected-state fill used by badges and step
+  indicators, `oklch(25% 0.012 52deg)` with `oklch(95% 0.008 80deg)` text in
+  light mode. In dark mode the pair inverts: `oklch(88% 0.012 80deg)` with
+  `oklch(25% 0.012 52deg)` text. It is separate from `--foreground` because
+  the dark-mode fill must invert while body text does not.
 - **Muted Ink** (#5f5854): Secondary text, labels, hints.
 - **Subtle Ink** (#6b645f): Tertiary text, placeholders, metadata. Keeps a
   visible step below Muted Ink while still clearing AA on the paper ground
-  (4.57:1) - it carries real text, not just borders.
+  (5.38:1) - it carries real text, not just borders.
 - **Warm Border** (#e8e4e0): Borders, dividers, input borders. Subtle but
   visible. **Border Subtle** (#f1eeeb) is the hairline between table rows.
 
@@ -261,11 +270,15 @@ and the role decides the color - never the other way round:
 - **Warm neutral means everything else.** Hovers, muted fills, secondary
   surfaces, supporting backgrounds. When in doubt, neutral.
 
-**The Hue Discipline Rule.** Every orange in the app stays in the 51deg hue
-family. Pale versions of the brand orange have no role to fill - the retired
-44deg tints read as peach/salmon precisely because they were a different
-color, not a lighter orange. If a surface seems to need a pale orange fill,
-the real answer is almost always neutral or ink.
+**The Hue Discipline Rule.** Every brand orange in the app stays in the 51deg
+hue family. Inside the workspace, pale versions of the brand orange have no role
+to fill - the retired 44deg tints read as peach/salmon precisely because they
+were a different color, not a lighter orange. If a workspace surface seems to
+need a pale orange fill, the real answer is almost always neutral or ink. The
+public home/about illustrations and threshold pages may use translucent
+primary accents as part of the cinematic brand system; those accents are not
+a reusable workspace tint. User-picked tag colors are categorical data, not
+brand orange, and are exempt for the same reason semantic colors are.
 
 **The Warm Neutral Rule.** All neutrals are warm-tinted (hue 49-56deg in OKLCH).
 Never use pure gray, cool gray, or #000/#fff for surfaces or text.
@@ -341,8 +354,8 @@ chosen concept ("Calm workspace") fixes three structural decisions:
    for admins, the user dashboard for pool users.
 2. **The dashboard is the landing page.** A calm home - quick actions, the
    fleet's status breakdown, the allowance meter - never a metrics grid, no
-   hero tiles; the heading may use the light cinematic echo, never metrics. A
-   signed-in user lands there and acts; the machine list is one click away.
+   hero tiles; the heading stays bare. A signed-in user lands there and acts;
+   the machine list is one click away.
 3. **One roomy content column.** The page header (`PageHeader`) names the current
    location; below it, the content column holds one task at a time.
 
@@ -409,8 +422,9 @@ chosen concept ("Calm workspace") fixes three structural decisions:
 
 ### Navigation semantics
 
-- The active nav item uses `aria-current="page"` and the accent-soft background
-  with accent-text color.
+- The active nav item uses `aria-current="page"` and the solid orange
+  `--sidebar-accent` fill with the warm-white `--sidebar-accent-foreground`
+  label, icon and count. Non-selected hover stays warm neutral.
 - `create` and `detail` are not separate nav items - they are states of "My
   machines" and highlight that item.
 - Navigation is client-side; the page heading receives focus on screen change
@@ -538,11 +552,11 @@ visually-hidden radio input. This is the pattern for any "choose one of N
 prepared options" control.
 
 - **Rest:** 1px warm border, card surface, 6px radius.
-- **Selected:** accent border, accent-soft background, radio indicator fills
-  with accent and a check icon.
+- **Selected:** accent border, card surface, soft card shadow, radio indicator
+  fills with accent. No pale orange wash - the selection is structural.
 - **Focus:** `:focus-within` draws a 3px focus ring offset 3px (so keyboard
   focus on the hidden radio is visible on the card).
-- **Hover (not selected):** border darkens to faint.
+- **Hover (not selected):** border darkens toward the foreground.
 
 ### Cards / Containers
 
@@ -556,8 +570,8 @@ prepared options" control.
 ### Navigation
 
 - **Sidebar:** 236px fixed width, white background, sticky. Nav items:
-  rounded-lg, px-3 py-1.5, text-sm font-medium. Active: sidebar-accent
-  background + aria-current. Admin groups: collapsible with chevron rotation.
+  rounded-lg, px-3 py-1.5, text-sm font-medium. Active: solid sidebar-accent
+  fill + aria-current. Admin groups: collapsible with chevron rotation.
 - **Header:** Sticky, 3.5rem height, translucent. Contains: menu button
   (mobile), docs link, activity button with badge, language switcher, theme
   toggle.
@@ -762,15 +776,16 @@ The signed-in landing page. A calm home, not a metrics grid: what the user can
 do, what their machines are doing, and how much allowance is left.
 
 **Heading:** title "Dashboard", description "Your machines and allowance at a
-glance.", a refresh action at the top-right. The heading uses `PageHeader
-cinematic`.
+glance.", a refresh action at the top-right. The heading is a bare
+`PageHeader`.
 
 **Body, in priority order:**
 
-1. **Quick actions** - two cards: "Create a machine" (accent-tinted, links to
-   the create form) and the allowance card (used/allowed with the segmented
-   meter; unlimited pools read "Unlimited machines"; a full allowance embeds
-   the quota-request panel so the next step is in place).
+1. **Quick actions** - two cards: "Create a machine" (card surface with an
+   accent border, linking to the create form) and the allowance card
+   (used/allowed with the segmented meter; unlimited pools read "Unlimited
+   machines"; a full allowance embeds the quota-request panel so the next step
+   is in place).
 2. **Fleet status** - one card for the whole fleet: a summary strip (running /
    paused / stopped counts, each a link to the machine list pre-filtered by
    that status, plus "View all machines"), then the machine rows - powered-on
@@ -792,7 +807,7 @@ A readable list, not a metrics grid.
 
 **Heading:** eyebrow "YOUR WORKSPACE", title "My machines", description "A place
 for your projects. Everything you need, nothing you don't." Primary action:
-"Create a machine" (orange, plus icon). The heading uses `PageHeader cinematic`.
+"Create a machine" (orange, plus icon). The heading is a bare `PageHeader`.
 
 **Body, in priority order:**
 
@@ -876,7 +891,7 @@ and the controls):
 1. **01 - Choose your starting point** - offering options as full-width radio
    cards. Each card: OS mark, title + edition, an optional "Good first choice"
    badge (Ubuntu only), a one-line description, and a radio indicator that fills
-   with a check when selected. A field note below: "Includes SSH and
+   with accent when selected. A field note below: "Includes SSH and
    browser-console support. Network and storage are preconfigured."
 2. **02 - Give it room to work** - size options as a 3-column grid of radio
    cards (Small / Standard / Large). Each card: name, radio indicator, a
@@ -929,9 +944,11 @@ and the controls):
 **Connection-first.** The page answers "is it ready, and how do I connect?"
 before anything else.
 
-**Heading:** back link "My machines". A detail identity row: large OS mark,
-`<h1>` machine name (click to rename), and an identity line (size · `VM {id}`
-in mono · cluster). At the right: a status pill, the lock badge, the
+**Heading:** back link "My machines". The header sits bare on the warm paper
+background - no card, borderless except for the hairline below it, and no
+cinematic glow. A detail identity row carries the large OS mark, `<h1>`
+machine name (click to rename), and an identity line (size · `VM {id}` in
+mono · cluster). At the right: a status pill, the lock badge, the
 state-appropriate primary power action - "Shut down" (secondary, running) or
 "Start machine" (primary, stopped) - and one overflow menu holding every other
 applicable power action (forceful ones confirm first), "Duplicate" and a
@@ -958,12 +975,10 @@ errors and the sr-only status line render once, below the header.
   Connection options will appear once it is running." / "Waiting for a graceful
   shutdown. Your files will be kept."
 
-**Tabs** (folder-style: the active tab merges into the panel below, signed
-by an orange top edge; flat - one
-panel per tab, deep
-links via `?tab=`, the default Overview omits it; legacy
-`?tab=configuration&sub=X` and `?tab=connect` URLs still land on the right
-panel):
+**Tabs** (folder-style: the active tab merges into the panel below, signed by
+an orange top edge; flat - one panel per tab, deep links via `?tab=`, the
+default Overview omits it; legacy `?tab=configuration&sub=X` and
+`?tab=connect` URLs still land on the right panel):
 
 1. **Overview** (default) - a two-column layout at ≥1024px: main column
    (fluid) + a ~300px details rail; it stacks on mobile.

@@ -39,7 +39,7 @@
 			<div class="relative w-full max-w-64 md:w-auto md:flex-1">
 				<div class="rounded-2xl bg-primary-solid p-6 text-center text-primary-foreground shadow-[0_0_0_8px] shadow-primary/15">
 					<p class="text-lg font-semibold tracking-tight">{m['about.architecture.server']()}</p>
-					<p class="mt-1 text-sm text-primary-foreground/80">{m['about.architecture.serverDetail']()}</p>
+					<p class="mt-1 text-sm text-primary-foreground">{m['about.architecture.serverDetail']()}</p>
 				</div>
 			</div>
 			{@render connector('1.4s')}

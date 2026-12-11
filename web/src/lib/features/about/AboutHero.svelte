@@ -32,9 +32,9 @@
 			<h1 id="page-heading" tabindex="-1" class="max-w-[12ch] text-4xl leading-[1.02] font-semibold tracking-[-0.05em] text-balance focus:outline-none sm:text-6xl">
 				{m['about.hero.title']()}
 			</h1>
-			<p class="mt-6 max-w-[46ch] text-base leading-7 text-primary-foreground/85">{m['about.hero.lead']()}</p>
+			<p class="mt-6 max-w-[46ch] text-base leading-7 text-primary-foreground">{m['about.hero.lead']()}</p>
 			<div class="mt-8 flex flex-wrap items-center gap-2 text-xs">
-				<span class="inline-flex items-center gap-2 rounded-full border border-primary-foreground/25 bg-primary-foreground/10 px-3 py-1.5" data-testid="about-whoami">
+				<span class="inline-flex items-center gap-2 rounded-full border border-primary-foreground/25 px-3 py-1.5" data-testid="about-whoami">
 					<span class="pv-cinematic-dot h-1.5 w-1.5 rounded-full bg-current" aria-hidden="true"></span>{whoami}
 				</span>
 				{#if version}
@@ -65,6 +65,7 @@
 				<!-- PVMSS core, rings breathing. -->
 				<circle class="about-ring" cx="280" cy="150" r="58" stroke="currentColor" stroke-opacity="0.25" />
 				<circle class="about-ring" style:animation-delay="1.3s" cx="280" cy="150" r="58" stroke="currentColor" stroke-opacity="0.25" />
+				<!-- Dark warm-neutral illustration fill, not a reusable orange tint. -->
 				<rect x="240" y="110" width="80" height="80" rx="20" fill="oklch(30% 0.07 48deg / 0.22)" stroke="currentColor" stroke-opacity="0.7" />
 				<path d="M262 136h36M262 150h36M262 164h36" stroke="currentColor" stroke-linecap="round" stroke-width="4" />
 
@@ -82,7 +83,7 @@
 			</svg>
 		</div>
 	</div>
-	<p class="border-t border-primary-foreground/15 px-6 py-5 text-sm leading-6 text-primary-foreground/80 sm:px-12">{m['capabilities.page.introduction']()}</p>
+	<p class="border-t border-primary-foreground/15 px-6 py-5 text-sm leading-6 text-primary-foreground sm:px-12">{m['capabilities.page.introduction']()}</p>
 </header>
 
 <style>

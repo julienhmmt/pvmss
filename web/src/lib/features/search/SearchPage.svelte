@@ -424,8 +424,9 @@
 	}
 	mark {
 		border-radius: 2px;
-		background: color-mix(in oklab, var(--primary) 15%, transparent);
-		color: inherit;
+		/* A match is state, not an orange action: ink stays legible in both themes. */
+		background: var(--ink);
+		color: var(--ink-foreground);
 		padding: 0 1px;
 	}
 </style>

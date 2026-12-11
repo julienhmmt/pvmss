@@ -40,7 +40,7 @@
 			<WarningIcon class="h-16 w-16" />
 			<div>
 				<h2 class="text-3xl font-semibold leading-tight tracking-tight">{m['auth.warningBrandTitle']()}</h2>
-				<p class="mt-3 text-sm text-primary-foreground/80">{m['auth.warningBrandDescription']()}</p>
+				<p class="mt-3 text-sm text-primary-foreground">{m['auth.warningBrandDescription']()}</p>
 			</div>
 		</div>
 	{:else if isAuth}
@@ -49,7 +49,7 @@
 				<h2 class="max-w-[13ch] text-3xl font-semibold leading-[1.04] tracking-[-0.045em] sm:text-4xl xl:text-5xl">
 					{copy.tagline}
 				</h2>
-				<p class="mt-5 max-w-[44ch] text-sm leading-6 text-primary-foreground/80">
+				<p class="mt-5 max-w-[44ch] text-sm leading-6 text-primary-foreground">
 					{copy.description}
 				</p>
 			</div>
@@ -73,6 +73,7 @@
 					</g>
 
 					<g>
+						<!-- Dark warm-neutral illustration fill, not a reusable orange tint. -->
 						<rect x="456" y="51" width="156" height="140" rx="10" fill="oklch(30% 0.07 48deg / 0.18)" stroke="currentColor" stroke-opacity="0.5" />
 						<path d="M456 79H612" stroke="currentColor" stroke-opacity="0.35" />
 						<circle cx="475" cy="65" r="3" fill="currentColor" fill-opacity="0.45" />
@@ -87,14 +88,14 @@
 				</svg>
 			</div>
 		</div>
-		<div class="relative hidden items-center gap-3 text-xs text-primary-foreground/75 sm:flex">
+		<div class="relative hidden items-center gap-3 text-xs text-primary-foreground sm:flex">
 			<span class="pv-cinematic-dot h-1.5 w-1.5 shrink-0 rounded-full bg-current" aria-hidden="true"></span>
 			<p>{copy.footnote}</p>
 		</div>
 	{:else}
 		<div class="relative my-auto py-10 lg:py-8">
 			<h2 class="max-w-[13ch] text-3xl font-semibold leading-[1.04] tracking-[-0.045em] sm:text-4xl xl:text-5xl">{m['error.brandTagline']()}</h2>
-			<p class="mt-5 max-w-[44ch] text-sm leading-6 text-primary-foreground/80">{m['error.brandDescription']()}</p>
+			<p class="mt-5 max-w-[44ch] text-sm leading-6 text-primary-foreground">{m['error.brandDescription']()}</p>
 
 			<!-- The login scene's flow line, broken: the request never reaches the machine. -->
 			<div class="mt-8 hidden w-full max-w-[38rem] lg:block" aria-hidden="true" data-testid="error-scene">
@@ -104,6 +105,7 @@
 					<path d="M352 70H420C450 70 450 66 476 66" stroke="currentColor" stroke-opacity="0.3" stroke-dasharray="3 12" stroke-width="2" />
 					<path d="M314 58L338 82M338 58L314 82" stroke="currentColor" stroke-linecap="round" stroke-width="2" />
 					<g class="pv-cinematic-float">
+						<!-- Dark warm-neutral illustration fill, not a reusable orange tint. -->
 						<rect x="456" y="20" width="156" height="92" rx="10" fill="oklch(30% 0.07 48deg / 0.18)" stroke="currentColor" stroke-opacity="0.3" stroke-dasharray="4 6" />
 						<path d="M480 52H565M480 66H542M480 80H520" stroke="currentColor" stroke-linecap="round" stroke-opacity="0.22" stroke-width="2" />
 					</g>

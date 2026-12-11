@@ -12,7 +12,7 @@
 </script>
 
 <div class="rounded-xl border border-border bg-card p-6 text-card-foreground">
-	<div class="mb-3 inline-flex rounded-xl bg-primary/10 p-2.5 text-primary">
+	<div class="mb-3 inline-flex rounded-xl bg-muted p-2.5 text-muted-foreground">
 		{@render icon()}
 	</div>
 	<svelte:element this={headingLevel} class="text-base font-semibold tracking-tight">

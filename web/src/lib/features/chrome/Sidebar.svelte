@@ -6,7 +6,9 @@
 	 * preferences and an account link. Admins keep their Search / About items
 	 * and the collapsible admin groups (Overview holds their Dashboard); they have no personal
 	 * pool, so no machines, activity or account link. Active nav uses
-	 * aria-current="page" + tint fill.
+	 * aria-current="page" + the solid orange fill. Chips and the account
+	 * avatar on that fill stay transparent with an outline: a translucent
+	 * white wash would drop their white-on-orange contrast below AA.
 	 *
 	 * Below 900px the same markup becomes a drawer (T035): the parent layout
 	 * mounts it inside a Dialog-style overlay driven by ChromeState.sidebarOpen.
@@ -297,7 +299,7 @@
 							{#if count !== null && count > 0}
 								<span
 									class="min-w-5 rounded-full px-1.5 text-center font-mono text-2xs tabular-nums max-[369px]:hidden {active
-										? 'bg-sidebar-accent-foreground/20 text-sidebar-accent-foreground'
+										? 'border border-sidebar-accent-foreground/40 text-sidebar-accent-foreground'
 										: item.countAccent
 											? 'bg-primary-solid text-primary-foreground'
 											: 'bg-muted text-muted-foreground'}"
@@ -448,7 +450,7 @@
 											{#if item.href === quotaRequestsHref && pendingQuotaCount > 0}
 												<span
 													class="min-w-5 rounded-full px-1.5 text-center font-mono text-2xs tabular-nums {active
-												? 'bg-sidebar-accent-foreground/20 text-sidebar-accent-foreground'
+												? 'border border-sidebar-accent-foreground/40 text-sidebar-accent-foreground'
 												: 'bg-primary-solid text-primary-foreground'}"
 													aria-label={m['admin.dashboard.alert.quotaRequestsPending']({ count: pendingQuotaCount })}
 													data-testid="sidebar-quota-count"
@@ -518,13 +520,13 @@
 					data-testid="sidebar-account-link"
 				>
 					<span class="flex h-8 w-8 shrink-0 items-center justify-center rounded-full text-xs font-semibold {accountActive
-						? 'bg-sidebar-accent-foreground/20 text-sidebar-accent-foreground'
+						? 'border border-sidebar-accent-foreground/40 text-sidebar-accent-foreground'
 						: 'bg-muted text-muted-foreground'}" aria-hidden="true">
 						{initials}
 					</span>
 					<span class="flex min-w-0 flex-1 flex-col">
 						<span class="truncate text-sm font-medium leading-tight {accountActive ? 'text-sidebar-accent-foreground' : 'text-foreground'}">{session.principal.displayName || session.principal.username}</span>
-						<span class="truncate text-xs {accountActive ? 'text-sidebar-accent-foreground/80' : 'text-muted-foreground'}">
+						<span class="truncate text-xs {accountActive ? 'text-sidebar-accent-foreground' : 'text-muted-foreground'}">
 							{session.isAdmin ? m['chrome.sidebar.adminLabel']() : m['chrome.sidebar.accountLabel']()}
 						</span>
 					</span>
