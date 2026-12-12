@@ -219,7 +219,7 @@ func (h *AdminPools) ServeDetail(w http.ResponseWriter, r *http.Request) {
 		CreatedAt: detail.CreatedAt,
 		Quota:     poolQuotaDTO{Used: quota.Used, Allowed: quota.Allowed},
 		VMs:       poolMembers(detail.Members),
-		Activity:  h.poolActivity(r, clusterName, name),
+		Activity:  h.poolActivity(r, clusterName, name, detail.Username),
 	})
 }
 
@@ -227,17 +227,17 @@ func (h *AdminPools) ServeDetail(w http.ResponseWriter, r *http.Request) {
 // page; the full audit view lives on /admin/settings.
 const poolActivityLimit = 10
 
-// poolActivity merges the pool user's own actions (actor "<pool>@pve") with
+// poolActivity merges the pool user's own actions (including SSO) with
 // admin actions targeting the pool into one most-recent-first feed. Query
 // failures degrade to whatever the other query returned - activity is
 // informational and must not fail the detail page.
-func (h *AdminPools) poolActivity(r *http.Request, clusterName, name string) []auditEntryDTO {
+func (h *AdminPools) poolActivity(r *http.Request, clusterName, name, username string) []auditEntryDTO {
 	entries := map[int64]store.AuditEntry{}
 	if h.store == nil {
 		return []auditEntryDTO{}
 	}
 	for _, filter := range []store.AuditFilter{
-		{Cluster: clusterName, Actor: name + "@pve", Page: 1, PageSize: poolActivityLimit},
+		{Cluster: clusterName, Actor: username, Page: 1, PageSize: poolActivityLimit},
 		{TargetType: "pool", TargetID: name, Page: 1, PageSize: poolActivityLimit},
 	} {
 		page, err := h.store.ListAuditLog(r.Context(), filter)

@@ -732,3 +732,27 @@ func TestAdminPools_DeleteRefreshesOnlySelectedCluster(t *testing.T) {
 		t.Errorf("secondary projection still has %d pool members", len(members))
 	}
 }
+
+//nolint:paralleltest // serial: shared fake fixtures
+func TestAdminPools_DetailSSOActivity(t *testing.T) {
+	handler, authHandler, st := newAdminPoolsHandlerWithStore(t)
+	const owner = "activity@oidc"
+	name, err := pools.EnsureForSSO(t.Context(), cluster.Fake{}, st, auditTestCluster, owner)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := st.RecordAction(t.Context(), owner, auditTestCluster, 101, "vm.start"); err != nil {
+		t.Fatal(err)
+	}
+
+	rec := adminPoolsRequest(t, handler.ServeDetail, http.MethodGet, "/api/v1/admin/pools/"+name+"?cluster=default", adminCookie(t, authHandler), "")
+	var detail adminPoolDetail
+	if err := json.Unmarshal(rec.Body.Bytes(), &detail); err != nil {
+		t.Fatal(err)
+	}
+	if !slices.ContainsFunc(detail.Activity, func(entry adminPoolActivityEntry) bool {
+		return entry.Actor == owner && entry.Action == "vm.start"
+	}) {
+		t.Fatalf("missing SSO activity: %s", rec.Body.String())
+	}
+}
