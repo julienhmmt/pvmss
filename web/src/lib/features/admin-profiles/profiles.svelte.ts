@@ -372,8 +372,8 @@ export class AdminProfilesStore {
 			const outcomes = await post<ProfileImportOutcome[]>('/api/v1/admin/profiles/import', {
 				clusters,
 				overwrite,
-				profiles: profiles.map(({ label, sockets, cpuCores, memoryMB, diskGB, bus, enabled, description }) => ({
-					label, sockets, cpuCores, memoryMB, diskGB, bus, enabled, description
+				profiles: profiles.map(({ id, label, sockets, cpuCores, memoryMB, diskGB, bus, enabled, description }) => ({
+					id, label, sockets, cpuCores, memoryMB, diskGB, bus, enabled, description
 				}))
 			});
 			await this.load();

@@ -182,6 +182,22 @@ describe('profile export file', () => {
 		expect(parseProfileExport(buildProfileExport([p]))).toEqual([p]);
 	});
 
+	it('preserves the original id when overwriting a renamed profile from an export', async ({ onTestFinished }) => {
+		const { parseProfileExport } = await import('./profiles.svelte');
+		const store = new AdminProfilesStore();
+		const renamed = { ...testProfiles[0]!, label: 'Web server' };
+		store.profiles = [renamed];
+		const profiles = parseProfileExport(store.exportContent());
+		const fetchMock = vi.fn().mockImplementation(() => Promise.resolve(Response.json([])));
+		vi.stubGlobal('fetch', fetchMock);
+		onTestFinished(() => { vi.unstubAllGlobals(); });
+
+		await store.importProfiles(['secondary'], true, profiles);
+
+		const init = fetchMock.mock.calls[0]![1] as RequestInit;
+		expect(JSON.parse(init.body as string)).toEqual({ clusters: ['secondary'], overwrite: true, profiles: [renamed] });
+	});
+
 	it('rejects a file that is not a profile export', async () => {
 		const { parseProfileExport } = await import('./profiles.svelte');
 		expect(() => parseProfileExport('{"kind":"other","version":1,"profiles":[]}')).toThrow();
