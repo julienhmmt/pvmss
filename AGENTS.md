@@ -116,7 +116,7 @@ Go REST API over the Proxmox API + SQLite. Module `pvmss/server`, Go 1.27.
 Stdlib `net/http` + `log/slog`; deps in `server/go.mod`. Do not add another
 logging or metrics library.
 
-Binaries under `server/cmd/`: `pvmss` (the HTTP server) and `pvmss-checklist` (checklist CLI).
+The HTTP server entry point is `server/cmd/pvmss/`.
 
 Packages under `server/internal/`:
 
@@ -131,14 +131,13 @@ Packages under `server/internal/`:
 | `policy/`      | Limits, quotas, authorization policy                            |
 | `pools/`       | Proxmox pool handling                                           |
 | `adoption/`    | `/admin/recovery` assistant: scan + adopt leftover pools/tags   |
-| `checklist/`   | Operational checklist walkthroughs                              |
 | `auth/`        | Sessions, password hashing, admin auth                          |
 | `docs/`        | `docs/seed/` - embedded in-app doc pages seeded at startup      |
 | `cloudinit/`   | Slug helpers (the SSH-key surface was deleted)                  |
 | `config/`      | Env-based configuration, validation, slog logger, redaction     |
 | `telemetry/`   | OTel tracing and metrics, Prometheus `/metrics`                 |
 | `logctx/`      | Request-scoped log attributes (requestId, user, span IDs)       |
-| `testfixture/` | Shared hermetic test fixtures (demo catalog, checklist data)    |
+| `testfixture/` | Shared hermetic demo catalog fixtures                           |
 
 Cloud-init authoring was removed 2026-10-31. Kept on purpose: read-only
 `GET …/cloudinit` (the VM page reads the SSH user from live config). The

@@ -1,3 +1,4 @@
+// Package testfixture provides hermetic test fixtures shared across packages.
 package testfixture
 
 import (
