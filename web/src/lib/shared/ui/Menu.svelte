@@ -109,21 +109,24 @@
 	// blurred header) would otherwise become the fixed popup's containing block.
 	function portal(node: HTMLElement): () => void {
 		document.body.appendChild(node);
-		return () => node.remove();
+		const dismiss = () => close(false);
+		window.addEventListener('pointerdown', handleOutsidePointer);
+		window.addEventListener('resize', dismiss);
+		window.addEventListener('scroll', dismiss, true);
+		return () => {
+			window.removeEventListener('pointerdown', handleOutsidePointer);
+			window.removeEventListener('resize', dismiss);
+			window.removeEventListener('scroll', dismiss, true);
+			node.remove();
+		};
 	}
 
 	function handleOutsidePointer(event: PointerEvent): void {
 		const target = event.target as Node;
-		if (!open || menuEl?.contains(target) || triggerEl?.contains(target)) return;
+		if (menuEl?.contains(target) || triggerEl?.contains(target)) return;
 		close(false);
 	}
 </script>
-
-<svelte:window
-	onpointerdown={handleOutsidePointer}
-	onresize={() => close(false)}
-	onscrollcapture={() => close(false)}
-/>
 
 <button
 	bind:this={triggerEl}

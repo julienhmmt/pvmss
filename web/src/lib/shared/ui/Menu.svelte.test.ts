@@ -20,6 +20,52 @@ describe('Menu', () => {
 		trigger().click();
 	}
 
+	it('listens for dismissal only while open and cleans up on unmount', async () => {
+		const add = vi.spyOn(window, 'addEventListener');
+		const remove = vi.spyOn(window, 'removeEventListener');
+		const events = ['pointerdown', 'resize', 'scroll'];
+		const active = () => events.map((event) =>
+			add.mock.calls.filter(([name]) => name === event).length - remove.mock.calls.filter(([name]) => name === event).length
+		);
+		try {
+			mounted = mount(Menu, { target: document.body, props: { label: 'More', testId: 'm', items: [] } });
+			await tick();
+			expect(active()).toEqual([0, 0, 0]);
+			open();
+			await tick();
+			expect(active()).toEqual([1, 1, 1]);
+			trigger().click();
+			await tick();
+			expect(active()).toEqual([0, 0, 0]);
+			open();
+			await tick();
+			await unmount(mounted);
+			mounted = undefined;
+			expect(active()).toEqual([0, 0, 0]);
+			expect(menu()).toBeNull();
+		} finally {
+			add.mockRestore();
+			remove.mockRestore();
+		}
+	});
+
+	it.each(['pointerdown', 'resize', 'scroll'])('dismisses the menu on outside %s', async (event) => {
+		mounted = mount(Menu, {
+			target: document.body,
+			props: { label: 'More', testId: 'm', items: [{ label: 'Rename', onclick: () => {} }] }
+		});
+		open();
+		await tick();
+		items()[0]!.dispatchEvent(new PointerEvent('pointerdown', { bubbles: true }));
+		await tick();
+		expect(trigger().getAttribute('aria-expanded')).toBe('true');
+		if (event === 'resize') window.dispatchEvent(new Event('resize'));
+		else if (event === 'scroll') document.body.dispatchEvent(new Event('scroll'));
+		else document.body.dispatchEvent(new PointerEvent('pointerdown', { bubbles: true }));
+		await tick();
+		expect(menu()).toBeNull();
+	});
+
 	it('opens on the trigger and lists its items', async () => {
 		mounted = mount(Menu as unknown as Component, {
 			target: document.body,
