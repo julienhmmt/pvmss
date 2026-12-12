@@ -632,35 +632,43 @@ func TestConfirmImport_RestoresLaterConfigTables(t *testing.T) {
 
 func TestConfirmImport_ConcurrentRetryCommitsOnce(t *testing.T) {
 	t.Parallel()
+
 	st := newImportStore(t)
 	path := filepath.Join(t.TempDir(), "retry.db")
 	buildCraftedDB(t, path, map[string][]string{tblCatalogNodes: {`('default','retry',1)`}})
+
 	token := st.Staging().Stage(path, store.ImportPreview{Tables: []store.TablePreview{{Name: tblCatalogNodes, RowCount: 1}}})
 
 	ctx, cancel := context.WithCancel(t.Context())
 	cancel()
+
 	if _, err := st.ConfirmImport(ctx, token); !errors.Is(err, context.Canceled) {
 		t.Fatalf("canceled confirmation: %v", err)
 	}
 
 	start := make(chan struct{})
 	results := make(chan error, 2)
+
 	for range 2 {
 		go func() {
 			<-start
+
 			_, err := st.ConfirmImport(t.Context(), token)
 			results <- err
 		}()
 	}
+
 	close(start)
 
 	first, second := <-results, <-results
 	if first != nil {
 		first, second = second, first
 	}
+
 	if first != nil || !store.IsNotFound(second) {
 		t.Fatalf("want one successful retry and one missing token, got %v and %v", first, second)
 	}
+
 	if _, err := os.Stat(path); !errors.Is(err, os.ErrNotExist) {
 		t.Errorf("staged file after commit: %v", err)
 	}

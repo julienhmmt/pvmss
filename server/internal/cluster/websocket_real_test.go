@@ -407,6 +407,7 @@ func TestVNCDESKey(t *testing.T) {
 
 func TestConsoleTicketsCloseOneShotConnections(t *testing.T) {
 	t.Parallel()
+
 	closed := make(chan struct{}, 2)
 	server := httptest.NewUnstartedServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
 		_, _ = io.WriteString(w, `{"data":{"ticket":"`+testTicket+`","port":"5903"}}`)
@@ -423,11 +424,13 @@ func TestConsoleTicketsCloseOneShotConnections(t *testing.T) {
 	if _, err := p.GetVNCTicket(t.Context(), "cluster-a", testVMID, testNodeName); err != nil {
 		t.Fatal(err)
 	}
+
 	if _, err := p.GetTermProxy(t.Context(), "cluster-a", testVMID, testNodeName); err != nil {
 		t.Fatal(err)
 	}
 
 	timeout := time.After(2 * time.Second)
+
 	for range 2 {
 		select {
 		case <-closed:
