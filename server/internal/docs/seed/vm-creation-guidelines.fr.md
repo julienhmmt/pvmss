@@ -23,6 +23,9 @@ dans la liste des VM et le journal d'activité.
 
 ## Ressources
 
+- Un clone conserve le processeur et la mémoire du modèle sauf si vous
+  choisissez un profil ou précisez ces ressources. Vous pouvez agrandir le
+  disque de démarrage, mais pas le réduire.
 - Partez d'un **profil** quand l'un d'eux correspond à votre besoin ; les
   profils encodent les combinaisons CPU/mémoire/disque approuvées.
 - Les valeurs personnalisées sont bornées par la politique du cluster : une

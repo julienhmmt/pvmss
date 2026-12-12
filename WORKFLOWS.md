@@ -140,6 +140,12 @@ This is the core of the product.
 
 ### Create a VM
 
+A template clone inherits CPU and memory when you leave hardware unchanged.
+Selecting a profile applies its CPU and memory settings. The boot disk can
+grow but cannot shrink. When SCSI is full, an extra disk defaults to another
+available bus. Windows installations use SATA and stop offering extra disks
+when its slots are full.
+
 PVMSS adds no SSH key or password: a template
 clone keeps the sign-in built into its Proxmox template, and an ISO install
 gets the account the user creates during installation (README, "VM templates
@@ -506,6 +512,14 @@ The riskier admin workflows get the full template.
 | **States**      | A file that is not the expected kind/version, or that misses a field, is refused in the browser before any request ("not a PVMSS policy export"). Import disables submit until a file and a target are chosen. After a successful import the page reloads the values it just wrote; a failed request shows the server message in the dialog.                                                                                                                                                                                                                                                          |
 | **Safety nets** | Admin-only routes behind the admin guard and CSRF. Every field is required, so a hand-edited file cannot silently uncap a dimension (400 `invalid_request`); the server re-validates ranges, the VMID rule and the node rules (cap >= current usage, cap <= physical) and reports refusals per row instead of stopping. Node caps are never created, only matched: an unknown node is reported `not_found`, and a node that already has caps is skipped unless overwrite is ticked. Each import writes one audit row (`admin.policy.import`, `admin.policy.nodes.import`) with the per-result counts. |
 
+### Edit and preview documentation
+
+Open **Documentation** under Administration and select the article and language.
+The server derives the page ID from the original title. Renaming a page keeps
+its URL. **Save & View** opens the saved language. If saving fails, the
+editor keeps the draft and shows the error beside the save controls. Retry
+after correcting the problem.
+
 ### Reorder documentation pages
 
 | Field           | Content                                                                                                                                                                                                                     |
@@ -528,7 +542,7 @@ The riskier admin workflows get the full template.
 | **API**         | `GET /api/v1/admin/db/export`; `POST /api/v1/admin/db/import` → `POST /api/v1/admin/db/import/confirm`                                            |
 | **Steps**       | 1. Export downloads the current SQLite state. 2. Import uploads a candidate and returns a preview. 3. A second, explicit confirm call applies it. |
 | **States**      | Preview between upload and apply                                                                                                                  |
-| **Safety nets** | Two-phase import - nothing is written until the confirm call. This is the most destructive action in the app.                                     |
+| **Safety nets** | Review the preview before confirming. Only one confirmation can apply a staged upload. After a rollback, retry before the original expiry or upload again.                                     |
 
 `GET /api/v1/public/version` is deliberately outside the admin guard so the
 version is readable without an account.

@@ -22,6 +22,8 @@ activity log than `vm1`.
 
 ## Resources
 
+- A template clone inherits CPU and memory unless you select a profile or
+  specify those resources. You can grow the boot disk but cannot shrink it.
 - Start from a **profile** when one fits your workload; profiles encode the
   approved CPU, memory, and disk combinations and keep the catalog consistent.
 - Custom values are clamped by the cluster policy: requests above the per-user

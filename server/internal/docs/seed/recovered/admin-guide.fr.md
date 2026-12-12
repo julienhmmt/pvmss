@@ -167,7 +167,14 @@ Le **tag VLAN d'isolation** de la politique applique un VLAN à chaque NIC cré�
 - un pool Proxmox dédié à cet utilisateur,
 - une ACL liant l'utilisateur au rôle partagé `PVMSSUser` sur ce pool.
 
-Vous saisissez un nom court (1 à 32 caractères alphanumériques minuscules avec tirets internes) ; PVMSS le préfixe en `pvmss-`, donc le pool Proxmox est `pvmss-<nom>` et l'utilisateur `pvmss-<nom>@pve`. Le mot de passe de connexion est généré, affiché une seule fois dans la réponse de création, et jamais stocké - communiquez-le à l'utilisateur de façon sécurisée. Un mot de passe perdu ou compromis se remplace depuis la page de détail de l'utilisateur (`/admin/pools/<nom>`) : généré par défaut ou saisi à la main, affiché une seule fois ; il déconnecte toutes les sessions ouvertes de l'utilisateur et recrée l'utilisateur Proxmox et son ACL s'ils ont été supprimés hors de PVMSS. Les utilisateurs ne voient que les VM de leur propre pool. Supprimer un pool supprime aussi l'utilisateur et l'ACL Proxmox ; les pools non créés par PVMSS sont refusés.
+Vous saisissez un nom court (1 à 32 caractères alphanumériques minuscules avec tirets internes) ; PVMSS le préfixe en `pvmss-`, donc le pool Proxmox est `pvmss-<nom>` et l'utilisateur `pvmss-<nom>@pve`. Le mot de passe de connexion est généré, affiché une seule fois dans la réponse de création, et jamais stocké - communiquez-le à l'utilisateur de façon sécurisée. Un mot de passe perdu ou compromis se remplace depuis la page de détail de l'utilisateur (`/admin/pools/<nom>`) : généré par défaut ou saisi à la main, affiché une seule fois ; il déconnecte toutes les sessions ouvertes de l'utilisateur et recrée l'utilisateur Proxmox et son ACL s'ils ont été supprimés hors de PVMSS. Les utilisateurs ne voient que les VM de leur propre pool.
+
+**Supprimer un pool géré supprime aussi les VM qu’il contient.** Vérifiez le
+cluster et la liste des VM avant de confirmer. PVMSS arrête et supprime les VM
+avant de retirer le pool. Il ferme les sessions du propriétaire sur le portail
+et conserve le compte SSO externe. Si PVMSS a créé le compte Proxmox associé
+au pool, il tente aussi de le supprimer. PVMSS refuse de supprimer les pools
+non gérés.
 
 ## Politique (limites)
 

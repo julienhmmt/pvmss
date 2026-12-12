@@ -1,5 +1,30 @@
 # Changelog
 
+## Unreleased changes since the v1.0.0 tag
+
+### Portal and VM management
+
+- Switching clusters discards late results from the previous selection.
+  Template lists hide disabled nodes, and tag counts use the selected cluster.
+- Template clones apply the selected profile's CPU and memory. Disk growth
+  checks node limits and available storage. Additional disks use a bus with
+  free slots.
+- A failed session check offers a retry on protected pages. Rejected form
+  submissions no longer trigger a full-page reload or an automatic retry.
+- Live VM status clears completed locks. Profile refreshes keep notifications,
+  and keyboard navigation follows the visible command palette order.
+
+### Administration
+
+- Deleting a managed SSO pool ends its owner's portal sessions and keeps
+  the external account. Pool activity uses the registered owner's identity.
+- Profile imports preserve IDs after a rename. Documentation edits retain
+  drafts on failure, and the audit log records successful page changes.
+- A staged database import can be confirmed only once successfully.
+  Shutdown gives background tasks up to five seconds to finish.
+- Removed the development-only `pvmss-checklist` command. The dashboard
+  onboarding checklist and the recovery assistant remain available.
+
 ## 1.0.0 (unreleased)
 
 PVMSS now runs a Go REST API and a SvelteKit portal. The rewrite developed

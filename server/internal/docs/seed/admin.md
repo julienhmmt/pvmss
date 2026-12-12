@@ -89,6 +89,10 @@ Built-in pages (like this one) are marked **system** and cannot be deleted,
 but their content may be edited. Each page has an audience of `user` (public)
 or `admin` (admin-only).
 
+The original title determines the page ID. Editing the title keeps the same
+URL. **Save & View** opens the language you edited. If saving fails, your
+draft stays in the editor. The audit log records successful changes.
+
 ## System
 
 The **App info** page shows the running version, environment, and cluster

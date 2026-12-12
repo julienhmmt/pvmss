@@ -91,6 +91,16 @@ back and can reset or recreate the locked-out account. Generate a hash with
 `htpasswd -bnBC 10 "" "StrongPassword" | tr -d ':\n'` (escape every `$` as
 `$$` in Compose).
 
+**Inventory refresh.** `PVMSS_INVENTORY_MANUAL_REFRESH_MIN_INTERVAL` sets
+the cooldown between manual refreshes for each cluster, including clusters
+added through setup or the admin portal while the server is running.
+The default is five seconds. Background refreshes run on their own schedule.
+
+**Cluster changes.** Renaming a cluster preserves disabled users and dismissed
+recovery items. When you reuse a removed cluster ID, review the connection
+settings, OpenID realm and VM creation switch before granting access. The old
+TLS settings and realm are cleared, and VM creation defaults to enabled.
+
 **Container timezone.** `TZ` (default `UTC`) sets the timezone of log and
 audit timestamps.
 

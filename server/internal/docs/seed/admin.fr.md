@@ -96,6 +96,11 @@ celle-ci) sont marquées **système** et ne peuvent pas être supprimées, mais
 leur contenu peut être modifié. Chaque page a une audience `user` (publique)
 ou `admin` (administrateurs uniquement).
 
+Le titre initial détermine l’identifiant de la page. Modifier le titre
+conserve la même URL. Après l’enregistrement, vous pouvez ouvrir la page
+dans la langue modifiée. En cas d’échec, le brouillon reste dans l’éditeur.
+Le journal d’audit consigne les modifications réussies.
+
 ## Système
 
 La page **Infos application** affiche la version, l'environnement et l'état
