@@ -123,7 +123,12 @@ func (s *Store) CreateCluster(ctx context.Context, row ClusterRow) error {
 	case errors.Is(err, sql.ErrNoRows):
 		_, err = tx.ExecContext(ctx, `INSERT INTO clusters (name, url, tls_insecure_skip_verify, token_id, token_secret_ciphertext, created_at, display_name) VALUES (?, ?, ?, ?, ?, ?, ?)`, row.Name, row.URL, row.TLSInsecureSkipVerify, row.TokenID, ciphertext, createdAt.UTC().Format(time.RFC3339Nano), nullableString(row.DisplayName))
 	case removedAt.Valid:
-		_, err = tx.ExecContext(ctx, `UPDATE clusters SET url = ?, tls_insecure_skip_verify = ?, token_id = ?, token_secret_ciphertext = ?, removed_at = NULL, last_test_status = NULL, last_test_at = NULL, last_test_message = NULL, proxmox_version = NULL WHERE name = ?`, row.URL, row.TLSInsecureSkipVerify, row.TokenID, ciphertext, row.Name)
+		_, err = tx.ExecContext(ctx, `UPDATE clusters SET
+			url = ?, tls_insecure_skip_verify = ?, token_id = ?, token_secret_ciphertext = ?,
+			display_name = ?, vm_creation_enabled = 1, oidc_realm = '',
+			tls_ca_pem = '', tls_node_fingerprints = '', tls_client_cert_pem = '', tls_client_key_ciphertext = NULL,
+			removed_at = NULL, last_test_status = NULL, last_test_at = NULL, last_test_message = NULL, proxmox_version = NULL
+			WHERE name = ?`, row.URL, row.TLSInsecureSkipVerify, row.TokenID, ciphertext, nullableString(row.DisplayName), row.Name)
 	default:
 		return fmt.Errorf("%w: cluster %q already exists", ErrDuplicateCluster, row.Name)
 	}
@@ -254,7 +259,7 @@ func isSQLiteConstraint(err error) bool {
 	return errors.As(err, &sqliteErr) && sqliteErr.Code()&0xff == sqlite3.SQLITE_CONSTRAINT
 }
 
-// SoftDeleteCluster removes a cluster from active registries and clears its secret.
+// SoftDeleteCluster removes a cluster from active registries and clears its token and client key.
 func (s *Store) SoftDeleteCluster(ctx context.Context, name string) error {
 	tx, err := s.db.BeginTx(ctx, nil)
 	if err != nil {
@@ -278,7 +283,7 @@ func (s *Store) SoftDeleteCluster(ctx context.Context, name string) error {
 	if active == 1 {
 		return ErrLastActiveCluster
 	}
-	result, err := tx.ExecContext(ctx, `UPDATE clusters SET removed_at = ?, token_secret_ciphertext = NULL WHERE name = ? AND removed_at IS NULL`, time.Now().UTC().Format(time.RFC3339Nano), name)
+	result, err := tx.ExecContext(ctx, `UPDATE clusters SET removed_at = ?, token_secret_ciphertext = NULL, tls_client_key_ciphertext = NULL WHERE name = ? AND removed_at IS NULL`, time.Now().UTC().Format(time.RFC3339Nano), name)
 	if err != nil {
 		return fmt.Errorf("soft-delete cluster: %w", err)
 	}

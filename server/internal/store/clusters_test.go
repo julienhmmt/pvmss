@@ -103,6 +103,61 @@ func TestClusters_CRUDAndReactivation(t *testing.T) {
 	}
 }
 
+//nolint:paralleltest // serial: shared database fixture
+func TestClusters_ReactivationResetsConnectionSettings(t *testing.T) {
+	st := openClusterStore(t)
+	ctx := t.Context()
+	const name = "reused"
+	row := store.ClusterRow{Name: name, DisplayName: "Original", URL: testInvalidClusterURL, TokenID: testClusterTokenID, TokenSecret: testClusterTokenSecret}
+	if err := st.CreateCluster(ctx, row); err != nil {
+		t.Fatal(err)
+	}
+	if err := st.SetClusterTLS(ctx, name, store.ClusterTLS{
+		CAPEM: "ca", NodeFingerprints: "pin", ClientCertPEM: "cert", ClientKeyPEM: testClusterTokenSecret,
+	}); err != nil {
+		t.Fatal(err)
+	}
+	if err := st.SetClusterOIDCRealm(ctx, name, "original"); err != nil {
+		t.Fatal(err)
+	}
+	if err := st.SetClusterVMCreation(ctx, name, false); err != nil {
+		t.Fatal(err)
+	}
+	if err := st.SoftDeleteCluster(ctx, name); err != nil {
+		t.Fatal(err)
+	}
+	var cleared bool
+	if err := st.DB().QueryRowContext(ctx, `SELECT tls_client_key_ciphertext IS NULL FROM clusters WHERE name = ?`, name).Scan(&cleared); err != nil {
+		t.Fatal(err)
+	}
+	if !cleared {
+		t.Error("removed cluster retained its client key")
+	}
+
+	row.DisplayName = "Replacement"
+	if err := st.CreateCluster(ctx, row); err != nil {
+		t.Fatal(err)
+	}
+	got, err := st.GetCluster(ctx, name)
+	if err != nil {
+		t.Fatal(err)
+	}
+	assertFreshClusterSettings(t, got, row.DisplayName)
+}
+
+func assertFreshClusterSettings(t *testing.T, got store.ClusterRow, displayName string) {
+	t.Helper()
+	if got.DisplayName != displayName {
+		t.Errorf("display name = %q, want %q", got.DisplayName, displayName)
+	}
+	if !got.VMCreationEnabled {
+		t.Error("VM creation should default to enabled")
+	}
+	if got.OIDCRealm != "" || got.TLS != (store.ClusterTLS{}) {
+		t.Error("reactivated cluster retained previous connection settings")
+	}
+}
+
 //nolint:paralleltest // migration fixtures are intentionally serial
 func TestClusters_SoftDeletePreservesCatalogRows(t *testing.T) {
 	st := openClusterStore(t)
