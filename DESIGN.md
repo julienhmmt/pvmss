@@ -666,8 +666,8 @@ the machine list.
 ### Status pills
 
 A dot + label pill used on the machine list and detail. Tones map to the
-semantic soft variants (running → success-soft, provisioning/starting/stopping/
-partial → warning-soft, failed → error-soft, stopped → muted). The dot is
+semantic soft variants (running → success-soft, provisioning/starting/stopping/paused
+→ warning-soft, failed → error-soft, stopped → muted). The dot is
 `currentColor`, 5px, so the pill reads as one colored unit.
 
 ### OS marks
@@ -721,7 +721,7 @@ The label always names the source ("Set by your administrator").
 - **Do** make the dashboard the signed-in landing page - a calm one: quick
   actions, fleet status, allowance; never a metrics grid.
 - **Do** put connection instructions (SSH + console) first on the detail page.
-- **Do** distinguish running, provisioning, failed, partial, and
+- **Do** distinguish running, provisioning, failed, and
   no-address states explicitly.
 - **Do** make every collection sortable and filterable to what needs
   attention. A list whose job is "find the machine that needs you" and has no
@@ -758,8 +758,7 @@ The label always names the source ("Set by your administrator").
   real data (OS family, cluster) or say "unknown".
 - **Don't** let a bulk destructive action be looser than its single-item
   equivalent. If one machine confirms, N machines confirm.
-- **Don't** let a user create a duplicate of a `partial` machine. Surface the
-  existing one and route to help.
+- **Don't** let a user submit a name already used by one of their machines.
 
 ---
 
@@ -833,7 +832,7 @@ for your projects. Everything you need, nothing you don't." Primary action:
      select (All / Running / Stopped / Needs attention), and a right-aligned
      count ("`n` machines").
    - **Needs attention** - the one filter value that is not a server status.
-     It matches states derived client-side (failed, partial, provisioning), so
+     It matches states derived client-side (failed, provisioning), so
      the store fetches every page and the view filters the full set; a
      page-local filter would silently miss a failed machine on page 2.
      Pagination is suppressed while it is on, and the count reads
@@ -855,13 +854,13 @@ for your projects. Everything you need, nothing you don't." Primary action:
        list is a glance-and-monitor surface (name, cluster, status, action)
        rather than a place to read specs.
      - **Status** - a status pill (dot + label). Tones: running → success-soft,
-       provisioning/starting/stopping/partial → warning-soft, failed →
+       provisioning/starting/stopping/paused → warning-soft, failed →
        error-soft, stopped → muted.
      - **Actions** - stopped machines show "Start" (secondary); others show
        "Connect" (running) or "View details" (other states), both secondary.
    - **Row hint** - a single muted line below the row when the state needs
-     explanation (provisioning, failed, partial, no-address, stopped). Failed
-     and partial hints use the error color.
+     explanation (provisioning, failed, no-address, stopped). The failure hint
+     uses the error color.
    - **No results** - when filters match nothing: "No matching machines" with a
      "Clear filters" text button.
    - **Allowance row** - a footer band: "`n / 5` machines used", a 5-segment
@@ -966,11 +965,8 @@ errors and the sr-only status line render once, below the header.
   list (Request accepted → Preparing the disk → Configuring access → Starting
   the machine) with complete/current/pending states, and a "Back to my
   workspace" link.
-- **Failed / partial** - an error notice: explains what happened (storage
-  unavailable for failed; access config failed for partial), explicitly says
-  "Do not create a duplicate" for partial, offers "Review the request" (failed)
-  or "Get help from your administrator" (partial), and a collapsible
-  "Technical details for your administrator" with a code line.
+- **Failed** - an error notice explains why creation failed, confirms that
+  the allowance is unchanged and offers "Review the request".
 - **Busy (starting/stopping)** - a neutral notice: "Starting your machine.
   Connection options will appear once it is running." / "Waiting for a graceful
   shutdown. Your files will be kept."
@@ -1149,19 +1145,17 @@ data actually exists.
 | ------------ | ------------ | -------------------------------------------------- |
 | running      | success-soft | Up; address known. SSH + console available.        |
 | stopped      | muted        | Down; files kept. Start available.                 |
+| paused       | warning-soft | Execution paused.                                 |
 | provisioning | warning-soft | Request accepted; setup in progress. Leave freely. |
 | starting     | warning-soft | Power-on in progress. Connect info pending.        |
 | stopping     | warning-soft | Graceful shutdown in progress. Files will be kept. |
 | failed       | error-soft   | No VM allocated. Allowance not consumed. Review.   |
-| partial      | warning-soft | Created, but access config failed. Stopped.        |
 
 ### Safety rules
 
 - **No guessed addresses.** A running machine without a reported address shows
   "The address isn't available yet" and points to the console. The UI never
   fabricates an address.
-- **No duplicate creation on uncertain outcomes.** A `partial` machine
-  explicitly says "Do not create a duplicate" and routes to help.
 - **Bulk is never looser than single.** The forceful actions (`stop`, `reset`)
   confirm before they fire on both paths. The bulk bar confirms too, naming the
   count and the affected machines, because it carries the larger blast radius -

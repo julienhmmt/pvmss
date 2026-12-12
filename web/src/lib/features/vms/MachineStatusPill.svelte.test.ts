@@ -14,7 +14,7 @@ describe('MachineStatusPill', () => {
 		{ status: 'provisioning', toneClass: 'bg-warning-soft' },
 		{ status: 'starting', toneClass: 'bg-warning-soft' },
 		{ status: 'stopping', toneClass: 'bg-warning-soft' },
-		{ status: 'partial', toneClass: 'bg-warning-soft' },
+		{ status: 'paused', toneClass: 'bg-warning-soft' },
 		{ status: 'failed', toneClass: 'bg-destructive-soft' }
 	];
 

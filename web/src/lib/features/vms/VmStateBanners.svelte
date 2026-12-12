@@ -2,7 +2,7 @@
 	/**
 	 * VmStateBanners - the notices above the detail tabs, in the priority
 	 * order of DESIGN.md §6.4: the inline shutdown confirmation, then the
-	 * provisioning panel, then failed / partial, then the busy notice. They
+	 * provisioning panel, then failed, then the busy notice. They
 	 * are inline, never modal. At most one state banner shows at a time; the
 	 * shutdown confirmation can sit above it.
 	 */
@@ -20,11 +20,9 @@
 		confirmingShutdown: boolean;
 		onConfirmShutdown: () => void;
 		onCancelShutdown: () => void;
-		/** Technical detail recorded with a failed / partial outcome. */
-		detail?: string | undefined;
 	}
 
-	let { status, confirmingShutdown, onConfirmShutdown, onCancelShutdown, detail }: Props = $props();
+	let { status, confirmingShutdown, onConfirmShutdown, onCancelShutdown }: Props = $props();
 
 	type StepState = 'done' | 'current' | 'pending';
 	const steps: { label: () => string; state: StepState }[] = [
@@ -78,23 +76,13 @@
 		</ol>
 		<a href={resolve('/vms')} class="pv-focus mt-4 inline-block rounded text-sm font-medium text-primary underline-offset-2 hover:underline">{m['vms.detail.banner.backToWorkspace']()}</a>
 	</Card>
-{:else if status === 'failed' || status === 'partial'}
-	<Alert tone="error" pad="lg" data-testid="vm-banner-{status}">
-		<p class="font-semibold">{status === 'failed' ? m['vms.detail.banner.failedTitle']() : m['vms.detail.banner.partialTitle']()}</p>
-		<p class="mt-1 text-sm">{status === 'failed' ? m['vms.detail.banner.failedBody']() : m['vms.detail.banner.partialBody']()}</p>
+{:else if status === 'failed'}
+	<Alert tone="error" pad="lg" data-testid="vm-banner-failed">
+		<p class="font-semibold">{m['vms.detail.banner.failedTitle']()}</p>
+		<p class="mt-1 text-sm">{m['vms.detail.banner.failedBody']()}</p>
 		<div class="mt-3">
-			{#if status === 'failed'}
-				<ButtonLink href={resolve('/vms/create')} variant="secondary" size="sm">{m['vms.detail.banner.failedAction']()}</ButtonLink>
-			{:else}
-				<ButtonLink href={resolve('/docs')} variant="secondary" size="sm">{m['vms.detail.banner.partialAction']()}</ButtonLink>
-			{/if}
+			<ButtonLink href={resolve('/vms/create')} variant="secondary" size="sm">{m['vms.detail.banner.failedAction']()}</ButtonLink>
 		</div>
-		{#if detail}
-			<details class="mt-3 text-sm">
-				<summary class="cursor-pointer font-medium">{m['vms.detail.banner.technicalDetails']()}</summary>
-				<code class="mt-2 block whitespace-pre-wrap break-words rounded-md bg-card/60 p-2 font-mono text-xs">{detail}</code>
-			</details>
-		{/if}
 	</Alert>
 {:else if status === 'starting' || status === 'stopping'}
 	<p class="rounded-xl border border-border bg-muted/60 px-5 py-3 text-sm text-muted-foreground" role="status" data-testid="vm-banner-busy">

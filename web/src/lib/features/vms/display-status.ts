@@ -1,10 +1,11 @@
+import type { TaskOutcome } from '#lib/features/tasks/task-outcome-ledger.svelte.js';
 import type { VmStatus } from './list.svelte';
 import type { VmAction } from './detail.svelte';
 import type { TrackedTask } from '#lib/features/tasks/tasks.svelte.js';
 import { m } from '#lib/paraglide/messages.js';
 
 /**
- * The seven end-user-facing machine states (DESIGN.md §7). These are not
+ * The end-user-facing machine states (DESIGN.md §7). These are not
  * server enum values - they are derived client-side from the server status,
  * in-flight power actions, the task tray (vm_create), and a session-scoped
  * outcome ledger. See {@link displayStatus}.
@@ -16,8 +17,7 @@ export type MachineDisplayStatus =
 	| 'provisioning'
 	| 'starting'
 	| 'stopping'
-	| 'failed'
-	| 'partial';
+	| 'failed';
 
 /** The minimum a caller must provide for the derivation to inspect. */
 export interface MachineDisplayInput {
@@ -33,22 +33,15 @@ export interface TaskTraySnapshot {
 	tasks: readonly TrackedTask[];
 }
 
-/**
- * Session-scoped record of vm_create outcomes the tray no longer tracks.
- *
- * ponytail: ephemeral - a reload clears it, so a `partial` VM collapses to
- * `stopped` and a `failed` creation to absent after reload. Upgrade path:
- * persist `partial` server-side (a tag or a status extension) so the
- * no-duplicate safety survives a reload.
- */
+/** A reload clears the session record of failed VM creation tasks. */
 export interface TaskOutcomeLedger {
-	get(cluster: string, vmid: number): 'failed' | 'partial' | undefined;
+	get(cluster: string, vmid: number): TaskOutcome | undefined;
 }
 
 export interface DisplayStatusDeps {
 	/** In-flight vm_create tasks (the tray). */
 	tray: TaskTraySnapshot;
-	/** Session outcome ledger for failed / partial. Optional - callers
+	/** Session ledger of failed creations. Optional - callers
 	 *  that only render running / stopped (e.g. admin views) may omit it. */
 	ledger?: TaskOutcomeLedger;
 	/** In-flight power action for this VM, if any. The list passes its
@@ -69,7 +62,7 @@ const STOPPING_ACTIONS: ReadonlySet<VmAction> = new Set(['shutdown', 'stop']);
  * 1. In-flight power action → `starting` / `stopping` (the VM is actively
  *    transitioning; this wins over a stale server status).
  * 2. In-flight `vm_create` task → `provisioning`.
- * 3. Session outcome ledger → `partial` / `failed` (only when the VM is
+ * 3. Session outcome ledger → `failed` (only when the VM is
  *    not running - a live VM is connectable regardless of a stale
  *    creation-time outcome).
  * 4. Server status floor (`running` / `paused` / `stopped`).
@@ -87,16 +80,8 @@ export function displayStatus(vm: MachineDisplayInput, deps: DisplayStatusDeps):
 	);
 	if (hasCreateTask) return 'provisioning';
 
-	const outcome = ledger?.get(vm.cluster, vm.vmid);
-	// Both outcomes are creation-time signals. Once the server reports the
-	// VM is up, the user can reconfigure / connect - the badge returns to
-	// `running` so we never contradict a live VM with "Creation failed".
-	// A `failed` outcome from a deadline / 404 / poll-error is not a hard
-	// guarantee the VM is absent; the server status is the floor.
-	if (vm.status !== 'running') {
-		if (outcome === 'partial') return 'partial';
-		if (outcome === 'failed') return 'failed';
-	}
+	// A polling timeout can record a failure even when the VM starts successfully.
+	if (vm.status !== 'running' && ledger?.get(vm.cluster, vm.vmid) === 'failed') return 'failed';
 
 	if (vm.status === 'paused') return 'paused';
 	return vm.status === 'running' ? 'running' : 'stopped';
@@ -112,11 +97,6 @@ export function canConnect(status: MachineDisplayStatus, address: string | undef
 	return status === 'running' && Boolean(address);
 }
 
-/** True for the two states that must not be duplicated via the create form. */
-export function isUncertainOutcome(status: MachineDisplayStatus): boolean {
-	return status === 'failed' || status === 'partial';
-}
-
 /** The Pill tones a machine status may take. */
 export type MachineStatusTone = 'ok' | 'off' | 'warn' | 'error';
 
@@ -129,7 +109,6 @@ export type MachineStatusTone = 'ok' | 'off' | 'warn' | 'error';
  *   provisioning  → warn
  *   starting      → warn
  *   stopping      → warn
- *   partial       → warn
  *   failed        → error
  * Labels come from the canonical `machine.status.*` key set - the same words
  * on the list, the detail page and the search results, in every locale.
@@ -143,7 +122,6 @@ const MACHINE_STATUS_VIEW: Record<MachineDisplayStatus, { tone: MachineStatusTon
 	provisioning: { tone: 'warn', label: () => m['machine.status.provisioning']() },
 	starting: { tone: 'warn', label: () => m['machine.status.starting']() },
 	stopping: { tone: 'warn', label: () => m['machine.status.stopping']() },
-	partial: { tone: 'warn', label: () => m['machine.status.partial']() },
 	failed: { tone: 'error', label: () => m['machine.status.failed']() }
 };
 

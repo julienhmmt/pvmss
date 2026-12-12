@@ -4,7 +4,6 @@ import type { MachineDisplayStatus } from './display-status';
 /** The explanation line under a row, when its state needs one. */
 export interface RowHint {
 	text: string;
-	/** Failed and partial read as errors; the rest are quiet. */
 	tone: 'muted' | 'error';
 }
 
@@ -18,8 +17,6 @@ export function rowHint(status: MachineDisplayStatus): RowHint | null {
 			return { text: m['vms.list.hint.stopping'](), tone: 'muted' };
 		case 'failed':
 			return { text: m['vms.list.hint.failed'](), tone: 'error' };
-		case 'partial':
-			return { text: m['vms.list.hint.partial'](), tone: 'error' };
 		default:
 			return null;
 	}

@@ -2,7 +2,6 @@
 	import { tick } from 'svelte';
 	import { getVmCreateContext, memoryLabel, type OSType, type SimpleSource } from './create.svelte';
 	import { getTaskTrayContext } from '#lib/features/tasks/tasks.svelte.js';
-	import { getTaskOutcomeLedgerContext } from '#lib/features/tasks/task-outcome-ledger.svelte.js';
 	import { handleAccepted } from './post-submit';
 	import Alert from '#lib/shared/ui/Alert.svelte';
 	import { getToastContext } from '#lib/shared/ui/toast.svelte.js';
@@ -28,7 +27,6 @@
 	const form = getVmCreateContext();
 	const tray = getTaskTrayContext();
 	const toast = getToastContext();
-	const outcomeLedger = getTaskOutcomeLedgerContext();
 
 	const hasTemplates = $derived((form.catalog?.templates ?? []).length > 0);
 
@@ -71,19 +69,13 @@
 
 	const HOSTNAME_PATTERN = /^[a-z0-9]([a-z0-9-]{0,61}[a-z0-9])?$/;
 
-	// No duplicate names: a name already used by one of the user's machines
-	// is refused before submit, with a stronger message when that machine's
-	// creation only partly succeeded (DESIGN.md §7).
-	const sameName = $derived(form.machineNamed(form.name));
 	const nameError = $derived(
 		form.name.trim() === ''
 			? m['vms.create.errorNameRequired']()
 			: !HOSTNAME_PATTERN.test(form.name.trim())
 				? m['vms.create.errorInvalidName']()
-				: sameName !== null
-					? outcomeLedger.get(form.cluster || (form.catalog?.cluster ?? ''), sameName.vmid) === 'partial'
-						? m['vms.create.errorNamePartial']()
-						: m['vms.create.errorNameTaken']()
+				: form.machineNamed(form.name) !== null
+					? m['vms.create.errorNameTaken']()
 					: null
 	);
 
@@ -176,7 +168,7 @@
 			// The inline Alert beside the submit button carries the error; no toast on top.
 			return;
 		}
-		await handleAccepted(accepted, { tray, toast, outcomeLedger });
+		await handleAccepted(accepted, { tray, toast });
 	}
 </script>
 

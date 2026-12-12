@@ -10,7 +10,6 @@
 	import Button from '#lib/shared/ui/Button.svelte';
 	import Card from '#lib/shared/ui/Card.svelte';
 	import { getTaskTrayContext } from '#lib/features/tasks/tasks.svelte.js';
-	import { getTaskOutcomeLedgerContext } from '#lib/features/tasks/task-outcome-ledger.svelte.js';
 	import { getToastContext } from '#lib/shared/ui/toast.svelte.js';
 	import { handleAccepted } from './post-submit';
 	import Skeleton from '#lib/shared/ui/Skeleton.svelte';
@@ -175,7 +174,6 @@
 
 	const tray = getTaskTrayContext();
 	const toast = getToastContext();
-	const outcomeLedger = getTaskOutcomeLedgerContext();
 
 	async function submit(): Promise<void> {
 		// Belt and braces: never POST a form with an incomplete step, even if
@@ -190,7 +188,7 @@
 			// The inline Alert beside the submit button carries the error; no toast on top.
 			return;
 		}
-		await handleAccepted(accepted, { tray, toast, outcomeLedger });
+		await handleAccepted(accepted, { tray, toast });
 	}
 
 	function goBack(): void {

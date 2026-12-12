@@ -2,7 +2,6 @@ import { describe, it, expect } from 'vitest';
 import {
 	displayStatus,
 	canConnect,
-	isUncertainOutcome,
 	machineStatusView,
 	type MachineDisplayInput,
 	type MachineDisplayStatus,
@@ -32,8 +31,8 @@ const createTask = (overrides: Partial<TrackedTask> = {}): TrackedTask => ({
 	...overrides
 });
 
-const ledger = (entries: ReadonlyMap<string, 'failed' | 'partial'>): TaskOutcomeLedger => ({
-	get(cluster: string, vmid: number): 'failed' | 'partial' | undefined {
+const ledger = (entries: ReadonlyMap<string, 'failed'>): TaskOutcomeLedger => ({
+	get(cluster: string, vmid: number): 'failed' | undefined {
 		return entries.get(`${cluster}:${vmid}`);
 	}
 });
@@ -91,22 +90,6 @@ describe('displayStatus', () => {
 		).toBe('failed');
 	});
 
-	it('derives partial from a recorded partial outcome when the VM is not running', () => {
-		const map = new Map([['default:100', 'partial' as const]]);
-		expect(
-			displayStatus(vm({ status: 'stopped' }), { tray: tray([]), ledger: ledger(map) })
-		).toBe('partial');
-	});
-
-	it('does not show partial when the VM has since started running', () => {
-		// partial is a creation-time signal; once the VM is up, the user can
-		// reconfigure it, so the badge returns to running.
-		const map = new Map([['default:100', 'partial' as const]]);
-		expect(
-			displayStatus(vm({ status: 'running' }), { tray: tray([]), ledger: ledger(map) })
-		).toBe('running');
-	});
-
 	it('does not show failed when the VM has since started running', () => {
 		// A `failed` outcome can come from a deadline / 404 / poll-error, not
 		// necessarily a true creation failure. If the server reports the VM
@@ -148,21 +131,6 @@ describe('canConnect', () => {
 	});
 });
 
-describe('isUncertainOutcome', () => {
-	it('flags failed and partial as uncertain (no duplicate creation)', () => {
-		expect(isUncertainOutcome('failed')).toBe(true);
-		expect(isUncertainOutcome('partial')).toBe(true);
-	});
-
-	it('does not flag settled states', () => {
-		expect(isUncertainOutcome('running')).toBe(false);
-		expect(isUncertainOutcome('stopped')).toBe(false);
-		expect(isUncertainOutcome('provisioning')).toBe(false);
-		expect(isUncertainOutcome('starting')).toBe(false);
-		expect(isUncertainOutcome('stopping')).toBe(false);
-	});
-});
-
 describe('machineStatusView', () => {
 	const expected: Record<MachineDisplayStatus, MachineStatusTone> = {
 		running: 'ok',
@@ -171,7 +139,6 @@ describe('machineStatusView', () => {
 		provisioning: 'warn',
 		starting: 'warn',
 		stopping: 'warn',
-		partial: 'warn',
 		failed: 'error'
 	};
 

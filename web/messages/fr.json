@@ -1988,7 +1988,6 @@
 	"machine.status.starting": "Démarrage",
 	"machine.status.stopping": "Arrêt en cours",
 	"machine.status.failed": "Échec de création",
-	"machine.status.partial": "Partiellement prête",
 	"os.family.linux": "Linux",
 	"os.family.windows": "Windows",
 	"os.family.unknown": "OS inconnu",
@@ -2095,7 +2094,6 @@
 	"vms.list.hint.starting": "Démarrage en cours. Les informations de connexion apparaîtront quand elle tournera.",
 	"vms.list.hint.stopping": "Arrêt propre en cours. Vos fichiers sont conservés.",
 	"vms.list.hint.failed": "La création n'a pas abouti. Rien n'a été décompté de votre quota.",
-	"vms.list.hint.partial": "Créée, mais la configuration de l'accès a échoué. Ne créez pas de doublon : ouvrez-la pour obtenir de l'aide.",
 	"vms.list.allowanceUsed": [
 		{
 			"declarations": [
@@ -2183,10 +2181,6 @@
 	"vms.detail.banner.failedTitle": "Cette machine n'a pas pu être créée.",
 	"vms.detail.banner.failedBody": "L'infrastructure a refusé la demande, par exemple parce que le stockage était indisponible. Rien n'a été décompté de votre quota.",
 	"vms.detail.banner.failedAction": "Revoir la demande",
-	"vms.detail.banner.partialTitle": "Créée, mais l'accès n'a pas pu être configuré.",
-	"vms.detail.banner.partialBody": "La machine existe et reste arrêtée. Ne créez pas de doublon : un administrateur peut terminer la configuration de l'accès sur celle-ci.",
-	"vms.detail.banner.partialAction": "Obtenir l'aide de votre administrateur",
-	"vms.detail.banner.technicalDetails": "Détails techniques pour votre administrateur",
 	"vms.detail.banner.busyStarting": "Démarrage de votre machine. Les options de connexion apparaîtront quand elle tournera.",
 	"vms.detail.banner.busyStopping": "Arrêt propre en cours. Vos fichiers seront conservés.",
 	"vms.detail.connect.eyebrow": "Depuis votre ordinateur",
@@ -2295,7 +2289,6 @@
 	"vms.create.blocked.unavailableTitle": "Impossible de charger les choix disponibles.",
 	"vms.create.blocked.unavailableBody": "Rien n'a été créé. Réessayez dans un instant.",
 	"vms.create.blocked.retry": "Réessayer",
-	"vms.create.errorNamePartial": "Une machine portant ce nom existe mais sa préparation n'a pas abouti. Ne créez pas de doublon : ouvrez-la plutôt.",
 	"vms.create.nameHint": "Lettres minuscules, chiffres et tirets. 63 caractères maximum.",
 	"activity.title": "Activité - PVMSS",
 	"activity.eyebrow": "Rien ne se perd en arrière-plan",

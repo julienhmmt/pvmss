@@ -6,19 +6,18 @@ import type { MachineDisplayStatus } from './display-status';
 beforeAll(() => setLocale('en', { reload: false }));
 
 describe('rowHint and rowAction', () => {
-	const statuses: MachineDisplayStatus[] = ['running', 'stopped', 'provisioning', 'starting', 'stopping', 'failed', 'partial'];
+	const statuses: MachineDisplayStatus[] = ['running', 'stopped', 'provisioning', 'starting', 'stopping', 'failed', 'paused'];
 
-	it('explains every state but running and stopped, with failed and partial as errors', () => {
+	it('shows an error for failed creation and muted hints for pending states', () => {
 		for (const status of statuses) {
 			const hint = rowHint(status);
-			if (status === 'running' || status === 'stopped') {
+			if (status === 'running' || status === 'stopped' || status === 'paused') {
 				expect(hint).toBeNull();
 				continue;
 			}
 			expect(hint?.text.length).toBeGreaterThan(0);
-			expect(hint?.tone).toBe(status === 'failed' || status === 'partial' ? 'error' : 'muted');
+			expect(hint?.tone).toBe(status === 'failed' ? 'error' : 'muted');
 		}
-		expect(rowHint('partial')?.text).toContain('Do not create a duplicate');
 	});
 
 	it('offers Start only on a stopped machine and never Connect', () => {

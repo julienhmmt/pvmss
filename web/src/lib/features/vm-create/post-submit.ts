@@ -2,7 +2,6 @@ import { goto } from '$app/navigation';
 import { resolve } from '$app/paths';
 import { m } from '#lib/paraglide/messages.js';
 import type { TaskTrayStore } from '#lib/features/tasks/tasks.svelte.js';
-import type { TaskOutcomeLedger } from '#lib/features/tasks/task-outcome-ledger.svelte.js';
 import type { ToastRegion } from '#lib/shared/ui/toast.svelte.js';
 import type { VmCreateAccepted } from './create.svelte';
 import { unmarkVmDeleted } from '#lib/features/vms/recently-deleted.js';
@@ -12,7 +11,6 @@ import { unmarkVmDeleted } from '#lib/features/vms/recently-deleted.js';
 export interface PostSubmitDeps {
 	tray: TaskTrayStore;
 	toast: ToastRegion;
-	outcomeLedger: TaskOutcomeLedger;
 }
 
 /** Translates the one structured post-clone warning the server emits today.

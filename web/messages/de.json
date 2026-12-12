@@ -1988,7 +1988,6 @@
 	"machine.status.starting": "Startet",
 	"machine.status.stopping": "Wird gestoppt",
 	"machine.status.failed": "Erstellung fehlgeschlagen",
-	"machine.status.partial": "Teilweise bereit",
 	"os.family.linux": "Linux",
 	"os.family.windows": "Windows",
 	"os.family.unknown": "Unbekanntes Betriebssystem",
@@ -2095,7 +2094,6 @@
 	"vms.list.hint.starting": "Startet. Verbindungsdetails erscheinen, sobald sie läuft.",
 	"vms.list.hint.stopping": "Wird sauber heruntergefahren. Ihre Dateien bleiben erhalten.",
 	"vms.list.hint.failed": "Die Erstellung wurde nicht abgeschlossen. Ihr Kontingent wurde nicht belastet.",
-	"vms.list.hint.partial": "Erstellt, aber die Zugangseinrichtung ist fehlgeschlagen. Erstellen Sie kein Duplikat: Öffnen Sie sie, um Hilfe zu erhalten.",
 	"vms.list.allowanceUsed": [
 		{
 			"declarations": [
@@ -2183,10 +2181,6 @@
 	"vms.detail.banner.failedTitle": "Diese Maschine konnte nicht erstellt werden.",
 	"vms.detail.banner.failedBody": "Die Infrastruktur hat die Anfrage abgelehnt, zum Beispiel weil kein Speicher verfügbar war. Ihr Kontingent wurde nicht belastet.",
 	"vms.detail.banner.failedAction": "Anfrage prüfen",
-	"vms.detail.banner.partialTitle": "Erstellt, aber der Zugang konnte nicht eingerichtet werden.",
-	"vms.detail.banner.partialBody": "Die Maschine existiert und bleibt gestoppt. Erstellen Sie kein Duplikat: Ein Administrator kann die Zugangseinrichtung für diese Maschine abschließen.",
-	"vms.detail.banner.partialAction": "Hilfe von Ihrem Administrator erhalten",
-	"vms.detail.banner.technicalDetails": "Technische Details für Ihren Administrator",
 	"vms.detail.banner.busyStarting": "Ihre Maschine wird gestartet. Verbindungsoptionen erscheinen, sobald sie läuft.",
 	"vms.detail.banner.busyStopping": "Warten auf ein geordnetes Herunterfahren. Ihre Dateien bleiben erhalten.",
 	"vms.detail.connect.eyebrow": "Von Ihrem Computer",
@@ -2295,7 +2289,6 @@
 	"vms.create.blocked.unavailableTitle": "Die verfügbaren Optionen können nicht geladen werden.",
 	"vms.create.blocked.unavailableBody": "Es wurde nichts erstellt. Versuchen Sie es gleich noch einmal.",
 	"vms.create.blocked.retry": "Erneut versuchen",
-	"vms.create.errorNamePartial": "Eine Maschine mit diesem Namen existiert, aber ihre Einrichtung wurde nicht abgeschlossen. Erstellen Sie kein Duplikat: Öffnen Sie sie stattdessen.",
 	"vms.create.nameHint": "Kleinbuchstaben, Ziffern und Bindestriche. Bis zu 63 Zeichen.",
 	"activity.title": "Aktivität - PVMSS",
 	"activity.eyebrow": "Nichts geht im Hintergrund verloren",

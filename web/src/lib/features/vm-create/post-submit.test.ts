@@ -1,7 +1,6 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { handleAccepted, type PostSubmitDeps } from './post-submit';
 import { TaskTrayStore } from '#lib/features/tasks/tasks.svelte.js';
-import { TaskOutcomeLedger } from '#lib/features/tasks/task-outcome-ledger.svelte.js';
 import { ToastRegion } from '#lib/shared/ui/toast.svelte.js';
 import type { VmCreateAccepted } from './create.svelte';
 import { isRecentlyDeletedVm, markVmDeleted } from '#lib/features/vms/recently-deleted.js';
@@ -13,7 +12,7 @@ function accepted(): VmCreateAccepted {
 }
 
 function deps(): PostSubmitDeps & { toast: ToastRegion } {
-	return { tray: new TaskTrayStore(), toast: new ToastRegion(), outcomeLedger: new TaskOutcomeLedger() };
+	return { tray: new TaskTrayStore(), toast: new ToastRegion() };
 }
 
 afterEach(() => vi.unstubAllGlobals());

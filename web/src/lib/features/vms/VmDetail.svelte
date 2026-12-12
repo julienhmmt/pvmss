@@ -391,7 +391,6 @@
 			{confirmingShutdown}
 			onConfirmShutdown={() => void power('shutdown')}
 			onCancelShutdown={() => (confirmingShutdown = false)}
-			detail={ledger.detail(store.cluster, store.vmid)}
 		/>
 		{#if store.actionError}
 			<Alert data-testid="vm-action-error">{store.actionError}</Alert>

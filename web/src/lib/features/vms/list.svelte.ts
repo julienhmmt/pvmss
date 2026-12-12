@@ -74,7 +74,7 @@ const SEARCH_DEBOUNCE_MS = 300;
  * correct over the whole list and every page has to be fetched.
  *
  * ponytail: a self-service user's own machines sit far inside this bound at
- * pageSize 10. Upgrade path: persist `partial` / `failed` server-side so the
+ * pageSize 10. Upgrade path: persist `failed` server-side so the
  * filter can be a real query parameter and the loop can go.
  */
 const MAX_ATTENTION_PAGES = 50;

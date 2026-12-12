@@ -4,13 +4,13 @@ import { TaskOutcomeLedger } from './task-outcome-ledger.svelte';
 describe('TaskOutcomeLedger', () => {
 	it('records and reads outcomes by cluster + vmid', () => {
 		const ledger = new TaskOutcomeLedger();
-		ledger.record('default', 100, 'partial');
-		expect(ledger.get('default', 100)).toBe('partial');
+		ledger.record('default', 100, 'failed');
+		expect(ledger.get('default', 100)).toBe('failed');
 	});
 
-	it('overwrites a previous outcome for the same VM', () => {
+	it('accepts repeated reports of the same failure', () => {
 		const ledger = new TaskOutcomeLedger();
-		ledger.record('default', 100, 'partial');
+		ledger.record('default', 100, 'failed');
 		ledger.record('default', 100, 'failed');
 		expect(ledger.get('default', 100)).toBe('failed');
 	});
@@ -22,7 +22,7 @@ describe('TaskOutcomeLedger', () => {
 
 	it('clears a recorded outcome (idempotent)', () => {
 		const ledger = new TaskOutcomeLedger();
-		ledger.record('default', 100, 'partial');
+		ledger.record('default', 100, 'failed');
 		ledger.clear('default', 100);
 		expect(ledger.get('default', 100)).toBeUndefined();
 		// clearing a missing entry is a no-op
@@ -32,9 +32,10 @@ describe('TaskOutcomeLedger', () => {
 
 	it('isolates outcomes by cluster', () => {
 		const ledger = new TaskOutcomeLedger();
-		ledger.record('default', 100, 'partial');
+		ledger.record('default', 100, 'failed');
 		ledger.record('staging', 100, 'failed');
-		expect(ledger.get('default', 100)).toBe('partial');
+		ledger.clear('default', 100);
+		expect(ledger.get('default', 100)).toBeUndefined();
 		expect(ledger.get('staging', 100)).toBe('failed');
 	});
 });

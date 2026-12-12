@@ -1,7 +1,6 @@
 <script lang="ts">
 	import { getVmCreateContext, type OSType, type VmSource } from '../create.svelte';
 	import { m } from '#lib/paraglide/messages.js';
-	import { getTaskOutcomeLedgerContext } from '#lib/features/tasks/task-outcome-ledger.svelte.js';
 	import FormField from '#lib/shared/ui/FormField.svelte';
 	import TextField from '#lib/shared/ui/TextField.svelte';
 	import Select from '#lib/shared/ui/Select.svelte';
@@ -18,23 +17,19 @@
 	// (pvmss is added server-side, FR-006), and the source - all choices
 	// from the approved catalog.
 	const form = getVmCreateContext();
-	const outcomeLedger = getTaskOutcomeLedgerContext();
 
 	const HOSTNAME_PATTERN = /^[a-z0-9]([a-z0-9-]{0,61}[a-z0-9])?$/;
 	let nameTouched = $state(false);
 	let nodeTouched = $state(false);
 
 	// Same no-duplicate rule as the simple form (DESIGN.md §7).
-	const sameName = $derived(form.machineNamed(form.name));
 	const rawNameError = $derived(
 		form.name.trim() === ''
 			? m['vms.create.errorNameRequired']()
 			: !HOSTNAME_PATTERN.test(form.name.trim())
 				? m['vms.create.errorInvalidName']()
-				: sameName !== null
-					? outcomeLedger?.get(form.cluster || (form.catalog?.cluster ?? ''), sameName.vmid) === 'partial'
-						? m['vms.create.errorNamePartial']()
-						: m['vms.create.errorNameTaken']()
+				: form.machineNamed(form.name) !== null
+					? m['vms.create.errorNameTaken']()
 					: null
 	);
 	const nameError = $derived(showErrors || nameTouched || form.name !== '' ? rawNameError : null);

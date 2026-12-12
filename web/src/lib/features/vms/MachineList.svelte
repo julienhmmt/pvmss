@@ -51,13 +51,12 @@
 	const MAX_SEGMENTS = 12;
 
 	/**
-	 * The states "needs attention" keeps. All three are derived client-side
+	 * The states "needs attention" keeps. Both are derived client-side
 	 * (display-status.ts) - the server only knows running / stopped / paused -
 	 * which is why the store loads every page when this filter is on.
 	 */
 	const ATTENTION_STATES: ReadonlySet<MachineDisplayStatus> = new Set([
 		'failed',
-		'partial',
 		'provisioning'
 	]);
 

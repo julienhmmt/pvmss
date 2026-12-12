@@ -1988,7 +1988,6 @@
 	"machine.status.starting": "Avvio in corso",
 	"machine.status.stopping": "Arresto in corso",
 	"machine.status.failed": "Creazione non riuscita",
-	"machine.status.partial": "Parzialmente pronta",
 	"os.family.linux": "Linux",
 	"os.family.windows": "Windows",
 	"os.family.unknown": "Sistema operativo sconosciuto",
@@ -2095,7 +2094,6 @@
 	"vms.list.hint.starting": "Avvio in corso. I dettagli di connessione compaiono quando è in esecuzione.",
 	"vms.list.hint.stopping": "Spegnimento ordinato in corso. I tuoi file vengono conservati.",
 	"vms.list.hint.failed": "La creazione non è stata completata. Nulla è stato scalato dalla tua quota.",
-	"vms.list.hint.partial": "Creata, ma la configurazione dell'accesso non è riuscita. Non crearne un duplicato: aprila per ricevere aiuto.",
 	"vms.list.allowanceUsed": [
 		{
 			"declarations": [
@@ -2183,10 +2181,6 @@
 	"vms.detail.banner.failedTitle": "Non è stato possibile creare questa macchina.",
 	"vms.detail.banner.failedBody": "L'infrastruttura ha rifiutato la richiesta, ad esempio perché lo storage non era disponibile. Nulla è stato scalato dalla tua quota.",
 	"vms.detail.banner.failedAction": "Rivedi la richiesta",
-	"vms.detail.banner.partialTitle": "Creata, ma non è stato possibile configurare l'accesso.",
-	"vms.detail.banner.partialBody": "La macchina esiste ed è mantenuta arrestata. Non crearne un duplicato: un amministratore può completare la configurazione dell'accesso su questa.",
-	"vms.detail.banner.partialAction": "Chiedi aiuto al tuo amministratore",
-	"vms.detail.banner.technicalDetails": "Dettagli tecnici per il tuo amministratore",
 	"vms.detail.banner.busyStarting": "Avvio della macchina in corso. Le opzioni di connessione compariranno quando sarà in esecuzione.",
 	"vms.detail.banner.busyStopping": "In attesa di uno spegnimento ordinato. I tuoi file verranno conservati.",
 	"vms.detail.connect.eyebrow": "Dal tuo computer",
@@ -2295,7 +2289,6 @@
 	"vms.create.blocked.unavailableTitle": "Impossibile caricare le scelte disponibili.",
 	"vms.create.blocked.unavailableBody": "Non è stato creato nulla. Riprova tra poco.",
 	"vms.create.blocked.retry": "Riprova",
-	"vms.create.errorNamePartial": "Esiste una macchina con questo nome ma la sua configurazione non è stata completata. Non crearne un duplicato: aprila invece.",
 	"vms.create.nameHint": "Lettere minuscole, cifre e trattini. Fino a 63 caratteri.",
 	"activity.title": "Attività - PVMSS",
 	"activity.eyebrow": "Niente si perde in background",

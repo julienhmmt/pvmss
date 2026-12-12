@@ -30,7 +30,7 @@ exists, backend not implemented).
 | Signed-in landing is the dashboard (`/` redirects pool users to `/dashboard`, admins to `/admin`); the sidebar brand links each role's home                            | `/`, `/dashboard`   | -                                                           | ✅     |
 | User dashboard: quick actions (create, allowance card with meter and embedded quota request when full), fleet status breakdown linking to the filtered list, pinned machines, first-run card when no machine exists; assembled client-side | `/dashboard`        | `GET /api/v1/vms`                                           | ✅     |
 | Calm workspace shell: My machines / Activity / Help & guides with count chips, context header, account link                                                            | all signed-in pages | `GET /api/v1/vms?pageSize=1` (count)                        | ✅     |
-| Card-row machine list: 7 display states (running, stopped, provisioning, starting, stopping, failed, partial), hint lines, allowance meter, teaching first-visit state | `/vms`              | `GET /api/v1/vms`                                           | ✅     |
+| Card-row machine list: 7 display states (running, stopped, paused, provisioning, starting, stopping, failed), hint lines, allowance meter, teaching first-visit state | `/vms`              | `GET /api/v1/vms`                                           | ✅     |
 | VM list: an admin sees all clusters or one (`ClusterSelector`); a user sees only the cluster they signed in to                                                         | `/vms`              | `GET /api/v1/vms`                                           | ✅     |
 | Search and status filter mirrored into the URL (linkable views)                                                                                                        | `/vms`, `/search`   | `GET /api/v1/vms`                                           | ✅     |
 | Live status refresh for the visible rows                                                                                                                               | `/vms`              | `POST /api/v1/vms/status`                                   | ✅     |
@@ -79,7 +79,7 @@ Connection-first: the header carries the status pill, the state-appropriate
 power action (Start machine, or Shut down with an inline graceful-shutdown
 confirmation) and one overflow menu with the other applicable power actions,
 Duplicate, Delete and, for admins, the SeaBIOS retrofit; state banners cover
-provisioning, failed / partial and starting / stopping.
+provisioning, failed and starting / stopping.
 The subtitle under the name ends with the cluster and node the VM runs on.
 Flat tabs (`?tab=` deep links): Overview (default), Disks, Network, Hardware,
 Snapshots, Activity.

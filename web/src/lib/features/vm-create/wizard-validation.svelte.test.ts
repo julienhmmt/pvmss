@@ -6,13 +6,11 @@ import SimpleWizard from './SimpleWizard.svelte';
 import DetailedWizard from './DetailedWizard.svelte';
 import { VmCreateStore, type VmCreateCatalog } from './create.svelte';
 import { TaskTrayStore } from '#lib/features/tasks/tasks.svelte.js';
-import { TaskOutcomeLedger } from '#lib/features/tasks/task-outcome-ledger.svelte.js';
 import { ToastRegion } from '#lib/shared/ui/toast.svelte.js';
 
 let storeInstance: VmCreateStore;
 const tray = new TaskTrayStore();
 const toast = new ToastRegion();
-const outcomeLedger = new TaskOutcomeLedger();
 
 vi.mock('./create.svelte', async (importOriginal) => {
 	const original = await importOriginal<typeof import('./create.svelte')>();
@@ -27,11 +25,6 @@ vi.mock('#lib/features/tasks/tasks.svelte.js', async (importOriginal) => {
 vi.mock('#lib/shared/ui/toast.svelte.js', async (importOriginal) => {
 	const original = await importOriginal<typeof import('#lib/shared/ui/toast.svelte.js')>();
 	return { ...original, getToastContext: () => toast };
-});
-
-vi.mock('#lib/features/tasks/task-outcome-ledger.svelte.js', async (importOriginal) => {
-	const original = await importOriginal<typeof import('#lib/features/tasks/task-outcome-ledger.svelte.js')>();
-	return { ...original, getTaskOutcomeLedgerContext: () => outcomeLedger };
 });
 
 function baseCatalog(): VmCreateCatalog {
@@ -53,6 +46,18 @@ describe('Create VM wizard validation timing (Ticket 09)', () => {
 	afterEach(() => {
 		document.body.innerHTML = '';
 		vi.unstubAllGlobals();
+	});
+
+	it.each(['simple', 'detailed'] as const)('shows a duplicate name error in the %s wizard', (mode) => {
+		storeInstance = new VmCreateStore();
+		storeInstance.catalog = baseCatalog();
+		storeInstance.mode = mode;
+		storeInstance.existingMachines = [{ vmid: 101, name: 'Web-01' }];
+		storeInstance.name = 'web-01';
+
+		mount(mode === 'simple' ? SimpleWizard : DetailedWizard, { target: document.body });
+
+		expect(document.body.textContent).toContain(m['vms.create.errorNameTaken']());
 	});
 
 	it('SimpleWizard shows no validation errors on initial mount before user interaction', () => {

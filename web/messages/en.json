@@ -1988,7 +1988,6 @@
 	"machine.status.starting": "Starting",
 	"machine.status.stopping": "Stopping",
 	"machine.status.failed": "Creation failed",
-	"machine.status.partial": "Partially ready",
 	"os.family.linux": "Linux",
 	"os.family.windows": "Windows",
 	"os.family.unknown": "Unknown OS",
@@ -2095,7 +2094,6 @@
 	"vms.list.hint.starting": "Starting. Connection details appear once it is running.",
 	"vms.list.hint.stopping": "Shutting down gracefully. Your files are kept.",
 	"vms.list.hint.failed": "The creation did not finish. Nothing was taken from your allowance.",
-	"vms.list.hint.partial": "Created, but its access setup failed. Do not create a duplicate: open it to get help.",
 	"vms.list.allowanceUsed": [
 		{
 			"declarations": [
@@ -2183,10 +2181,6 @@
 	"vms.detail.banner.failedTitle": "This machine could not be created.",
 	"vms.detail.banner.failedBody": "The infrastructure refused the request, for example because storage was unavailable. Nothing was taken from your allowance.",
 	"vms.detail.banner.failedAction": "Review the request",
-	"vms.detail.banner.partialTitle": "Created, but access could not be set up.",
-	"vms.detail.banner.partialBody": "The machine exists and is kept stopped. Do not create a duplicate: an administrator can finish the access setup on this one.",
-	"vms.detail.banner.partialAction": "Get help from your administrator",
-	"vms.detail.banner.technicalDetails": "Technical details for your administrator",
 	"vms.detail.banner.busyStarting": "Starting your machine. Connection options will appear once it is running.",
 	"vms.detail.banner.busyStopping": "Waiting for a graceful shutdown. Your files will be kept.",
 	"vms.detail.connect.eyebrow": "From your computer",
@@ -2295,7 +2289,6 @@
 	"vms.create.blocked.unavailableTitle": "We can't load the available choices.",
 	"vms.create.blocked.unavailableBody": "Nothing was created. Try again in a moment.",
 	"vms.create.blocked.retry": "Try again",
-	"vms.create.errorNamePartial": "A machine with this name exists but its setup did not finish. Do not create a duplicate: open it instead.",
 	"vms.create.nameHint": "Lowercase letters, digits and hyphens. Up to 63 characters.",
 	"activity.title": "Activity - PVMSS",
 	"activity.eyebrow": "Nothing lost in the background",

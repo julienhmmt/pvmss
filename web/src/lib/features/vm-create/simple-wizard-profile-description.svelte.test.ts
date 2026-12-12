@@ -3,14 +3,12 @@ import { mount } from 'svelte';
 import SimpleWizard from './SimpleWizard.svelte';
 import { VmCreateStore, type VmCreateCatalog } from './create.svelte';
 import { TaskTrayStore } from '#lib/features/tasks/tasks.svelte.js';
-import { TaskOutcomeLedger } from '#lib/features/tasks/task-outcome-ledger.svelte.js';
 import { ToastRegion } from '#lib/shared/ui/toast.svelte.js';
 import { setLocale } from '#lib/paraglide/runtime.js';
 
 let storeInstance: VmCreateStore;
 const tray = new TaskTrayStore();
 const toast = new ToastRegion();
-const outcomeLedger = new TaskOutcomeLedger();
 
 vi.mock('./create.svelte', async (importOriginal) => {
 	const original = await importOriginal<typeof import('./create.svelte')>();
@@ -25,11 +23,6 @@ vi.mock('#lib/features/tasks/tasks.svelte.js', async (importOriginal) => {
 vi.mock('#lib/shared/ui/toast.svelte.js', async (importOriginal) => {
 	const original = await importOriginal<typeof import('#lib/shared/ui/toast.svelte.js')>();
 	return { ...original, getToastContext: () => toast };
-});
-
-vi.mock('#lib/features/tasks/task-outcome-ledger.svelte.js', async (importOriginal) => {
-	const original = await importOriginal<typeof import('#lib/features/tasks/task-outcome-ledger.svelte.js')>();
-	return { ...original, getTaskOutcomeLedgerContext: () => outcomeLedger };
 });
 
 function catalogWithProfiles(): VmCreateCatalog {
