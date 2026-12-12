@@ -54,23 +54,19 @@ export async function get<T>(path: string, init: RequestInit = {}): Promise<T> {
 	return request<T>(path, init);
 }
 
-/** Sends a JSON request through the shared API error model. */
 export async function post<T>(path: string, body?: unknown): Promise<T> {
 	if (body === undefined) return request<T>(path, withCSRF({ method: 'POST' }));
 	return request<T>(path, withCSRF({ method: 'POST', body: JSON.stringify(body) }));
 }
 
-/** Sends a DELETE request through the shared API error model. */
 export async function del<T>(path: string): Promise<T> {
 	return request<T>(path, withCSRF({ method: 'DELETE' }));
 }
 
-/** Sends a PUT request with a JSON body through the shared API error model. */
 export async function put<T>(path: string, body: unknown): Promise<T> {
 	return request<T>(path, withCSRF({ method: 'PUT', body: JSON.stringify(body) }));
 }
 
-/** Sends a PATCH request with a JSON body through the shared API error model. */
 export async function patch<T>(path: string, body: unknown): Promise<T> {
 	return request<T>(path, withCSRF({ method: 'PATCH', body: JSON.stringify(body) }));
 }
@@ -106,7 +102,6 @@ async function request<T>(path: string, options: RequestInit = {}): Promise<T> {
 	return (await response.json()) as T;
 }
 
-/** Returns the value of a cookie by name, or an empty string. */
 function getCookie(name: string): string {
 	if (typeof document === 'undefined') {
 		return '';

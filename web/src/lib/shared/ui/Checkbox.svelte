@@ -1,18 +1,14 @@
 <script lang="ts">
 	/**
-	 * Checkbox - the shared checkbox primitive with an inline label and
-	 * optional hint. Two variants: `default` for ordinary booleans, and
-	 * `warning` for security-sensitive or risky options (e.g. "skip TLS
-	 * verification"), which tints the row with warning-soft so it reads as
-	 * a caution, not a casual toggle. Keeps a native <input type="checkbox">
-	 * inside the label so keyboard / screen-reader behaviour is free.
+	 * Shared checkbox primitive. `warning` marks security-sensitive or risky
+	 * options as cautions; the native input stays inside the label for
+	 * keyboard and screen-reader behaviour.
 	 */
 	type Variant = 'default' | 'warning';
 
 	interface Props {
 		/** Inline label text. */
 		label: string;
-		/** Checked state. */
 		checked: boolean;
 		/** Called with the new checked state. Optional when using bind:checked only. */
 		onToggle?: (checked: boolean) => void;

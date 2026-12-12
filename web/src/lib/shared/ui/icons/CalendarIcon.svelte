@@ -1,5 +1,4 @@
 <script lang="ts">
-	/** CalendarIcon - calendar, used for the Leases card on the policy page. Inherits currentColor. */
 	interface Props {
 		class?: string;
 	}

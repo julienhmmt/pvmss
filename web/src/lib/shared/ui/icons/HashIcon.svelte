@@ -1,5 +1,4 @@
 <script lang="ts">
-	/** HashIcon - number sign, used for the VM ID range card on the policy page. Inherits currentColor. */
 	interface Props {
 		class?: string;
 	}

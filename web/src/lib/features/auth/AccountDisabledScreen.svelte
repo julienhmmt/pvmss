@@ -12,7 +12,6 @@
 	<title>{m['accountDisabled.pageTitle']()}</title>
 </svelte:head>
 
-<!-- Same layout as the login and error screens; reached after a sign-in by a user an admin turned off. -->
 <div class="grid w-full flex-1 grid-cols-1 lg:grid-cols-2">
 	<BrandPanel mode="error" />
 

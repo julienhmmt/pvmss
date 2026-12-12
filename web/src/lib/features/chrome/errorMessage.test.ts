@@ -3,10 +3,7 @@ import { resolveErrorMessage, KNOWN_ERROR_CODES } from './errorMessage';
 import { m } from '#lib/paraglide/messages.js';
 import { setLocale } from '#lib/paraglide/runtime.js';
 
-// T012 (US1): resolveErrorMessage - a known `code` resolves to the matching
-// localized message; an unlisted `code` resolves to the generic localized
-// fallback. Table-driven over every code currently in the map, in both
-// locales (FR-006: bounded client-side mapping, never the raw server message).
+// FR-006 requires localized client messages even for unknown server codes.
 
 describe('resolveErrorMessage', () => {
 	for (const code of KNOWN_ERROR_CODES) {

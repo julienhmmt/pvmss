@@ -2,11 +2,6 @@ import { beforeEach, describe, expect, it, vi } from 'vitest';
 import appHtml from '../../../app.html?raw';
 import { THEME_COLOR_DARK, THEME_COLOR_LIGHT, THEME_STORAGE_KEY, ThemeState } from './theme.svelte';
 
-// T008 (US2): ThemeState - init reads localStorage["pvmss-theme-v1"] when
-// present, else follows prefers-color-scheme (system); set() persists a choice
-// and calls apply(), which toggles the "dark" class. Tested without a DOM
-// beyond happy-dom's document/localStorage/matchMedia.
-
 interface MatchMediaStub {
 	osPrefersDark: { value: boolean };
 	changeListeners: (() => void)[];

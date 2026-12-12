@@ -2,15 +2,9 @@
 	import { getChromeContext } from '#lib/features/chrome/chrome.svelte.js';
 	import { announceEjectedIso } from '#lib/features/notifications/notifications.svelte.js';
 	/**
-	 * AdminVmsPage - the admin-wide machine collection: every PVMSS VM of
-	 * every pool, across every cluster, with the power actions the owner has
-	 * on their own detail page. Rows open the same detail view (rendered
-	 * under /admin/vms so the back link returns here instead of the user
-	 * workspace).
-	 *
-	 * State comes from the shared VmListStore (scope 'all'), so search, sort,
-	 * filters, pagination, and the optimistic power flip follow the same code
-	 * path as the user's list.
+	 * Admin-wide machine collection. Rows open under `/admin/vms` so the back
+	 * link returns here, while the shared VmListStore keeps list and power
+	 * behavior aligned with the user workspace.
 	 */
 	import { resolve } from '$app/paths';
 	import { getVmListContext, type VmListItem, type VmStatus } from '#lib/features/vms/list.svelte.js';

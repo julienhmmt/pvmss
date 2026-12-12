@@ -23,7 +23,6 @@
 		open = false;
 	}
 
-	// Reset the force-stop step whenever the dialog closes.
 	$effect(() => {
 		if (!open) needsForceStop = false;
 	});

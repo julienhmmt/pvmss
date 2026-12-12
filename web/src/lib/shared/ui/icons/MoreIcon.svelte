@@ -1,5 +1,4 @@
 <script lang="ts">
-	/** MoreIcon - overflow-menu affordance (horizontal ellipsis). */
 	interface Props {
 		class?: string;
 	}

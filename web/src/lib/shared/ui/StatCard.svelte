@@ -1,16 +1,7 @@
 <script lang="ts">
 	/**
-	 * StatCard - a single headline number with its label.
-	 *
-	 * The dashboard was hand-rolling `<div class="rounded-lg border … p-4">`
-	 * with a muted `<p>` label above a `text-3xl` value, three times, with a
-	 * fourth copy that had a popover bolted on. This is that block, with the
-	 * label first as a small caps eyebrow (the number is what the eye should
-	 * land on, so it gets the weight and the mono tabular figures), and an
-	 * optional `hint` line for the unit or denominator.
-	 *
-	 * Pass `href` to make the whole tile a link - it then lifts on hover
-	 * rather than only underlining its text.
+	 * Headline number with a small-caps label and optional hint. `href`
+	 * makes the whole tile a link with a hover lift.
 	 */
 	import type { Snippet } from 'svelte';
 

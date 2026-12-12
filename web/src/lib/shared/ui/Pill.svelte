@@ -1,14 +1,7 @@
 <script lang="ts">
 	/**
-	 * Pill - Layer B status chip (mockup `.pill` + `.p-ok` `.p-off` `.p-w`).
-	 * A `currentColor` dot plus the text name of the status. Colour is never
-	 * the only signal: the visible label carries the meaning (a11y minimum
-	 * from visual-language.md). Maps onto the existing success / warning /
-	 * destructive / info / muted soft triples - no new palette.
-	 *
-	 * `tone` says what the state means; `size` says how loud it is. The `sm`
-	 * size is for dense table rows, `md` for detail headers where the status
-	 * is the headline fact.
+	 * Status chip whose visible label carries the meaning; colour is never
+	 * the only signal. `sm` fits dense rows, `md` detail headers.
 	 */
 	type Tone = 'ok' | 'off' | 'warn' | 'error' | 'info' | 'accent';
 	type Size = 'sm' | 'md';

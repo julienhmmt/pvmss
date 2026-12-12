@@ -1,12 +1,7 @@
 <script lang="ts">
 	/**
-	 * Switch - a small accessible toggle primitive in the same hand-rolled
-	 * style as Dialog/Tabs/Menu.
-	 * Renders a role="switch" button with aria-checked, keyboard-activatable.
-	 * The toggle's own transition is guarded by the global prefers-reduced-
-	 * motion rule in app.css (constitution XII).
-	 * The button is 24px tall around a 20px track so the touch target clears
-	 * WCAG 2.2 target-size while the switch keeps its size on screen.
+	 * Accessible role="switch" primitive. The oversized button keeps the
+	 * WCAG touch target while the visual track stays compact.
 	 */
 	interface Props {
 		/** Accessible label for the switch. */

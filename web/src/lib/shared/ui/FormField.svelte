@@ -1,21 +1,9 @@
 <script lang="ts">
 	/**
-	 * FormField - the shared label + hint + error wrapper for every form
-	 * control. Owns the control id and the aria wiring (aria-describedby,
-	 * aria-invalid) so individual inputs don't have to. Composition API:
-	 * the control is passed as the children snippet and receives
-	 * `{ id, describedBy, invalid }` to apply to the underlying element.
-	 *
-	 * Usage:
-	 * <FormField label="Name" required error={err}>
-	 *   {#snippet children({ id, describedBy, invalid })}
-	 *     <TextField {id} {describedBy} {invalid} bind:value={name} />
-	 *   {/snippet}
-	 * </FormField>
-	 *
-	 * Requiredness is marked on whichever side is rarer in the form at hand:
-	 * `required` prints the asterisk, `optional` prints a muted "optional"
-	 * tag. Using both in the same form is the mistake this makes visible.
+	 * Label + hint + error wrapper that owns the control id and aria wiring.
+	 * The control snippet receives `{ id, describedBy, invalid }`. Mark
+	 * requiredness on whichever side is rarer in the form; using both
+	 * markers in one form is the inconsistency this exposes.
 	 */
 	import type { Snippet } from 'svelte';
 	import { nextFieldId } from './field-id';

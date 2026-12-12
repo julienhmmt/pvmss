@@ -56,7 +56,6 @@ export interface VmListStoreOptions {
 	navigate: (queryString: string) => void;
 }
 
-/** Result of a per-row power action triggered from the list view. */
 export interface RowActionResult {
 	ok: boolean;
 	error?: string;
@@ -121,7 +120,6 @@ export class VmListStore {
 	page = $state(1);
 	pageSize = $state(DEFAULT_PAGE_SIZE);
 
-	/** True when any list filter narrows the owned machines. */
 	get filtered(): boolean {
 		return this.search !== '' || this.status !== '' || this.node !== '' || this.pool !== '' || this.attention;
 	}
@@ -290,7 +288,6 @@ export class VmListStore {
 		await this.load();
 	}
 
-	/** One page of the list, with the current query applied. */
 	async #fetchPage(page: number, queryString: string = this.queryString()): Promise<VmListResult> {
 		const params: SvelteURLSearchParams = new SvelteURLSearchParams(queryString);
 		params.delete('page');
@@ -431,11 +428,9 @@ export class VmListStore {
 	}
 
 	/**
-	 * Triggers a power action on a single VM from the list view, then converges
-	 * via the batch live-status endpoint (ADR 0001) - replacing the old `load()`
-	 * that overwrote the optimistic flip with a stale projection read.
-	 * Returns a result object so the caller can fire the appropriate toast
-	 * without coupling the store to the toast queue.
+	 * Triggers a row power action and converges through the batch live-status
+	 * endpoint (ADR 0001). Returns a result object so the store stays decoupled
+	 * from the toast queue.
 	 */
 	async rowAction(cluster: string, vmid: number, action: VmAction): Promise<RowActionResult> {
 		const target = optimisticStatus(action);
@@ -450,7 +445,6 @@ export class VmListStore {
 		}
 		const previousStatus = row.status;
 
-		// Optimistic flip: patch the row's status immediately.
 		this.#patchRowStatus(cluster, vmid, target);
 		this.#rowActionsInFlight += 1;
 
@@ -460,14 +454,12 @@ export class VmListStore {
 				{ action }
 			);
 			const ejected = response.ejectedIso;
-			// Converge: poll batch live status until it matches the optimistic target.
 			const converged = await convergeBatch({ cluster, vmid }, target, (status) => {
 				this.#patchRowStatus(cluster, vmid, status);
 			});
 			if (!converged) return { ok: false, error: m['vms.detail.errorNotConverged'](), ejected };
 			return { ok: true, ejected };
 		} catch (err) {
-			// Revert to the captured previous status.
 			this.#patchRowStatus(cluster, vmid, previousStatus);
 			return {
 				ok: false,
@@ -478,13 +470,11 @@ export class VmListStore {
 		}
 	}
 
-	/** Finds a row by cluster+vmid in the current result set. */
 	#findRow(cluster: string, vmid: number): VmListItem | null {
 		if (this.result === null) return null;
 		return this.result.items.find((r) => r.cluster === cluster && r.vmid === vmid) ?? null;
 	}
 
-	/** Patches a single row's status in-place without reloading the list. */
 	#patchRowStatus(cluster: string, vmid: number, status: VmStatus): void {
 		if (this.result === null) return;
 		this.result = {

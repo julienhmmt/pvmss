@@ -4,12 +4,6 @@
 	 * first-run questions in place (what can I have, what do I do, where do I
 	 * learn more) and vanishes by itself once a machine exists: no tour, no
 	 * "seen" flag. Spec: .scratch/pool-first-run/spec.md.
-	 *
-	 * It used to wear the CinematicBackdrop glow. Removed in the
-	 * committed-orange migration: it is a workspace surface, not a brand
-	 * page, and the welcome earns presence through structure (the solid
-	 * orange marker, the meter, the type), not decoration. The glow survives
-	 * only on login/setup/error/landing surfaces.
 	 */
 	import { onMount } from 'svelte';
 	import { resolve } from '$app/paths';

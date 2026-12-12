@@ -1,15 +1,8 @@
 <script lang="ts">
 	/**
-	 * Card - Layer B repeating primitive (mockup `.crd`): white surface, 1 px
-	 * `--border`, `--radius`, soft two-layer shadow. No extra role; headings
-	 * stay headings. Padding is opt-in via the `pad` prop so list/table cards
-	 * can sit flush while content cards get breathing room.
-	 *
-	 * `title`/`description`/`actions` render a header band separated by a
-	 * hairline - the pattern ~20 pages were hand-rolling as a `<div class="flex
-	 * items-center justify-between border-b …">`. `interactive` is for cards
-	 * that are themselves a link or button target: they lift on hover instead
-	 * of only changing their background.
+	 * Bordered surface primitive with opt-in padding so tables and lists can
+	 * sit flush. `interactive` is only for cards that are themselves a link
+	 * or button target.
 	 */
 	import type { Snippet } from 'svelte';
 

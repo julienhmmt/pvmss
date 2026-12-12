@@ -1,5 +1,4 @@
 <script lang="ts">
-	/** MemoryIcon - RAM stick, used for the Memory group on the policy page. Inherits currentColor. */
 	interface Props {
 		class?: string;
 	}

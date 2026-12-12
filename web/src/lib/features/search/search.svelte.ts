@@ -177,7 +177,6 @@ export class SearchStore {
 		this.#requestId += 1;
 	}
 
-	/** True when the server holds more matches than the rows on screen. */
 	get hasMore(): boolean {
 		return this.result !== null && this.result.items.length < this.result.total;
 	}

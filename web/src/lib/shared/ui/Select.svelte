@@ -1,12 +1,7 @@
 <script lang="ts">
 	/**
-	 * Select - the shared native <select> primitive. Uses .pv-input + .pv-select
-	 * so it matches TextField (same radius, focus ring, disabled state). The UA
-	 * chevron is replaced with a ChevronDownIcon positioned in the wrapper so
-	 * it tints correctly in dark mode.
-	 *
-	 * Options may be passed as strings or as { value, label } pairs. A
-	 * `placeholder` renders a disabled first option (the "choose one" prompt).
+	 * Shared native `<select>` primitive. The custom chevron sits in the
+	 * wrapper so it tints correctly in dark mode.
 	 */
 	import ChevronDownIcon from './icons/ChevronDownIcon.svelte';
 
@@ -22,9 +17,7 @@
 
 	interface Props {
 		id?: string;
-		/** Bound value. */
 		value: string;
-		/** Options: strings or { value, label } pairs. */
 		options: ReadonlyArray<string | Option>;
 		/** Disabled first option acting as a prompt. */
 		placeholder?: string | undefined;

@@ -1,12 +1,7 @@
 <script lang="ts">
 	/**
-	 * ButtonLink - the anchor-shaped twin of Button.
-	 * Use for navigation CTAs that need the button look but must keep
-	 * link semantics (screen-reader role, right-click, href).
-	 *
-	 * Variants, sizes and states are copied from Button deliberately: the
-	 * two must stay indistinguishable, because which one a call site needs
-	 * is a semantics decision, never a visual one.
+	 * Anchor-shaped twin of Button for navigation that must keep link
+	 * semantics; visual parity with Button is deliberate.
 	 */
 	import type { Snippet } from 'svelte';
 	import { focusOnMount } from './focus-on-mount';

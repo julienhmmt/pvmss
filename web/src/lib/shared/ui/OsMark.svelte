@@ -1,16 +1,8 @@
 <script lang="ts">
 	/**
-	 * OsMark - a rounded tile naming the guest's OS family, tone-tinted. A
-	 * recognition anchor, not a logo (DESIGN.md §8 "OS marks"). Used on the
-	 * list (sm, 38×42px) and the detail header (lg, 53×58px).
-	 *
-	 * It used to show two letters of the machine's *name* on a hash-derived
-	 * tone, which encoded nothing: two machines with similar names got
-	 * arbitrary colours and no user could tell a Windows guest from a Linux
-	 * one. It now shows the family Proxmox actually reports (`ostype`) and
-	 * says "unknown" when the config reported none, rather than inventing a
-	 * distinction the data does not carry. The family is the tile's
-	 * accessible name, so the anchor is not sighted-only.
+	 * Rounded tile naming the guest OS family reported by Proxmox. Unknown
+	 * stays unknown rather than inventing a distinction, and the family is
+	 * the tile's accessible name.
 	 */
 	import { osFamily, type OsFamily } from '#lib/shared/os-family.js';
 	import { m } from '#lib/paraglide/messages.js';

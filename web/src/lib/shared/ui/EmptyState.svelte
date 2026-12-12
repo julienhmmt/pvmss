@@ -2,16 +2,9 @@
 	import type { Snippet } from 'svelte';
 
 	/**
-	 * EmptyState - a teaching empty-state for zero-row result sets, distinct
-	 * from the loading and error states. Optional icon snippet, a title, a
-	 * description, and an optional actions snippet (e.g. the "New …" button)
-	 * so the empty state itself is the call to action.
-	 *
-	 * The icon sits in a tinted disc so an empty table does not read as a
-	 * loading failure: the disc is a deliberate, finished-looking shape,
-	 * where a bare grey glyph on white reads as something that failed to
-	 * render. `tone="error"` swaps the disc to the destructive soft triple
-	 * for unreachable-cluster style states.
+	 * Teaching empty-state for zero-row result sets. The tinted icon disc is
+	 * deliberate so an empty table does not read as a loading failure;
+	 * `tone="error"` covers unreachable-cluster style states.
 	 */
 	type Tone = 'neutral' | 'error';
 

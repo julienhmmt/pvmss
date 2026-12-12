@@ -105,8 +105,6 @@ describe('NodesStore', () => {
 
 	it('refresh updates refreshedAt on success', async () => {
 		const fetchMock = vi.fn();
-		// First call: POST /cluster/refresh -> 200
-		// Second call: GET /cluster/nodes -> 200
 		fetchMock
 			.mockResolvedValueOnce(jsonResponse(200, { refreshedAt: '2026-08-01T12:00:05Z' }))
 			.mockResolvedValueOnce(

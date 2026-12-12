@@ -1,5 +1,4 @@
 <script lang="ts">
-	/** CpuIcon - processor chip, used for the VM Hardware tab. Inherits currentColor. */
 	interface Props {
 		class?: string;
 	}

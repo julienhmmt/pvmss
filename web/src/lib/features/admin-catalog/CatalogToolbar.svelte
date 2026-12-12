@@ -1,10 +1,7 @@
 <script lang="ts">
 	/**
-	 * CatalogToolbar - the filter row above every admin catalog table.
-	 * One component, six kinds: each catalog page used to ship its own
-	 * ~55-line toolbar with the same search + selects + reset + count
-	 * shape. The kind config carries the store accessors and message keys;
-	 * the markup is written once.
+	 * Filter row shared by the admin catalog tables. The kind config carries
+	 * store accessors and message keys; the markup is written once.
 	 */
 	import { AdminCatalogStore } from './admin-catalog.svelte';
 	import TextField from '#lib/shared/ui/TextField.svelte';

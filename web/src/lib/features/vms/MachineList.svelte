@@ -75,13 +75,6 @@
 		);
 	}
 
-	/**
-	 * The list spans clusters whenever no cluster filter is active. Only then
-	 * is a machine's name ambiguous: the same name and VMID can exist in two
-	 * clusters, so the row carries the cluster as a chip and the link says
-	 * which one it opens.
-	 */
-
 	async function start(machine: VmListItem): Promise<void> {
 		if (powerActions.get(machine.cluster, machine.vmid) !== null) return;
 		powerActions.begin({ cluster: machine.cluster, vmid: machine.vmid, name: machine.name, action: 'start' });

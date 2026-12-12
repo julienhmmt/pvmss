@@ -1,13 +1,8 @@
 <script lang="ts">
 	/**
-	 * TextField - the shared text input primitive. Covers text, password,
-	 * email, url, number, search, tel. Uses the .pv-input base so it shares
-	 * one vocabulary with Button (same radius, focus ring, disabled state).
-	 * Optional leading/trailing icon snippets, a password reveal toggle,
-	 * and a character count for length-limited fields.
-	 *
-	 * Standalone usage: <TextField bind:value={name} required />
-	 * Inside FormField: receives id / describedBy / invalid from the wrapper.
+	 * Shared input primitive on the `.pv-input` vocabulary, with optional
+	 * icons, password reveal, and character count. FormField supplies the
+	 * accessibility wiring through `id`, `describedBy`, and `invalid`.
 	 */
 	import type { Snippet } from 'svelte';
 	import type { HTMLInputAttributes } from 'svelte/elements';
@@ -22,9 +17,7 @@
 	interface Props {
 		/** Control id (for label association via FormField). */
 		id?: string;
-		/** Bound value. */
 		value: string | number;
-		/** Input type. */
 		type?: InputType;
 		/** id of an associated hint/error element. */
 		describedBy?: string | undefined;

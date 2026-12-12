@@ -1,14 +1,8 @@
 /**
- * Convergence loop for optimistic VM status (ADR 0001).
- *
- * After a power action POST succeeds, the UI holds the optimistic target
- * status and polls the live-status endpoint until the real state matches.
- * This replaces the old `load()` call that overwrote the optimistic flip
- * with a stale projection read.
- *
- * Used by both the detail store (per-VM endpoint) and the list store
- * (batch endpoint). The loop is extracted here so both stores share one
- * implementation.
+ * Convergence loop for optimistic VM status (ADR 0001): after a power
+ * action POST succeeds, poll live status until it matches the optimistic
+ * target. Shared by the detail store (per-VM endpoint) and list store
+ * (batch endpoint).
  */
 
 import { get, post } from '#lib/shared/api/client.js';
@@ -20,7 +14,6 @@ export const ACTION_POLL_MS = 1500;
 /** Maximum time to wait for convergence before accepting the last reading. */
 export const ACTION_CONVERGE_TIMEOUT_MS = 30_000;
 
-/** Response shape from GET /vms/:cluster/:vmid/status. */
 interface LiveStatusResponse {
 	status: VmStatus;
 	lock?: string;
@@ -38,7 +31,6 @@ interface BatchStatusItem {
 	uptime: number;
 }
 
-/** Target for a single convergence loop. */
 export interface ConvergeTarget {
 	cluster: string;
 	vmid: number;

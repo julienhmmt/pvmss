@@ -1,18 +1,9 @@
 <script lang="ts" generics="C extends string">
 	/**
-	 * TableHeader - a `<th>` for the admin tables, with optional sorting and
-	 * an optional tooltip.
-	 *
-	 * `C` binds `column` to the caller's sort-column union: a table whose
-	 * columns are `NodeSortColumn` can hand `onSort` straight through and
-	 * stay type-checked - no `as` casts at the call site.
-	 *
-	 * The cell's own look (padding, uppercase, sticky band) comes from
-	 * `.pv-table thead th` in app.css, so this component no longer carries
-	 * spacing utilities of its own - that is what let admin tables drift
-	 * apart from the VM list in the first place. Sorting is signalled by the
-	 * shared SortButton (a reserved-width arrow) rather than by appending a
-	 * ↑/↓ glyph to the label, which shifted the column on every sort.
+	 * Admin table `<th>` with optional sorting and tooltip. The generic `C`
+	 * keeps `column` typed as the caller's sort-column union. Cell chrome
+	 * comes from `.pv-table thead th`; SortButton reserves arrow width so
+	 * sorting does not reflow the column.
 	 */
 	import Tooltip from './Tooltip.svelte';
 	import InfoIcon from './icons/InfoIcon.svelte';

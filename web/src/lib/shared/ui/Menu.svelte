@@ -1,12 +1,8 @@
 <script lang="ts">
 	/**
-	 * Menu - the shared overflow menu: `role="menu"` semantics, arrow-key
-	 * navigation, Escape and outside-click dismissal, focus return to the
-	 * trigger, and viewport-aware placement.
-	 *
-	 * Items carry an optional icon and a `destructive` flag for actions like
-	 * Delete - the flag tints the label, it never skips the caller's own
-	 * confirmation step.
+	 * Shared overflow menu with menu semantics, keyboard navigation, focus
+	 * return, and viewport-aware placement. `destructive` only tint items;
+	 * callers still own confirmation.
 	 */
 	import { tick, type Component, type Snippet } from 'svelte';
 	import MoreIcon from './icons/MoreIcon.svelte';

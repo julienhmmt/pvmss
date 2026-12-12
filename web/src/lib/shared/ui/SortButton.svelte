@@ -1,17 +1,8 @@
 <script lang="ts">
 	/**
-	 * SortButton - the clickable label inside a sortable `<th>`.
-	 *
-	 * Lists were signalling sort direction with a literal " ↑" / " ↓" glyph
-	 * appended to the header text, which shifts the column width when the
-	 * direction changes and renders at a different weight than the rest of
-	 * the header. This reserves the arrow's space permanently and only
-	 * changes its opacity and rotation, so the header never reflows: an
-	 * inactive column shows a faint arrow on hover, the active column shows
-	 * a solid one pointing the sorted way.
-	 *
-	 * `aria-sort` stays on the `<th>` - the button carries no aria state of
-	 * its own beyond its label.
+	 * Clickable label inside a sortable `<th>`. The arrow space is reserved
+	 * so direction changes never reflow the column; `aria-sort` stays on
+	 * the `<th>`, not on this button.
 	 */
 	interface Props {
 		/** Visible column name. */

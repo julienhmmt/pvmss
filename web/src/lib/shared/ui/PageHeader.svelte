@@ -1,17 +1,7 @@
 <script lang="ts">
 	/**
-	 * PageHeader - the canonical page title row for admin pages.
-	 *
-	 * Before this, every admin page hand-rolled the same
-	 * `<h1 class="text-2xl font-semibold tracking-tight">` block, sometimes
-	 * with a right-aligned action (a ClusterSelector) and sometimes a
-	 * description line. Extracting it stops 15 copies from drifting apart.
-	 *
-	 * The header carries the page's vertical rhythm: an optional eyebrow
-	 * (section name / breadcrumb tail), the title, the description, and a
-	 * hairline rule that separates the header from the content below. The
-	 * rule is what makes a page read as "header, then content" rather than
-	 * as a stack of equally-weighted blocks.
+	 * Canonical page title row for admin pages: eyebrow, title, description,
+	 * optional actions, and the hairline rule that starts the content rhythm.
 	 */
 	import type { Snippet } from 'svelte';
 	import ButtonLink from './ButtonLink.svelte';

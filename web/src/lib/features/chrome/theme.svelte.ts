@@ -33,12 +33,10 @@ export class ThemeState {
 	#preference = $state<ThemePreference>('system');
 	#current = $state<Theme>('light');
 
-	/** The user's choice, including `system`. */
 	get preference(): ThemePreference {
 		return this.#preference;
 	}
 
-	/** The theme actually shown. */
 	get current(): Theme {
 		return this.#current;
 	}

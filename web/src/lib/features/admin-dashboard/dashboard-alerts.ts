@@ -25,7 +25,6 @@ export interface DashboardAlert {
 	detail?: string;
 }
 
-/** Appends non-empty params as a query string, or returns the path alone. */
 /** Whether any alert needs action; info-only lists hide the attention panel. */
 export function hasActionableAlerts(alerts: readonly DashboardAlert[]): boolean {
 	return alerts.some((alert) => alert.severity !== 'info');

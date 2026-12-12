@@ -1,5 +1,4 @@
 <script lang="ts">
-	/** HardDriveIcon - disk drive, used for the Storage group on the policy page. Inherits currentColor. */
 	interface Props {
 		class?: string;
 	}

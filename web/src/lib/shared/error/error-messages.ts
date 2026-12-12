@@ -6,7 +6,6 @@ export interface ErrorMessage {
 	description: () => string;
 }
 
-/** Returns the localized message for a given HTTP status code. */
 export function getErrorMessage(status: number): ErrorMessage {
 	switch (status) {
 		case 404:

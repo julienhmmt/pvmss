@@ -1,16 +1,8 @@
 <script lang="ts">
 	/**
-	 * Dialog - the shared modal shell, a native <dialog> opened with
-	 * showModal(). Callers keep rendering their own
-	 * heading (with the id they pass as `labelledBy`) and their own action
-	 * row; this owns the backdrop, the focus trap, Escape, the panel
-	 * chrome and - new - the scroll behaviour: the panel is capped at the
-	 * viewport height and scrolls its body, so a long form (cloud-init,
-	 * network interface) no longer pushes its own buttons off-screen.
-	 *
-	 * The backdrop is blurred rather than only darkened: on the warm paper
-	 * ground a flat 40% black scrim reads as a rendering glitch, while the
-	 * blur reads as depth and keeps the page recognisable behind it.
+	 * Shared modal shell on a native `<dialog>`. The panel is viewport-capped
+	 * and scrolls its body so long forms keep their actions reachable. The
+	 * blurred backdrop preserves depth on the warm page ground.
 	 */
 	import type { Snippet } from 'svelte';
 	import type { Action } from 'svelte/action';

@@ -15,7 +15,6 @@
 		{m['home.steps.heading']()}
 	</h2>
 	<div class="relative mt-12" {@attach reveal()}>
-		<!-- The connector draws itself across the three steps when they scroll in. -->
 		<div class="pv-connector absolute top-6 right-[16.6%] left-[16.6%] hidden h-px bg-primary/40 sm:block" aria-hidden="true"></div>
 		<ol class="relative grid gap-10 sm:grid-cols-3 sm:gap-6">
 		{#each steps as step, i (step.number)}

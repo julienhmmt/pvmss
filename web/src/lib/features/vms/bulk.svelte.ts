@@ -14,7 +14,6 @@ export interface BulkTarget {
 	vmid: number;
 }
 
-/** One entry in the bulk-action response. */
 export interface BulkTargetResult {
 	cluster: string;
 	vmid: number;
@@ -27,12 +26,10 @@ export interface BulkTargetResult {
 	ejectedIso?: EjectedIso;
 }
 
-/** The full POST /api/v1/vms/bulk-action response. */
 export interface BulkActionResult {
 	results: BulkTargetResult[];
 }
 
-/** Result summary counts for UI display. */
 export interface BulkResultSummary {
 	ok: number;
 	error: number;

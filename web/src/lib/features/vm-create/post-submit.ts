@@ -24,17 +24,10 @@ function createWarningMessage(warning: string, name: string): string {
 }
 
 /**
- * Shared post-submit handling for both creation wizards (SimpleWizard and
- * DetailedWizard → StepReview). Called after `form.submit()` returns a
- * non-null `VmCreateAccepted`.
- *
- * - Registers the task with the tray (polling → terminal toast).
- * - Surfaces the queued toast and any post-clone warnings.
- * - Navigates back to the machine list.
- *
- * Extracting this prevents the two wizards from drifting - a previous
- * version had SimpleWizard record `partial` but StepReview silently skip it,
- * breaking the no-duplicate safety for the detailed path.
+ * Shared post-submit handling for both creation wizards: register the task,
+ * surface queued and post-clone warning toasts, then return to the machine
+ * list. Sharing this path keeps the detailed wizard inside the no-duplicate
+ * safety net.
  */
 export async function handleAccepted(accepted: VmCreateAccepted, deps: PostSubmitDeps): Promise<void> {
 	unmarkVmDeleted(accepted.cluster, accepted.vmid);

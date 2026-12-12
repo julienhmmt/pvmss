@@ -1,16 +1,7 @@
 <script lang="ts">
 	/**
-	 * Toolbar - the filter row that sits above every list in the app.
-	 *
-	 * Each list page was building its own: a `<div class="flex flex-wrap
-	 * items-center gap-3 border-b border-border p-4">` holding a raw
-	 * `<input type="search">` and two raw `<select>`s, each with slightly
-	 * different padding and radius. This gives all of them one shape: search
-	 * on the left at a capped width, filters next to it, a `meta` slot pushed
-	 * to the right for counts and quotas, and `actions` at the far end.
-	 *
-	 * It renders no controls itself - pass TextField/Select/Button through
-	 * the snippets so the controls stay the shared primitives.
+	 * Filter row for list pages. It renders no controls itself; callers pass
+	 * the shared TextField/Select/Button primitives through the snippets.
 	 */
 	import type { Snippet } from 'svelte';
 

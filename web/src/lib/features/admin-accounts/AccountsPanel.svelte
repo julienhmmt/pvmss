@@ -25,20 +25,17 @@
 	const USERNAME_MAX_LENGTH = 32;
 	const USERNAME_PATTERN = /^[a-z0-9](?:[a-z0-9._-]*[a-z0-9])?$/;
 
-	// Create dialog
 	let createOpen = $state(false);
 	let createUsername = $state('');
 	let createPassword = $state('');
 	let createConfirm = $state('');
 	let createSubmitted = $state(false);
 
-	// Reset password dialog
 	let resetTarget = $state<LocalAccount | null>(null);
 	let resetPassword = $state('');
 	let resetConfirm = $state('');
 	let resetSubmitted = $state(false);
 
-	// Confirmations
 	let pendingToggle = $state<LocalAccount | null>(null);
 	let pendingDelete = $state<LocalAccount | null>(null);
 

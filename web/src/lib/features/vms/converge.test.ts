@@ -1,7 +1,6 @@
 import { describe, it, expect, vi, afterEach, beforeEach } from 'vitest';
 import { convergeSingle, convergeBatch, ACTION_POLL_MS, ACTION_CONVERGE_TIMEOUT_MS } from './converge';
 
-// Mock the API client so the convergence loop never hits the network.
 vi.mock('#lib/shared/api/client.js', () => ({
 	get: vi.fn(),
 	post: vi.fn(),
@@ -53,7 +52,6 @@ describe('convergeSingle', () => {
 	});
 
 	it('converges after several polls', async () => {
-		// First two reads return 'stopped', third returns 'running'.
 		mockGet('stopped');
 		mockGet('stopped');
 		mockGet('running');
@@ -65,7 +63,6 @@ describe('convergeSingle', () => {
 			onTick,
 		);
 
-		// Advance through the polls.
 		await vi.advanceTimersByTimeAsync(ACTION_POLL_MS);
 		await vi.advanceTimersByTimeAsync(ACTION_POLL_MS);
 		await vi.advanceTimersByTimeAsync(ACTION_POLL_MS);
@@ -77,7 +74,6 @@ describe('convergeSingle', () => {
 	});
 
 	it('expires gracefully after the timeout, accepting the last reading', async () => {
-		// Always returns 'stopped' - never converges to 'running'.
 		vi.mocked(get).mockResolvedValue({ status: 'stopped', uptime: 0 });
 		const onTick = vi.fn();
 
@@ -87,17 +83,14 @@ describe('convergeSingle', () => {
 			onTick,
 		);
 
-		// Advance past the timeout.
 		await vi.advanceTimersByTimeAsync(ACTION_CONVERGE_TIMEOUT_MS + ACTION_POLL_MS);
 
 		await vi.waitFor(() => expect(promise).resolves.toBe(false));
 
-		// The loop ended without converging - no error thrown.
 		expect(onTick).toHaveBeenLastCalledWith('stopped', undefined);
 	});
 
 	it('survives intermediate read errors without terminating', async () => {
-		// First read errors, second succeeds with 'running'.
 		mockGetError();
 		mockGet('running');
 		const onTick = vi.fn();
@@ -113,7 +106,6 @@ describe('convergeSingle', () => {
 
 		await vi.waitFor(() => expect(promise).resolves.toBe(true));
 
-		// The error was swallowed, the loop continued, and converged on the second read.
 		expect(onTick).toHaveBeenCalledWith('running', undefined);
 		expect(get).toHaveBeenCalledTimes(2);
 	});

@@ -241,7 +241,7 @@
 	{:else if store.error}
 		<Alert data-testid="search-error">{store.error}</Alert>
 	{:else if store.result === null}
-		<!-- Idle: the hint line above is the whole state; no card, no filler. -->
+		<!-- The hint above already covers the idle state. -->
 	{:else if store.result.items.length === 0}
 		<TableCard>
 			<EmptyState title={m['search.empty']()} dataTestid="search-empty" />

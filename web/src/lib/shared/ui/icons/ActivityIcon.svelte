@@ -1,5 +1,4 @@
 <script lang="ts">
-	/** ActivityIcon - heartbeat pulse, used for the VM Activity tab. Inherits currentColor. */
 	interface Props {
 		class?: string;
 	}

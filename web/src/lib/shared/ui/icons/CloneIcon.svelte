@@ -1,5 +1,4 @@
 <script lang="ts">
-	/** CloneIcon - duplicate / copy affordance. Inherits currentColor. */
 	interface Props {
 		class?: string;
 	}

@@ -38,7 +38,6 @@
 	let vmsLoading = $state(false);
 	let vmsError = $state<string | null>(null);
 
-	// Reset the draft whenever the drawer opens on a new target.
 	$effect(() => {
 		const t = target;
 		if (t === null) return;

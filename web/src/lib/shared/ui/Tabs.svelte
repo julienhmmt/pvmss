@@ -1,20 +1,9 @@
 <script lang="ts">
 	/**
-	 * Tabs - the shared tablist. Two looks for two jobs:
-	 *
-	 * - `segmented` (default): the pill-in-a-tray form. Right for a small,
-	 *   closed set of views inside a card - it reads as a switch.
-	 * - `folder`: file-folder tabs attached to the panel below. Right for
-	 *   page-level section navigation (VM detail, admin settings): the
-	 *   active tab wears the panel surface and covers the rail, so it reads
-	 *   as the open folder, signed by a 2px orange top edge. Pair with
-	 *   `.pv-tabpanel` on the tabpanel below: it pulls the first card 1px
-	 *   under the rail so the tab and the card share one edge.
-	 *
-	 * Keyboard behaviour is the same in both: arrow keys move the selection,
-	 * Home/End jump to the first/last tab, only the active tab is in the tab
-	 * order. Selection is optimistic - the clicked tab renders active at
-	 * once, then settles when the bound value catches up.
+	 * Shared tablist. `segmented` switches among views inside a card;
+	 * `folder` is page-level navigation and must pair with `.pv-tabpanel`
+	 * so the active tab and panel share one edge. Selection is optimistic
+	 * because the parent may route the update through the URL.
 	 */
 	import { m } from '#lib/paraglide/messages.js';
 	import type { Component } from 'svelte';

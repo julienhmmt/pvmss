@@ -216,9 +216,6 @@ export type SimpleSource = 'profile' | 'template';
 export const OS_TYPES = ['l26', 'win10', 'win11'] as const;
 export type OSType = (typeof OS_TYPES)[number];
 
-/** Conversion factor for disk-size checks - mirrors the server's
- *  bytesPerGB (server/internal/vm/create.go). */
-
 /** Server error codes with fixed, non-parameterized text (server/internal/httpapi/vm_create.go). */
 const FIXED_SUBMIT_ERRORS: Partial<Record<string, () => string>> = {
 	admin_cannot_create: m['vms.create.adminBlocked'],
@@ -577,7 +574,6 @@ export class VmCreateStore {
 			.filter((tag) => tag !== '');
 	}
 
-	/** Toggles one catalog tag in/out of tagsInput, preserving the others. */
 	toggleTag(name: string): void {
 		const current = this.selectedTags();
 		const next = current.includes(name) ? current.filter((tag) => tag !== name) : [...current, name];
@@ -609,12 +605,10 @@ export class VmCreateStore {
 		return this.isWindowsInstall() ? 'sata' : bus;
 	}
 
-	/** The selected template, when the detailed or simple source is a clone. */
 	selectedTemplate(): CatalogTemplate | undefined {
 		return this.templateId !== 0 ? this.catalog?.templates.find((tmpl) => tmpl.vmid === this.templateId) : undefined;
 	}
 
-	/** Whether the current mode is cloning a template. */
 	isTemplateSource(): boolean {
 		return this.mode === 'simple' ? this.simpleSource === 'template' : this.sourceType === 'template';
 	}
@@ -631,7 +625,6 @@ export class VmCreateStore {
 		return Math.max(1, this.selectedTemplate()?.diskCount ?? 1);
 	}
 
-	/** Total disks after the requested extras are written. */
 	totalDiskCount(): number {
 		return this.inheritedDiskCount() + this.extraDisks.length;
 	}
@@ -672,23 +665,19 @@ export class VmCreateStore {
 		return DISK_BUSES.some((bus) => this.slotsRemaining(bus, -2) > 0);
 	}
 
-	/** Adds an extra disk row in detailed mode. */
 	addDisk(): void {
 		if (!this.canAddDisk()) return;
 		this.extraDisks.push({ bus: 'scsi', storage: '', sizeGB: 20 });
 	}
 
-	/** Removes the extra disk row at the given index. */
 	removeDisk(index: number): void {
 		this.extraDisks.splice(index, 1);
 	}
 
-	/** Total GB across the boot disk and every extra row. */
 	totalDiskGB(): number {
 		return this.diskSizeGB + this.extraDisks.reduce((sum, extra) => sum + extra.sizeGB, 0);
 	}
 
-	/** The configured capacité for a node, if the administrator set one. */
 	nodeCapacity(node: string): CatalogNodeCapacity | undefined {
 		return this.catalog?.nodeCapacities?.find((capacity) => capacity.node === node);
 	}
@@ -735,7 +724,6 @@ export class VmCreateStore {
 		}
 	}
 
-	/** OS select options, labelled for the user. */
 	osTypeOptions(): { value: OSType; label: string }[] {
 		return [
 			{ value: 'l26', label: m['vms.create.osLinux']() },
@@ -744,7 +732,6 @@ export class VmCreateStore {
 		];
 	}
 
-	/** True when the catalog has at least one profile. */
 	hasProfiles(): boolean {
 		return (this.catalog?.profiles ?? []).length > 0;
 	}

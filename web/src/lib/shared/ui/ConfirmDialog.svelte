@@ -1,10 +1,7 @@
 <script lang="ts">
 	/**
-	 * ConfirmDialog - a reusable confirmation dialog, destructive by default.
-	 * Wraps Dialog.svelte with a title, message, cancel button, and
-	 * confirm button. Used for delete/revoke actions that need an explicit
-	 * confirmation step to prevent data loss. Pass `confirmText` to make the
-	 * user type it (e.g. the resource name) before confirm is enabled.
+	 * Confirmation dialog for destructive or sensitive actions. `confirmText`
+	 * requires typing the exact text before confirm is enabled.
 	 */
 	import Dialog from './Dialog.svelte';
 	import Button from './Button.svelte';

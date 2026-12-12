@@ -1,5 +1,4 @@
 <script lang="ts">
-	/** ChevronDownIcon - dropdown affordance for Select. Inherits currentColor. */
 	interface Props {
 		class?: string;
 	}

@@ -1,5 +1,4 @@
 <script lang="ts">
-	/** GaugeIcon - speedometer dial, used for the VM Overview tab. Inherits currentColor. */
 	interface Props {
 		class?: string;
 	}

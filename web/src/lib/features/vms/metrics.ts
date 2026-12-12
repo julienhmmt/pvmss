@@ -23,17 +23,14 @@ export interface MetricsHistory {
 	samples: MetricsSample[];
 }
 
-/** Builds the same-origin path to the metrics history endpoint. */
 export function buildMetricsHistoryURL(cluster: string, vmid: number, range: MetricsRange): string {
 	return apiPath(`/api/v1/vms/${encodeURIComponent(cluster)}/${vmid}/metrics/history?range=${range}`);
 }
 
-/** Fetches a VM's metrics history for the given range. */
 export async function fetchMetricsHistory(cluster: string, vmid: number, range: MetricsRange): Promise<MetricsHistory> {
 	return get<MetricsHistory>(buildMetricsHistoryURL(cluster, vmid, range));
 }
 
-/** Builds the same-origin path to the live metrics SSE endpoint. */
 export function buildMetricsStreamURL(cluster: string, vmid: number): string {
 	return apiPath(`/api/v1/vms/${encodeURIComponent(cluster)}/${vmid}/metrics/stream`);
 }

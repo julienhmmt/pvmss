@@ -1,5 +1,4 @@
 <script lang="ts">
-	/** NetworkIcon - connected nodes, used for the Network group on the policy page. Inherits currentColor. */
 	interface Props {
 		class?: string;
 	}

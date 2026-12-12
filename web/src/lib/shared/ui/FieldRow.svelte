@@ -1,17 +1,8 @@
 <script lang="ts">
 	/**
-	 * FieldRow - the horizontal sibling of FormField for settings-style
-	 * lists: the label and hint sit on the left, the control is pinned to
-	 * the right edge. Same contract as FormField - the control is passed as
-	 * the children snippet and receives `{ id, describedBy, invalid }` to
-	 * apply to the underlying element.
-	 *
-	 * Usage inside a `divide-y divide-border` list:
-	 * <FieldRow label="Maximum cores" error={err}>
-	 *   {#snippet children({ id, describedBy, invalid })}
-	 *     <TextField {id} {describedBy} {invalid} type="number" bind:value={cores} />
-	 *   {/snippet}
-	 * </FieldRow>
+	 * Horizontal settings-row sibling of FormField. The control snippet
+	 * receives `{ id, describedBy, invalid }` for the same accessibility
+	 * contract as FormField.
 	 */
 	import type { Snippet } from 'svelte';
 	import { nextFieldId } from './field-id';

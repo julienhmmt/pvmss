@@ -1,10 +1,7 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { bannerSeverity, StatusState, type HealthResponse, type Severity } from './status.svelte';
 
-// T022 (US3): StatusState - severity derivation table from data-model.md
-// (unknown > unhealthy > degraded > info > none, first match wins), raw
-// reassigned wholesale ($state.raw) on each successful poll, unchanged on a
-// failed poll. Tested without a DOM.
+// Severity uses the first match in data-model.md. Failed polls keep the last successful snapshot.
 
 function makeResponse(overrides: Partial<HealthResponse> = {}): HealthResponse {
 	return {
@@ -148,7 +145,6 @@ describe('StatusState.poll', () => {
 	});
 
 	it('leaves raw unchanged and sets severity to "unknown" on a failed poll', async () => {
-		// First call succeeds with demoMode, second call fails.
 		let callCount = 0;
 		const fetcher = (): Promise<HealthResponse> => {
 			callCount++;

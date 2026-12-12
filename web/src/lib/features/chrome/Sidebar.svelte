@@ -1,17 +1,9 @@
 <script lang="ts">
 	/**
-	 * Sidebar - the Calm workspace rail (DESIGN.md §5). Pool users get the
-	 * three-item workspace nav (My machines, Activity, Help & guides) under a
-	 * "Personal workspace" label, and a bottom block with a reassurance note,
-	 * preferences and an account link. Admins keep their Search / About items
-	 * and the collapsible admin groups (Overview holds their Dashboard); they have no personal
-	 * pool, so no machines, activity or account link. Active nav uses
-	 * aria-current="page" + the solid orange fill. Chips and the account
-	 * avatar on that fill stay transparent with an outline: a translucent
-	 * white wash would drop their white-on-orange contrast below AA.
-	 *
-	 * Below 900px the same markup becomes a drawer (T035): the parent layout
-	 * mounts it inside a Dialog-style overlay driven by ChromeState.sidebarOpen.
+	 * Workspace rail (DESIGN.md §5). Active nav uses a solid orange fill;
+	 * chips and the avatar stay transparent with an outline because a white
+	 * wash would lose AA contrast. Below 900px the same markup becomes the
+	 * drawer driven by ChromeState.sidebarOpen.
 	 */
 	import { onMount } from 'svelte';
 	import { afterNavigate } from '$app/navigation';

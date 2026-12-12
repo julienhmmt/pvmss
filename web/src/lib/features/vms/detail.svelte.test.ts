@@ -83,7 +83,6 @@ describe('VmDetailStore.action', () => {
 		// Advance one poll interval for the second read.
 		await vi.advanceTimersByTimeAsync(ACTION_POLL_MS);
 
-		// Second read returns 'running' - convergence.
 		await vi.waitFor(() => expect(promise).resolves.toBeNull());
 
 		expect(store.entity?.status).toBe('running');
@@ -376,7 +375,6 @@ describe('VmDetailStore.refreshIfStale', () => {
 		]);
 		const store = new VmDetailStore('default', 100);
 
-		// First load fetches the entity plus hardware-options.
 		await store.load();
 		expect(fetchMock).toHaveBeenCalledTimes(2);
 

@@ -1,5 +1,4 @@
 <script lang="ts">
-	/** HistoryIcon - clock with a rewind arrow, used for the VM Snapshots tab. Inherits currentColor. */
 	interface Props {
 		class?: string;
 	}

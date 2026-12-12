@@ -68,7 +68,6 @@
 	</div>
 
 	<div class="mt-12 grid gap-10 lg:grid-cols-[17rem_1fr]">
-		<!-- The rack: a sticky overview that fills up as the blades scroll in. -->
 		<div class="hidden lg:block" aria-hidden="true">
 			<div class="sticky top-24 rounded-xl border border-border bg-card p-3 shadow-[0_1px_2px_rgb(0_0_0/0.04),0_12px_32px_-16px_rgb(0_0_0/0.2)]">
 				<div class="flex items-center justify-between px-1 pb-3 text-xs">
@@ -105,7 +104,6 @@
 					style:transition-delay="{(i % 2) * 120}ms"
 					{@attach reveal(() => bringOnline(i))}
 				>
-					<!-- Rack ear: the screw holes that make a card read as a blade. -->
 					<span class="flex w-6 shrink-0 flex-col items-center justify-between border-r border-border bg-muted py-3" aria-hidden="true">
 						<span class="h-2 w-2 rounded-full border border-muted-foreground-subtle/50 bg-background"></span>
 						<span class="font-mono text-[0.5625rem] text-muted-foreground-subtle [writing-mode:vertical-rl]">U{i + 1}</span>

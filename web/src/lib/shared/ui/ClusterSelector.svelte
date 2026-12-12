@@ -1,16 +1,8 @@
 <script lang="ts">
 	/**
-	 * ClusterSelector - the cluster picker shown in page headers. A small
-	 * uppercase "Cluster" label sits beside a bordered select (chevron, cluster
-	 * name) built on the shared Select primitive with its `strong` surface, so
-	 * it reads as a control on the page background and matches the search
-	 * field's border and fill. The external API is unchanged: every call site
-	 * keeps passing options/value/onChange/id/label/includeAll/disabled.
-	 *
-	 * `includeAll` prepends a real, selectable "All clusters" option (value
-	 * `''`) to the list - the same technique the VM list's own node filter
-	 * already uses - rather than Select's `placeholder` prop, which renders a
-	 * disabled "choose one" prompt, a different semantic than "all of them".
+	 * Cluster picker for page headers. `includeAll` is a selectable option
+	 * rather than Select's disabled placeholder because "all clusters" is a
+	 * real value, not a prompt.
 	 */
 	import type { ClusterOption } from '#lib/shared/clusters.js';
 	import { m } from '#lib/paraglide/messages.js';
