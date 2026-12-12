@@ -109,6 +109,7 @@ func TestProxmox_OpenIDAuthURLInvalidResponse(t *testing.T) {
 			})
 		})
 		p := Proxmox{BaseURL: srv.URL}
+
 		authURL, state, err := p.OpenIDAuthURL(t.Context(), "zitadel", testRedirect)
 		if err == nil || err.Error() != want || authURL != "" || state != "" {
 			t.Errorf("expected empty URL and state with %q, got error %v", want, err)

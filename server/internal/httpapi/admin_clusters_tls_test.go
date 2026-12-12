@@ -104,10 +104,11 @@ func TestAdminClusters_TLSBundle(t *testing.T) {
 	fixture := newAdminClusterFixture(t)
 	cookie := adminClusterCookie(t, fixture.auth)
 	cert, key := tlsTestPair(t)
-	payload := map[string]any{
+	payload := map[string]any{ //nolint:gosec // synthetic fixture
 		"url": "https://pve-t.example.com:8006/api2/json", "tokenId": "pvmss@pve!service", "tokenSecret": "s",
 		"tls": map[string]string{"caPem": strings.Repeat(cert, 10), "clientCertPem": cert, "clientKeyPem": key},
 	}
+
 	for _, tc := range []struct {
 		spec clusterRequestSpec
 		want int
@@ -119,11 +120,14 @@ func TestAdminClusters_TLSBundle(t *testing.T) {
 		if tc.spec.Path == adminClustersPath {
 			payload["name"] = "bundle"
 		}
+
 		body, err := json.Marshal(payload)
 		if err != nil {
 			t.Fatal(err)
 		}
+
 		tc.spec.Body = string(body)
+
 		response := adminClusterRequest(t, fixture, cookie, tc.spec)
 		if response.Code != tc.want {
 			t.Errorf("%s = %d, want %d: %s", tc.spec.Path, response.Code, tc.want, response.Body.String())
