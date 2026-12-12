@@ -6,6 +6,7 @@ import (
 	"log/slog"
 	"net/http"
 	"pvmss/server/internal/catalog"
+	"pvmss/server/internal/logctx"
 	"pvmss/server/internal/store"
 	"time"
 )
@@ -154,6 +155,7 @@ func (h *AdminDocs) ServeDocCreate(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
+	h.recordDocAction(r, "docs.create", page.ID, "created documentation page", map[string]any{auditKeyLang: page.Lang, "audience": page.Audience})
 	h.docs.InvalidateDocCache()
 	writeAdminJSON(w, http.StatusCreated, toAdminDocDTO(page))
 }
@@ -198,6 +200,7 @@ func (h *AdminDocs) ServeDocUpdate(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
+	h.recordDocAction(r, "docs.update", id, "updated documentation page", map[string]any{auditKeyLang: lang, "audience": page.Audience, auditKeyEnabled: page.Enabled})
 	h.docs.InvalidateDocCache()
 	writeAdminJSON(w, http.StatusOK, toAdminDocDTO(page))
 }
@@ -229,6 +232,7 @@ func (h *AdminDocs) ServeDocDelete(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
+	h.recordDocAction(r, "docs.delete", id, "deleted documentation page", map[string]any{auditKeyLang: lang})
 	h.docs.InvalidateDocCache()
 	writeAdminJSON(w, http.StatusOK, statusResponse{Status: statusDeleted})
 }
@@ -260,6 +264,7 @@ func (h *AdminDocs) ServeDocToggle(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
+	h.recordDocAction(r, "docs.toggle", id, "changed documentation page visibility", map[string]any{auditKeyLang: lang, auditKeyEnabled: req.Enabled})
 	h.docs.InvalidateDocCache()
 	writeAdminJSON(w, http.StatusOK, docToggleResponse{ID: id, Lang: lang, Enabled: req.Enabled})
 }
@@ -290,13 +295,22 @@ func (h *AdminDocs) ServeDocOrder(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	if actor, perr := h.auth.Principal(r); perr == nil {
-		_ = h.store.RecordAdminAction(r.Context(), actor.Username, "docs.reorder", "documentation", "order",
-			detailJSON("reordered documentation pages", []any{map[string]any{"ids": req.IDs}}), clientIP(r, h.trustedProxyHops))
-	}
-
+	h.recordDocAction(r, "docs.reorder", "order", "reordered documentation pages", map[string]any{"ids": req.IDs})
 	h.docs.InvalidateDocCache()
 	writeAdminJSON(w, http.StatusOK, statusResponse{Status: "ok"})
+}
+
+const auditKeyLang = "lang"
+
+func (h *AdminDocs) recordDocAction(r *http.Request, action, id, summary string, changes map[string]any) {
+	actor, err := h.auth.Principal(r)
+	if err == nil {
+		err = h.store.RecordAdminAction(r.Context(), actor.Username, action, "documentation", id,
+			detailJSON(summary, []any{changes}), clientIP(r, h.trustedProxyHops))
+	}
+	if err != nil {
+		logctx.FromOr(r.Context(), h.log).WarnContext(r.Context(), "documentation audit failed", "component", "httpapi", "action", action, "error", err)
+	}
 }
 
 // docToggleResponse is the toggle response shape for docs (carries lang too).

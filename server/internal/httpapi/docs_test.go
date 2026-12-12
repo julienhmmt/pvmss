@@ -774,3 +774,45 @@ func assertDocSummariesOrdered(t *testing.T, rec *httptest.ResponseRecorder, rev
 		}
 	}
 }
+
+//nolint:paralleltest // shared fake session fixtures
+func TestAdminDocs_AuditsSuccessfulPageMutations(t *testing.T) {
+	st := newAdminStore(t)
+	auth := newAuthHandler(t)
+	cookie := adminCookie(t, auth)
+	docs := httpapi.NewDocsAPIHandler(auth, st, slog.Default())
+	admin := httpapi.NewAdminDocs(auth, st, docs, slog.Default())
+	const body = "private article text"
+	page := createDocViaAdmin(t, docs, admin, auth, cookie, newAdminDocJSON("Audit guide", body))
+	path := "/api/v1/admin/docs/" + page.ID + "/" + page.Lang
+	for _, step := range []struct {
+		method, path, body string
+		want               int
+	}{
+		{http.MethodPut, path, `{"title":"Updated","bodyMd":"private article text","audience":"user","enabled":true}`, http.StatusOK},
+		{http.MethodPost, path + "/toggle", `{"enabled":false}`, http.StatusOK},
+		{http.MethodDelete, path, "", http.StatusOK},
+		{http.MethodDelete, path, "", http.StatusNotFound},
+	} {
+		rec := docsServe(t, docs, admin, auth, docsRequest(step.method, step.path, cookie, step.body))
+		if rec.Code != step.want {
+			t.Fatalf("%s %s: got %d: %s", step.method, step.path, rec.Code, rec.Body.String())
+		}
+	}
+	log, err := st.ListAuditLog(t.Context(), store.AuditFilter{TargetType: "documentation", TargetID: page.ID})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if log.Total != 4 {
+		t.Fatalf("got %d audit rows, want 4 successful edits", log.Total)
+	}
+	for i, action := range []string{"docs.delete", "docs.toggle", "docs.update", "docs.create"} {
+		row := log.Items[i]
+		if row.Action != action || row.Actor != audienceAdmin || row.IPAddress.String == "" {
+			t.Errorf("unexpected audit row for %s: %+v", action, row)
+		}
+		if !strings.Contains(row.Detail.String, `"lang":"en"`) || strings.Contains(row.Detail.String, body) {
+			t.Errorf("expected language without article text: %s", row.Detail.String)
+		}
+	}
+}
