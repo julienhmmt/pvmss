@@ -63,12 +63,13 @@
 	const pages = $derived(filterItems(navigationItems(session.isAdmin), query));
 	// Articles only match a typed query: the empty palette stays recent + pages.
 	const docs = $derived(query.trim() === '' ? [] : filterItems(docItems(docPages, session.isAdmin, docLocale(locale.current)), query).slice(0, DOC_LIMIT));
-	const results = $derived([...(query.trim() === '' ? recent : []), ...pages, ...docs, ...machines]);
+	const matches = $derived([...(query.trim() === '' ? recent : []), ...pages, ...docs, ...machines]);
 	const groups = $derived(
 		(['recent', 'goto', 'admin', 'docs', 'machines'] as const)
-			.map((group) => ({ group, items: results.filter((item) => item.group === group) }))
+			.map((group) => ({ group, items: matches.filter((item) => item.group === group) }))
 			.filter((entry) => entry.items.length > 0)
 	);
+	const results = $derived(groups.flatMap(({ items }) => items));
 	const activeItem = $derived(results[activeIndex]);
 
 	// Machines: debounced, latest query wins.
