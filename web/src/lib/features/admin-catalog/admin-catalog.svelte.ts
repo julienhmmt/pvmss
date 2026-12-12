@@ -517,7 +517,7 @@ export class AdminCatalogStore {
 		void this.loadAll();
 	}
 
-	/** Loads only the template list (plus cluster options). Template discovery
+	/** Loads templates and their node availability together. Template discovery
 	 *  is N+1 against Proxmox, so it must never ride on loadAll() - the nodes/
 	 *  storages/bridges/ISOs pages must not pay for it. */
 	async loadTemplates(): Promise<void> {
@@ -529,8 +529,13 @@ export class AdminCatalogStore {
 		this.loading = true;
 		this.error = null;
 		try {
-			const templates = await get<AdminTemplate[]>(`/api/v1/admin/templates?cluster=${encodeURIComponent(this.cluster)}`);
+			const cluster = encodeURIComponent(this.cluster);
+			const [nodes, templates] = await Promise.all([
+				get<AdminNode[]>(`/api/v1/admin/nodes?cluster=${cluster}`),
+				get<AdminTemplate[]>(`/api/v1/admin/templates?cluster=${cluster}`)
+			]);
 			if (requestId !== this.#loadRequestId) return;
+			this.nodes = nodes;
 			this.templates = templates;
 			this.#templateCluster = this.cluster;
 			this.lastLoadedAt = Date.now();

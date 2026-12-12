@@ -607,6 +607,7 @@ describe('AdminCatalogStore', () => {
 				if (url.includes('/auth/clusters')) {
 					return Promise.resolve(jsonResponse(200, [{ name: 'default', displayName: 'Default' }]));
 				}
+				if (url.includes('/admin/nodes?')) return Promise.resolve(jsonResponse(200, nodes));
 				return Promise.resolve(jsonResponse(200, templates));
 			});
 			vi.stubGlobal('fetch', fetchMock);
@@ -620,21 +621,24 @@ describe('AdminCatalogStore', () => {
 			expect(calls.at(-1)?.[0]).toBe('/api/v1/admin/templates?cluster=default');
 		});
 
-		it('loadTemplates keeps other catalog lists untouched (separate from loadAll)', async () => {
+		it('loadTemplates hides disabled nodes in rows and filter options without fetching unrelated catalogs', async () => {
 			vi.stubGlobal(
 				'fetch',
 				vi.fn().mockImplementation((url: string) => {
 					if (url.includes('/auth/clusters')) {
 						return Promise.resolve(jsonResponse(200, [{ name: 'default', displayName: 'Default' }]));
 					}
-					return Promise.resolve(jsonResponse(200, templates));
+					if (url.endsWith('/admin/nodes?cluster=default')) return Promise.resolve(jsonResponse(200, nodes));
+					return Promise.resolve(jsonResponse(200, [adminTemplateFixture({ node: 'node-a' }), adminTemplateFixture({ node: 'node-b' })]));
 				})
 			);
 			const store = new AdminCatalogStore();
 
 			await store.loadTemplates();
 
-			expect(store.nodes).toEqual([]);
+			expect(store.templates).toHaveLength(2);
+			expect(store.filteredTemplates.map((template) => template.node)).toEqual(['node-a']);
+			expect(store.templateNodeOptions).toEqual(['node-a']);
 			expect(store.storages).toEqual([]);
 			expect(store.bridges).toEqual([]);
 			expect(store.isos).toEqual([]);
