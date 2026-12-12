@@ -164,3 +164,26 @@ describe('AdminPolicyStore.importPolicy', () => {
 		expect(store.saveError).not.toBeNull();
 	});
 });
+
+it('keeps the active cluster quota overrides when an older response finishes late', async () => {
+	const first = Promise.withResolvers<Response>();
+	const fetchMock = vi.fn()
+		.mockResolvedValueOnce(Response.json([{ name: 'first' }]))
+		.mockResolvedValueOnce(Response.json({ cluster: 'first' }))
+		.mockReturnValueOnce(first.promise)
+		.mockResolvedValueOnce(Response.json([{ name: 'second' }]))
+		.mockResolvedValueOnce(Response.json({ cluster: 'second' }))
+		.mockResolvedValueOnce(Response.json({ overrides: [{ cluster: 'second' }] }));
+	vi.stubGlobal('fetch', fetchMock);
+	try {
+		const store = new AdminPolicyStore();
+		const slow = store.load();
+		await vi.waitFor(() => expect(fetchMock).toHaveBeenCalledTimes(3));
+		await store.load();
+		first.resolve(Response.json({ overrides: [{ cluster: 'first' }] }));
+		await slow;
+		expect(store.overrides.map(({ cluster }) => cluster)).toEqual(['second']);
+	} finally {
+		vi.unstubAllGlobals();
+	}
+});

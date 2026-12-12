@@ -1,11 +1,6 @@
 import { get, post, put, del, ApiRequestError } from '#lib/shared/api/client.js';
 import { sortTemplates, templateWarnings } from './template-view';
-import {
-	fetchClusterOptions,
-	resolveInitialAdminCluster,
-	saveAdminCluster,
-	type ClusterOption
-} from '#lib/shared/clusters.js';
+import { AdminClusterStore } from '#lib/shared/admin-cluster.svelte.js';
 import { setContext, getContext } from 'svelte';
 import { SvelteSet } from 'svelte/reactivity';
 import { STALE_REFRESH_MS } from '#lib/shared/visibility-refresh.js';
@@ -159,8 +154,7 @@ interface TemplateToggleResponse {
  * (constitution VII: no module singletons). API responses are $state.raw - 
  * they are API data, not form edits.
  */
-export class AdminCatalogStore {
-	clusterOptions = $state.raw<ClusterOption[]>([]);
+export class AdminCatalogStore extends AdminClusterStore {
 	cluster = $state('');
 	nodes = $state.raw<AdminNode[]>([]);
 	storages = $state.raw<AdminStorage[]>([]);
@@ -168,10 +162,6 @@ export class AdminCatalogStore {
 	isos = $state.raw<AdminISO[]>([]);
 	templates = $state.raw<AdminTemplate[]>([]);
 
-	loading = $state.raw(false);
-	error = $state.raw<string | null>(null);
-	/** Latest-wins guard for loadAll (see VmCreateStore for the pattern). */
-	#loadRequestId = 0;
 	#templateCluster = '';
 	/** `Date.now()` of the last completed load - `refreshIfStale()` uses it to
 	 * skip reloads fresher than the interval. */
@@ -452,47 +442,26 @@ export class AdminCatalogStore {
 		this.templateSortDir = 'asc';
 	}
 
-	async loadClusters(): Promise<void> {
-		const requestId = this.#loadRequestId;
-		try {
-			const options = await fetchClusterOptions();
-			if (requestId !== this.#loadRequestId) return;
-			this.clusterOptions = options;
-			if (this.clusterOptions.length > 0) {
-				this.cluster = resolveInitialAdminCluster(this.clusterOptions, this.cluster);
-			}
-		} catch (error: unknown) {
-			if (requestId !== this.#loadRequestId) return;
-			this.error = error instanceof ApiRequestError ? error.message : m['admin.catalog.loadClustersError']();
-		}
-	}
-
 	async loadAll(): Promise<void> {
-		const requestId = ++this.#loadRequestId;
-		await this.loadClusters();
-		if (requestId !== this.#loadRequestId) return;
-		this.loading = true;
-		this.error = null;
-		try {
-			const [nodes, storages, bridges, isos] = await Promise.all([
-				get<AdminNode[]>(`/api/v1/admin/nodes?cluster=${encodeURIComponent(this.cluster)}`),
-				get<AdminStorage[]>(`/api/v1/admin/storages?cluster=${encodeURIComponent(this.cluster)}`),
-				get<AdminBridge[]>(`/api/v1/admin/bridges?cluster=${encodeURIComponent(this.cluster)}`),
-				get<AdminISO[]>(`/api/v1/admin/isos?cluster=${encodeURIComponent(this.cluster)}`)
-			]);
-			if (requestId !== this.#loadRequestId) return;
-			this.nodes = nodes;
-			this.storages = storages;
-			this.bridges = bridges;
-			this.isos = isos;
-			this.lastLoadedAt = Date.now();
-		} catch (err) {
-			if (requestId === this.#loadRequestId) {
-				this.error = err instanceof ApiRequestError ? err.message : m['admin.catalog.loadError']();
-			}
-		} finally {
-			if (requestId === this.#loadRequestId) this.loading = false;
-		}
+		await this.loadForCluster(
+			m['admin.catalog.loadError'],
+			(cluster) => {
+				return Promise.all([
+					get<AdminNode[]>(`/api/v1/admin/nodes?cluster=${cluster}`),
+					get<AdminStorage[]>(`/api/v1/admin/storages?cluster=${cluster}`),
+					get<AdminBridge[]>(`/api/v1/admin/bridges?cluster=${cluster}`),
+					get<AdminISO[]>(`/api/v1/admin/isos?cluster=${cluster}`)
+				]);
+			},
+			([nodes, storages, bridges, isos]) => {
+				this.nodes = nodes;
+				this.storages = storages;
+				this.bridges = bridges;
+				this.isos = isos;
+				this.lastLoadedAt = Date.now();
+			},
+			{ optionsError: m['admin.catalog.loadClustersError'] }
+		);
 	}
 
 	/** Reloads when the last completed load is older than `minIntervalMs` -
@@ -507,44 +476,36 @@ export class AdminCatalogStore {
 		await loader();
 	}
 
-	setCluster(value: string): void {
-		saveAdminCluster(value);
-		this.cluster = value;
+	protected load(): Promise<void> {
 		this.nodes = [];
 		this.storages = [];
 		this.bridges = [];
 		this.isos = [];
-		void this.loadAll();
+		return this.loadAll();
 	}
 
 	/** Loads templates and their node availability together. Template discovery
 	 *  is N+1 against Proxmox, so it must never ride on loadAll() - the nodes/
 	 *  storages/bridges/ISOs pages must not pay for it. */
 	async loadTemplates(): Promise<void> {
-		const requestId = ++this.#loadRequestId;
 		if (this.cluster !== this.#templateCluster) this.templates = [];
-		await this.loadClusters();
-		if (requestId !== this.#loadRequestId) return;
-		if (this.cluster !== this.#templateCluster) this.templates = [];
-		this.loading = true;
-		this.error = null;
-		try {
-			const cluster = encodeURIComponent(this.cluster);
-			const [nodes, templates] = await Promise.all([
-				get<AdminNode[]>(`/api/v1/admin/nodes?cluster=${cluster}`),
-				get<AdminTemplate[]>(`/api/v1/admin/templates?cluster=${cluster}`)
-			]);
-			if (requestId !== this.#loadRequestId) return;
-			this.nodes = nodes;
-			this.templates = templates;
-			this.#templateCluster = this.cluster;
-			this.lastLoadedAt = Date.now();
-		} catch (err) {
-			if (requestId !== this.#loadRequestId) return;
-			this.error = err instanceof ApiRequestError ? err.message : m['admin.catalog.loadError']();
-		} finally {
-			if (requestId === this.#loadRequestId) this.loading = false;
-		}
+		await this.loadForCluster(
+			m['admin.catalog.loadError'],
+			(cluster) => {
+				if (this.cluster !== this.#templateCluster) this.templates = [];
+				return Promise.all([
+					get<AdminNode[]>(`/api/v1/admin/nodes?cluster=${cluster}`),
+					get<AdminTemplate[]>(`/api/v1/admin/templates?cluster=${cluster}`)
+				]);
+			},
+			([nodes, templates]) => {
+				this.nodes = nodes;
+				this.templates = templates;
+				this.#templateCluster = this.cluster;
+				this.lastLoadedAt = Date.now();
+			},
+			{ optionsError: m['admin.catalog.loadClustersError'] }
+		);
 	}
 
 	// #mutate holds the one mutation skeleton every toggle/remove shares:

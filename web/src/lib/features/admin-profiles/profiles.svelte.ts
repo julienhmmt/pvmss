@@ -1,10 +1,5 @@
 import { get, post, put, del, ApiRequestError } from '#lib/shared/api/client.js';
-import {
-	fetchClusterOptions,
-	resolveInitialAdminCluster,
-	saveAdminCluster,
-	type ClusterOption
-} from '#lib/shared/clusters.js';
+import { AdminClusterStore } from '#lib/shared/admin-cluster.svelte.js';
 import { setContext, getContext } from 'svelte';
 import { SvelteSet } from 'svelte/reactivity';
 import { m } from '#lib/paraglide/messages.js';
@@ -177,13 +172,10 @@ export function parseProfileDraftJson(text: string): ProfileDraft {
  * AdminProfilesStore manages the CRUD state for VM profiles. API responses are
  * $state.raw - they are API data, not form edits.
  */
-export class AdminProfilesStore {
+export class AdminProfilesStore extends AdminClusterStore {
 	profiles = $state.raw<AdminProfile[]>([]);
-	loading = $state.raw(false);
-	error = $state.raw<string | null>(null);
 	saving = $state.raw(false);
 	saveError = $state.raw<string | null>(null);
-	clusterOptions = $state.raw<ClusterOption[]>([]);
 	cluster = $state('');
 
 	search = $state('');
@@ -210,8 +202,6 @@ export class AdminProfilesStore {
 	);
 
 	busOptions = $derived([...new SvelteSet(this.profiles.map((p) => p.bus))].sort());
-	/** Latest-wins guard for load: a cluster switch must not show the previous cluster's profiles. */
-	#loadRequestId = 0;
 
 	/** Ids checked for export, scoped to the loaded cluster. */
 	selected = new SvelteSet<string>();
@@ -238,45 +228,15 @@ export class AdminProfilesStore {
 		this.sortDir = 'asc';
 	}
 
-	/** Resolves the real cluster name (matches admin-catalog's pattern) so
-	 *  requests never send the literal "default" against a deployment whose
-	 *  cluster is named something else. */
-	async loadClusters(): Promise<void> {
-		try {
-			this.clusterOptions = await fetchClusterOptions();
-			if (this.clusterOptions.length > 0) {
-				this.cluster = resolveInitialAdminCluster(this.clusterOptions, this.cluster);
-			}
-		} catch (err) {
-			this.error = err instanceof ApiRequestError ? err.message : m['admin.profiles.loadError']();
-		}
-	}
-
-	setCluster(value: string): void {
-		saveAdminCluster(value);
-		this.cluster = value;
-		void this.load();
-	}
-
 	async load(): Promise<void> {
-		const requestId = ++this.#loadRequestId;
-		await this.loadClusters();
-		if (requestId !== this.#loadRequestId) return;
-		this.loading = true;
-		this.error = null;
-		try {
-			const profiles = await get<AdminProfile[]>(`/api/v1/admin/profiles?cluster=${encodeURIComponent(this.cluster)}`);
-			if (requestId === this.#loadRequestId) {
+		await this.loadForCluster(
+			m['admin.profiles.loadError'],
+			(cluster) => get<AdminProfile[]>(`/api/v1/admin/profiles?cluster=${cluster}`),
+			(profiles) => {
 				this.profiles = profiles;
 				this.selected.clear();
 			}
-		} catch (err) {
-			if (requestId === this.#loadRequestId) {
-				this.error = err instanceof ApiRequestError ? err.message : m['admin.profiles.loadError']();
-			}
-		} finally {
-			if (requestId === this.#loadRequestId) this.loading = false;
-		}
+		);
 	}
 
 	async create(label: string, cpuCores: number, memoryMB: number, diskGB: number, bus: string, sockets = 1, description = ''): Promise<boolean> {

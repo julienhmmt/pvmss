@@ -1,10 +1,5 @@
 import { get, post, put, ApiRequestError } from '#lib/shared/api/client.js';
-import {
-	fetchClusterOptions,
-	resolveInitialAdminCluster,
-	saveAdminCluster,
-	type ClusterOption
-} from '#lib/shared/clusters.js';
+import { AdminClusterStore } from '#lib/shared/admin-cluster.svelte.js';
 import { getContext, setContext } from 'svelte';
 import { m } from '#lib/paraglide/messages.js';
 import type { NodeStatus } from '../cluster/nodes.svelte';
@@ -136,24 +131,18 @@ interface NodeCapacityListResponse {
 export type NodeCapacitySortColumn = 'node' | 'vms' | 'vcpus' | 'ram' | 'disk' | 'load';
 
 /** Manages live node discovery joined with server-owned capacité values. */
-export class AdminPolicyNodesStore {
+export class AdminPolicyNodesStore extends AdminClusterStore {
 	nodes = $state.raw<NodeCapacity[]>([]);
 	refreshedAt = $state.raw<string | null>(null);
-	loading = $state.raw(false);
-	error = $state.raw<string | null>(null);
-	errorCode = $state.raw<string | null>(null);
 	saving = $state.raw(false);
 	saveError = $state.raw<string | null>(null);
 	saveErrorCode = $state.raw<string | null>(null);
-	clusterOptions = $state.raw<ClusterOption[]>([]);
 	cluster = $state('');
 	refreshing = $state.raw(false);
 	refreshError = $state.raw<string | null>(null);
 	refreshDisabled = $state.raw(false);
 
 	#reenableTimer: ReturnType<typeof setTimeout> | null = null;
-	/** Latest-wins guard for load: a cluster switch must not show the previous cluster's nodes. */
-	#loadRequestId = 0;
 
 	sortBy: NodeCapacitySortColumn = $state('node');
 	sortDir: 'asc' | 'desc' = $state('asc');
@@ -170,46 +159,15 @@ export class AdminPolicyNodesStore {
 		}
 	}
 
-	/** Resolves the real cluster name (matches admin-catalog's pattern) so
-	 *  requests never send the literal "default" against a deployment whose
-	 *  cluster is named something else. */
-	async loadClusters(): Promise<void> {
-		try {
-			this.clusterOptions = await fetchClusterOptions();
-			if (this.clusterOptions.length > 0) {
-				this.cluster = resolveInitialAdminCluster(this.clusterOptions, this.cluster);
-			}
-		} catch (error: unknown) {
-			this.errorCode = error instanceof ApiRequestError ? error.code : null;
-			this.error = error instanceof ApiRequestError ? error.message : m['policy.nodesLoadError']();
-		}
-	}
-
-	setCluster(value: string): void {
-		saveAdminCluster(value);
-		this.cluster = value;
-		void this.load();
-	}
-
 	async load(): Promise<void> {
-		const requestId = ++this.#loadRequestId;
-		await this.loadClusters();
-		if (requestId !== this.#loadRequestId) return;
-		this.loading = true;
-		this.error = null;
-		this.errorCode = null;
-		try {
-			const response = await get<NodeCapacityListResponse>(`/api/v1/admin/policy/nodes?cluster=${encodeURIComponent(this.cluster)}`);
-			if (requestId !== this.#loadRequestId) return;
-			this.nodes = response.nodes;
-			this.refreshedAt = response.refreshedAt || null;
-		} catch (error: unknown) {
-			if (requestId !== this.#loadRequestId) return;
-			this.errorCode = error instanceof ApiRequestError ? error.code : null;
-			this.error = error instanceof ApiRequestError ? error.message : m['policy.nodesLoadError']();
-		} finally {
-			if (requestId === this.#loadRequestId) this.loading = false;
-		}
+		await this.loadForCluster(
+			m['policy.nodesLoadError'],
+			(cluster) => get<NodeCapacityListResponse>(`/api/v1/admin/policy/nodes?cluster=${cluster}`),
+			(response) => {
+				this.nodes = response.nodes;
+				this.refreshedAt = response.refreshedAt || null;
+			}
+		);
 	}
 
 	async save(node: string, patch: NodeCapacityPatch): Promise<void> {

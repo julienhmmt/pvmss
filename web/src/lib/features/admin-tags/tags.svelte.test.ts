@@ -71,3 +71,25 @@ describe('AdminTagsStore create contract', () => {
 		vi.unstubAllGlobals();
 	});
 });
+
+it('ignores a late cluster list after a newer load has selected a different cluster', async () => {
+	const first = Promise.withResolvers<Response>();
+	const fetchMock = vi.fn()
+		.mockReturnValueOnce(first.promise)
+		.mockResolvedValueOnce(Response.json([{ name: 'new', displayName: 'New' }]))
+		.mockResolvedValueOnce(Response.json(testTags));
+	vi.stubGlobal('fetch', fetchMock);
+	try {
+		const store = new AdminTagsStore();
+		const slow = store.load();
+		await store.load();
+		first.resolve(Response.json([{ name: 'old', displayName: 'Old' }]));
+		await slow;
+		expect(store.cluster).toBe('new');
+		expect(store.clusterOptions.map(({ name }) => name)).toEqual(['new']);
+		expect(store.tags).toEqual(testTags);
+		expect(fetchMock).toHaveBeenCalledTimes(3);
+	} finally {
+		vi.unstubAllGlobals();
+	}
+});

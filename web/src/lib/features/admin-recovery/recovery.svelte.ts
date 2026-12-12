@@ -1,10 +1,5 @@
 import { get, post, ApiRequestError } from '#lib/shared/api/client.js';
-import {
-	fetchClusterOptions,
-	resolveInitialAdminCluster,
-	saveAdminCluster,
-	type ClusterOption
-} from '#lib/shared/clusters.js';
+import { AdminClusterStore } from '#lib/shared/admin-cluster.svelte.js';
 import { getContext, setContext } from 'svelte';
 import { SvelteSet } from 'svelte/reactivity';
 import { m } from '#lib/paraglide/messages.js';
@@ -90,17 +85,14 @@ function reportIsEmpty(report: RecoveryReport): boolean {
 const ADMIN_RECOVERY_CONTEXT_KEY = Symbol('admin-recovery');
 
 /** Manages the orphan-adoption report and the adopt selection per cluster. */
-export class RecoveryStore {
+export class RecoveryStore extends AdminClusterStore {
 	report = $state.raw<RecoveryReport | null>(null);
-	loading = $state.raw(false);
 	rescanning = $state.raw(false);
-	error = $state.raw<string | null>(null);
 	adopting = $state.raw(false);
 	adoptError = $state.raw<string | null>(null);
 	hiding = $state.raw(false);
 	hideError = $state.raw<string | null>(null);
 	announce = $state.raw<string | null>(null);
-	clusterOptions = $state.raw<ClusterOption[]>([]);
 	cluster = $state('default');
 	selectedPools = new SvelteSet<string>();
 	selectedTags = new SvelteSet<string>();
@@ -108,8 +100,6 @@ export class RecoveryStore {
 	selectedVMs = new SvelteSet<number>();
 	/** View filter applied to the three visible lists; hidden items are not filtered. */
 	search = $state('');
-	/** Latest-wins guard for load: a cluster switch must not show the previous cluster's report. */
-	#loadRequestId = 0;
 
 	/** Pools matching the search on name, comment or member VM names. */
 	filteredPools = $derived.by(() => {
@@ -143,42 +133,16 @@ export class RecoveryStore {
 	allTagsSelected = $derived(this.filteredTags.length > 0 && this.filteredTags.every((tag) => this.selectedTags.has(tag.name)));
 	allVMsSelected = $derived(this.filteredLooseVMs.length > 0 && this.filteredLooseVMs.every((vm) => this.selectedVMs.has(vm.vmid)));
 
-	async loadClusters(): Promise<void> {
-		try {
-			this.clusterOptions = await fetchClusterOptions();
-			if (this.clusterOptions.length > 0) {
-				this.cluster = resolveInitialAdminCluster(this.clusterOptions, this.cluster);
-			}
-		} catch (err) {
-			this.error = err instanceof ApiRequestError ? err.message : m['admin.recovery.loadError']();
-		}
-	}
-
-	setCluster(value: string): void {
-		saveAdminCluster(value);
-		this.cluster = value;
-		void this.load();
-	}
-
 	async load(): Promise<void> {
-		const requestId = ++this.#loadRequestId;
-		if (this.clusterOptions.length === 0) {
-			await this.loadClusters();
-			if (requestId !== this.#loadRequestId) return;
-		}
-		this.loading = true;
-		this.error = null;
-		try {
-			const report = await get<RecoveryReport>(`/api/v1/admin/recovery?cluster=${encodeURIComponent(this.cluster)}`);
-			if (requestId !== this.#loadRequestId) return;
-			this.report = report;
-			this.selectAllOrphans();
-		} catch (error) {
-			if (requestId !== this.#loadRequestId) return;
-			this.error = error instanceof ApiRequestError ? error.message : m['admin.recovery.loadError']();
-		} finally {
-			this.loading = false;
-		}
+		await this.loadForCluster(
+			m['admin.recovery.loadError'],
+			(cluster) => get<RecoveryReport>(`/api/v1/admin/recovery?cluster=${cluster}`),
+			(report) => {
+				this.report = report;
+				this.selectAllOrphans();
+			},
+			{ reuseOptions: true }
+		);
 	}
 
 	// rescan is the explicit "scan again" action: the GET report is cached

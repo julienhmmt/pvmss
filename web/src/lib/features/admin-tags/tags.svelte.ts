@@ -1,10 +1,5 @@
 import { get, post, put, del, ApiRequestError } from '#lib/shared/api/client.js';
-import {
-	fetchClusterOptions,
-	resolveInitialAdminCluster,
-	saveAdminCluster,
-	type ClusterOption
-} from '#lib/shared/clusters.js';
+import { AdminClusterStore } from '#lib/shared/admin-cluster.svelte.js';
 import { setContext, getContext } from 'svelte';
 import { m } from '#lib/paraglide/messages.js';
 
@@ -19,16 +14,11 @@ export interface AdminTag {
  * AdminTagsStore manages the CRUD state for catalog tags. API responses are
  * $state.raw - they are API data, not form edits.
  */
-export class AdminTagsStore {
+export class AdminTagsStore extends AdminClusterStore {
 	tags = $state.raw<AdminTag[]>([]);
-	loading = $state.raw(false);
-	error = $state.raw<string | null>(null);
 	saving = $state.raw(false);
 	saveError = $state.raw<string | null>(null);
-	clusterOptions = $state.raw<ClusterOption[]>([]);
 	cluster = $state('default');
-	/** Latest-wins guard for load: a cluster switch must not show the previous cluster's tags. */
-	#loadRequestId = 0;
 
 	search = $state('');
 	sortBy: 'name' | 'vmCount' = $state('name');
@@ -60,42 +50,14 @@ export class AdminTagsStore {
 		this.sortDir = 'asc';
 	}
 
-	/** Resolves the real cluster name (matches admin-catalog's pattern) so
-	 *  requests never send the literal "default" against a deployment whose
-	 *  cluster is named something else. */
-	async loadClusters(): Promise<void> {
-		try {
-			this.clusterOptions = await fetchClusterOptions();
-			if (this.clusterOptions.length > 0) {
-				this.cluster = resolveInitialAdminCluster(this.clusterOptions, this.cluster);
-			}
-		} catch (err) {
-			this.error = err instanceof ApiRequestError ? err.message : m['admin.tags.loadError']();
-		}
-	}
-
-	setCluster(value: string): void {
-		saveAdminCluster(value);
-		this.cluster = value;
-		void this.load();
-	}
-
 	async load(): Promise<void> {
-		const requestId = ++this.#loadRequestId;
-		await this.loadClusters();
-		if (requestId !== this.#loadRequestId) return;
-		this.loading = true;
-		this.error = null;
-		try {
-			const tags = await get<AdminTag[]>(`/api/v1/admin/tags?cluster=${encodeURIComponent(this.cluster)}`);
-			if (requestId === this.#loadRequestId) this.tags = tags;
-		} catch (err) {
-			if (requestId === this.#loadRequestId) {
-				this.error = err instanceof ApiRequestError ? err.message : m['admin.tags.loadError']();
+		await this.loadForCluster(
+			m['admin.tags.loadError'],
+			(cluster) => get<AdminTag[]>(`/api/v1/admin/tags?cluster=${cluster}`),
+			(tags) => {
+				this.tags = tags;
 			}
-		} finally {
-			if (requestId === this.#loadRequestId) this.loading = false;
-		}
+		);
 	}
 
 	async create(name: string, color: string): Promise<boolean> {

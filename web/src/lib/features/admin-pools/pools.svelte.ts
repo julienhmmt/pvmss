@@ -1,10 +1,5 @@
 import { del, get, post, ApiRequestError } from '#lib/shared/api/client.js';
-import {
-	fetchClusterOptions,
-	resolveInitialAdminCluster,
-	saveAdminCluster,
-	type ClusterOption
-} from '#lib/shared/clusters.js';
+import { AdminClusterStore } from '#lib/shared/admin-cluster.svelte.js';
 import { getContext, setContext } from 'svelte';
 import { STALE_REFRESH_MS } from '#lib/shared/visibility-refresh.js';
 import { m } from '#lib/paraglide/messages.js';
@@ -38,10 +33,8 @@ const ADMIN_POOLS_CONTEXT_KEY = Symbol('admin-pools');
 /** Manages admin pool list, provisioning, filtering, and deletion state. */
 const SEARCH_DEBOUNCE_MS = 300;
 
-export class PoolsStore {
+export class PoolsStore extends AdminClusterStore {
 	pools = $state.raw<AdminPool[]>([]);
-	loading = $state.raw(false);
-	error = $state.raw<string | null>(null);
 	saving = $state.raw(false);
 	saveError = $state.raw<string | null>(null);
 	deleting = $state.raw<string | null>(null);
@@ -51,11 +44,8 @@ export class PoolsStore {
 	/** Set when the pool is gone but its Proxmox account survived: the admin must remove it by hand. */
 	userDeleteWarning = $state.raw<string | null>(null);
 	createdCredentials = $state.raw<CreatedPoolCredentials | null>(null);
-	clusterOptions = $state.raw<ClusterOption[]>([]);
 	cluster = $state('default');
 	#searchTimer: ReturnType<typeof setTimeout> | null = null;
-	/** Latest-wins guard for load: a cluster switch must not show the previous cluster's pools. */
-	#loadRequestId = 0;
 	/** `Date.now()` of the last completed load - `refreshIfStale()` uses it to
 	 * skip reloads fresher than the interval. */
 	lastLoadedAt = 0;
@@ -67,47 +57,17 @@ export class PoolsStore {
 		await this.load();
 	}
 
-	/** Resolves the real cluster name so requests never send the literal "default"
-	 *  against a deployment whose cluster is named something else. */
-	async loadClusters(): Promise<void> {
-		try {
-			this.clusterOptions = await fetchClusterOptions();
-			if (this.clusterOptions.length > 0) {
-				this.cluster = resolveInitialAdminCluster(this.clusterOptions, this.cluster);
-			}
-		} catch (err) {
-			this.error = err instanceof ApiRequestError ? err.message : m['admin.pools.loadError']();
-		}
-	}
-
-	setCluster(value: string): void {
-		saveAdminCluster(value);
-		this.cluster = value;
-		void this.load();
-	}
-
 	async load(): Promise<void> {
-		const requestId = ++this.#loadRequestId;
-		if (this.clusterOptions.length === 0) {
-			await this.loadClusters();
-			if (requestId !== this.#loadRequestId) return;
-		}
-		this.loading = true;
-		this.error = null;
-		try {
-			const query = this.searchTerm ? `&search=${encodeURIComponent(this.searchTerm)}` : '';
-			const pools = await get<AdminPool[]>(`/api/v1/admin/pools?cluster=${encodeURIComponent(this.cluster)}${query}`);
-			if (requestId === this.#loadRequestId) {
+		const query = this.searchTerm ? `&search=${encodeURIComponent(this.searchTerm)}` : '';
+		await this.loadForCluster(
+			m['admin.pools.loadError'],
+			(cluster) => get<AdminPool[]>(`/api/v1/admin/pools?cluster=${cluster}${query}`),
+			(pools) => {
 				this.pools = pools;
 				this.lastLoadedAt = Date.now();
-			}
-		} catch (error) {
-			if (requestId === this.#loadRequestId) {
-				this.error = error instanceof ApiRequestError ? error.message : m['admin.pools.loadError']();
-			}
-		} finally {
-			if (requestId === this.#loadRequestId) this.loading = false;
-		}
+			},
+			{ reuseOptions: true }
+		);
 	}
 
 	applySearch(value: string): void {
