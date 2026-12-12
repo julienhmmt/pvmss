@@ -1,6 +1,7 @@
 <script lang="ts">
 	import type { Snippet } from 'svelte';
 	import { onDestroy, onMount } from 'svelte';
+	import { MediaQuery } from 'svelte/reactivity';
 	import { page } from '$app/state';
 	import { afterNavigate, goto, onNavigate } from '$app/navigation';
 	import { resolve as resolvePath } from '$app/paths';
@@ -147,17 +148,6 @@
 		return path.startsWith('/docs/');
 	}
 
-	// T035: force the sidebar drawer closed when the viewport crosses 900px
-	// upward so desktop cannot get stuck "closed" (data-model.md).
-	let mql: MediaQueryList | null = null;
-	function onViewportChange(event: MediaQueryListEvent): void {
-		if (event.matches) chrome.closeSidebar();
-	}
-	onMount(() => {
-		mql = window.matchMedia('(min-width: 900px)');
-		mql.addEventListener('change', onViewportChange);
-	});
-	onDestroy(() => mql?.removeEventListener('change', onViewportChange));
 	onMount(() => {
 		window.addEventListener('keydown', handleGlobalShortcut);
 		return () => window.removeEventListener('keydown', handleGlobalShortcut);
@@ -223,10 +213,13 @@
 	});
 	let shortcutsOpen = $state(false);
 
+	const desktop = new MediaQuery('(min-width: 900px)');
 	let sidebarDialog: HTMLDialogElement | null = $state(null);
 
 	$effect(() => {
-		if (chrome.sidebarOpen) {
+		if (desktop.current) {
+			chrome.closeSidebar();
+		} else if (chrome.sidebarOpen) {
 			sidebarDialog?.showModal();
 		} else {
 			sidebarDialog?.close();
@@ -244,19 +237,21 @@
 			{m['chrome.skipToContent']()}
 		</a>
 		<div class="flex min-h-screen">
-			<div class="sticky top-0 hidden h-dvh min-[900px]:flex">
-				<Sidebar />
-			</div>
-
-			<dialog
-				bind:this={sidebarDialog}
-				id="app-sidebar-drawer"
-				onclose={() => chrome.closeSidebar()}
-				aria-label={m['chrome.sidebar.ariaLabel']()}
-				class="drawer-slide-in-left fixed left-0 top-0 m-0 h-dvh max-h-none w-[260px] max-w-full border-0 p-0 min-[900px]:hidden"
-			>
-				<Sidebar />
-			</dialog>
+			{#if desktop.current}
+				<div class="sticky top-0 flex h-dvh">
+					<Sidebar />
+				</div>
+			{:else}
+				<dialog
+					bind:this={sidebarDialog}
+					id="app-sidebar-drawer"
+					onclose={() => chrome.closeSidebar()}
+					aria-label={m['chrome.sidebar.ariaLabel']()}
+					class="drawer-slide-in-left fixed left-0 top-0 m-0 h-dvh max-h-none w-[260px] max-w-full border-0 p-0"
+				>
+					<Sidebar />
+				</dialog>
+			{/if}
 
 			<div class="flex min-w-0 flex-1 flex-col">
 				<StatusBanner />

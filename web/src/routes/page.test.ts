@@ -1,5 +1,5 @@
 import { describe, it, expect, vi, afterEach } from 'vitest';
-import { mount, unmount } from 'svelte';
+import { mount, tick, unmount } from 'svelte';
 import TestWrapper from '../test/TestWrapper.svelte';
 
 function jsonResponse(status: number, body: unknown): Response {
@@ -12,6 +12,42 @@ function jsonResponse(status: number, body: unknown): Response {
 describe('PVMSS web shell smoke test', () => {
 	afterEach(() => {
 		vi.unstubAllGlobals();
+	});
+
+	it('mounts one signed-in sidebar across desktop and mobile breakpoints', async () => {
+		const desktop = Object.assign(new EventTarget(), { matches: true });
+		const matchMedia = window.matchMedia.bind(window);
+		vi.stubGlobal('matchMedia', (query: string) => (query === '(min-width: 900px)' ? desktop : matchMedia(query)));
+		const fetchMock = vi.fn((url: string) => {
+			if (url.startsWith('/api/v1/auth/me')) return Promise.resolve(jsonResponse(200, { username: 'alice', isAdmin: false }));
+			if (url.startsWith('/api/v1/vms?')) return Promise.resolve(jsonResponse(200, { items: [], total: 0 }));
+			return Promise.resolve(jsonResponse(404, { code: 'not_found' }));
+		});
+		vi.stubGlobal('fetch', fetchMock);
+
+		const app = mount(TestWrapper, { target: document.body });
+		const sidebars = () => document.querySelectorAll('[data-testid="app-sidebar"]');
+		try {
+			await vi.waitFor(() => expect(sidebars()).toHaveLength(1));
+			expect(sidebars()[0]?.closest('dialog')).toBeNull();
+			expect(fetchMock.mock.calls.filter(([url]) => url === '/api/v1/vms?pageSize=1')).toHaveLength(1);
+			const button = document.querySelector<HTMLButtonElement>('[data-testid="sidebar-menu-button"]');
+			for (const matches of [false, true]) {
+				desktop.matches = matches;
+				desktop.dispatchEvent(Object.assign(new Event('change'), { matches }));
+				await tick();
+				expect(sidebars()).toHaveLength(1);
+				expect(Boolean(sidebars()[0]?.closest('dialog'))).toBe(!matches);
+				if (!matches) {
+					button?.click();
+					await tick();
+					expect(sidebars()[0]?.closest('dialog')?.open).toBe(true);
+				}
+			}
+			expect(button?.getAttribute('aria-expanded')).toBe('false');
+		} finally {
+			await unmount(app);
+		}
 	});
 
 	it('renders the placeholder heading in the layout', async () => {
