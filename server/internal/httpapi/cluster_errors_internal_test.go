@@ -15,6 +15,8 @@ import (
 	"testing"
 )
 
+const testClusterErrorCode = "cluster_error"
+
 // A Proxmox 403 "Permission check failed (path, priv)" is a missing privilege
 // on the service token: one stable code, the privilege named, the full error
 // kept for the access log - on VM and admin endpoints alike.
@@ -140,7 +142,7 @@ func TestMapCreateError_ClusterErrorHidesTransportURL(t *testing.T) {
 	err := fmt.Errorf("%w: create: %w", vm.ErrClusterCreate, fmt.Errorf("%w: %w", cluster.ErrUnreachable, urlErr))
 
 	status, code, msg, ok := mapCreateError(err)
-	if !ok || status != http.StatusBadGateway || code != "cluster_error" {
+	if !ok || status != http.StatusBadGateway || code != testClusterErrorCode {
 		t.Fatalf("mapCreateError = %d %q %v", status, code, ok)
 	}
 

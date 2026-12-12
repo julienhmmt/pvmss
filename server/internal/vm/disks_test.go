@@ -14,6 +14,8 @@ import (
 	"time"
 )
 
+const testSecondSCSIDisk = "scsi1"
+
 //nolint:funlen,paralleltest // table covers the disk guard matrix; fake dataset is shared
 func TestDiskOperations_GuardsAndWrites(t *testing.T) {
 	tests := []struct {
@@ -69,7 +71,7 @@ func TestDiskOperations_GuardsAndWrites(t *testing.T) {
 		{
 			name: "resize disk while running",
 			operation: func(deps vm.DiskDependencies) error {
-				return vm.ResizeDisk(context.Background(), deps, "scsi1", 20)
+				return vm.ResizeDisk(context.Background(), deps, testSecondSCSIDisk, 20)
 			},
 			wantAction: "resize_disk",
 			vmid:       101,
@@ -79,7 +81,7 @@ func TestDiskOperations_GuardsAndWrites(t *testing.T) {
 		{
 			name: "reject shrinking disk",
 			operation: func(deps vm.DiskDependencies) error {
-				return vm.ResizeDisk(context.Background(), deps, "scsi1", 5)
+				return vm.ResizeDisk(context.Background(), deps, testSecondSCSIDisk, 5)
 			},
 			wantErr: vm.ErrDiskSizeNotGreater,
 			vmid:    101,
@@ -88,7 +90,7 @@ func TestDiskOperations_GuardsAndWrites(t *testing.T) {
 		{
 			name: "reject delete while running",
 			operation: func(deps vm.DiskDependencies) error {
-				return vm.DeleteDisk(context.Background(), deps, "scsi1")
+				return vm.DeleteDisk(context.Background(), deps, testSecondSCSIDisk)
 			},
 			wantErr: vm.ErrVMNotStopped,
 			vmid:    101,
@@ -97,7 +99,7 @@ func TestDiskOperations_GuardsAndWrites(t *testing.T) {
 		{
 			name: "reject resize over gabarit",
 			operation: func(deps vm.DiskDependencies) error {
-				return vm.ResizeDisk(context.Background(), deps, "scsi1", 501)
+				return vm.ResizeDisk(context.Background(), deps, testSecondSCSIDisk, 501)
 			},
 			wantErr: vm.ErrDiskSizeExceedsLimit,
 			vmid:    101,
@@ -115,7 +117,7 @@ func TestDiskOperations_GuardsAndWrites(t *testing.T) {
 		{
 			name: "delete non-boot disk",
 			operation: func(deps vm.DiskDependencies) error {
-				return vm.DeleteDisk(context.Background(), deps, "scsi1")
+				return vm.DeleteDisk(context.Background(), deps, testSecondSCSIDisk)
 			},
 			wantAction: "delete_disk",
 			vmid:       101,
@@ -125,7 +127,7 @@ func TestDiskOperations_GuardsAndWrites(t *testing.T) {
 		{
 			name: testNonOwnerCase,
 			operation: func(deps vm.DiskDependencies) error {
-				return vm.DeleteDisk(context.Background(), deps, "scsi1")
+				return vm.DeleteDisk(context.Background(), deps, testSecondSCSIDisk)
 			},
 			wantErr: vm.ErrForbidden,
 			vmid:    101,
@@ -255,10 +257,10 @@ func TestDiskWrites_FollowUpFailureStillSucceeds(t *testing.T) {
 			return err
 		},
 		"resize disk": func(deps vm.DiskDependencies) error {
-			return vm.ResizeDisk(context.Background(), deps, "scsi1", 20)
+			return vm.ResizeDisk(context.Background(), deps, testSecondSCSIDisk, 20)
 		},
 		"remove disk": func(deps vm.DiskDependencies) error {
-			return vm.DeleteDisk(context.Background(), deps, "scsi1")
+			return vm.DeleteDisk(context.Background(), deps, testSecondSCSIDisk)
 		},
 	}
 	followUps := map[string]func(*vm.DiskDependencies){
@@ -318,7 +320,7 @@ func diskIndexWithDisks(t *testing.T, vmid int, disks []cluster.Disk) *inventory
 func TestDiskOperations_LimitIsPerVMTotal(t *testing.T) {
 	disks := []cluster.Disk{
 		{Key: testBootDiskKey, Bus: cluster.DiskBusSCSI, BusIndex: 0, Storage: testDiskStorage, SizeGB: 300},
-		{Key: "scsi1", Bus: cluster.DiskBusSCSI, BusIndex: 1, Storage: testDiskStorage, SizeGB: 150},
+		{Key: testSecondSCSIDisk, Bus: cluster.DiskBusSCSI, BusIndex: 1, Storage: testDiskStorage, SizeGB: 150},
 	}
 	gabarit := policy.DefaultGabarit()
 	gabarit.MaxDiskPerVMGB = 500
@@ -337,10 +339,10 @@ func TestDiskOperations_LimitIsPerVMTotal(t *testing.T) {
 			return err
 		}, vm.ErrDiskSizeExceedsLimit},
 		{"resize within total", func(deps vm.DiskDependencies) error {
-			return vm.ResizeDisk(context.Background(), deps, "scsi1", 200)
+			return vm.ResizeDisk(context.Background(), deps, testSecondSCSIDisk, 200)
 		}, nil},
 		{"resize past total", func(deps vm.DiskDependencies) error {
-			return vm.ResizeDisk(context.Background(), deps, "scsi1", 201)
+			return vm.ResizeDisk(context.Background(), deps, testSecondSCSIDisk, 201)
 		}, vm.ErrDiskSizeExceedsLimit},
 	}
 
@@ -367,7 +369,7 @@ func TestDiskOperations_DiskCountCap(t *testing.T) {
 
 	disks := []cluster.Disk{
 		{Key: testBootDiskKey, Bus: cluster.DiskBusSCSI, BusIndex: 0, Storage: testDiskStorage, SizeGB: 30},
-		{Key: "scsi1", Bus: cluster.DiskBusSCSI, BusIndex: 1, Storage: testDiskStorage, SizeGB: 10},
+		{Key: testSecondSCSIDisk, Bus: cluster.DiskBusSCSI, BusIndex: 1, Storage: testDiskStorage, SizeGB: 10},
 	}
 
 	tests := []struct {
@@ -404,7 +406,7 @@ func TestDiskOperations_GrowthLimits(t *testing.T) {
 	t.Cleanup(cluster.ResetFake)
 	index := diskIndexWithDisks(t, 101, []cluster.Disk{
 		{Key: testBootDiskKey, Bus: cluster.DiskBusSCSI, Storage: testDiskStorage, SizeGB: 30},
-		{Key: "scsi1", Bus: cluster.DiskBusSCSI, BusIndex: 1, Storage: testDiskStorage, SizeGB: 10},
+		{Key: testSecondSCSIDisk, Bus: cluster.DiskBusSCSI, BusIndex: 1, Storage: testDiskStorage, SizeGB: 10},
 	})
 	machine := index.ByVMID[101]
 	machine.DiskTotal = 40 << 30
@@ -445,7 +447,7 @@ func TestDiskOperations_GrowthLimits(t *testing.T) {
 
 			var err error
 			if tc.resize {
-				err = vm.ResizeDisk(t.Context(), deps, "scsi1", tc.sizeGB)
+				err = vm.ResizeDisk(t.Context(), deps, testSecondSCSIDisk, tc.sizeGB)
 			} else {
 				_, err = vm.AddDisk(t.Context(), deps, cluster.DiskBusSCSI, testDiskStorage, tc.sizeGB)
 			}

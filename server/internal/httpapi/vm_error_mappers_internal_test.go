@@ -67,7 +67,7 @@ func TestVMSnapshotsErrorMapper(t *testing.T) {
 		{"snapshot", h.writeSnapshotError, vm.ErrSnapshotUnsupportedStorage, http.StatusBadRequest, "snapshot_storage_unsupported"},
 		{"snapshot", h.writeSnapshotError, vm.ErrSnapshotNotFound, http.StatusNotFound, "snapshot_not_found"},
 		{"snapshot", h.writeSnapshotError, policy.ErrUnavailable, http.StatusServiceUnavailable, "policy_unavailable"},
-		{"snapshot", h.writeSnapshotError, cluster.ErrNotFound, http.StatusBadGateway, "cluster_error"},
+		{"snapshot", h.writeSnapshotError, cluster.ErrNotFound, http.StatusBadGateway, testClusterErrorCode},
 		{"snapshot", h.writeSnapshotError, unknown, http.StatusInternalServerError, "internal_error"},
 	})
 }
@@ -83,7 +83,7 @@ func TestVMCloudInitErrorMapper(t *testing.T) {
 		{"cloudinit", h.writeDomainError, policy.ErrUnavailable, http.StatusServiceUnavailable, "policy_unavailable"},
 		{"cloudinit", h.writeDomainError, vm.ErrForbidden, http.StatusForbidden, "forbidden"},
 		{"cloudinit", h.writeDomainError, vm.ErrNotFound, http.StatusNotFound, "not_found"},
-		{"cloudinit", h.writeDomainError, cluster.ErrUnreachable, http.StatusBadGateway, "cluster_error"},
+		{"cloudinit", h.writeDomainError, cluster.ErrUnreachable, http.StatusBadGateway, testClusterErrorCode},
 		{"cloudinit", h.writeDomainError, unknown, http.StatusInternalServerError, "internal_error"},
 	})
 }

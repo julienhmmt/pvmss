@@ -55,7 +55,7 @@ func TestVMDetailErrorMappers(t *testing.T) {
 		{"cdrom", h.writeCDROMError, unknown, http.StatusInternalServerError, "internal_error"},
 		{"disk", h.writeDiskError, policy.ErrNodeCapacityExceeded, http.StatusBadRequest, "capacity_exceeded"},
 		{"disk", h.writeDiskError, vm.ErrInsufficientDiskSpace, http.StatusBadRequest, "insufficient_disk_space"},
-		{"disk", h.writeDiskError, vm.ErrClusterCreate, http.StatusBadGateway, "cluster_error"},
+		{"disk", h.writeDiskError, vm.ErrClusterCreate, http.StatusBadGateway, testClusterErrorCode},
 		{"disk", h.writeDiskError, vm.ErrDiskNotFound, http.StatusNotFound, "disk_not_found"},
 		{"disk", h.writeDiskError, vm.ErrBootDiskProtected, http.StatusBadRequest, "boot_disk_protected"},
 		{"disk", h.writeDiskError, vm.ErrVMNotStopped, http.StatusBadRequest, "vm_not_stopped"},

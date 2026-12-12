@@ -513,18 +513,24 @@ func (c *panicSnapshotClient) Snapshot(context.Context) (cluster.Snapshot, error
 }
 
 func TestRefreshSharesRecoveredError(t *testing.T) {
+	t.Parallel()
+
 	synctest.Test(t, func(t *testing.T) {
 		client := &panicSnapshotClient{callCountClient: &callCountClient{}, release: make(chan struct{})}
 		worker := inventory.NewWorker(client, inventory.NewProjection(), time.Hour, testLogger())
 		results := make(chan error, 2)
+
 		for range 2 {
 			go func() {
 				_, err := worker.Refresh(t.Context())
 				results <- err
 			}()
+
 			synctest.Wait()
 		}
+
 		close(client.release)
+
 		for range 2 {
 			if err := <-results; err == nil {
 				t.Error("refresh returned success after snapshot panic")

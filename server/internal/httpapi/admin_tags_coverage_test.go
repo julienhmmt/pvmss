@@ -14,6 +14,8 @@ import (
 	"testing"
 )
 
+const testMultiClusterTag = "multitag"
+
 type fakeClusterListerProvider struct {
 	names []string
 }
@@ -292,7 +294,7 @@ func TestAdminTags_CreateWithExplicitCluster_Succeeds(t *testing.T) {
 		t.Fatalf("decode tag: %v", err)
 	}
 
-	if tag.Name != "multitag" {
+	if tag.Name != testMultiClusterTag {
 		t.Errorf("tag.Name = %q, want multitag", tag.Name)
 	}
 }
@@ -355,8 +357,8 @@ func TestAdminTags_CountsUseSelectedCluster(t *testing.T) {
 	log := testLogger(t)
 	primary := inventory.NewProjectionFromIndex(&inventory.Index{})
 	secondary := inventory.NewProjectionFromIndex(&inventory.Index{ByVMID: map[int]cluster.VM{
-		100: {Tags: []string{"multitag"}},
-		101: {Tags: []string{"multitag"}},
+		100: {Tags: []string{testMultiClusterTag}},
+		101: {Tags: []string{testMultiClusterTag}},
 	}})
 	registry := fakeClusterListerProvider{names: []string{auditTestCluster, crossSecondaryCluster}}
 	handler := httpapi.NewAdminCatalogWithRegistry(authHandler, st, registry, primary, log)
@@ -402,7 +404,7 @@ func TestAdminTags_CountsUseSelectedCluster(t *testing.T) {
 	}
 
 	for _, tag := range tags {
-		if tag.Name == "multitag" && tag.VMCount == 2 {
+		if tag.Name == testMultiClusterTag && tag.VMCount == 2 {
 			return
 		}
 	}

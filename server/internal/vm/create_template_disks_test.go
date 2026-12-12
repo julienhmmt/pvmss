@@ -111,7 +111,7 @@ func TestCreate_TemplateClone_ExtraDisksWriteOrder(t *testing.T) {
 		t.Fatalf("actions = %v, want clone/hardware/resize/disk adds/start %v", actions, want)
 	}
 
-	if calls[3].DiskKey != "scsi1" || calls[4].DiskKey != "sata0" {
+	if calls[3].DiskKey != testSecondSCSIDisk || calls[4].DiskKey != "sata0" {
 		t.Errorf("extra disk keys = %q/%q, want scsi1/sata0", calls[3].DiskKey, calls[4].DiskKey)
 	}
 }
