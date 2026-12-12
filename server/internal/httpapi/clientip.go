@@ -24,7 +24,7 @@ import (
 // trustedProxyHops is 0, RemoteAddr is used.
 func clientIP(r *http.Request, trustedProxyHops int) string {
 	if trustedProxyHops > 0 {
-		if xff := r.Header.Get("X-Forwarded-For"); xff != "" {
+		if xff := strings.Join(r.Header.Values("X-Forwarded-For"), ","); xff != "" {
 			hops := strings.Split(xff, ",")
 			for i := range hops {
 				hops[i] = strings.TrimSpace(hops[i])

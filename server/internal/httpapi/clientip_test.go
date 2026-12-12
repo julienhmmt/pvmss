@@ -114,3 +114,12 @@ func TestClientIP_WhitespaceInXFF_IsTrimmed(t *testing.T) {
 		t.Fatalf("clientIP with whitespace = %q, want 203.0.113.5", got)
 	}
 }
+
+func TestClientIP_ForwardedChainAcrossHeaderLines(t *testing.T) {
+	t.Parallel()
+
+	r := &http.Request{Header: http.Header{testXFFHeader: []string{"192.0.2.1", testClientIP + ", 192.0.2.2"}}}
+	if got := clientIP(r, 2); got != testClientIP {
+		t.Fatalf("clientIP = %q, want %q", got, testClientIP)
+	}
+}
