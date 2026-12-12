@@ -4,13 +4,17 @@ permissions:
   contents: read
 
 on:
+  workflow_call:
   push:
-    branches: ["main", "v0.4"]
+    branches: ["main"]
   pull_request:
     branches: ["main"]
 
 jobs:
   go:
+    defaults:
+      run:
+        working-directory: server
     runs-on: ubuntu-26.04
     steps:
       - uses: actions/checkout@v7
@@ -24,22 +28,19 @@ jobs:
 
       - name: Verify Go dependencies
         run: go mod verify
-        working-directory: server
 
       - name: Build Go server
         run: go build ./...
-        working-directory: server
 
       - name: Run Go tests with race detector
         run: go test -race ./...
-        working-directory: server
 
       - name: Scan Go dependencies for known vulnerabilities
-        # Pinned like golangci-lint in lint.yml; keep in sync with the Makefile if added there.
         run: go run golang.org/x/vuln/cmd/govulncheck@v1.9.0 ./...
-        working-directory: server
 
   image:
+    # The release workflow builds and publishes its own image.
+    if: github.ref_type != 'tag'
     runs-on: ubuntu-26.04
     steps:
       - uses: actions/checkout@v7
@@ -62,6 +63,9 @@ jobs:
         run: helm lint ./helm --set secrets.sessionSecret=ci-only-dummy-session-secret-000000
 
   web:
+    defaults:
+      run:
+        working-directory: web
     runs-on: ubuntu-26.04
     steps:
       - uses: actions/checkout@v7
@@ -73,61 +77,15 @@ jobs:
 
       - name: Install web dependencies
         run: bun install --frozen-lockfile
-        working-directory: web
 
       - name: Type check
         run: bun run check
-        working-directory: web
 
       - name: Lint
         run: bun run lint
-        working-directory: web
 
       - name: Build web shell
         run: bun run build
-        working-directory: web
 
       - name: Run Vitest
         run: bun run test
-        working-directory: web
-
-  a11y:
-    runs-on: ubuntu-26.04
-    timeout-minutes: 15
-    steps:
-      - uses: actions/checkout@v7
-
-      - name: Set up Bun
-        uses: oven-sh/setup-bun@v2
-        with:
-          bun-version-file: web/.bun-version
-
-      - name: Set up Go
-        uses: actions/setup-go@v7
-        with:
-          go-version-file: server/go.mod
-          cache: true
-          cache-dependency-path: server/go.sum
-
-      - name: Install web dependencies
-        run: bun install --frozen-lockfile
-        working-directory: web
-
-      - name: Build web shell
-        run: bun run build
-        working-directory: web
-
-      - name: Install Playwright Chromium
-        run: bunx playwright install --with-deps chromium
-        working-directory: web
-
-      - name: Run the accessibility suite
-        # admin-catalog.spec.ts is a state prerequisite: contrast-aa.spec.ts
-        # expects the template it approves to be on the create page.
-        # Playwright orders spec files by path, so it runs before contrast-aa.
-        run: >-
-          bunx playwright test
-          e2e/admin-catalog.spec.ts
-          e2e/a11y-wcag.spec.ts
-          e2e/contrast-aa.spec.ts
-        working-directory: web

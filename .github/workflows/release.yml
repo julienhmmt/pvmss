@@ -40,57 +40,7 @@ jobs:
           exit "$status"
 
   test:
-    runs-on: ubuntu-26.04
-    steps:
-      - uses: actions/checkout@v7
-
-      - name: Set up Go
-        uses: actions/setup-go@v7
-        with:
-          go-version-file: server/go.mod
-          cache: true
-          cache-dependency-path: server/go.sum
-
-      - name: Verify Go dependencies
-        run: go mod verify
-        working-directory: server
-
-      - name: Build Go server
-        run: go build ./...
-        working-directory: server
-
-      - name: Run Go tests with race detector
-        run: go test -race ./...
-        working-directory: server
-
-      - name: Scan Go dependencies for known vulnerabilities
-        run: go run golang.org/x/vuln/cmd/govulncheck@v1.9.0 ./...
-        working-directory: server
-
-      - name: Set up Bun
-        uses: oven-sh/setup-bun@v2
-        with:
-          bun-version-file: web/.bun-version
-
-      - name: Install web dependencies
-        run: bun install --frozen-lockfile
-        working-directory: web
-
-      - name: Type check
-        run: bun run check
-        working-directory: web
-
-      - name: Lint
-        run: bun run lint
-        working-directory: web
-
-      - name: Build web shell
-        run: bun run build
-        working-directory: web
-
-      - name: Run Vitest
-        run: bun run test
-        working-directory: web
+    uses: ./.github/workflows/v0.4.yml
 
   image:
     needs: [verify, test]
