@@ -569,17 +569,17 @@ func newAdminPoolsHandlerWithStore(t *testing.T) (*httpapi.AdminPools, *httpapi.
 	t.Cleanup(cluster.ResetFake)
 	authHandler := newAuthHandler(t)
 	client := cluster.Fake{}
-	snapshot, err := client.Snapshot(context.Background())
-	if err != nil {
-		t.Fatalf("Snapshot: %v", err)
-	}
-	index := inventory.BuildIndex(snapshot)
-	projection := inventory.NewProjectionFromIndex(&index)
-	worker := inventory.NewWorker(client, projection, time.Hour, slog.Default())
 	st := newAdminStore(t)
 	provider := vmCreateClientProvider{clients: map[string]cluster.Client{auditTestCluster: client}}
-	registry := inventory.NewRegistryFromIndexes(map[string]*inventory.Index{auditTestCluster: &index})
-	handler := httpapi.NewAdminPoolsWithRegistry(httpapi.AdminPoolsRegistryDeps{Auth: authHandler, Clients: provider, Source: registry, Projection: projection, Writer: client, Audit: st, Refresher: worker, Store: st, Policy: testPolicyService(st, projection), Log: slog.Default()})
+	registry := inventory.NewRegistry(provider, time.Hour, slog.Default())
+	if _, err := registry.Refresh(t.Context(), auditTestCluster); err != nil {
+		t.Fatal(err)
+	}
+	projection, err := registry.Projection(auditTestCluster)
+	if err != nil {
+		t.Fatal(err)
+	}
+	handler := httpapi.NewAdminPoolsWithRegistry(httpapi.AdminPoolsRegistryDeps{Auth: authHandler, Clients: provider, Source: registry, Projection: projection, Writer: client, Audit: st, Store: st, Policy: testPolicyService(st, projection), Log: slog.Default()})
 	return handler, authHandler, st
 }
 
@@ -643,5 +643,49 @@ func TestAdminPools_UpdateComment(t *testing.T) {
 	missing := adminPoolsRequest(t, handler.ServeUpdate, http.MethodPatch, "/api/v1/admin/pools/pool-nope?cluster=default", cookie, `{"comment":"x"}`)
 	if missing.Code != http.StatusNotFound {
 		t.Fatalf("missing status = %d", missing.Code)
+	}
+}
+
+func TestAdminPools_DeleteRefreshesOnlySelectedCluster(t *testing.T) {
+	authHandler := newAuthHandler(t)
+	st := newAdminStore(t)
+	provider := vmCreateClientProvider{clients: map[string]cluster.Client{
+		"default":   cluster.NewFake("default"),
+		"secondary": cluster.NewFake("secondary"),
+	}}
+	registry := inventory.NewRegistry(provider, time.Hour, slog.Default())
+	for _, name := range provider.List() {
+		if _, err := registry.Refresh(t.Context(), name); err != nil {
+			t.Fatalf("refresh %s: %v", name, err)
+		}
+	}
+	primary, err := registry.Worker("default")
+	if err != nil {
+		t.Fatal(err)
+	}
+	before := registry.All()
+	for name, idx := range before {
+		if len(idx.ByPool[cluster.FakePoolAlice]) == 0 {
+			t.Fatalf("empty fixture pool on %s", name)
+		}
+	}
+	if err := st.RegisterManagedPool(t.Context(), "secondary", cluster.FakePoolAlice); err != nil {
+		t.Fatal(err)
+	}
+	handler := httpapi.NewAdminPoolsWithRegistry(httpapi.AdminPoolsRegistryDeps{
+		Auth: authHandler, Clients: provider, Source: registry,
+		Audit: st, Refresher: primary, Store: st, Log: slog.Default(),
+	})
+	rec := adminPoolsRequest(t, handler.ServeDelete, http.MethodDelete,
+		"/api/v1/admin/pools/"+cluster.FakePoolAlice+"?cluster=secondary", adminCookie(t, authHandler), "")
+	if rec.Code != http.StatusOK {
+		t.Fatalf("delete status = %d: %s", rec.Code, rec.Body.String())
+	}
+	after := registry.All()
+	if after["default"] != before["default"] {
+		t.Error("default cluster projection changed")
+	}
+	if members := after["secondary"].ByPool[cluster.FakePoolAlice]; len(members) != 0 {
+		t.Errorf("secondary projection still has %d pool members", len(members))
 	}
 }

@@ -447,7 +447,15 @@ func (h *AdminPools) ServeDelete(w http.ResponseWriter, r *http.Request) {
 		writeAdminError(w, http.StatusNotFound, "cluster_not_found", msgClusterNotFound)
 		return
 	}
-	result, err := pools.Delete(r.Context(), pools.CascadeDeps{Actor: actor, Client: client, Projection: projection, ClusterName: clusterName, Writer: writer, Audit: h.audit, Refresher: h.refresher, Managed: h.store}, name)
+	refresher := h.refresher
+	if registry, ok := h.source.(*inventory.Registry); ok {
+		refresher, err = registry.Worker(clusterName)
+		if err != nil {
+			writeAdminError(w, http.StatusNotFound, "cluster_not_found", msgClusterNotFound)
+			return
+		}
+	}
+	result, err := pools.Delete(r.Context(), pools.CascadeDeps{Actor: actor, Client: client, Projection: projection, ClusterName: clusterName, Writer: writer, Audit: h.audit, Refresher: refresher, Managed: h.store}, name)
 	if errors.Is(err, pools.ErrNotFound) {
 		writeAdminError(w, http.StatusNotFound, "not_found", fmt.Sprintf(msgPoolNotFound, name))
 		return
