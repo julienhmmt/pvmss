@@ -44,7 +44,7 @@ func (c Configuration) Redacted() []Field {
 
 // Unredacted returns every field with its real value, secrets included -
 // the Redacted flag still marks which rows are secrets so the UI can mask
-// them by default. Only for the admin-only ?reveal path of appinfo; the
+// them by default. Only for the owner-only ?reveal path of appinfo; the
 // default response must keep using Redacted so secrets never leave the
 // process (SC-006).
 func (c Configuration) Unredacted() []Field {

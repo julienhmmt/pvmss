@@ -1,5 +1,6 @@
 <script lang="ts">
 	import { getAppInfoContext, type ConfigField } from './appinfo.svelte';
+	import { getSessionContext } from '#lib/features/auth/session.svelte.js';
 	import PageHeader from '#lib/shared/ui/PageHeader.svelte';
 	import Button from '#lib/shared/ui/Button.svelte';
 	import Card from '#lib/shared/ui/Card.svelte';
@@ -14,6 +15,7 @@
 	import { formatDateTime } from '#lib/shared/format-date.js';
 
 	const store = getAppInfoContext();
+	const session = getSessionContext();
 
 	const clusters = $derived(store.info?.clusters ?? []);
 	const healthyCount = $derived(clusters.filter((c) => c.lastRefreshSucceeded).length);
@@ -215,7 +217,7 @@
 												<span class="text-muted-foreground">{m['admin.appinfo.notSet']()}</span>
 											{:else}
 												{@const shown =
-													store.revealedSecrets.has(field.name) && field.value != null}
+													session.isOwner && store.revealedSecrets.has(field.name) && field.value != null}
 												<span class="inline-flex items-center gap-1.5">
 												{#if shown}
 													<span class="break-all font-mono text-foreground">{field.value}</span>
@@ -224,18 +226,20 @@
 														>••••••••</span
 													>
 												{/if}
-												<button
-													type="button"
-													class="rounded text-muted-foreground transition-colors hover:text-foreground focus-visible:outline-none focus-visible:text-foreground"
-													aria-label={shown
-														? m['admin.appinfo.hideSecret']()
-														: m['admin.appinfo.showSecret']()}
-													onclick={() => (shown ? store.hide(field.name) : askReveal(field.name))}
-												>
-													{#if shown}<EyeOffIcon class="h-3.5 w-3.5" />{:else}<EyeIcon
-															class="h-3.5 w-3.5"
-														/>{/if}
-												</button>
+												{#if session.isOwner}
+													<button
+														type="button"
+														class="rounded text-muted-foreground transition-colors hover:text-foreground focus-visible:outline-none focus-visible:text-foreground"
+														aria-label={shown
+															? m['admin.appinfo.hideSecret']()
+															: m['admin.appinfo.showSecret']()}
+														onclick={() => (shown ? store.hide(field.name) : askReveal(field.name))}
+													>
+														{#if shown}<EyeOffIcon class="h-3.5 w-3.5" />{:else}<EyeIcon
+																class="h-3.5 w-3.5"
+															/>{/if}
+													</button>
+												{/if}
 												</span>
 											{/if}
 										{:else if isBooleanLike(field)}

@@ -2,9 +2,12 @@ package httpapi_test
 
 import (
 	"encoding/json"
+	"log/slog"
 	"net/http"
 	"path/filepath"
 	"pvmss/server/internal/httpapi"
+	"pvmss/server/internal/inventory"
+	"pvmss/server/internal/store"
 	"strings"
 	"testing"
 	"time"
@@ -143,7 +146,7 @@ func TestAdminAppInfo_Reveal_ReturnsSecretValues(t *testing.T) {
 	t.Setenv("ADMIN_PASSWORD_HASH", hash)
 	t.Setenv("SESSION_SECRET", strings.Repeat("s", 32))
 
-	ops, auth, _ := newAdminOpsHandler(t)
+	ops, auth, st := newAdminOpsHandler(t)
 	cookie := adminCookie(t, auth)
 
 	rec := opsGet(t, ops, auth, cookie, "/api/v1/admin/appinfo?reveal=1")
@@ -154,6 +157,11 @@ func TestAdminAppInfo_Reveal_ReturnsSecretValues(t *testing.T) {
 	var info appInfoDTO
 	if err := json.Unmarshal(rec.Body.Bytes(), &info); err != nil {
 		t.Fatalf("decode: %v", err)
+	}
+
+	page, err := st.ListAuditLog(t.Context(), store.AuditFilter{Action: "admin.appinfo.reveal", Page: 1, PageSize: 10})
+	if err != nil || len(page.Items) != 1 || page.Items[0].Actor != testBootstrapUsername {
+		t.Fatalf("expected one owner reveal audit entry, got %d entries, err=%v", len(page.Items), err)
 	}
 
 	hashField := findConfigField(t, info, "ADMIN_PASSWORD_HASH")
@@ -263,5 +271,33 @@ func TestAdminAppInfo_PerClusterHealthFollowsFreshness(t *testing.T) {
 
 	if got["offline-demo"].LastRefreshSucceeded || got["offline-demo"].RefreshedAt != "" {
 		t.Errorf("offline-demo = %+v, want not refreshed and no timestamp", got["offline-demo"])
+	}
+}
+
+func TestAdminAppInfo_DelegatedAdminGetsRedactedViewOnly(t *testing.T) {
+	t.Parallel()
+
+	auth, accounts, st := newAccountsFixture(t, 5)
+	ops := httpapi.NewAdminOps(auth, st, inventory.NewProjection(), "test", slog.New(slog.DiscardHandler))
+
+	const fixture = `{"username":"albert","password":"s3cret-passphrase"}`
+
+	created := createLocalAccount(t, accounts, ownerCookie(t, auth), fixture)
+	if created.Code != http.StatusCreated {
+		t.Fatalf("create status = %d", created.Code)
+	}
+
+	login := loginLocal(t, auth, fixture)
+	if login.Code != http.StatusOK {
+		t.Fatalf("login status = %d", login.Code)
+	}
+
+	cookie := login.Result().Cookies()[0]
+	if rec := opsGet(t, ops, auth, cookie, "/api/v1/admin/appinfo"); rec.Code != http.StatusOK {
+		t.Errorf("redacted status = %d", rec.Code)
+	}
+
+	if rec := opsGet(t, ops, auth, cookie, "/api/v1/admin/appinfo?reveal=1"); rec.Code != http.StatusForbidden {
+		t.Errorf("reveal status = %d", rec.Code)
 	}
 }

@@ -448,8 +448,7 @@ type appInfoDTO struct {
 }
 
 // ServeAppInfo handles GET /api/v1/admin/appinfo.
-// ?reveal=1 returns the real secret values - still admin-only, but the
-// default response keeps them out entirely (SC-006).
+// Only the owner may request an audited reveal.
 func (h *AdminOps) ServeAppInfo(w http.ResponseWriter, r *http.Request) {
 	// The Configuration is loaded fresh from the environment so the admin
 	// sees the current effective config, not a stale snapshot.
@@ -463,8 +462,19 @@ func (h *AdminOps) ServeAppInfo(w http.ResponseWriter, r *http.Request) {
 	fields := cfg.Redacted()
 	reveal, _ := strconv.ParseBool(r.URL.Query().Get("reveal"))
 	if reveal {
+		actor, ip := h.actorAndIP(r)
+		if !actor.IsOwner {
+			writeAdminError(w, http.StatusForbidden, "owner_only", msgOwnerOnly)
+			return
+		}
+		if err := h.store.RecordAdminAction(r.Context(), actor.Username, "admin.appinfo.reveal", "appinfo", "",
+			detailJSON("configuration reveal requested", nil), ip); err != nil {
+			SetErrorMsg(w, "record app info reveal failed", err)
+			writeAdminError(w, http.StatusInternalServerError, "internal_error", msgInternalServerError)
+			return
+		}
+		w.Header().Set("Cache-Control", "no-store")
 		fields = cfg.Unredacted()
-		logctx.FromOr(r.Context(), h.log).InfoContext(r.Context(), "admin revealed App info secrets", "component", "httpapi")
 	}
 
 	configDTOs := buildConfigFieldDTOs(fields, reveal)
