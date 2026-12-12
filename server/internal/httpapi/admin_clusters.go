@@ -61,6 +61,9 @@ type adminClusterDTO struct {
 	VMCreationEnabled     bool    `json:"vmCreationEnabled"`
 }
 
+// Allow three 64 KiB PEM fields plus JSON escaping and connection settings.
+const maxClusterRequestBytes = 256 << 10
+
 type createClusterRequest struct {
 	Name                  string      `json:"name"`
 	DisplayName           string      `json:"displayName"`
@@ -255,7 +258,7 @@ func filterClusterAlerts(alerts []dashboardAlertDTO, clusterKey string) []dashbo
 // ServeCreate handles POST /api/v1/admin/clusters.
 func (handler *AdminClusters) ServeCreate(w http.ResponseWriter, r *http.Request) {
 	var request createClusterRequest
-	if err := decodeJSON(w, r, &request); err != nil {
+	if err := decodeJSONLimit(w, r, &request, maxClusterRequestBytes); err != nil {
 		writeAdminError(w, http.StatusBadRequest, "invalid_request", msgInvalidClusterRequest)
 		return
 	}
@@ -301,7 +304,7 @@ func (handler *AdminClusters) ServeCreate(w http.ResponseWriter, r *http.Request
 // ServeUpdate handles PUT /api/v1/admin/clusters/:name without accepting a name field.
 func (handler *AdminClusters) ServeUpdate(w http.ResponseWriter, r *http.Request) {
 	var request updateClusterRequest
-	if err := decodeJSON(w, r, &request); err != nil {
+	if err := decodeJSONLimit(w, r, &request, maxClusterRequestBytes); err != nil {
 		writeAdminError(w, http.StatusBadRequest, "invalid_request", msgInvalidClusterRequest)
 		return
 	}
@@ -457,7 +460,7 @@ func (handler *AdminClusters) secretKeptSafely(w http.ResponseWriter, current st
 // the probe result is the payload, so it answers 200 on a failed probe.
 func (handler *AdminClusters) ServeProbe(w http.ResponseWriter, r *http.Request) {
 	var request createClusterRequest
-	if err := decodeJSON(w, r, &request); err != nil {
+	if err := decodeJSONLimit(w, r, &request, maxClusterRequestBytes); err != nil {
 		writeAdminError(w, http.StatusBadRequest, "invalid_request", msgInvalidClusterRequest)
 		return
 	}

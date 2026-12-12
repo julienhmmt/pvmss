@@ -98,3 +98,35 @@ func TestAdminClusters_TLSRejectsGarbage(t *testing.T) {
 
 	assertClusterErrorBody(t, response, "invalid_tls")
 }
+
+//nolint:paralleltest // HTTP fixture shares fake cluster state
+func TestAdminClusters_TLSBundle(t *testing.T) {
+	fixture := newAdminClusterFixture(t)
+	cookie := adminClusterCookie(t, fixture.auth)
+	cert, key := tlsTestPair(t)
+	payload := map[string]any{
+		"url": "https://pve-t.example.com:8006/api2/json", "tokenId": "pvmss@pve!service", "tokenSecret": "s",
+		"tls": map[string]string{"caPem": strings.Repeat(cert, 10), "clientCertPem": cert, "clientKeyPem": key},
+	}
+	for _, tc := range []struct {
+		spec clusterRequestSpec
+		want int
+	}{
+		{clusterRequestSpec{Method: fixture.handler.ServeProbe, HTTPMethod: http.MethodPost, Path: adminClustersPath + "/probe"}, http.StatusOK},
+		{clusterRequestSpec{Method: fixture.handler.ServeUpdate, HTTPMethod: http.MethodPut, Path: adminClustersPath + "/" + crossSecondaryCluster, Name: crossSecondaryCluster}, http.StatusOK},
+		{clusterRequestSpec{Method: fixture.handler.ServeCreate, HTTPMethod: http.MethodPost, Path: adminClustersPath}, http.StatusCreated},
+	} {
+		if tc.spec.Path == adminClustersPath {
+			payload["name"] = "bundle"
+		}
+		body, err := json.Marshal(payload)
+		if err != nil {
+			t.Fatal(err)
+		}
+		tc.spec.Body = string(body)
+		response := adminClusterRequest(t, fixture, cookie, tc.spec)
+		if response.Code != tc.want {
+			t.Errorf("%s = %d, want %d: %s", tc.spec.Path, response.Code, tc.want, response.Body.String())
+		}
+	}
+}
