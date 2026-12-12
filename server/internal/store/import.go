@@ -218,10 +218,19 @@ func classifyUploadTables(ctx context.Context, uploadDB *sql.DB) ([]TablePreview
 
 // ConfirmImport atomically replaces previewed tables from a valid staging token, keeping the staged upload after failure for retry.
 func (s *Store) ConfirmImport(ctx context.Context, token string) (ImportResult, error) {
-	entry, err := s.staging.Lookup(token)
+	entry, err := s.staging.claim(token)
 	if err != nil {
 		return ImportResult{}, err
 	}
+
+	committed := false
+	defer func() {
+		if committed {
+			_ = os.Remove(entry.TempPath)
+		} else {
+			s.staging.retry(token, entry)
+		}
+	}()
 
 	// Open the staged file read-only for row copies.
 	uploadDB, err := sql.Open("sqlite", "file:"+entry.TempPath+"?mode=ro")
@@ -235,7 +244,6 @@ func (s *Store) ConfirmImport(ctx context.Context, token string) (ImportResult, 
 		return ImportResult{}, fmt.Errorf("begin import transaction: %w", err)
 	}
 
-	committed := false
 	defer func() {
 		if !committed {
 			_ = tx.Rollback()
@@ -257,9 +265,6 @@ func (s *Store) ConfirmImport(ctx context.Context, token string) (ImportResult, 
 	}
 
 	committed = true
-
-	s.staging.Remove(token)
-	_ = os.Remove(entry.TempPath)
 
 	return ImportResult{Tables: applied}, nil
 }

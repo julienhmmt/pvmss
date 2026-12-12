@@ -74,6 +74,39 @@ func (s *ImportStaging) Lookup(token string) (StagingEntry, error) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
 
+	return s.lookupLocked(token)
+}
+
+// claim keeps concurrent confirmations and expiry sweeps away from an active upload.
+func (s *ImportStaging) claim(token string) (StagingEntry, error) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+
+	entry, err := s.lookupLocked(token)
+	if err != nil {
+		return StagingEntry{}, err
+	}
+
+	delete(s.entries, token)
+
+	return entry, nil
+}
+
+// retry restores a failed upload without extending its original expiry.
+func (s *ImportStaging) retry(token string, entry StagingEntry) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+
+	if s.now().After(entry.expiresAt) {
+		removeTempFiles([]string{entry.TempPath})
+
+		return
+	}
+
+	s.entries[token] = entry
+}
+
+func (s *ImportStaging) lookupLocked(token string) (StagingEntry, error) {
 	entry, ok := s.entries[token]
 	if !ok {
 		return StagingEntry{}, ErrStagingNotFound
