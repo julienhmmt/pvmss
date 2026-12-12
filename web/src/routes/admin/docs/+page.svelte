@@ -5,6 +5,11 @@
 
 	const store = setAdminDocsContext();
 
+	// Row actions already display store.saveError. Editor saves still reject so the dialog stays open.
+	function runRowAction(action: Promise<void>): void {
+		void action.catch(() => {});
+	}
+
 	onMount(() => {
 		void store.load();
 	});
@@ -34,8 +39,8 @@
 	onResetFilters={() => store.resetFilters()}
 	onCreate={(input) => store.create(input)}
 	onUpdate={(id, lang, input) => store.update(id, lang, input)}
-	onDelete={(id, lang) => void store.remove(id, lang)}
-	onToggle={(id, lang, enabled) => void store.toggle(id, lang, enabled)}
-	onMove={(id, delta) => void store.moveBy(id, delta).catch(() => {})}
-	onMoveTo={(id, target) => void store.moveTo(id, target).catch(() => {})}
+	onDelete={(id, lang) => runRowAction(store.remove(id, lang))}
+	onToggle={(id, lang, enabled) => runRowAction(store.toggle(id, lang, enabled))}
+	onMove={(id, delta) => runRowAction(store.moveBy(id, delta))}
+	onMoveTo={(id, target) => runRowAction(store.moveTo(id, target))}
 />
