@@ -7,12 +7,8 @@
 	import AboutPrinciples from '#lib/features/about/AboutPrinciples.svelte';
 	import AboutWhy from '#lib/features/about/AboutWhy.svelte';
 
-	/**
-	 * /about - public product story, no auth required. Where the home page
-	 * pitches features, this page says why PVMSS exists, what it holds to,
-	 * how it is built and who it serves. Signed-in users reach it from the footer and never
-	 * see the home pitch, so it also carries the full capability list.
-	 */
+	// Public product story, no auth required. Signed-in users never see the
+	// home pitch, so this page also carries the full capability list.
 </script>
 
 <svelte:head>

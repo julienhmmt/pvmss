@@ -1,10 +1,5 @@
 <script lang="ts">
-	/**
-	 * Admin machine collection - every PVMSS VM of every pool, across every
-	 * cluster. Wiring only: the list state (search, filters, sort, page) is
-	 * the shared VmListStore instance scoped to 'all' (admin-only server
-	 * side), and the rendering lives in #lib/features/admin-vms.
-	 */
+	// Scope 'all' is admin-only server side.
 	import { onDestroy, onMount } from 'svelte';
 	import { goto } from '$app/navigation';
 	import { resolve } from '$app/paths';

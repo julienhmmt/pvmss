@@ -10,10 +10,8 @@
 	import Alert from '#lib/shared/ui/Alert.svelte';
 	import PageHeader from '#lib/shared/ui/PageHeader.svelte';
 
-	// Help & guides (DESIGN.md §6.6): the seeded documentation as a stack of
-	// numbered accordions (first one open), each body fetched when opened,
-	// with a short "new to virtual machines?" aside. /docs/[id] stays the
-	// deep-linkable single page.
+	// Bodies are fetched on first open; /docs/[id] stays the deep-linkable
+	// single page (DESIGN.md §6.6).
 
 	const session = getSessionContext();
 	const locale = getLocaleContext();
@@ -66,8 +64,6 @@
 
 	const visible = $derived(visiblePages(pages, session.isAdmin, docLocale(locale.current)));
 
-	// The first article is open by default; load its body as soon as the
-	// list is known.
 	$effect(() => {
 		const first = visible[0];
 		if (first) void loadBody(first);

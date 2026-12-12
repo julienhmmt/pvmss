@@ -1,10 +1,6 @@
 <script lang="ts">
-	/**
-	 * Account (DESIGN.md §6.7): who is signed in, and the two preferences
-	 * the workspace offers - appearance and language. Both reuse the shell's
-	 * theme and locale stores, so a change here is the same change the
-	 * sidebar controls make, persisted the same way.
-	 */
+	// Account preferences reuse the shell theme and locale stores, so changes
+	// here persist exactly like the sidebar controls (DESIGN.md §6.7).
 	import { getSessionContext } from '#lib/features/auth/session.svelte.js';
 	import ThemeToggle from '#lib/features/chrome/ThemeToggle.svelte';
 	import { getLocaleContext, LOCALE_NAMES, SUPPORTED_LOCALES } from '#lib/features/chrome/locale.svelte.js';

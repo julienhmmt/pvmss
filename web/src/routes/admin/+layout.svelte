@@ -1,10 +1,5 @@
 <script lang="ts">
-	/**
-	 * Admin layout - the admin destinations live in the global Sidebar (T034:
-	 * no second 52-width rail). This layout is now just the admin guard plus a
-	 * plain content wrapper. The server-side RequireAdmin middleware remains
-	 * the real gate; this is UX only.
-	 */
+	// The server-side RequireAdmin middleware is the real gate; this layout is UX only.
 	import type { Snippet } from 'svelte';
 	import { goto } from '$app/navigation';
 	import { resolve } from '$app/paths';

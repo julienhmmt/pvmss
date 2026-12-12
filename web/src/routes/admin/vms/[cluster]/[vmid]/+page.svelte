@@ -1,9 +1,6 @@
 <script lang="ts">
-	/**
-	 * Admin view of one VM - the same detail surface the owner gets, reached
-	 * from the admin machine collection. The server's vm.Resolve() lets an
-	 * admin through regardless of pool, so no separate endpoint is involved.
-	 */
+	// Reuses the owner detail surface: vm.Resolve() lets admins through
+	// regardless of pool, so no separate endpoint is involved.
 	import { onMount } from 'svelte';
 	import { goto } from '$app/navigation';
 	import { resolve } from '$app/paths';

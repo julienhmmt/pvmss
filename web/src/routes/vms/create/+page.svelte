@@ -20,7 +20,6 @@
 	const form = setVmCreateContext();
 	const session = getSessionContext();
 
-	/** The mode gate: null until a card is picked. */
 	let chosen = $state<CreateMode | null>(null);
 
 	onMount(() => {
@@ -45,13 +44,12 @@
 		!session.isAdmin && !form.creationClosed && !unavailable && !quotaReached && !noCatalog && chosen === null
 	);
 
-	/** Enters a mode's wizard. */
 	function chooseMode(mode: CreateMode): void {
 		form.mode = mode;
 		chosen = mode;
 	}
 
-	/** Returns to the chooser, keeping every entered value. */
+	// Keeps every entered value when returning to the chooser.
 	function changeMode(): void {
 		chosen = null;
 	}

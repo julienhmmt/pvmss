@@ -15,7 +15,6 @@
 	import { getToastContext } from '#lib/shared/ui/toast.svelte.js';
 	import { m } from '#lib/paraglide/messages.js';
 
-	/** Live-status poll cadence while the console is open. */
 	const LIVE_STATUS_POLL_MS = 5000;
 
 	type ConsoleMode = 'graphical' | 'text';
@@ -57,8 +56,7 @@
 
 	function switchMode(next: ConsoleMode): void {
 		if (mode === next) return;
-		// Tear down the inactive session so no WebSocket leaks (the user
-		// explicitly required clean teardown on mode switch).
+		// Tear down the inactive session so a mode switch cannot leak a WebSocket.
 		if (mode === 'graphical') {
 			store.disconnect();
 		} else {

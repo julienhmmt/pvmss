@@ -1,13 +1,8 @@
 <script lang="ts">
 	import Pagination from '#lib/shared/ui/Pagination.svelte';
 	import { createPagination } from '#lib/shared/ui/list-pager.svelte.js';
-	/**
-	 * Activity (DESIGN.md §6.5): what is running right now, and what happened
-	 * recently, across the user's machines. "In progress" reads the task tray
-	 * (creations, snapshot work) and the power-action registry (starts,
-	 * shutdowns); "Recent updates" is the merged audit trail of the user's
-	 * machines. Every row links to the machine it is about.
-	 */
+	// In-progress merges the task tray with the power-action registry; recent
+	// updates are the merged audit trail (DESIGN.md §6.5).
 	import { onMount } from 'svelte';
 	import { resolve } from '$app/paths';
 	import { getTaskTrayContext, type TaskKind } from '#lib/features/tasks/tasks.svelte.js';
@@ -31,7 +26,6 @@
 
 	onMount(() => {
 		void store.load();
-		// A finished task is news: refresh the timeline when one lands.
 		return tray.onTaskOk(() => void store.load());
 	});
 

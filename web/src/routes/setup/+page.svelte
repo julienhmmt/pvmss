@@ -77,13 +77,11 @@
 		busy = true;
 		try {
 			await createSetupAdmin({ username: username.trim(), password });
-			// Sign straight in; on failure the status refresh lands the user on
-			// the sign-in step where they retry with the same credentials.
 			try {
 				await adminLogin(username.trim(), password);
 				await session.load();
 			} catch {
-				// best effort - the signin step retries
+				// The status refresh below lets the admin retry sign-in.
 			}
 			await setup.load();
 		} catch (err: unknown) {
@@ -121,9 +119,7 @@
 		}
 	}
 
-	// A successful probe reports the cluster's own name: fill the editable
-	// display name and derive the immutable identifier from it, without
-	// clobbering anything the admin already typed.
+	// Probe results must preserve any name or identifier the admin already entered.
 	function applyProbe(result: ClusterProbe): void {
 		probe = result;
 		if (result.status !== 'ok' || !result.clusterName) return;
