@@ -214,7 +214,11 @@ func setupSwapHandler(setup http.Handler, deps routerDeps) http.Handler {
 	return &setupRouterSwap{
 		setup: setup, registry: deps.clusterRegistry, log: deps.logger,
 		build: func() (http.Handler, error) {
-			primary := deps.clusterRegistry.List()[0]
+			names := deps.clusterRegistry.List()
+			if len(names) == 0 {
+				return nil, cluster.ErrClusterNotFound
+			}
+			primary := names[0]
 			client, err := deps.clusterRegistry.Client(primary)
 			if err != nil {
 				return nil, err
