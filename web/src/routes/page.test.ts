@@ -1,5 +1,7 @@
 import { describe, it, expect, vi, afterEach } from 'vitest';
 import { mount, tick, unmount } from 'svelte';
+import { page } from '../test/app-state';
+import { m } from '#lib/paraglide/messages.js';
 import TestWrapper from '../test/TestWrapper.svelte';
 
 function jsonResponse(status: number, body: unknown): Response {
@@ -79,4 +81,30 @@ describe('PVMSS web shell smoke test', () => {
 		// keeps polling (stubbed) fetch for the rest of the suite.
 		await unmount(app);
 	});
+});
+
+it('offers a session retry on protected pages before asking visitors to sign in', async () => {
+	const path = page.url.pathname;
+	page.url.pathname = '/vms';
+	const me = vi.fn<() => Promise<Response>>()
+		.mockRejectedValueOnce(new TypeError('offline'))
+		.mockResolvedValueOnce(jsonResponse(401, { code: 'unauthenticated' }));
+	vi.stubGlobal('fetch', (url: string) => url === '/api/v1/auth/me'
+		? me()
+		: Promise.resolve(jsonResponse(404, { code: 'not_found' })));
+	const app = mount(TestWrapper, { target: document.body });
+	try {
+		await vi.waitFor(() => expect(document.body.textContent).toContain(m['auth.sessionUnavailable']()));
+		expect(document.body.textContent).not.toContain(m['auth.requiredTitle']());
+		const retry = Array.from(document.querySelectorAll('main button'))
+			.find((button) => button.textContent?.trim() === m['common.retry']());
+		if (!(retry instanceof HTMLButtonElement)) throw new Error('missing retry');
+		retry.click();
+		await vi.waitFor(() => expect(document.body.textContent).toContain(m['auth.requiredTitle']()));
+		expect(me).toHaveBeenCalledTimes(2);
+	} finally {
+		await unmount(app);
+		page.url.pathname = path;
+		vi.unstubAllGlobals();
+	}
 });

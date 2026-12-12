@@ -14,6 +14,8 @@
 	import { setSetupContext } from '#lib/features/setup/setup.svelte.js';
 	import { isPublicPath, loginHref, safeNext } from '#lib/features/auth/public-routes.js';
 	import { GITHUB_URL } from '#lib/shared/links.js';
+	import Alert from '#lib/shared/ui/Alert.svelte';
+	import Button from '#lib/shared/ui/Button.svelte';
 	import AuthRequired from '#lib/features/auth/AuthRequired.svelte';
 	import { get, UNAUTHORIZED_EVENT } from '#lib/shared/api/client.js';
 	import { setLocaleContext } from '#lib/features/chrome/locale.svelte.js';
@@ -303,10 +305,17 @@
 		>
 			{#if hasRouteError}
 				{@render children()}
-			{:else if !routeChecked && !isPublicPath(page.url.pathname)}
+			{:else if (!routeChecked || session.loading) && !isPublicPath(page.url.pathname)}
 				<p role="status" aria-live="polite" class="text-muted-foreground">{m['common.loading']()}</p>
 			{:else if !isPublicPath(page.url.pathname)}
-				<AuthRequired />
+				{#if session.error}
+					<div class="flex max-w-md flex-col gap-4">
+						<Alert>{session.error}</Alert>
+						<Button onclick={() => void session.load()}>{m['common.retry']()}</Button>
+					</div>
+				{:else}
+					<AuthRequired />
+				{/if}
 			{:else}
 				{@render children()}
 			{/if}
