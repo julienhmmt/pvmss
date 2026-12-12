@@ -437,3 +437,22 @@ func TestAuth_LoginPVE_DisabledUserGetsNoSession(t *testing.T) {
 		t.Fatalf("wrong password status = %d, want %d", wrong.Code, http.StatusUnauthorized)
 	}
 }
+
+//nolint:paralleltest // serial: shared fake auth and session fixtures
+func TestAuth_AdminLoginSuccessClearsPriorFailures(t *testing.T) {
+	handler := newAuthHandler(t)
+
+	const path = "/api/v1/auth/admin-login"
+
+	for range 2 {
+		for range 3 {
+			if got := serveJSON(handler.AdminLogin, path, `{"password":"typo"}`).Code; got != http.StatusUnauthorized {
+				t.Fatalf("typo status = %d, want 401", got)
+			}
+		}
+
+		if got := serveJSON(handler.AdminLogin, path, `{"password":"pvmss-local-admin"}`).Code; got != http.StatusOK {
+			t.Fatalf("successful login status = %d, want 200", got)
+		}
+	}
+}

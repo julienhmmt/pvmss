@@ -282,6 +282,7 @@ func (h *Auth) bootstrapLogin(w http.ResponseWriter, r *http.Request, password s
 		return
 	}
 
+	h.bootstrapFailures.reset(ip)
 	h.startSession(w, r, auth.Identity{Username: bootstrapUsername, DisplayName: bootstrapUsername, IsAdmin: true, Provider: auth.ProviderBootstrap, IsOwner: true})
 }
 
