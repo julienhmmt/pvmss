@@ -95,3 +95,23 @@ func TestFake_OpenID(t *testing.T) {
 		t.Fatalf("bad code: err = %v", err)
 	}
 }
+
+func TestProxmox_OpenIDAuthURLInvalidResponse(t *testing.T) {
+	t.Parallel()
+
+	for response, want := range map[string]string{
+		`{"data":"https://[broken"}`:               "proxmox openid auth-url: invalid URL",
+		`{"data":"https://idp.example/authorize"}`: "proxmox openid auth-url: no state",
+	} {
+		srv := newProxmoxTestServer(t, func(m *http.ServeMux) {
+			m.HandleFunc("POST /api2/json/access/openid/auth-url", func(w http.ResponseWriter, _ *http.Request) {
+				writeJSONFixture(t, w, response)
+			})
+		})
+		p := Proxmox{BaseURL: srv.URL}
+		authURL, state, err := p.OpenIDAuthURL(t.Context(), "zitadel", testRedirect)
+		if err == nil || err.Error() != want || authURL != "" || state != "" {
+			t.Errorf("expected empty URL and state with %q, got error %v", want, err)
+		}
+	}
+}

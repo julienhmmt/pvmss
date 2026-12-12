@@ -2,6 +2,7 @@ package cluster
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"net/http"
 	"net/url"
@@ -28,11 +29,16 @@ func (p Proxmox) OpenIDAuthURL(ctx context.Context, realm, redirectURL string) (
 	}
 
 	parsed, err := url.Parse(authURL)
-	if err != nil || parsed.Query().Get("state") == "" {
-		return "", "", fmt.Errorf("proxmox openid auth-url: no state in %q", parsed.Redacted())
+	if err != nil {
+		return "", "", errors.New("proxmox openid auth-url: invalid URL")
 	}
 
-	return authURL, parsed.Query().Get("state"), nil
+	state := parsed.Query().Get("state")
+	if state == "" {
+		return "", "", errors.New("proxmox openid auth-url: no state")
+	}
+
+	return authURL, state, nil
 }
 
 // OpenIDLogin implements OpenIDAuthenticator (POST /access/openid/login),
