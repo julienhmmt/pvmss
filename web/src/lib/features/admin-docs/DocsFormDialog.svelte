@@ -15,7 +15,6 @@
 		showForm: boolean;
 		editing: AdminDocPage | null;
 		title: string;
-		slug: string;
 		lang: string;
 		category: string;
 		categoryOptions: string[];
@@ -25,7 +24,6 @@
 		saving: boolean;
 		saveError: string | null;
 		onTitleChange: (value: string) => void;
-		onSlugChange: (value: string) => void;
 		onLangChange: (value: string) => void;
 		onCategoryChange: (value: string) => void;
 		onAudienceChange: (value: 'user' | 'admin') => void;
@@ -40,7 +38,6 @@
 		showForm,
 		editing,
 		title,
-		slug,
 		lang,
 		category,
 		categoryOptions,
@@ -50,7 +47,6 @@
 		saving,
 		saveError,
 		onTitleChange,
-		onSlugChange,
 		onLangChange,
 		onCategoryChange,
 		onAudienceChange,
@@ -95,7 +91,6 @@
 	);
 	const canSubmit = $derived(
 		title.trim() !== '' &&
-			slug.trim() !== '' &&
 			category.trim() !== '' &&
 			bodyMd.trim() !== '' &&
 			!bodyOverLimit
@@ -107,7 +102,7 @@
 		{editing ? m['docs.editPage']() : m['docs.newPage']()}
 	</h2>
 	<form onsubmit={(e) => { e.preventDefault(); onSave(); }} class="grid gap-4">
-		<div class="grid grid-cols-1 gap-4 sm:grid-cols-2">
+		<div class={['grid grid-cols-1 gap-4', editing && 'sm:grid-cols-2']}>
 			<FormField label={m['docs.titleField']()} required>
 				{#snippet children({ id, describedBy, invalid })}
 					<TextField
@@ -120,19 +115,20 @@
 					/>
 				{/snippet}
 			</FormField>
-			<FormField label={m['docs.slug']()} hint={editing?.isSystem ? m['docs.systemProtected']() : undefined}>
-				{#snippet children({ id, describedBy, invalid })}
-					<TextField
-						{id}
-						{describedBy}
-						{invalid}
-						value={slug}
-						oninput={(e: Event & { currentTarget: HTMLInputElement | HTMLTextAreaElement }) => onSlugChange(e.currentTarget.value)}
-						disabled={editing?.isSystem ?? false}
-						class="font-mono text-xs"
-					/>
-				{/snippet}
-			</FormField>
+			{#if editing}
+				<FormField label={m['docs.slug']()} hint={editing.isSystem ? m['docs.systemProtected']() : undefined}>
+					{#snippet children({ id, describedBy, invalid })}
+						<TextField
+							{id}
+							{describedBy}
+							{invalid}
+							value={editing.id}
+							readonly
+							class="font-mono text-xs"
+						/>
+					{/snippet}
+				</FormField>
+			{/if}
 		</div>
 		<div class="grid grid-cols-1 gap-4 sm:grid-cols-3">
 			<FormField label={m['docs.language']()}>

@@ -78,32 +78,16 @@
 	let showForm = $state(false);
 	let editing = $state<AdminDocPage | null>(null);
 	let title = $state('');
-	let slug = $state('');
-	let slugTouched = $state(false);
 	let lang = $state('en');
 	let category = $state('');
 	let audience = $state<'user' | 'admin'>('user');
 	let enabled = $state(true);
 	let bodyMd = $state('');
 
-	const SLUG_PATTERN = /[^a-z0-9-]+/g;
-
-	function deriveSlug(value: string): string {
-		return value
-			.toLowerCase()
-			.trim()
-			.replace(/\s+/g, '-')
-			.replace(SLUG_PATTERN, '')
-			.replace(/-+/g, '-')
-			.replace(/^-|-$/g, '');
-	}
-
 	function openCreate(): void {
 		onClearSaveError();
 		editing = null;
 		title = '';
-		slug = '';
-		slugTouched = false;
 		lang = 'en';
 		category = '';
 		audience = 'user';
@@ -116,8 +100,6 @@
 		onClearSaveError();
 		editing = page;
 		title = page.title;
-		slug = page.id;
-		slugTouched = true;
 		lang = page.lang;
 		category = page.category;
 		audience = page.audience;
@@ -163,18 +145,6 @@
 		} catch {
 			// saveError is set by the store; keep the form open so the user can retry.
 		}
-	}
-
-	function handleTitleChange(value: string): void {
-		title = value;
-		if (!slugTouched && !editing) {
-			slug = deriveSlug(value);
-		}
-	}
-
-	function handleSlugChange(value: string): void {
-		slugTouched = true;
-		slug = value;
 	}
 
 	let pendingDelete = $state<AdminDocPage | null>(null);
@@ -380,7 +350,6 @@
 	{showForm}
 	{editing}
 	{title}
-	{slug}
 	{lang}
 	{category}
 	{categoryOptions}
@@ -389,8 +358,7 @@
 	{bodyMd}
 	{saving}
 	{saveError}
-	onTitleChange={handleTitleChange}
-	onSlugChange={handleSlugChange}
+	onTitleChange={(v) => (title = v)}
 	onLangChange={(v) => (lang = v)}
 	onCategoryChange={(v) => (category = v)}
 	onAudienceChange={(v) => (audience = v)}

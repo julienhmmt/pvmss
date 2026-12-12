@@ -1,5 +1,6 @@
 import { expect, it, vi } from 'vitest';
 import { flushSync, mount, unmount } from 'svelte';
+import { m } from '#lib/paraglide/messages.js';
 import Page from '../../../routes/admin/docs/+page.svelte';
 
 it('keeps draft content and shows save failures in the editor', async () => {
@@ -20,6 +21,7 @@ it('keeps draft content and shows save failures in the editor', async () => {
 		const form = document.querySelector('dialog form');
 		const draft = form?.querySelector('textarea');
 		if (!form || !draft) throw new Error('editor did not open');
+		expect(form.textContent).not.toContain(m['docs.slug']());
 		for (const field of form.querySelectorAll<HTMLInputElement>('input[required]')) {
 			field.value = field === form.querySelector('input') ? 'Intro' : 'Guides';
 			field.dispatchEvent(new Event('input', { bubbles: true }));
@@ -36,6 +38,29 @@ it('keeps draft content and shows save failures in the editor', async () => {
 		save.click();
 		await vi.waitFor(() => expect(document.querySelector('dialog form')).toBeNull());
 		expect(document.querySelector('[role="alert"]')).toBeNull();
+	} finally {
+		await unmount(page);
+		vi.unstubAllGlobals();
+	}
+});
+
+it('shows only the server-assigned slug and keeps it read-only', async () => {
+	vi.stubGlobal('fetch', vi.fn().mockResolvedValue(Response.json([{
+		id: 'original', lang: 'en', title: 'Renamed', category: 'Guides', bodyMd: 'Article',
+		audience: 'user', enabled: true, isSystem: false, sortOrder: 0
+	}])));
+	const page = mount(Page, { target: document.body });
+	try {
+		flushSync();
+		const edit = () => document.querySelector<HTMLButtonElement>(
+			`button[aria-label="${m['admin.docs.editLabel']({ title: 'Renamed' })}"]`
+		);
+		await vi.waitFor(() => expect(edit()).toBeTruthy());
+		edit()?.click();
+		flushSync();
+		const slug = Array.from(document.querySelectorAll<HTMLInputElement>('dialog input'))
+			.find((field) => field.value === 'original');
+		expect(slug?.readOnly).toBe(true);
 	} finally {
 		await unmount(page);
 		vi.unstubAllGlobals();
