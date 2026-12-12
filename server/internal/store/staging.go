@@ -141,13 +141,10 @@ func removeStaleImports(dir string) {
 	removeTempFiles(paths)
 }
 
-// newToken returns a random 16-byte hex string. Panics only on rand failure,
-// which is not recoverable for an upload-staging token.
+// newToken returns a random 16-byte hex token.
 func newToken() string {
 	b := make([]byte, 16)
 	if _, err := rand.Read(b); err != nil {
-		// crypto/rand failure indicates a broken system PRNG; staging cannot
-		// proceed safely. This is a programmer-visible fatal, not a user error.
 		panic("import staging: crypto/rand failed: " + err.Error())
 	}
 

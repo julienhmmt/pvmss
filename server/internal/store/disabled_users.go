@@ -6,8 +6,7 @@ import (
 	"time"
 )
 
-// SetUserDisabled blocks (or unblocks) a cluster user in PVMSS only: the
-// Proxmox account is untouched. Idempotent in both directions.
+// SetUserDisabled blocks a cluster user in PVMSS only, leaving the Proxmox account untouched.
 func (s *Store) SetUserDisabled(ctx context.Context, cluster, username string, disabled bool, by string) error {
 	if !disabled {
 		return execWrite(ctx, s.db, `DELETE FROM disabled_users WHERE cluster = ? AND username = ?`, []any{cluster, username})

@@ -7,9 +7,7 @@ import (
 	"fmt"
 )
 
-// ErrDuplicate is returned by an INSERT that uses ON CONFLICT DO NOTHING when
-// the conflict fired - the row already exists. The catalog layer maps this to
-// its own ErrDuplicateProfile / ErrDuplicateTag.
+// ErrDuplicate reports an INSERT conflict mapped by the catalog layer to resource-specific duplicate errors.
 var ErrDuplicate = errors.New("duplicate row")
 
 // CatalogNodeEnabled is one catalog_nodes row with its enabled state.
@@ -54,7 +52,6 @@ type CatalogProfileEnabled struct {
 }
 
 // CatalogTemplateEnabled is one catalog_templates row with its enabled state.
-// Used by the admin listing endpoint.
 type CatalogTemplateEnabled struct {
 	VMID        int
 	Node        string
@@ -81,8 +78,7 @@ type CatalogTag struct {
 	CreatedAt string
 }
 
-// CatalogNodesEnabled returns all catalog_nodes rows (including disabled) with
-// their enabled state, ordered by name.
+// CatalogNodesEnabled returns all node rows with enabled state, ordered by name.
 func (s *Store) CatalogNodesEnabled(ctx context.Context, cluster string) ([]CatalogNodeEnabled, error) {
 	return queryCatalog(ctx, s.db, "catalog nodes enabled",
 		`SELECT name, enabled FROM catalog_nodes WHERE cluster = ? ORDER BY name`,
@@ -94,8 +90,7 @@ func (s *Store) CatalogNodesEnabled(ctx context.Context, cluster string) ([]Cata
 	)
 }
 
-// CatalogStoragesEnabled returns all catalog_storages rows (including disabled)
-// with their enabled state, ordered by node then name.
+// CatalogStoragesEnabled returns all storage rows with enabled state, ordered by node then name.
 func (s *Store) CatalogStoragesEnabled(ctx context.Context, cluster string) ([]CatalogStorageEnabled, error) {
 	return queryCatalog(ctx, s.db, "catalog storages enabled",
 		`SELECT name, node, enabled FROM catalog_storages WHERE cluster = ? ORDER BY node, name`,
@@ -107,8 +102,7 @@ func (s *Store) CatalogStoragesEnabled(ctx context.Context, cluster string) ([]C
 	)
 }
 
-// CatalogBridgesEnabled returns all catalog_bridges rows (including disabled)
-// with their enabled state, ordered by node then name.
+// CatalogBridgesEnabled returns all bridge rows with enabled state, ordered by node then name.
 func (s *Store) CatalogBridgesEnabled(ctx context.Context, cluster string) ([]CatalogBridgeEnabled, error) {
 	return queryCatalog(ctx, s.db, "catalog bridges enabled",
 		`SELECT name, node, enabled FROM catalog_bridges WHERE cluster = ? ORDER BY node, name`,
@@ -120,8 +114,7 @@ func (s *Store) CatalogBridgesEnabled(ctx context.Context, cluster string) ([]Ca
 	)
 }
 
-// CatalogISOsEnabled returns all catalog_isos rows (including disabled) with
-// their enabled state, ordered by node then file.
+// CatalogISOsEnabled returns all ISO rows with enabled state, ordered by node then file.
 func (s *Store) CatalogISOsEnabled(ctx context.Context, cluster string) ([]CatalogISOEnabled, error) {
 	return queryCatalog(ctx, s.db, "catalog isos enabled",
 		`SELECT node, storage, file, enabled FROM catalog_isos WHERE cluster = ? ORDER BY node, file`,
@@ -133,8 +126,7 @@ func (s *Store) CatalogISOsEnabled(ctx context.Context, cluster string) ([]Catal
 	)
 }
 
-// CatalogProfilesEnabled returns all catalog_profiles rows (including disabled)
-// with their full fields, ordered by admin position, then id.
+// CatalogProfilesEnabled returns all profile rows ordered by admin position, then ID.
 func (s *Store) CatalogProfilesEnabled(ctx context.Context, cluster string) ([]CatalogProfileEnabled, error) {
 	return queryCatalog(ctx, s.db, "catalog profiles enabled",
 		`SELECT id, label, sockets, cpu_cores, memory_mb, disk_gb, bus, enabled, description FROM catalog_profiles WHERE cluster = ? ORDER BY position, id`,
@@ -164,8 +156,7 @@ func (s *Store) SetStorageEnabled(ctx context.Context, cluster, name, node strin
 	)
 }
 
-// DisableStorageAllNodes revokes a storage approval on every stored node,
-// including nodes no longer in the cluster snapshot.
+// DisableStorageAllNodes revokes a storage approval on every stored node, including nodes absent from the current snapshot.
 func (s *Store) DisableStorageAllNodes(ctx context.Context, cluster, name string) error {
 	return execWrite(ctx, s.db,
 		`UPDATE catalog_storages SET enabled = 0 WHERE cluster = ? AND name = ?`,
@@ -191,8 +182,7 @@ func (s *Store) SetISOEnabled(ctx context.Context, cluster, node, storage, file 
 	)
 }
 
-// DisableISOAllNodes revokes a shared-storage ISO on every node row, including
-// nodes absent from the current snapshot (the list path ORs per-node rows).
+// DisableISOAllNodes revokes a shared-storage ISO on every node row, including nodes absent from the current snapshot.
 func (s *Store) DisableISOAllNodes(ctx context.Context, cluster, storage, file string) error {
 	return execWrite(ctx, s.db,
 		`UPDATE catalog_isos SET enabled = 0 WHERE cluster = ? AND storage = ? AND file = ?`,
@@ -200,8 +190,7 @@ func (s *Store) DisableISOAllNodes(ctx context.Context, cluster, storage, file s
 	)
 }
 
-// DeleteISOAllNodes removes every node row of a shared-storage ISO. Returns
-// sql.ErrNoRows if none existed.
+// DeleteISOAllNodes removes every node row of a shared-storage ISO or returns sql.ErrNoRows when none existed.
 func (s *Store) DeleteISOAllNodes(ctx context.Context, cluster, storage, file string) error {
 	return execUpdateOne(ctx, s.db,
 		`DELETE FROM catalog_isos WHERE cluster = ? AND storage = ? AND file = ?`,
@@ -209,9 +198,7 @@ func (s *Store) DeleteISOAllNodes(ctx context.Context, cluster, storage, file st
 	)
 }
 
-// DeleteNode removes a node approval row. Returns sql.ErrNoRows if the node
-// did not exist - used to drop an orphan approval whose node Proxmox no longer
-// reports.
+// DeleteNode removes a node approval row or returns sql.ErrNoRows when absent.
 func (s *Store) DeleteNode(ctx context.Context, cluster, name string) error {
 	return execUpdateOne(ctx, s.db,
 		`DELETE FROM catalog_nodes WHERE cluster = ? AND name = ?`,
@@ -219,8 +206,7 @@ func (s *Store) DeleteNode(ctx context.Context, cluster, name string) error {
 	)
 }
 
-// DeleteStorage removes a storage approval row. Returns sql.ErrNoRows if the
-// (name, node) pair did not exist.
+// DeleteStorage removes a storage approval row or returns sql.ErrNoRows when absent.
 func (s *Store) DeleteStorage(ctx context.Context, cluster, name, node string) error {
 	return execUpdateOne(ctx, s.db,
 		`DELETE FROM catalog_storages WHERE cluster = ? AND name = ? AND node = ?`,
@@ -228,8 +214,7 @@ func (s *Store) DeleteStorage(ctx context.Context, cluster, name, node string) e
 	)
 }
 
-// DeleteBridge removes a bridge approval row. Returns sql.ErrNoRows if the
-// (node, name) pair did not exist.
+// DeleteBridge removes a bridge approval row or returns sql.ErrNoRows when absent.
 func (s *Store) DeleteBridge(ctx context.Context, cluster, node, name string) error {
 	return execUpdateOne(ctx, s.db,
 		`DELETE FROM catalog_bridges WHERE cluster = ? AND node = ? AND name = ?`,
@@ -237,8 +222,7 @@ func (s *Store) DeleteBridge(ctx context.Context, cluster, node, name string) er
 	)
 }
 
-// DeleteISO removes an ISO approval row. Returns sql.ErrNoRows if the
-// (node, storage, file) triple did not exist.
+// DeleteISO removes an ISO approval row or returns sql.ErrNoRows when absent.
 func (s *Store) DeleteISO(ctx context.Context, cluster, node, storage, file string) error {
 	return execUpdateOne(ctx, s.db,
 		`DELETE FROM catalog_isos WHERE cluster = ? AND node = ? AND storage = ? AND file = ?`,
@@ -246,10 +230,7 @@ func (s *Store) DeleteISO(ctx context.Context, cluster, node, storage, file stri
 	)
 }
 
-// SetProfileEnabled updates the enabled state for one profile. Returns
-// sql.ErrNoRows if the profile does not exist (the catalog layer maps this to
-// ErrProfileNotFound) - guards against a delete between the catalog layer's
-// existence check and this UPDATE.
+// SetProfileEnabled updates one profile's enabled state or returns sql.ErrNoRows when absent.
 func (s *Store) SetProfileEnabled(ctx context.Context, cluster, id string, enabled bool) error {
 	return execUpdateOne(ctx, s.db,
 		`UPDATE catalog_profiles SET enabled = ? WHERE cluster = ? AND id = ?`,
@@ -257,8 +238,7 @@ func (s *Store) SetProfileEnabled(ctx context.Context, cluster, id string, enabl
 	)
 }
 
-// CatalogTemplatesEnabled returns all catalog_templates rows (including
-// disabled) with their enabled state, ordered by vmid.
+// CatalogTemplatesEnabled returns all template rows with enabled state, ordered by VMID.
 func (s *Store) CatalogTemplatesEnabled(ctx context.Context, cluster string) ([]CatalogTemplateEnabled, error) {
 	return queryCatalog(ctx, s.db, "catalog templates enabled",
 		`SELECT vmid, node, name, disk_storage, disk_size_gb, disk_bus, disk_count, enabled, override_discovery, COALESCE(description, '')
@@ -280,8 +260,8 @@ func (s *Store) CatalogTemplatesEnabled(ctx context.Context, cluster string) ([]
 	)
 }
 
-// TemplateValues is the editable field set of a catalog_templates row.
-// OverrideDiscovery pins the row against discovery-wins write-back.
+// TemplateValues holds template settings. OverrideDiscovery pins editable
+// fields while discovery continues to refresh DiskCount.
 type TemplateValues struct {
 	Node              string
 	Name              string
@@ -305,8 +285,7 @@ func templateDiskCountOrFallback(count int) int {
 	return count
 }
 
-// InsertTemplate inserts a new template row with the given enabled state.
-// Returns ErrDuplicate if the vmid already exists for the cluster.
+// InsertTemplate inserts a template row or returns ErrDuplicate when the cluster already has the VMID.
 func (s *Store) InsertTemplate(ctx context.Context, cluster string, vmid int, values TemplateValues, enabled bool) error {
 	return execInsertOne(ctx, s.db,
 		`INSERT INTO catalog_templates (cluster, node, vmid, name, disk_storage, disk_size_gb, disk_bus, disk_count, enabled, override_discovery)
@@ -316,10 +295,7 @@ func (s *Store) InsertTemplate(ctx context.Context, cluster string, vmid int, va
 	)
 }
 
-// UpdateTemplate updates an existing template's admin-editable values,
-// including the override_discovery flag. Returns sql.ErrNoRows if the
-// template does not exist. DiskCount is deliberately not editable here:
-// discovery reconciliation owns it through UpdateTemplateDiskCount.
+// UpdateTemplate updates admin-editable template values or returns sql.ErrNoRows; DiskCount stays owned by discovery reconciliation.
 func (s *Store) UpdateTemplate(ctx context.Context, cluster string, vmid int, values TemplateValues) error {
 	return execUpdateOne(ctx, s.db,
 		`UPDATE catalog_templates SET node = ?, name = ?, disk_storage = ?, disk_size_gb = ?, disk_bus = ?, override_discovery = ?, description = NULLIF(?, '')
@@ -328,9 +304,7 @@ func (s *Store) UpdateTemplate(ctx context.Context, cluster string, vmid int, va
 	)
 }
 
-// UpdateTemplateDiskCount reconciles the discovered inherited-disk count.
-// Unlike the editable fields, this count is refreshed even when the admin
-// pinned the row: no admin input owns it, so a pin must not freeze it.
+// UpdateTemplateDiskCount reconciles the discovered inherited-disk count even on admin-pinned rows.
 func (s *Store) UpdateTemplateDiskCount(ctx context.Context, cluster string, vmid, diskCount int) error {
 	return execUpdateOne(ctx, s.db,
 		`UPDATE catalog_templates SET disk_count = ? WHERE cluster = ? AND vmid = ?`,
@@ -338,8 +312,7 @@ func (s *Store) UpdateTemplateDiskCount(ctx context.Context, cluster string, vmi
 	)
 }
 
-// DeleteTemplate removes a template row. Returns sql.ErrNoRows if the template
-// did not exist.
+// DeleteTemplate removes a template row or returns sql.ErrNoRows when absent.
 func (s *Store) DeleteTemplate(ctx context.Context, cluster string, vmid int) error {
 	return execUpdateOne(ctx, s.db,
 		`DELETE FROM catalog_templates WHERE cluster = ? AND vmid = ?`,
@@ -357,9 +330,7 @@ func (s *Store) SetTemplateEnabled(ctx context.Context, cluster string, vmid int
 	)
 }
 
-// ProfileValues is the editable field set of a catalog profile row. Grouping it
-// collapses the five positional field parameters InsertProfile/UpdateProfile used
-// to take (SonarQube go:S107).
+// ProfileValues is the editable field set of a catalog profile row.
 type ProfileValues struct {
 	Label       string
 	Sockets     int
@@ -370,10 +341,7 @@ type ProfileValues struct {
 	Description string
 }
 
-// InsertProfile inserts a new profile row. Returns ErrDuplicate if the id
-// already exists for the cluster (ON CONFLICT DO NOTHING guards against a
-// concurrent insert between the catalog layer's existence check and this
-// INSERT).
+// InsertProfile inserts a profile row or returns ErrDuplicate when the cluster already has the ID.
 func (s *Store) InsertProfile(ctx context.Context, cluster, id string, values ProfileValues) error {
 	return execInsertOne(ctx, s.db,
 		`INSERT INTO catalog_profiles (cluster, id, label, sockets, cpu_cores, memory_mb, disk_gb, bus, description, enabled, position)
@@ -383,9 +351,7 @@ func (s *Store) InsertProfile(ctx context.Context, cluster, id string, values Pr
 	)
 }
 
-// UpdateProfile updates an existing profile's values. Returns sql.ErrNoRows if
-// the profile does not exist (guards against a delete between the catalog
-// layer's existence check and this UPDATE).
+// UpdateProfile updates a profile's values or returns sql.ErrNoRows when absent.
 func (s *Store) UpdateProfile(ctx context.Context, cluster, id, newID string, values ProfileValues) error {
 	return execUpdateOne(ctx, s.db,
 		`UPDATE catalog_profiles SET id = ?, label = ?, sockets = ?, cpu_cores = ?, memory_mb = ?, disk_gb = ?, bus = ?, description = ? WHERE cluster = ? AND id = ?`,
@@ -393,8 +359,7 @@ func (s *Store) UpdateProfile(ctx context.Context, cluster, id, newID string, va
 	)
 }
 
-// DeleteProfile removes a profile row. Returns sql.ErrNoRows if the profile
-// did not exist.
+// DeleteProfile removes a profile row or returns sql.ErrNoRows when absent.
 func (s *Store) DeleteProfile(ctx context.Context, cluster, id string) error {
 	return execUpdateOne(ctx, s.db,
 		`DELETE FROM catalog_profiles WHERE cluster = ? AND id = ?`,
@@ -428,9 +393,7 @@ func (s *Store) CatalogTags(ctx context.Context, cluster string) ([]CatalogTag, 
 	)
 }
 
-// InsertTag inserts a new tag row. Returns ErrDuplicate if the (cluster, name)
-// pair already exists (ON CONFLICT DO NOTHING guards against a concurrent
-// insert between the catalog layer's existence check and this INSERT).
+// InsertTag inserts a tag row or returns ErrDuplicate when the cluster already has the name.
 func (s *Store) InsertTag(ctx context.Context, cluster, name, color, createdAt string) error {
 	return execInsertOne(ctx, s.db,
 		`INSERT INTO catalog_tags (cluster, name, color, created_at) VALUES (?, ?, ?, ?)
@@ -439,9 +402,7 @@ func (s *Store) InsertTag(ctx context.Context, cluster, name, color, createdAt s
 	)
 }
 
-// UpdateTagColor updates the color of an existing tag. Returns sql.ErrNoRows
-// if the tag does not exist (guards against a delete between the catalog
-// layer's existence check and this UPDATE).
+// UpdateTagColor updates a tag color or returns sql.ErrNoRows when absent.
 func (s *Store) UpdateTagColor(ctx context.Context, cluster, name, color string) error {
 	return execUpdateOne(ctx, s.db,
 		`UPDATE catalog_tags SET color = ? WHERE cluster = ? AND name = ?`,
@@ -449,7 +410,7 @@ func (s *Store) UpdateTagColor(ctx context.Context, cluster, name, color string)
 	)
 }
 
-// DeleteTag removes a tag row. Returns sql.ErrNoRows if the tag did not exist.
+// DeleteTag removes a tag row or returns sql.ErrNoRows when absent.
 func (s *Store) DeleteTag(ctx context.Context, cluster, name string) error {
 	return execUpdateOne(ctx, s.db,
 		`DELETE FROM catalog_tags WHERE cluster = ? AND name = ?`,
@@ -471,9 +432,7 @@ func (s *Store) TagExists(ctx context.Context, cluster, name string) (bool, erro
 	return count > 0, nil
 }
 
-// execWrite runs a single write statement and surfaces the error. Use for
-// statements where the rows-affected count is not meaningful (e.g. INSERT ...
-// ON CONFLICT DO UPDATE upserts that always affect exactly one row).
+// execWrite runs a write whose rows-affected count is not meaningful.
 func execWrite(ctx context.Context, db *sql.DB, query string, args []any) error {
 	if _, err := db.ExecContext(ctx, query, args...); err != nil {
 		return fmt.Errorf("exec write: %w", err)
@@ -502,9 +461,7 @@ func execInsertOne(ctx context.Context, db *sql.DB, query string, args []any) er
 	return nil
 }
 
-// execUpdateOne runs an UPDATE or DELETE and returns sql.ErrNoRows when zero
-// rows were affected - the row vanished between the caller's existence check
-// and this statement.
+// execUpdateOne runs an UPDATE or DELETE and returns sql.ErrNoRows when no row matches.
 func execUpdateOne(ctx context.Context, db *sql.DB, query string, args []any) error {
 	result, err := db.ExecContext(ctx, query, args...)
 	if err != nil {
@@ -523,9 +480,7 @@ func execUpdateOne(ctx context.Context, db *sql.DB, query string, args []any) er
 	return nil
 }
 
-// ReorderProfiles sets each listed profile's position to its index in ids,
-// in one transaction. Ids not in the cluster are ignored; unlisted profiles
-// keep their position.
+// ReorderProfiles sets each listed profile's position to its list index in one transaction, ignoring IDs outside the cluster.
 func (s *Store) ReorderProfiles(ctx context.Context, cluster string, ids []string) error {
 	tx, err := s.db.BeginTx(ctx, nil)
 	if err != nil {

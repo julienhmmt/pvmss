@@ -65,10 +65,6 @@ func validateMigrations(migrations []Migration) error {
 	return nil
 }
 
-// validateMigrationEntry checks a single migration entry against its position
-// in the list and the previous migration's version. Extracted from
-// validateMigrations to keep its Cognitive Complexity under the SonarQube
-// go:S3776 threshold.
 func validateMigrationEntry(m Migration, index, previous int) error {
 	if m.Version < 1 {
 		return fmt.Errorf("migration version %d is not positive", m.Version)

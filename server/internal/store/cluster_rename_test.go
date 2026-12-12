@@ -18,8 +18,7 @@ const (
 	renameSrcCluster  = "rename-src"
 )
 
-// clusterScopedSeeds writes one minimal row per cluster-keyed table under the
-// given cluster id. vm_limits is absent on purpose: CreateCluster seeds it.
+// clusterScopedSeeds omits vm_limits because CreateCluster seeds it.
 var clusterScopedSeeds = map[string]string{
 	"sessions":              `INSERT INTO sessions (token_hash, username, is_admin, expires_at, created_at, cluster) VALUES (x'01', 'alice@pve', 0, '2030-01-01T00:00:00Z', '2026-01-01T00:00:00Z', ?)`,
 	"audit_log":             `INSERT INTO audit_log (actor, cluster, action, timestamp) VALUES ('alice@pve', ?, 'vm.start', '2026-01-01T00:00:00Z')`,
@@ -56,8 +55,6 @@ func countClusterRows(t *testing.T, st *store.Store, table, clusterName string) 
 	return count
 }
 
-// seedClusterScopedRows writes one row keyed by clusterName into every
-// cluster-scoped table so the rename has something to move everywhere.
 func seedClusterScopedRows(t *testing.T, st *store.Store, clusterName string) {
 	t.Helper()
 	for _, table := range store.ClusterScopedTables() {
@@ -78,8 +75,6 @@ func seedClusterScopedRows(t *testing.T, st *store.Store, clusterName string) {
 	}
 }
 
-// assertClusterRowsMoved checks every cluster-scoped table holds exactly one
-// row under newName and nothing left under oldName.
 func assertClusterRowsMoved(t *testing.T, st *store.Store, oldName, newName string) {
 	t.Helper()
 	for _, table := range store.ClusterScopedTables() {
@@ -94,9 +89,7 @@ func assertClusterRowsMoved(t *testing.T, st *store.Store, oldName, newName stri
 	}
 }
 
-// TestRenameCluster_MovesEveryClusterKeyedRow - every table in the
-// clusterScopedTables list must move its rows in the rename transaction; a
-// table forgotten in that list fails here. The clusters row itself moves too.
+// TestRenameCluster_MovesEveryClusterKeyedRow verifies every cluster-keyed table moves in one rename transaction.
 //
 //nolint:paralleltest // serial: shared database fixture
 func TestRenameCluster_MovesEveryClusterKeyedRow(t *testing.T) {
@@ -124,9 +117,7 @@ func TestRenameCluster_MovesEveryClusterKeyedRow(t *testing.T) {
 	assertClusterRowsMoved(t, st, oldName, newName)
 }
 
-// TestRenameCluster_AuditHistoryFollowsNewID - the rename rewrites
-// audit_log.cluster too, so the renamed cluster's audit view keeps the old
-// history instead of starting empty.
+// TestRenameCluster_AuditHistoryFollowsNewID verifies audit history moves to the renamed cluster.
 //
 //nolint:paralleltest // serial: shared database fixture
 func TestRenameCluster_AuditHistoryFollowsNewID(t *testing.T) {
@@ -161,7 +152,7 @@ func TestRenameCluster_AuditHistoryFollowsNewID(t *testing.T) {
 	}
 }
 
-// TestRenameCluster_Errors - validation, not-found and collision branches.
+// TestRenameCluster_Errors verifies validation, not-found, and collision branches.
 //
 //nolint:paralleltest // serial: shared database fixture
 func TestRenameCluster_Errors(t *testing.T) {
@@ -203,7 +194,6 @@ func TestRenameCluster_Errors(t *testing.T) {
 		})
 	}
 
-	// A failed rename must leave every row under the source id.
 	if _, err := st.GetCluster(ctx, renameSrcCluster); err != nil {
 		t.Fatalf("source cluster after failed renames: %v", err)
 	}

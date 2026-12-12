@@ -93,9 +93,7 @@ type ClusterTLS struct {
 	ClientKeyPEM     string
 }
 
-// serviceTokenID is the deterministic Proxmox service token used to seed the
-// demo clusters. Defined once to avoid repeating the literal in every seed row
-// (go:S1192).
+// serviceTokenID is the deterministic Proxmox service token used to seed the demo clusters.
 const serviceTokenID = "pvmss@pve!service" //nolint:gosec // false positive: deterministic demo token ID format, not a real secret
 
 // CreateCluster inserts a new cluster or reactivates a row that was soft-deleted.
@@ -301,15 +299,12 @@ func (s *Store) SoftDeleteCluster(ctx context.Context, name string) error {
 	return nil
 }
 
-// SetClusterTestResult records an explicit connection test with no actor or
-// duration (seed and legacy callers). See RecordClusterTest.
+// SetClusterTestResult records an explicit connection test without actor or duration.
 func (s *Store) SetClusterTestResult(ctx context.Context, name, status, version, message string, testedAt time.Time) error {
 	return s.RecordClusterTest(ctx, ClusterTest{Cluster: name, Status: status, Version: version, Message: message, TestedAt: testedAt})
 }
 
-// SetDiscoveredClusterDisplayName fills the display name from /cluster/status
-// only while none is set, so an admin-chosen label is never overwritten by a
-// connection test. Missing or already-labelled rows are a silent no-op.
+// SetDiscoveredClusterDisplayName fills an empty display name without overwriting an admin-chosen label.
 func (s *Store) SetDiscoveredClusterDisplayName(ctx context.Context, name, displayName string) error {
 	if _, err := s.db.ExecContext(ctx, `UPDATE clusters SET display_name = ? WHERE name = ? AND removed_at IS NULL AND (display_name IS NULL OR display_name = '')`, nullableString(displayName), name); err != nil {
 		return fmt.Errorf("set discovered cluster display name: %w", err)
@@ -317,9 +312,7 @@ func (s *Store) SetDiscoveredClusterDisplayName(ctx context.Context, name, displ
 	return nil
 }
 
-// SetClusterDisplayName records the real Proxmox cluster name discovered via
-// /cluster/status. An empty display name clears the column (falls back to the
-// logical name in the UI).
+// SetClusterDisplayName records the discovered Proxmox cluster name, or clears it when empty.
 func (s *Store) SetClusterDisplayName(ctx context.Context, name, displayName string) error {
 	result, err := s.db.ExecContext(ctx, `UPDATE clusters SET display_name = ? WHERE name = ? AND removed_at IS NULL`, nullableString(displayName), name)
 	if err != nil {
@@ -333,8 +326,7 @@ func (s *Store) SetClusterDisplayName(ctx context.Context, name, displayName str
 	return nil
 }
 
-// SetClusterTLS replaces the cluster's TLS material. The client key is stored
-// encrypted; an empty key clears it.
+// SetClusterTLS replaces TLS material, storing the client key encrypted or clearing it when empty.
 func (s *Store) SetClusterTLS(ctx context.Context, name string, t ClusterTLS) error {
 	var keyCipher []byte
 	if t.ClientKeyPEM != "" {
@@ -353,8 +345,7 @@ func (s *Store) SetClusterTLS(ctx context.Context, name string, t ClusterTLS) er
 	return nil
 }
 
-// SetClusterOIDCRealm records the Proxmox OpenID realm used for SSO sign-in.
-// An empty realm disables SSO for the cluster.
+// SetClusterOIDCRealm records the SSO realm, or disables SSO when empty.
 func (s *Store) SetClusterOIDCRealm(ctx context.Context, name, realm string) error {
 	res, err := s.db.ExecContext(ctx, `UPDATE clusters SET oidc_realm = ? WHERE name = ? AND removed_at IS NULL`, realm, name)
 	if err != nil {
@@ -438,8 +429,7 @@ func validateClusterRow(row ClusterRow) error {
 	return validateClusterSettings(row, true)
 }
 
-// ValidateClusterURL accepts an https URL, or plain http only for a loopback host.
-// It refuses userinfo and query strings. The error never echoes the raw URL, which may carry a password.
+// ValidateClusterURL accepts HTTPS or loopback HTTP and rejects userinfo or query strings without echoing the raw URL.
 func ValidateClusterURL(raw string) error {
 	parsed, err := url.ParseRequestURI(raw)
 	if err != nil {
@@ -498,9 +488,7 @@ func (s *Store) encryptToken(secret string) ([]byte, error) {
 	return sealToken(s.encryptionKey, secret)
 }
 
-// EncryptClusterToken encrypts a cluster token secret with the key derived
-// from sessionSecret, the same scheme the store uses, so the recovery CLI
-// writes ciphertexts the server can read.
+// EncryptClusterToken encrypts a cluster token with the store-compatible key derived from sessionSecret.
 func EncryptClusterToken(secret, sessionSecret string) ([]byte, error) {
 	key, err := deriveEncryptionKey(sessionSecret)
 	if err != nil {
@@ -610,11 +598,7 @@ func (s *Store) ensureSeedClusters(ctx context.Context) error {
 				return err
 			}
 		}
-		// Existing rows also get the seeded display name so a fake deployment
-		// started before this fix still shows "Demo Cluster Alpha" instead of
-		// the raw internal name "default". This is fake-only, so overwriting
-		// a previous value is harmless - for real clusters display names come
-		// from Proxmox /cluster/status and ensureSeedClusters does not run.
+		// Fake-only seed rows may overwrite display names; real cluster names come from /cluster/status.
 		if err := s.SetClusterDisplayName(ctx, row.Name, row.DisplayName); err != nil {
 			return err
 		}

@@ -6,18 +6,9 @@ import (
 	"time"
 )
 
-// demoCatalogSQL holds the demo catalog fixture rows for cluster "default":
-// pre-approved nodes/storages/profiles, the mandatory pvmss tag, the shipped
-// vm_limits gabarit, so the create path works out of the box. Demo mode only - a real deployment discovers and approves
-// its own resources; seeding these on a Proxmox cluster would approve nodes
-// and files that do not exist there.
-//
-// Bridges and ISOs are intentionally absent: the fixture deliberately does
-// not approve the whole fake dataset, so the rejection path stays visible in
-// the demo.
-//
-// OR IGNORE keeps the seed re-runnable on every boot without clobbering an
-// admin's enabled toggles on rows that already exist.
+// demoCatalogSQL seeds demo-only approvals for cluster "default"; seeding them on a real
+// Proxmox cluster would approve nonexistent resources. Bridges and ISOs stay absent so
+// the demo keeps visible rejection paths, and OR IGNORE preserves admin toggles on reboot.
 const demoCatalogSQL = `
 INSERT OR IGNORE INTO catalog_nodes (cluster, name) VALUES
 	('default', 'pve-node-01'),
@@ -43,9 +34,7 @@ INSERT OR IGNORE INTO vm_limits (
 
 `
 
-// SeedDemoCatalog writes the demo catalog fixture rows. Called by Open for
-// the fake cluster source; tests that open a bare store call it explicitly
-// when they need the seeded approvals.
+// SeedDemoCatalog writes the demo catalog fixture rows for the fake cluster source.
 func (s *Store) SeedDemoCatalog(ctx context.Context) error {
 	if _, err := s.db.ExecContext(ctx, demoCatalogSQL); err != nil {
 		return fmt.Errorf("seed demo catalog: %w", err)
@@ -58,8 +47,7 @@ func (s *Store) SeedDemoCatalog(ctx context.Context) error {
 // first; offline-demo always fails.
 var demoClusterTestPattern = []string{"ok", "ok", "unreachable", "ok", "ok", "ok"}
 
-// seedDemoClusterTests gives each fake cluster a short test history. It runs
-// at every startup, so it skips clusters that already have history.
+// seedDemoClusterTests seeds a short history once for each fake cluster.
 func (s *Store) seedDemoClusterTests(ctx context.Context) error {
 	now := time.Now().UTC()
 

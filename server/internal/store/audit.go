@@ -11,8 +11,7 @@ import (
 	"time"
 )
 
-// AuditEntry is one recorded row in the audit_log table. It now supports both
-// VM-scoped writes and admin mutations (target_type/target_id/detail/ip/severity).
+// AuditEntry is one recorded row in the audit_log table.
 type AuditEntry struct {
 	ID         int64
 	Actor      string
@@ -27,12 +26,8 @@ type AuditEntry struct {
 	Severity   string
 }
 
-// RecordAction inserts one audit_log row carrying the real acting username -
-// never a service-account name (closes traceability gap). The
-// timestamp is server-side; a caller cannot supply it. The 15 existing VM
-// callers are unchanged; new columns receive empty defaults and the severity
-// is derived from the action verb. An audit write failure is logged and
-// swallowed so it can never prevent the action it records.
+// RecordAction attributes the VM action to the human actor, never the service account.
+// Audit failures are logged without interrupting the action.
 func (s *Store) RecordAction(ctx context.Context, actor, cluster string, vmid int, action string) error {
 	return s.insertAuditRow(ctx, auditRow{
 		Actor:    actor,
@@ -43,8 +38,7 @@ func (s *Store) RecordAction(ctx context.Context, actor, cluster string, vmid in
 	})
 }
 
-// RecordVMActionDetail is RecordAction plus a structured JSON detail
-// ({"summary": "...", "changes": [...]}) and the VM as the audit target.
+// RecordVMActionDetail targets the VM and expects JSON detail with summary and changes fields.
 func (s *Store) RecordVMActionDetail(ctx context.Context, actor, cluster string, vmid int, action, detail string) error {
 	return s.insertAuditRow(ctx, auditRow{
 		Actor:      actor,
@@ -58,10 +52,8 @@ func (s *Store) RecordVMActionDetail(ctx context.Context, actor, cluster string,
 	})
 }
 
-// RecordAdminAction inserts one audit_log row for an admin mutation that has
-// no VM scope (cluster="", vmid=nil). The detail string must be structured
-// JSON: {"summary": "...", "changes": [...]}. Like RecordAction, an insert
-// failure is logged and never returned, so auditing cannot break the mutation.
+// RecordAdminAction audits a non-VM change with JSON summary and changes fields.
+// Audit failures are logged without interrupting the change.
 func (s *Store) RecordAdminAction(ctx context.Context, actor, action, targetType, targetID, detail, ip string) error {
 	return s.insertAuditRow(ctx, auditRow{
 		Actor:      actor,
@@ -97,11 +89,7 @@ func auditTimestamp(t time.Time) string {
 	return t.UTC().Format(auditTimeLayout)
 }
 
-// insertAuditRow writes one audit_log row with all columns. It never returns
-// an error that breaks the caller: on insert failure it logs the error via
-// the store logger and returns nil. The rule lives here, not in
-// each caller, so no audit site can accidentally let a DB error propagate into
-// the request path.
+// insertAuditRow writes one audit row; insert failures are logged here so they cannot break the request path.
 func (s *Store) insertAuditRow(ctx context.Context, row auditRow) error {
 	_, err := s.db.ExecContext(ctx,
 		`INSERT INTO audit_log (actor, cluster, vmid, action, timestamp, target_type, target_id, detail, ip_address, severity) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
@@ -176,15 +164,8 @@ func truncate(v string, limit int) string {
 	return string(runes[:limit])
 }
 
-// deriveSeverity maps an action string to one of three severity levels based
-// on its verb (3 levels, hardcoded, not configurable). The
-// matching is substring-based to cover both dotted (admin.db_import.rejected)
-// and underscored (auth.login_failed) action vocabularies, matching pegaprox's
-// approach.
-// - critical: contains fail, denied, rejected (e.g. auth.login_failed,
-// admin.db_import.rejected, auth.csrf_rejected)
-//   - warning: contains delete, remove, destroy, revoke (e.g. admin.tags.delete)
-//   - info: everything else (e.g. admin.clusters.create, vm.power_on)
+// deriveSeverity maps an action verb to critical, warning, or info. Matching is
+// substring-based because action vocabularies use both dotted and underscored names.
 func deriveSeverity(action string) string {
 	switch {
 	case strings.Contains(action, "fail"),
@@ -201,8 +182,7 @@ func deriveSeverity(action string) string {
 	}
 }
 
-// QueryAudit returns every audit_log row in insertion order. Test-only for
-// now - production reads belong to the admin audit view.
+// QueryAudit returns every audit_log row in insertion order for tests.
 func (s *Store) QueryAudit(ctx context.Context) ([]AuditEntry, error) {
 	rows, err := s.db.QueryContext(ctx,
 		`SELECT id, actor, cluster, vmid, action, timestamp, target_type, target_id, detail, ip_address, severity FROM audit_log ORDER BY id`)
@@ -240,10 +220,7 @@ func (s *Store) QueryAudit(ctx context.Context) ([]AuditEntry, error) {
 	return entries, rows.Err()
 }
 
-// AuditFilter holds the optional, AND-combined filters for ListAuditLog.
-// Every field is optional; a zero value (empty string,
-// nil pointer) means "no filter on this field." Page is 1-based; PageSize
-// is capped by the caller (the HTTP handler enforces the configured maximum).
+// AuditFilter holds the optional AND-combined filters for ListAuditLog.
 type AuditFilter struct {
 	Cluster string
 	VMID    *int
@@ -260,9 +237,7 @@ type AuditFilter struct {
 	PageSize           int
 }
 
-// AuditPage is the paginated envelope returned by ListAuditLog, matching
-// the established list convention rather than
-// inventing a second pagination shape.
+// AuditPage is the paginated envelope returned by ListAuditLog.
 type AuditPage struct {
 	Items    []AuditEntry
 	Total    int
@@ -270,15 +245,10 @@ type AuditPage struct {
 	PageSize int
 }
 
-// ListAuditLog returns a filtered, paginated view of the audit_log table,
-// most recent first. No schema change, no new action
-// string - a single SELECT with optional WHERE clauses and LIMIT/OFFSET.
-// A nil Items slice is never returned; an empty result yields a non-nil
-// zero-length slice.
+// ListAuditLog returns a filtered, paginated view of the audit_log table, most recent first, with non-nil Items.
 func (s *Store) ListAuditLog(ctx context.Context, f AuditFilter) (AuditPage, error) {
 	whereClause, args := buildAuditWhere(f)
 
-	// Total count - one scalar query, independent of pagination.
 	var total int
 
 	countSQL := "SELECT COUNT(*) FROM audit_log " + whereClause
@@ -286,7 +256,6 @@ func (s *Store) ListAuditLog(ctx context.Context, f AuditFilter) (AuditPage, err
 		return AuditPage{}, fmt.Errorf("count audit log: %w", err)
 	}
 
-	// Page defaults - guard against zero values from a malformed request.
 	page := max(f.Page, 1)
 
 	pageSize := f.PageSize
@@ -364,8 +333,6 @@ func appendIncarnationClauses(clauses []string, args []any, f AuditFilter) ([]st
 	return clauses, args
 }
 
-// buildAuditWhere constructs the WHERE clause and args for an AuditFilter.
-// All filters combine with AND; an empty filter yields an empty WHERE clause.
 func buildAuditWhere(f AuditFilter) (string, []any) {
 	var (
 		clauses []string
@@ -435,9 +402,7 @@ type AuditConfig struct {
 	RetentionDays int
 }
 
-// GetAuditConfig returns the current audit retention in days. The audit_config
-// table is seeded by the baseline migration with 365 days, so this always returns a value
-// after migrations have run.
+// GetAuditConfig returns the current audit retention in days.
 func (s *Store) GetAuditConfig(ctx context.Context) (AuditConfig, error) {
 	var days int
 
@@ -451,9 +416,7 @@ func (s *Store) GetAuditConfig(ctx context.Context) (AuditConfig, error) {
 	return AuditConfig{RetentionDays: days}, nil
 }
 
-// SetAuditConfig updates the audit retention in days. It rejects values below
-// minAuditRetentionDays (30) so a caller cannot shrink the window enough to
-// erase the trail before an incident review can happen.
+// SetAuditConfig updates audit retention while enforcing the incident-review floor.
 func (s *Store) SetAuditConfig(ctx context.Context, retentionDays int) error {
 	if retentionDays < minAuditRetentionDays {
 		return fmt.Errorf("retention_days must be at least %d, got %d", minAuditRetentionDays, retentionDays)
@@ -468,10 +431,7 @@ func (s *Store) SetAuditConfig(ctx context.Context, retentionDays int) error {
 	return nil
 }
 
-// PruneAuditLog deletes audit_log rows older than retentionDays and returns the
-// number of rows deleted. A retention of 30 deletes rows whose timestamp is
-// older than 30 days from now (UTC). Safe to run concurrently with reads and
-// inserts - SQLite serializes writers, and the DELETE is a single statement.
+// PruneAuditLog deletes audit rows older than retentionDays and returns the count; the single DELETE is safe under SQLite writer serialization.
 func (s *Store) PruneAuditLog(ctx context.Context, retentionDays int) (int64, error) {
 	cutoff := auditTimestamp(time.Now().Add(-time.Duration(retentionDays) * 24 * time.Hour))
 
@@ -489,9 +449,7 @@ func (s *Store) PruneAuditLog(ctx context.Context, retentionDays int) (int64, er
 	return n, nil
 }
 
-// CountAuditPrunePreview returns the number of audit_log rows older than
-// retentionDays, without deleting them. Used by the UI confirmation flow so
-// the admin sees the impact before confirming a retention change.
+// CountAuditPrunePreview returns how many audit rows a retention window would delete without deleting them.
 func (s *Store) CountAuditPrunePreview(ctx context.Context, retentionDays int) (int64, error) {
 	cutoff := auditTimestamp(time.Now().Add(-time.Duration(retentionDays) * 24 * time.Hour))
 

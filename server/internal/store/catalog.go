@@ -47,9 +47,7 @@ type CatalogProfile struct {
 	Description string
 }
 
-// CatalogTemplate is one approved Proxmox template (catalog_templates row). The VMID is the
-// Proxmox VMID of the template VM; the node
-// determines where the clone lands (cross-node clone forbidden).
+// CatalogTemplate is one approved Proxmox template; Node determines where its clone lands because cross-node clones are forbidden.
 type CatalogTemplate struct {
 	Cluster     string
 	Node        string
@@ -61,9 +59,6 @@ type CatalogTemplate struct {
 	DiskCount   int
 }
 
-// queryCatalog runs a parameterised catalog query and collects the rows into a
-// slice using the provided scan function. It closes the rows and surfaces
-// scan/query errors with the given label for diagnostics.
 func queryCatalog[T any](ctx context.Context, db *sql.DB, label, query string, args []any, scan func(*sql.Rows) (T, error)) ([]T, error) {
 	rows, err := db.QueryContext(ctx, query, args...)
 	if err != nil {
@@ -86,8 +81,7 @@ func queryCatalog[T any](ctx context.Context, db *sql.DB, label, query string, a
 	return out, rows.Err()
 }
 
-// CatalogNodes returns the approved nodes for a cluster, ordered by name so
-// simple-mode auto-selection (first approved entry) is deterministic.
+// CatalogNodes returns approved nodes ordered by name for deterministic auto-selection.
 func (s *Store) CatalogNodes(ctx context.Context, cluster string) ([]CatalogNode, error) {
 	return queryCatalog(ctx, s.db, "catalog nodes",
 		`SELECT cluster, name FROM catalog_nodes WHERE cluster = ? AND enabled = 1 ORDER BY name`,
@@ -99,8 +93,7 @@ func (s *Store) CatalogNodes(ctx context.Context, cluster string) ([]CatalogNode
 	)
 }
 
-// CatalogStorages returns the approved storages for a cluster, ordered by
-// node then name (deterministic auto-selection).
+// CatalogStorages returns approved storages ordered by node then name for deterministic auto-selection.
 func (s *Store) CatalogStorages(ctx context.Context, cluster string) ([]CatalogStorage, error) {
 	return queryCatalog(ctx, s.db, "catalog storages",
 		`SELECT cluster, name, node FROM catalog_storages WHERE cluster = ? AND enabled = 1 ORDER BY node, name`,
@@ -124,9 +117,7 @@ func (s *Store) CatalogBridges(ctx context.Context, cluster string) ([]CatalogBr
 	)
 }
 
-// CatalogISOs returns the approved ISO images for a cluster, one row per node
-// ordered by node then file. An ISO on shared storage has N rows so
-// each node's locality can be validated independently.
+// CatalogISOs returns approved ISO rows ordered by node then file, with one row per node so shared-storage locality stays explicit.
 func (s *Store) CatalogISOs(ctx context.Context, cluster string) ([]CatalogISO, error) {
 	return queryCatalog(ctx, s.db, "catalog isos",
 		`SELECT cluster, node, storage, file FROM catalog_isos WHERE cluster = ? AND enabled = 1 ORDER BY node, file`,
@@ -150,9 +141,7 @@ func (s *Store) CatalogProfiles(ctx context.Context, cluster string) ([]CatalogP
 	)
 }
 
-// CatalogTemplates returns the approved Proxmox templates for a cluster,
-// ordered by vmid. Each row is one approved template; the
-// admin curates which templates discovered via template=1 are offered.
+// CatalogTemplates returns the approved Proxmox templates for a cluster, ordered by VMID.
 func (s *Store) CatalogTemplates(ctx context.Context, cluster string) ([]CatalogTemplate, error) {
 	return queryCatalog(ctx, s.db, "catalog templates",
 		`SELECT cluster, node, vmid, name, disk_storage, disk_size_gb, disk_bus, disk_count

@@ -10,16 +10,8 @@ import (
 	"strings"
 )
 
-// ExportDatabase produces a clean, internally consistent snapshot of the live
-// SQLite database and streams it to w. It uses VACUUM INTO - a single SQL
-// statement that produces a compacted snapshot of a WAL-mode database without
-// blocking concurrent readers or writers on the live connection (the
-// database's own native mechanism, not hand-rolled page-by-page copy code).
-//
-// The snapshot is written to a temp file in the same directory as the live
-// database (so the rename-in-place guarantee holds on the same filesystem),
-// then streamed to w, then removed. If w fails mid-stream, the temp file is
-// still removed - the snapshot is ephemeral by construction.
+// ExportDatabase streams a compacted VACUUM INTO snapshot of the live SQLite database to w.
+// The temp snapshot lives beside the database so VACUUM INTO stays on one filesystem, and it is removed on every path.
 func (s *Store) ExportDatabase(ctx context.Context, w io.Writer) error {
 	livePath := s.dbPath()
 	if livePath == "" {
@@ -34,16 +26,12 @@ func (s *Store) ExportDatabase(ctx context.Context, w io.Writer) error {
 	}
 
 	tmpPath := tmpFile.Name()
-	// Close immediately - VACUUM INTO needs the path, not an open handle, and
-	// we want to stream it ourselves below.
+	// VACUUM INTO needs the path, not an open handle.
 	_ = tmpFile.Close()
 
-	// Clean up the temp file on any exit path. On success it is removed after
-	// streaming; on failure it is removed before returning.
 	defer func() { _ = os.Remove(tmpPath) }()
 
-	// VACUUM INTO writes a clean snapshot to the target path. The path is
-	// passed as a parameter so the driver handles quoting/escaping.
+	// Pass the path as a parameter so the driver handles quoting/escaping.
 	if _, err := s.db.ExecContext(ctx, `VACUUM INTO ?`, tmpPath); err != nil {
 		return fmt.Errorf("vacuum into: %w", err)
 	}
@@ -62,8 +50,7 @@ func (s *Store) ExportDatabase(ctx context.Context, w io.Writer) error {
 	return nil
 }
 
-// ExportPreview returns the row counts of the tables that would be included
-// in a database export (the import allowlist in export form).
+// ExportPreview returns row counts for the import-allowlisted tables.
 func (s *Store) ExportPreview(ctx context.Context) ([]TablePreview, error) {
 	tables := ImportableTables()
 	out := make([]TablePreview, 0, len(tables))
@@ -81,9 +68,7 @@ func (s *Store) ExportPreview(ctx context.Context) ([]TablePreview, error) {
 	return out, nil
 }
 
-// ExportTables returns every user table the export snapshot carries, with its
-// row count. Unlike ExportPreview it is not limited to the import allowlist:
-// the export is a full database snapshot, credential tables included.
+// ExportTables returns every user table and row count in the full snapshot, including credential tables.
 func (s *Store) ExportTables(ctx context.Context) ([]TablePreview, error) {
 	names, err := s.userTableNames(ctx)
 	if err != nil {

@@ -45,8 +45,6 @@ func TestDocumentationPages_RoundTripAndStates(t *testing.T) {
 	testDocStoreSystemDeleteGuard(ctx, t, st)
 }
 
-// testDocStoreInsertAndDuplicate verifies the empty-store start, insert,
-// duplicate (id, lang) rejection, and same-id/different-lang coexistence.
 func testDocStoreInsertAndDuplicate(ctx context.Context, t *testing.T, st *store.Store) {
 	t.Helper()
 
@@ -69,12 +67,10 @@ func testDocStoreInsertAndDuplicate(ctx context.Context, t *testing.T, st *store
 		t.Fatalf("insert: %v", err)
 	}
 
-	// Duplicate (id, lang) → ErrDuplicate.
 	if err := st.InsertDocumentationPage(ctx, page); !errors.Is(err, store.ErrDuplicate) {
 		t.Fatalf("duplicate insert err = %v, want ErrDuplicate", err)
 	}
 
-	// A second language for the same id coexists.
 	page.Lang = "fr"
 	page.Title = "Guide de depart"
 	if err := st.InsertDocumentationPage(ctx, page); err != nil {
@@ -82,8 +78,6 @@ func testDocStoreInsertAndDuplicate(ctx context.Context, t *testing.T, st *store
 	}
 }
 
-// testDocStoreGetAndEnabledFilter verifies get-by-(id,lang), the missing-row
-// sql.ErrNoRows path, the enabled toggle, and the enabled-only/all readers.
 func testDocStoreGetAndEnabledFilter(ctx context.Context, t *testing.T, st *store.Store) {
 	t.Helper()
 
@@ -105,7 +99,6 @@ func testDocStoreGetAndEnabledFilter(ctx context.Context, t *testing.T, st *stor
 		t.Fatalf("get de err = %v, want sql.ErrNoRows", err)
 	}
 
-	// Enabled-only reader filters disabled rows.
 	if err := st.SetDocumentationPageEnabled(ctx, "getting-started", "en", false, docTestStamp); err != nil {
 		t.Fatalf("disable: %v", err)
 	}
@@ -129,8 +122,6 @@ func testDocStoreGetAndEnabledFilter(ctx context.Context, t *testing.T, st *stor
 	}
 }
 
-// testDocStoreSystemDeleteGuard verifies the storage-layer system-page delete
-// guard, non-system deletion, and the exists check after delete.
 func testDocStoreSystemDeleteGuard(ctx context.Context, t *testing.T, st *store.Store) {
 	t.Helper()
 
@@ -163,8 +154,7 @@ func testDocStoreSystemDeleteGuard(ctx context.Context, t *testing.T, st *store.
 	}
 }
 
-// TestDocumentationPages_UpdateMutatesFields - UpdateDocumentationPage changes
-// the mutable columns and returns ErrNoRows for a missing (id, lang).
+// TestDocumentationPages_UpdateMutatesFields verifies mutable-column updates and missing-row errors.
 //
 //nolint:paralleltest // serial: shared SQLite fixture
 func TestDocumentationPages_UpdateMutatesFields(t *testing.T) {
@@ -198,7 +188,6 @@ func TestDocumentationPages_UpdateMutatesFields(t *testing.T) {
 		t.Fatalf("updated row = %+v", got)
 	}
 
-	// Missing row → ErrNoRows.
 	if err := st.UpdateDocumentationPage(ctx, store.DocumentationPageUpdate{
 		ID: "nope", Lang: "en", Title: "x", BodyMD: "# x", Audience: testDocAudienceUser, UpdatedAt: stamp,
 	}); !errors.Is(err, sql.ErrNoRows) {
@@ -206,8 +195,7 @@ func TestDocumentationPages_UpdateMutatesFields(t *testing.T) {
 	}
 }
 
-// TestDocumentationPages_UpdateSystemMutatesFields - UpdateSystemDocumentationPage
-// only touches is_system=1 rows; a non-system row is left unchanged (ErrNoRows).
+// TestDocumentationPages_UpdateSystemMutatesFields verifies the system-row guard.
 //
 //nolint:paralleltest // serial: shared SQLite fixture
 func TestDocumentationPages_UpdateSystemMutatesFields(t *testing.T) {
@@ -239,7 +227,6 @@ func TestDocumentationPages_UpdateSystemMutatesFields(t *testing.T) {
 		t.Fatalf("updated system row = %+v", got)
 	}
 
-	// UpdateSystemDocumentationPage on a non-system row → ErrNoRows (is_system=1 guard).
 	plain := store.DocumentationPageRow{
 		ID: "plain-page", Lang: "en", Title: "Plain", BodyMD: "# Plain", Audience: testDocAudienceUser,
 		Enabled: true, IsSystem: false, CreatedAt: stamp, UpdatedAt: stamp,
@@ -254,7 +241,6 @@ func TestDocumentationPages_UpdateSystemMutatesFields(t *testing.T) {
 		t.Fatalf("update system on plain err = %v, want sql.ErrNoRows", err)
 	}
 
-	// Confirm the plain row was not modified.
 	unchanged, err := st.GetDocumentationPage(ctx, "plain-page", "en")
 	if err != nil {
 		t.Fatalf("get plain: %v", err)
@@ -293,7 +279,6 @@ func TestReorderDocumentationPages(t *testing.T) {
 	}
 }
 
-// seedDocPages inserts one enabled page per id in both languages.
 func seedDocPages(ctx context.Context, t *testing.T, st *store.Store, ids ...string) {
 	t.Helper()
 
@@ -307,7 +292,6 @@ func seedDocPages(ctx context.Context, t *testing.T, st *store.Store, ids ...str
 	}
 }
 
-// assertDocPageOrder fails when the stored page order differs from want.
 func assertDocPageOrder(ctx context.Context, t *testing.T, st *store.Store, want []string) {
 	t.Helper()
 

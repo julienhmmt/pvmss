@@ -26,10 +26,7 @@ func (s *Store) log() *slog.Logger {
 	return s.logger
 }
 
-// NewFromDB wraps an already-open *sql.DB in a Store. Used by tests that need
-// to control migration application themselves (e.g. the compatibility test that captures
-// outputs at V7 then migrates forward to V9). Production
-// code should use Open, which runs all migrations.
+// NewFromDB wraps an already-open database for tests that control migrations themselves; production code uses Open.
 func NewFromDB(db *sql.DB) *Store {
 	return &Store{db: db, staging: NewImportStaging()}
 }
@@ -55,9 +52,7 @@ func (s *Store) Close() error {
 	return s.db.Close()
 }
 
-// Staging returns the import-preview staging map. Used by ValidateImport and
-// ConfirmImport; exposed for tests that need to drive the staging clock or
-// inspect its state directly.
+// Staging returns the import-preview staging map, exposed for import tests.
 func (s *Store) Staging() *ImportStaging {
 	if s.staging == nil {
 		s.staging = NewImportStaging()
@@ -66,14 +61,7 @@ func (s *Store) Staging() *ImportStaging {
 	return s.staging
 }
 
-// DB returns the underlying *sql.DB.
-//
-// Test-only. It exists so tests can introspect the live schema (e.g.
-// PRAGMA database_list to find the file path, or PRAGMA query_only to
-// freeze writes). Production callers must not call it: Store owns the
-// connection's lifecycle (Open/Close/migrations) and exposing the handle
-// bypasses that contract. Any new production need should be served by a
-// dedicated Store method instead of reaching into *sql.DB.
+// DB returns the underlying database handle for tests only; production callers must use dedicated Store methods.
 func (s *Store) DB() *sql.DB {
 	return s.db
 }

@@ -13,17 +13,8 @@ import (
 	"time"
 )
 
-// importableTables is the literal allowlist of PVMSS instance-configuration
-// tables that an import may replace. Auth/system
-// bookkeeping (schema_migrations, sessions), historical/per-VM runtime
-// data (audit_log), tables that only exist in older
-// backups (api_tokens, vm_cloudinit_snippets), and any table not on this
-// list are excluded.
-//
-// Each new table is appended here once its migration lands - the list
-// shape is fixed, not invented ad hoc. The list is
-// intentionally exported via ImportableTables() so tests can verify it
-// against the live schema without reaching into package-private state.
+// importableTables is the allowlist of instance-configuration tables an import may replace.
+// Every live table must appear here or in excludedImportTables so a restore cannot silently drop it.
 var importableTables = []string{
 	"catalog_nodes",
 	"catalog_storages",
@@ -42,10 +33,7 @@ var importableTables = []string{
 	"recovery_dismissals",
 }
 
-// excludedImportTables is every live table an import never touches, with
-// the reason. Each table is in exactly one of the two lists (enforced by
-// TestImportableTablesMatchLiveSchema), so a new table cannot be silently
-// left out of a restore.
+// excludedImportTables records why each excluded table stays local.
 var excludedImportTables = map[string]string{
 	"schema_migrations":     "schema bookkeeping",
 	"sessions":              "login sessions",
@@ -62,9 +50,7 @@ var excludedImportTables = map[string]string{
 // importTempPattern names staged upload copies next to the live database.
 const importTempPattern = "pvmss-import-*.db"
 
-// ImportableTables returns a copy of the import allowlist. Tests use this to
-// verify the list matches the live schema without hardcoding an exhaustive
-// expectation of every future migration's tables.
+// ImportableTables returns a copy of the import allowlist.
 func ImportableTables() []string {
 	out := make([]string, len(importableTables))
 	copy(out, importableTables)
@@ -72,17 +58,13 @@ func ImportableTables() []string {
 	return out
 }
 
-// TablePreview is one row of the import preview: an allowlisted table present
-// in the upload and the number of rows it carries.
+// TablePreview is one allowlisted table and its uploaded row count.
 type TablePreview struct {
 	Name     string `json:"name"`
 	RowCount int    `json:"rowCount"`
 }
 
-// ImportPreview is the result of ValidateImport - what the admin sees before
-// confirming. Tables lists allowlisted-and-present tables with row counts;
-// IgnoredTables lists tables present in the upload but not allowlisted,
-// shown for transparency, never applied.
+// ImportPreview is the staged preview shown before confirmation, including ignored tables for transparency.
 type ImportPreview struct {
 	StagingToken  string
 	ExpiresAt     time.Time
@@ -90,13 +72,11 @@ type ImportPreview struct {
 	IgnoredTables []string
 }
 
-// ImportResult is the outcome of a successful ConfirmImport - the tables that
-// were replaced and their row counts.
+// ImportResult lists the replaced tables and their row counts.
 type ImportResult struct {
 	Tables []TablePreview
 }
 
-// importableSet is the lookup form of importableTables.
 var importableSet = func() map[string]bool {
 	m := make(map[string]bool, len(importableTables))
 	for _, t := range importableTables {
@@ -106,13 +86,7 @@ var importableSet = func() map[string]bool {
 	return m
 }()
 
-// ValidateImport writes the upload to a temp file, opens it read-only as a
-// second SQLite connection, lists its tables via sqlite_master, intersects
-// with importableTables, counts rows per matching table, and stages the
-// result in the in-memory ImportStaging. Nothing in the
-// live database is touched.
-//
-// A non-SQLite upload returns ErrInvalidDatabase and stages nothing.
+// ValidateImport stages a read-only SQLite upload preview without touching the live database; malformed uploads return ErrInvalidDatabase.
 func (s *Store) ValidateImport(ctx context.Context, upload io.Reader) (ImportPreview, error) {
 	// Write the upload to a temp file in the live DB's directory so the
 	// staging entry's temp path shares a filesystem with the live database.
@@ -129,9 +103,7 @@ func (s *Store) ValidateImport(ctx context.Context, upload io.Reader) (ImportPre
 	}
 
 	tmpPath := tmpFile.Name()
-	// Clean up the temp file on any failure path. On success, the staging
-	// entry owns it and ConfirmImport removes it after applying (or the TTL
-	// purge removes it lazily on the next staging access).
+	// Staging takes ownership on success until confirmation or expiry.
 	cleanup := true
 	defer func() {
 		if cleanup {
@@ -167,13 +139,11 @@ func (s *Store) ValidateImport(ctx context.Context, upload io.Reader) (ImportPre
 		return ImportPreview{}, ErrInvalidDatabase
 	}
 
-	// List every user table in the upload and split into allowlisted/ignored.
 	tables, ignoredTables, err := classifyUploadTables(ctx, uploadDB)
 	if err != nil {
 		return ImportPreview{}, err
 	}
 
-	// Stage the preview. The staging entry owns the temp file from here.
 	token := s.staging.Stage(tmpPath, ImportPreview{
 		Tables:        tables,
 		IgnoredTables: ignoredTables,
@@ -182,7 +152,6 @@ func (s *Store) ValidateImport(ctx context.Context, upload io.Reader) (ImportPre
 
 	entry, err := s.staging.Lookup(token)
 	if err != nil {
-		// Should be impossible right after Stage, but guard anyway.
 		return ImportPreview{}, err
 	}
 
@@ -194,10 +163,7 @@ func (s *Store) ValidateImport(ctx context.Context, upload io.Reader) (ImportPre
 	}, nil
 }
 
-// classifyUploadTables lists every user table in the upload via sqlite_master,
-// then splits into allowlisted tables (with row counts) and ignored tables.
-// Table names come from sqlite_master, not user input - the gosec G201/G202
-// nolints on the COUNT(*) query reflect this.
+// classifyUploadTables splits sqlite_master tables into allowlisted row counts and ignored tables.
 func classifyUploadTables(ctx context.Context, uploadDB *sql.DB) ([]TablePreview, []string, error) {
 	rows, err := uploadDB.QueryContext(ctx, `SELECT name FROM sqlite_master WHERE type='table' AND name NOT LIKE 'sqlite_%' ORDER BY name`)
 	if err != nil {
@@ -250,12 +216,7 @@ func classifyUploadTables(ctx context.Context, uploadDB *sql.DB) ([]TablePreview
 	return tables, ignoredTables, nil
 }
 
-// ConfirmImport looks up the staging token (404 if unknown, 410 if expired)
-// and, in one SQLite transaction against the live database, replaces every
-// table named in the preview - DELETE then reload from the staged file -
-// all-or-nothing. On success, the temp file and staging entry
-// are removed. On failure, the transaction rolls back and the staging entry
-// is kept so the admin may retry confirm without re-uploading.
+// ConfirmImport atomically replaces previewed tables from a valid staging token, keeping the staged upload after failure for retry.
 func (s *Store) ConfirmImport(ctx context.Context, token string) (ImportResult, error) {
 	entry, err := s.staging.Lookup(token)
 	if err != nil {
@@ -297,7 +258,6 @@ func (s *Store) ConfirmImport(ctx context.Context, token string) (ImportResult, 
 
 	committed = true
 
-	// Success: remove the temp file and the staging entry.
 	s.staging.Remove(token)
 	_ = os.Remove(entry.TempPath)
 
@@ -337,13 +297,7 @@ func replaceTable(ctx context.Context, tx *sql.Tx, uploadDB *sql.DB, table strin
 	return streamRowsIntoLive(ctx, tx, uploadDB, table, cols)
 }
 
-// streamRowsIntoLive streams every row of `table` from the upload DB into the
-// live DB (within tx), using `cols` as the column list. Extracted from
-// replaceTable to keep its Cognitive Complexity under the SonarQube go:S3776
-// threshold. Table and column names come from sqlite_master/PRAGMA, not user
-// input.
-//
-
+// streamRowsIntoLive expects an allowlisted table and columns shared by both schemas.
 func streamRowsIntoLive(ctx context.Context, tx *sql.Tx, uploadDB *sql.DB, table string, cols []string) error {
 	selectSQL, insertSQL := tableSelectInsertSQL(table, cols)
 
@@ -384,11 +338,6 @@ func streamRowsIntoLive(ctx context.Context, tx *sql.Tx, uploadDB *sql.DB, table
 	return nil
 }
 
-// tableSelectInsertSQL builds the SELECT (against the upload DB) and INSERT
-// (against the live DB) statements for `table` with columns `cols`. Extracted
-// from replaceTable for SonarQube go:S3776.
-//
-
 func tableSelectInsertSQL(table string, cols []string) (selectSQL, insertSQL string) {
 	placeholders := make([]string, len(cols))
 	for i := range cols {
@@ -405,10 +354,7 @@ func tableSelectInsertSQL(table string, cols []string) (selectSQL, insertSQL str
 	return selectSQL, insertSQL
 }
 
-// dereferenceScanArgs converts the []*any scan destinations back into a slice
-// of concrete values for the INSERT. Returns an error if a scan destination
-// has an unexpected type (should never happen given scanArgs is built by
-// streamRowsIntoLive, but guards against future regressions).
+// dereferenceScanArgs converts scan destinations back into concrete values for the INSERT.
 func dereferenceScanArgs(table string, scanArgs []any) ([]any, error) {
 	insertArgs := make([]any, len(scanArgs))
 	for i, v := range scanArgs {
@@ -423,8 +369,6 @@ func dereferenceScanArgs(table string, scanArgs []any) ([]any, error) {
 	return insertArgs, nil
 }
 
-// intersectCols returns the upload columns that also exist in the live table,
-// preserving upload order.
 func intersectCols(upload, live []string) []string {
 	inLive := make(map[string]bool, len(live))
 	for _, c := range live {
@@ -442,14 +386,11 @@ func intersectCols(upload, live []string) []string {
 	return out
 }
 
-// queryer is satisfied by both *sql.DB and *sql.Tx.
 type queryer interface {
 	QueryContext(ctx context.Context, query string, args ...any) (*sql.Rows, error)
 }
 
-// tableColumns returns the column names of `table` from db, in definition
-// order. `table` must be a real table in db (validated by the caller via
-// sqlite_master).
+// tableColumns returns a validated table's column names in definition order.
 func tableColumns(ctx context.Context, db queryer, table string) ([]string, error) {
 	rows, err := db.QueryContext(ctx, fmt.Sprintf(`PRAGMA table_info(%s)`, table))
 	if err != nil {
@@ -489,6 +430,5 @@ func quoteCols(cols []string) []string {
 	return out
 }
 
-// ErrInvalidDatabase is returned by ValidateImport when the upload is not a
-// well-formed SQLite database.
+// ErrInvalidDatabase reports an upload that is not a well-formed SQLite database.
 var ErrInvalidDatabase = errors.New("uploaded file is not a valid SQLite database")

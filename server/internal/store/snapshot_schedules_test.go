@@ -114,9 +114,7 @@ func TestSnapshotScheduleListAndDelete(t *testing.T) {
 	}
 }
 
-// ClearSnapshotScheduleFailure wipes the failure fields a
-// MarkSnapshotScheduleFailure set - the sweeper calls it after a manual
-// retry succeeds so the dashboard stops showing the old failure.
+// TestSnapshotScheduleFailureClearedExplicitly verifies manual retries can clear stale failure state.
 func TestSnapshotScheduleFailureClearedExplicitly(t *testing.T) {
 	t.Parallel()
 

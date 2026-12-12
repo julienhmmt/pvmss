@@ -11,7 +11,6 @@ import (
 	"time"
 )
 
-// newStagingStore opens a fully-migrated Store for staging tests.
 func newStagingStore(t *testing.T) *store.Store {
 	t.Helper()
 	cfg := config.Configuration{
@@ -32,8 +31,7 @@ func newStagingStore(t *testing.T) *store.Store {
 	return st
 }
 
-// TestImportStaging_DistinctTokensForTwoStages - two concurrent stages
-// get distinct tokens.
+// TestImportStaging_DistinctTokensForTwoStages verifies concurrent stage tokens are distinct.
 //
 //nolint:paralleltest // serial: shared staging map
 func TestImportStaging_DistinctTokensForTwoStages(t *testing.T) {
@@ -52,8 +50,7 @@ func TestImportStaging_DistinctTokensForTwoStages(t *testing.T) {
 	}
 }
 
-// TestImportStaging_ExpiresAfterTTL - a staged entry expires after its
-// TTL and is unreachable by ConfirmImport afterward.
+// TestImportStaging_ExpiresAfterTTL verifies expired entries are unreachable.
 //
 //nolint:paralleltest // serial: shared staging map
 func TestImportStaging_ExpiresAfterTTL(t *testing.T) {
@@ -62,7 +59,6 @@ func TestImportStaging_ExpiresAfterTTL(t *testing.T) {
 
 	tok := s.Stage(filepath.Join(t.TempDir(), "expired.db"), store.ImportPreview{Tables: []store.TablePreview{{Name: tblCatalogNodes, RowCount: 1}}})
 
-	// Force expiry by advancing the staging clock past the TTL.
 	s.AdvanceTime(6 * time.Minute)
 
 	entry, err := s.Lookup(tok)
@@ -75,8 +71,7 @@ func TestImportStaging_ExpiresAfterTTL(t *testing.T) {
 	}
 }
 
-// An expired upload is a full database copy: expiry must remove the file,
-// both when the token is looked up and when a later Stage purges it.
+// TestImportStaging_ExpiryRemovesTempFile verifies expiry removes database-copy temp files.
 //
 //nolint:paralleltest // serial: shared staging map
 func TestImportStaging_ExpiryRemovesTempFile(t *testing.T) {
@@ -109,8 +104,7 @@ func TestImportStaging_ExpiryRemovesTempFile(t *testing.T) {
 	}
 }
 
-// TestImportStaging_UnknownTokenReturnsNotFound - a token that was
-// never staged returns the not-found sentinel.
+// TestImportStaging_UnknownTokenReturnsNotFound verifies the not-found sentinel.
 //
 //nolint:paralleltest // serial: shared staging map
 func TestImportStaging_UnknownTokenReturnsNotFound(t *testing.T) {
@@ -127,8 +121,7 @@ func TestImportStaging_UnknownTokenReturnsNotFound(t *testing.T) {
 	}
 }
 
-// TestImportStaging_RemoveDeletesEntry - removing a token makes it
-// unreachable as not-found (not expired).
+// TestImportStaging_RemoveDeletesEntry verifies removed tokens are not-found rather than expired.
 //
 //nolint:paralleltest // serial: shared staging map
 func TestImportStaging_RemoveDeletesEntry(t *testing.T) {
@@ -148,8 +141,7 @@ func TestImportStaging_RemoveDeletesEntry(t *testing.T) {
 	}
 }
 
-// TestImportStaging_LookupReturnsPreview - a valid token returns the staged
-// preview and temp path.
+// TestImportStaging_LookupReturnsPreview verifies the staged preview and temp path.
 //
 //nolint:paralleltest // serial: shared staging map
 func TestImportStaging_LookupReturnsPreview(t *testing.T) {
@@ -174,8 +166,7 @@ func TestImportStaging_LookupReturnsPreview(t *testing.T) {
 	}
 }
 
-// ensure Staging is exercised via the Store facade too - a smoke test that
-// the wiring is in place.
+// TestStore_StagingFacadeIsWired verifies the Store exposes an initialized staging map.
 //
 //nolint:paralleltest // serial: shared staging map
 func TestStore_StagingFacadeIsWired(t *testing.T) {

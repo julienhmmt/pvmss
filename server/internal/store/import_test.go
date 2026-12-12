@@ -27,7 +27,6 @@ const (
 	tblSchemaMigrations = "schema_migrations"
 )
 
-// newImportStore opens a fully-migrated Store for import tests, with the seed data in place.
 func newImportStore(t *testing.T) *store.Store {
 	t.Helper()
 	cfg := config.Configuration{
@@ -48,11 +47,7 @@ func newImportStore(t *testing.T) *store.Store {
 	return st
 }
 
-// buildCraftedDB creates a SQLite file at path with the given table row sets.
-// Each map entry is "table name → list of paren-enclosed VALUES strings"
-// (without the surrounding INSERT statement). Tables that don't exist in the
-// schema are created with a minimal shape so the crafted file can carry
-// excluded-table rows (sessions, api_tokens, schema_migrations, audit_log).
+// buildCraftedDB creates a SQLite file whose minimal schemas can carry the crafted table rows.
 func buildCraftedDB(t *testing.T, path string, rowsByTable map[string][]string) {
 	t.Helper()
 
@@ -64,9 +59,7 @@ func buildCraftedDB(t *testing.T, path string, rowsByTable map[string][]string) 
 	defer func() { _ = db.Close() }()
 
 	ctx := context.Background()
-	// Recreate the known schema shapes that the allowlist test needs. The
-	// exact column shapes match the live migrations so attach-by-attach works
-	// against a real exported snapshot too.
+	// Match the live schema shapes so crafted snapshots exercise the same column layout.
 	ddls := map[string]string{
 		tblCatalogNodes:     `CREATE TABLE catalog_nodes (cluster TEXT NOT NULL, name TEXT NOT NULL, enabled BOOLEAN NOT NULL DEFAULT 1, PRIMARY KEY (cluster, name))`,
 		"catalog_storages":  `CREATE TABLE catalog_storages (cluster TEXT NOT NULL, name TEXT NOT NULL, node TEXT NOT NULL, enabled BOOLEAN NOT NULL DEFAULT 1, PRIMARY KEY (cluster, name, node))`,
@@ -96,10 +89,6 @@ func buildCraftedDB(t *testing.T, path string, rowsByTable map[string][]string) 
 	insertCraftedRows(t, ctx, db, rowsByTable)
 }
 
-// insertCraftedRows inserts the row sets into the crafted DB. Extracted from
-// buildCraftedDB to keep its Cognitive Complexity under the SonarQube go:S3776
-// threshold.
-//
 //nolint:revive // test helper: t *testing.T is conventionally the first parameter
 func insertCraftedRows(t *testing.T, ctx context.Context, db *sql.DB, rowsByTable map[string][]string) {
 	t.Helper()
@@ -120,9 +109,6 @@ func insertCraftedRows(t *testing.T, ctx context.Context, db *sql.DB, rowsByTabl
 			//nolint:gosec // table and v are test fixtures, not user input
 			stmt := fmt.Sprintf("INSERT INTO %s VALUES %s", table, v)
 			if _, err := db.ExecContext(ctx, stmt); err != nil {
-				// If the row uses fewer columns than the table has, fall back
-				// to a placeholder insert. This only happens for crafted
-				// excluded-table rows where we don't need every column.
 				_ = placeholders
 
 				t.Fatalf("insert into %s values %s: %v", table, v, err)
@@ -172,8 +158,7 @@ func placeholdersFor(n int) string {
 	return sb.String()
 }
 
-// tableRows returns all rows of `table` as a sorted slice of byte-encoded
-// row representations, for byte-identical before/after comparison.
+// tableRows returns rows as comparable byte-encoded representations.
 func tableRows(t *testing.T, db *sql.DB, table string) []string {
 	t.Helper()
 
@@ -214,8 +199,7 @@ func tableRows(t *testing.T, db *sql.DB, table string) []string {
 	return out
 }
 
-// TestValidateImport_WellFormedFile_ReturnsPreview - ValidateImport on
-// a well-formed file returns the correct Tables/IgnoredTables/row counts.
+// TestValidateImport_WellFormedFile_ReturnsPreview verifies table classification and row counts.
 //
 //nolint:paralleltest // serial: shared staging map
 func TestValidateImport_WellFormedFile_ReturnsPreview(t *testing.T) {
@@ -260,7 +244,6 @@ func TestValidateImport_WellFormedFile_ReturnsPreview(t *testing.T) {
 		t.Errorf("catalog_tags rowCount = %d, want 1", byName[tblCatalogTags])
 	}
 
-	// audit_log is present in the upload but not allowlisted → ignored.
 	found := false
 
 	for _, ignored := range preview.IgnoredTables {
@@ -274,8 +257,7 @@ func TestValidateImport_WellFormedFile_ReturnsPreview(t *testing.T) {
 	}
 }
 
-// TestValidateImport_MalformedFile_ReturnsErrorAndStagesNothing - a
-// non-SQLite upload returns an explicit error and stages nothing.
+// TestValidateImport_MalformedFile_ReturnsErrorAndStagesNothing verifies garbage uploads stage nothing.
 //
 //nolint:paralleltest // serial: shared staging map
 func TestValidateImport_MalformedFile_ReturnsErrorAndStagesNothing(t *testing.T) {
@@ -287,15 +269,13 @@ func TestValidateImport_MalformedFile_ReturnsErrorAndStagesNothing(t *testing.T)
 		t.Fatal("ValidateImport on garbage returned nil error")
 	}
 
-	// Nothing is staged - a lookup with any token must fail as not-found.
 	_, err = st.Staging().Lookup("any-token-after-malformed")
 	if err == nil {
 		t.Fatal("Lookup after malformed upload returned nil error - something was staged")
 	}
 }
 
-// TestConfirmImport_UnknownTokenReturnsNotFound - ConfirmImport on an
-// unknown token returns the not-found sentinel.
+// TestConfirmImport_UnknownTokenReturnsNotFound verifies the not-found sentinel.
 //
 //nolint:paralleltest // serial: shared staging map
 func TestConfirmImport_UnknownTokenReturnsNotFound(t *testing.T) {
@@ -308,8 +288,7 @@ func TestConfirmImport_UnknownTokenReturnsNotFound(t *testing.T) {
 	}
 }
 
-// TestConfirmImport_ExpiredTokenReturnsExpired - ConfirmImport on an
-// expired token returns the expired sentinel.
+// TestConfirmImport_ExpiredTokenReturnsExpired verifies the expired sentinel.
 //
 //nolint:paralleltest // serial: shared staging map
 func TestConfirmImport_ExpiredTokenReturnsExpired(t *testing.T) {
@@ -327,7 +306,6 @@ func TestConfirmImport_ExpiredTokenReturnsExpired(t *testing.T) {
 		t.Fatalf("ValidateImport: %v", err)
 	}
 
-	// Advance the staging clock past the TTL.
 	st.Staging().AdvanceTime(6 * time.Minute)
 
 	_, err = st.ConfirmImport(ctx, preview.StagingToken)
@@ -336,17 +314,13 @@ func TestConfirmImport_ExpiredTokenReturnsExpired(t *testing.T) {
 	}
 }
 
-// TestConfirmImport_ReplacesPreviewedTables - on a valid token,
-// ConfirmImport replaces every previewed table in one transaction.
+// TestConfirmImport_ReplacesPreviewedTables verifies transactional replacement of previewed tables.
 //
 //nolint:paralleltest // serial: shared staging map
 func TestConfirmImport_ReplacesPreviewedTables(t *testing.T) {
 	st := newImportStore(t)
 	ctx := context.Background()
 
-	// The live DB has the seed (2 catalog_nodes). Craft an upload with 3 different nodes - after
-	// confirm, the live table must contain exactly
-	// the 3 crafted rows, not the original 2.
 	craftedPath := filepath.Join(t.TempDir(), "replace.db")
 	buildCraftedDB(t, craftedPath, map[string][]string{
 		tblCatalogNodes: {
@@ -371,7 +345,6 @@ func TestConfirmImport_ReplacesPreviewedTables(t *testing.T) {
 		t.Errorf("result = %+v, want catalog_nodes rowCount 3", result)
 	}
 
-	// Verify the live DB now has exactly the crafted rows.
 	liveDB := openLiveReadOnly(ctx, t, st)
 	defer func() { _ = liveDB.Close() }()
 
@@ -385,20 +358,13 @@ func TestConfirmImport_ReplacesPreviewedTables(t *testing.T) {
 	}
 }
 
-// TestImportAllowlist_Sc005_ExcludesAuthSystemHistoryTables
-// a crafted upload with rows for catalog_tags (allowlisted) alongside
-// sessions, api_tokens, schema_migrations, and audit_log (all excluded -
-// api_tokens only exists in old backups since V37 dropped it live);
-// after confirm, only catalog_tags changed, the live excluded tables are
-// byte-identical before/after.
+// TestImportAllowlist_Sc005_ExcludesAuthSystemHistoryTables verifies a hostile import leaves excluded tables unchanged.
 //
 //nolint:paralleltest // serial: shared staging map
 func TestImportAllowlist_Sc005_ExcludesAuthSystemHistoryTables(t *testing.T) {
 	st := newImportStore(t)
 	ctx := context.Background()
 
-	// Seed the live DB with a known state for each excluded table so we can
-	// compare byte-identically before/after.
 	seedExcludedTables(ctx, t, st)
 
 	livePath := liveDBPath(ctx, t, st)
@@ -406,9 +372,6 @@ func TestImportAllowlist_Sc005_ExcludesAuthSystemHistoryTables(t *testing.T) {
 		tblSessions, tblSchemaMigrations, tblAuditLog, tblCatalogTags,
 	})
 
-	// Craft an upload with catalog_tags rows (allowlisted) plus rows for each
-	// excluded table. The excluded rows are crafted to be DIFFERENT from the
-	// live rows so that if the allowlist were broken, the test would catch it.
 	craftedPath := filepath.Join(t.TempDir(), "sc005.db")
 	buildCraftedDB(t, craftedPath, map[string][]string{
 		tblCatalogTags: {
@@ -435,8 +398,6 @@ func TestImportAllowlist_Sc005_ExcludesAuthSystemHistoryTables(t *testing.T) {
 		t.Fatalf("ValidateImport: %v", err)
 	}
 
-	// The preview's Tables must contain ONLY catalog_tags - the four excluded
-	// tables must appear in IgnoredTables, not Tables.
 	for _, tp := range preview.Tables {
 		if tp.Name != tblCatalogTags {
 			t.Errorf("preview Tables contains %s - should be excluded", tp.Name)
@@ -458,8 +419,6 @@ func TestImportAllowlist_Sc005_ExcludesAuthSystemHistoryTables(t *testing.T) {
 		t.Fatalf("ConfirmImport: %v", err)
 	}
 
-	// After confirm: catalog_tags changed (replaced with the crafted rows),
-	// the live excluded tables are byte-identical to before.
 	afterRows := snapshotAllTables(t, livePath, []string{
 		tblSessions, tblSchemaMigrations, tblAuditLog, tblCatalogTags,
 	})
@@ -470,24 +429,18 @@ func TestImportAllowlist_Sc005_ExcludesAuthSystemHistoryTables(t *testing.T) {
 		}
 	}
 
-	// catalog_tags must have changed - it now contains the crafted rows.
 	if equalStringSlices(beforeRows[tblCatalogTags], afterRows[tblCatalogTags]) {
 		t.Error("catalog_tags did not change - import did not apply the allowlisted table")
 	}
 }
 
-// TestImportAllowlist_ListMatchesCurrentSchema - the importableTables list
-// contains exactly the instance-configuration tables that exist in the
-// current schema, and excludes auth/system/history tables. This test does
-// NOT hardcode that the list is exhaustive of every future migration's tables
-// only of the ones that exist at the time this test runs.
+// TestImportAllowlist_ListMatchesCurrentSchema verifies every live table is either importable or deliberately excluded.
 //
 //nolint:paralleltest // serial: shared schema
 func TestImportAllowlist_ListMatchesCurrentSchema(t *testing.T) {
 	st := newImportStore(t)
 	ctx := context.Background()
 
-	// Discover every table in the live schema.
 	livePath := liveDBPath(ctx, t, st)
 
 	liveDB, err := sql.Open("sqlite", "file:"+livePath+"?mode=ro")
@@ -523,15 +476,12 @@ func TestImportAllowlist_ListMatchesCurrentSchema(t *testing.T) {
 		allowlisted[name] = true
 	}
 
-	// Every allowlisted table must exist in the live schema.
 	for name := range allowlisted {
 		if !liveTables[name] {
 			t.Errorf("importableTables lists %s, but it does not exist in the live schema", name)
 		}
 	}
 
-	// Every live table is either imported or excluded with a reason - a new
-	// table must be classified, or a restore silently drops it.
 	excluded := store.ExcludedImportTables()
 
 	for name := range liveTables {
@@ -546,18 +496,13 @@ func TestImportAllowlist_ListMatchesCurrentSchema(t *testing.T) {
 	}
 }
 
-//  - helpers -
-
 func seedExcludedTables(ctx context.Context, t *testing.T, st *store.Store) {
 	t.Helper()
-	// Seed audit_log with a known row.
+
 	if err := st.RecordAction(ctx, "alice@pve", "default", 101, "start"); err != nil {
 		t.Fatalf("seed audit: %v", err)
 	}
-	// Seed sessions directly via the Store's underlying connection through
-	// ExecContext on the exported helper. schema_migrations is already
-	// populated by migrations; sessions is seeded with a known row so the
-	// before/after comparison is meaningful.
+	// Seed one sessions row directly so the before/after comparison is meaningful.
 	livePath := liveDBPath(ctx, t, st)
 
 	db, err := sql.Open("sqlite", "file:"+livePath)
@@ -650,8 +595,7 @@ func equalStringSlices(a, b []string) bool {
 	return true
 }
 
-// TestConfirmImport_RestoresLaterConfigTables - the configuration tables added
-// after the first import allowlist come back on a restore.
+// TestConfirmImport_RestoresLaterConfigTables verifies newer configuration tables restore.
 //
 //nolint:paralleltest // serial: shared staging map
 func TestConfirmImport_RestoresLaterConfigTables(t *testing.T) {

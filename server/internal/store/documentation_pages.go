@@ -8,15 +8,10 @@ import (
 	"fmt"
 )
 
-// ErrDocumentationOrderMismatch is returned by ReorderDocumentationPages when
-// the submitted ids contain a duplicate, an unknown id, or do not cover every
-// page.
+// ErrDocumentationOrderMismatch reports a duplicate, unknown, or incomplete page-order submission.
 var ErrDocumentationOrderMismatch = errors.New("documentation order does not match the existing pages")
 
-// DocumentationPageRow is one documentation_pages row. The same
-// struct is returned by both the all-rows (admin) and enabled-only (public)
-// readers; each audience's handler calls the reader appropriate to its own
-// audience, mirroring the cloud-init template split.
+// DocumentationPageRow is one documentation_pages row used by admin and public readers.
 type DocumentationPageRow struct {
 	ID        string
 	Lang      string
@@ -66,8 +61,7 @@ func (s *Store) DocumentationPagesEnabled(ctx context.Context) ([]DocumentationP
 	)
 }
 
-// GetDocumentationPage returns a single row by (id, lang) or sql.ErrNoRows when
-// absent - the catalog layer's en-fallback lookup uses this directly.
+// GetDocumentationPage returns one row by ID and language or sql.ErrNoRows.
 func (s *Store) GetDocumentationPage(ctx context.Context, id, lang string) (DocumentationPageRow, error) {
 	var p DocumentationPageRow
 	err := s.db.QueryRowContext(ctx,
@@ -83,10 +77,7 @@ func (s *Store) GetDocumentationPage(ctx context.Context, id, lang string) (Docu
 	return p, nil
 }
 
-// InsertDocumentationPage inserts a new page row. Returns ErrDuplicate if the
-// (id, lang) pair already exists (ON CONFLICT DO NOTHING guards against a
-// concurrent insert between the catalog layer's existence check and this
-// INSERT).
+// InsertDocumentationPage inserts a page row or returns ErrDuplicate when the ID/language pair exists.
 func (s *Store) InsertDocumentationPage(ctx context.Context, p DocumentationPageRow) error {
 	return execInsertOne(ctx, s.db,
 		`INSERT INTO documentation_pages (id, lang, title, category, body_md, audience, enabled, is_system, sort_order, created_at, updated_at)
@@ -96,10 +87,7 @@ func (s *Store) InsertDocumentationPage(ctx context.Context, p DocumentationPage
 	)
 }
 
-// DocumentationPageUpdate carries the mutable fields for a documentation page
-// update. ID and Lang identify the row; is_system is selected by which store
-// method is called (UpdateDocumentationPage vs UpdateSystemDocumentationPage).
-// CreatedAt is never changed by an update.
+// DocumentationPageUpdate carries mutable page fields; ID and Lang identify the row.
 type DocumentationPageUpdate struct {
 	ID        string
 	Lang      string
@@ -112,10 +100,7 @@ type DocumentationPageUpdate struct {
 	UpdatedAt string
 }
 
-// UpdateDocumentationPage updates an existing page's mutable fields. The id,
-// lang, and is_system columns are never changed here - the catalog layer
-// refuses id/lang changes and is_system edits before calling this. Returns
-// sql.ErrNoRows if the row does not exist.
+// UpdateDocumentationPage updates mutable fields of a non-system page or returns sql.ErrNoRows.
 func (s *Store) UpdateDocumentationPage(ctx context.Context, u DocumentationPageUpdate) error {
 	return execUpdateOne(ctx, s.db,
 		`UPDATE documentation_pages SET title = ?, category = ?, body_md = ?, audience = ?, enabled = ?, sort_order = ?, updated_at = ?
@@ -124,10 +109,7 @@ func (s *Store) UpdateDocumentationPage(ctx context.Context, u DocumentationPage
 	)
 }
 
-// UpdateSystemDocumentationPage updates a built-in (is_system=1) page's mutable
-// fields. System pages may be edited (title/category/body/audience/enabled/
-// sort_order) but never deleted or have their id/lang changed. Returns
-// sql.ErrNoRows if the row does not exist.
+// UpdateSystemDocumentationPage updates mutable fields of a built-in page or returns sql.ErrNoRows.
 func (s *Store) UpdateSystemDocumentationPage(ctx context.Context, u DocumentationPageUpdate) error {
 	return execUpdateOne(ctx, s.db,
 		`UPDATE documentation_pages SET title = ?, category = ?, body_md = ?, audience = ?, enabled = ?, sort_order = ?, updated_at = ?
@@ -136,9 +118,7 @@ func (s *Store) UpdateSystemDocumentationPage(ctx context.Context, u Documentati
 	)
 }
 
-// DeleteDocumentationPage removes a non-system page row. Returns sql.ErrNoRows
-// if the row does not exist or is a system page (is_system=1) - the WHERE
-// clause guards system pages at the storage layer too, defense in depth.
+// DeleteDocumentationPage removes a non-system page or returns sql.ErrNoRows, guarding system pages at storage level.
 func (s *Store) DeleteDocumentationPage(ctx context.Context, id, lang string) error {
 	return execUpdateOne(ctx, s.db,
 		`DELETE FROM documentation_pages WHERE id = ? AND lang = ? AND is_system = 0`,
@@ -146,9 +126,7 @@ func (s *Store) DeleteDocumentationPage(ctx context.Context, id, lang string) er
 	)
 }
 
-// SetDocumentationPageEnabled updates the enabled state for one page. Returns
-// sql.ErrNoRows if the page does not exist - a toggle is an upsert on the
-// enabled column, never a delete.
+// SetDocumentationPageEnabled updates one page's enabled state or returns sql.ErrNoRows.
 func (s *Store) SetDocumentationPageEnabled(ctx context.Context, id, lang string, enabled bool, updatedAt string) error {
 	return execUpdateOne(ctx, s.db,
 		`UPDATE documentation_pages SET enabled = ?, updated_at = ? WHERE id = ? AND lang = ?`,
@@ -156,8 +134,7 @@ func (s *Store) SetDocumentationPageEnabled(ctx context.Context, id, lang string
 	)
 }
 
-// DocumentationPageExists checks whether a page with the given (id, lang)
-// exists (regardless of enabled state).
+// DocumentationPageExists reports whether the ID/language row exists.
 func (s *Store) DocumentationPageExists(ctx context.Context, id, lang string) (bool, error) {
 	var count int
 	err := s.db.QueryRowContext(ctx,
@@ -170,9 +147,7 @@ func (s *Store) DocumentationPageExists(ctx context.Context, id, lang string) (b
 	return count > 0, nil
 }
 
-// ReorderDocumentationPages stores the full page order: every language row of
-// ids[i] gets sort_order = i. ids must list each existing page id exactly once;
-// otherwise nothing is written and ErrDocumentationOrderMismatch is returned.
+// ReorderDocumentationPages stores a complete page order atomically or returns ErrDocumentationOrderMismatch.
 func (s *Store) ReorderDocumentationPages(ctx context.Context, ids []string, updatedAt string) error {
 	tx, err := s.db.BeginTx(ctx, nil)
 	if err != nil {

@@ -7,9 +7,7 @@ import (
 	"testing"
 )
 
-// TestCatalogTemplateDescription_RoundTrip covers the nullable description
-// column added by schema v4: a stored pin reads back, and an empty pin is
-// stored as NULL and reads back as "".
+// TestCatalogTemplateDescription_RoundTrip verifies pinned and empty descriptions round-trip through NULL storage.
 func TestCatalogTemplateDescription_RoundTrip(t *testing.T) {
 	t.Parallel()
 
@@ -56,9 +54,7 @@ func TestCatalogTemplateDescription_RoundTrip(t *testing.T) {
 	}
 }
 
-// TestMigrationV4_UpgradesV3Database - an existing v3 database keeps its
-// approved template rows through the v4 migration, which adds the nullable
-// description column (NULL on every pre-existing row), and a re-run is a no-op.
+// TestMigrationV4_UpgradesV3Database verifies template rows survive the nullable-description migration.
 //
 //nolint:paralleltest // serial: shared database fixture
 func TestMigrationV4_UpgradesV3Database(t *testing.T) {
@@ -95,9 +91,7 @@ func TestMigrationV4_UpgradesV3Database(t *testing.T) {
 	}
 }
 
-// TestMigrationV6_UpgradesV5Database - existing template approvals gain a
-// one-disk fallback count through schema v6. One is the safe fallback because
-// an approvable template always has at least its primary disk.
+// TestMigrationV6_UpgradesV5Database verifies existing template approvals gain the safe one-disk fallback.
 //
 //nolint:paralleltest // serial: shared database fixture
 func TestMigrationV6_UpgradesV5Database(t *testing.T) {

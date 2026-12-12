@@ -15,9 +15,6 @@ import (
 	_ "modernc.org/sqlite"
 )
 
-// newExportStore opens a fully-migrated Store with the demo catalog fixture
-// and a couple of audit rows so the exported snapshot has non-empty tables
-// to verify against.
 func newExportStore(t *testing.T) *store.Store {
 	t.Helper()
 	cfg := config.Configuration{
@@ -49,9 +46,7 @@ func newExportStore(t *testing.T) *store.Store {
 	return st
 }
 
-// TestExportDatabase_ProducesValidSnapshotWithSameRowCount
-// ExportDatabase produces a file that reopens as a valid, internally
-// consistent SQLite database with the same row counts as the live one.
+// TestExportDatabase_ProducesValidSnapshotWithSameRowCount verifies the snapshot reopens with live row counts.
 //
 //nolint:paralleltest // serial: shared database fixture
 func TestExportDatabase_ProducesValidSnapshotWithSameRowCount(t *testing.T) {
@@ -67,7 +62,6 @@ func TestExportDatabase_ProducesValidSnapshotWithSameRowCount(t *testing.T) {
 		t.Fatal("export produced an empty file")
 	}
 
-	// Reopen the exported bytes as a fresh SQLite database and verify row counts.
 	exportedPath := filepath.Join(t.TempDir(), "exported.db")
 	if err := writeFile(exportedPath, buf.Bytes()); err != nil {
 		t.Fatalf("write exported file: %v", err)
@@ -88,7 +82,6 @@ func TestExportDatabase_ProducesValidSnapshotWithSameRowCount(t *testing.T) {
 		t.Errorf("exported audit_log rows = %d, want 2", exportedAuditCount)
 	}
 
-	// The exported snapshot should contain the catalog tables too (seed).
 	var nodeCount int
 	if err := exportedDB.QueryRowContext(ctx, `SELECT COUNT(*) FROM catalog_nodes`).Scan(&nodeCount); err != nil {
 		t.Errorf("count exported catalog_nodes: %v", err)
@@ -97,9 +90,7 @@ func TestExportDatabase_ProducesValidSnapshotWithSameRowCount(t *testing.T) {
 	}
 }
 
-// TestExportDatabase_DoesNotBlockConcurrentWrite - a concurrent write
-// during export succeeds; VACUUM INTO does not block writers on the live
-// database.
+// TestExportDatabase_DoesNotBlockConcurrentWrite verifies VACUUM INTO leaves the live database writable.
 //
 //nolint:paralleltest // serial: shared database fixture
 func TestExportDatabase_DoesNotBlockConcurrentWrite(t *testing.T) {
@@ -111,7 +102,6 @@ func TestExportDatabase_DoesNotBlockConcurrentWrite(t *testing.T) {
 		t.Fatalf("ExportDatabase: %v", err)
 	}
 
-	// After export, a write to the live database must still work.
 	if err := st.RecordAction(ctx, "carol@pve", "default", 103, "reboot"); err != nil {
 		t.Fatalf("post-export write failed: %v", err)
 	}
@@ -126,8 +116,7 @@ func TestExportDatabase_DoesNotBlockConcurrentWrite(t *testing.T) {
 	}
 }
 
-// TestExportDatabase_SnapshotIsConsistent - the exported snapshot reflects
-// the state at export time, not later writes.
+// TestExportDatabase_SnapshotIsConsistent verifies later writes do not leak into the snapshot.
 //
 //nolint:paralleltest // serial: shared database fixture
 func TestExportDatabase_SnapshotIsConsistent(t *testing.T) {
@@ -139,12 +128,10 @@ func TestExportDatabase_SnapshotIsConsistent(t *testing.T) {
 		t.Fatalf("ExportDatabase: %v", err)
 	}
 
-	// Write to the live DB after the export.
 	if err := st.RecordAction(ctx, "dave@pve", "default", 104, "delete"); err != nil {
 		t.Fatalf("post-export write: %v", err)
 	}
 
-	// The exported snapshot must still have only the original 2 rows.
 	exportedPath := filepath.Join(t.TempDir(), "consistent.db")
 	if err := writeFile(exportedPath, buf.Bytes()); err != nil {
 		t.Fatalf("write exported file: %v", err)
@@ -171,8 +158,7 @@ func writeFile(path string, data []byte) error {
 	return os.WriteFile(path, data, 0o600)
 }
 
-// ExportPreview is what the admin sees before downloading a snapshot: one
-// row per importable table with its live count.
+// TestExportPreview_ReportsImportableTables verifies one preview row per importable table.
 //
 //nolint:paralleltest // serial: shared database fixture
 func TestExportPreview_ReportsImportableTables(t *testing.T) {
@@ -217,8 +203,7 @@ func TestExportPreview_ReportsImportableTables(t *testing.T) {
 	}
 }
 
-// TestExportTables_ListsEveryUserTable - the export audit lists the whole
-// snapshot: credential tables included, SQLite internals excluded.
+// TestExportTables_ListsEveryUserTable verifies user tables are listed and SQLite internals excluded.
 //
 //nolint:paralleltest // serial: shared database fixture
 func TestExportTables_ListsEveryUserTable(t *testing.T) {

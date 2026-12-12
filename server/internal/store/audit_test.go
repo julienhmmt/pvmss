@@ -22,8 +22,6 @@ const (
 	testAuditAction    = "start"
 )
 
-// newAuditStore opens a fully-migrated Store for audit tests. The audit_log
-// table is created by the baseline migration, so a fresh Open already has it.
 func newAuditStore(t *testing.T) *store.Store {
 	t.Helper()
 	cfg := config.Configuration{
@@ -44,9 +42,7 @@ func newAuditStore(t *testing.T) *store.Store {
 	return st
 }
 
-// TestRecordAction_InsertsOneRowWithRealActor - RecordAction inserts
-// exactly one audit_log row carrying the real acting username, never a
-// service-account name (closes traceability gap).
+// TestRecordAction_InsertsOneRowWithRealActor verifies that the acting username is recorded.
 //
 //nolint:paralleltest // serial: shared database fixture
 func TestRecordAction_InsertsOneRowWithRealActor(t *testing.T) {
@@ -92,7 +88,7 @@ func TestRecordAction_InsertsOneRowWithRealActor(t *testing.T) {
 	}
 }
 
-// TestRecordAction_AppendsDistinctRows - each write is its own row, in order.
+// TestRecordAction_AppendsDistinctRows verifies that each write appends one ordered row.
 //
 //nolint:paralleltest // serial: shared database fixture
 func TestRecordAction_AppendsDistinctRows(t *testing.T) {
@@ -129,9 +125,7 @@ func TestRecordAction_AppendsDistinctRows(t *testing.T) {
 	}
 }
 
-// seedAuditRows records a fixed set of audit rows for ListAuditLog filter
-// tests. The set is ordered oldest-first by insertion; ListAuditLog returns
-// most-recent first, so tests assert against the reverse insertion order.
+// seedAuditRows inserts oldest-first rows; ListAuditLog tests expect reverse insertion order.
 func seedAuditRows(t *testing.T, st *store.Store) {
 	t.Helper()
 
@@ -154,9 +148,7 @@ func seedAuditRows(t *testing.T, st *store.Store) {
 	}
 }
 
-// TestListAuditLog_NoFilter_ReturnsAllMostRecentFirst - no filter
-// returns every row, most recent (last inserted) first, with the pagination
-// envelope populated.
+// TestListAuditLog_NoFilter_ReturnsAllMostRecentFirst verifies ordering and the pagination envelope.
 //
 //nolint:paralleltest // serial: shared database fixture
 func TestListAuditLog_NoFilter_ReturnsAllMostRecentFirst(t *testing.T) {
@@ -181,14 +173,13 @@ func TestListAuditLog_NoFilter_ReturnsAllMostRecentFirst(t *testing.T) {
 	if page.Page != 1 || page.PageSize != 100 {
 		t.Errorf("envelope = page %d pageSize %d, want 1/100", page.Page, page.PageSize)
 	}
-	// Most recent first: last inserted was alice@pve secondary start 301.
+
 	if *page.Items[0].VMID != 301 || page.Items[0].Action != testAuditAction {
 		t.Errorf("first item = %+v, want vmid 301 start", page.Items[0])
 	}
 }
 
-// TestListAuditLog_Filters - every filter combination is applied
-// server-side with AND semantics.
+// TestListAuditLog_Filters verifies server-side AND semantics for every filter.
 //
 //nolint:paralleltest // serial: shared database fixture
 func TestListAuditLog_Filters(t *testing.T) {
@@ -269,9 +260,7 @@ func TestListAuditLog_Filters(t *testing.T) {
 	}
 }
 
-// TestListAuditLog_FiltersByTarget verifies target_type / target_id narrow
-// the query to admin actions recorded against one object (e.g. a pool's
-// detail page activity feed).
+// TestListAuditLog_FiltersByTarget verifies target type and ID narrowing.
 //
 //nolint:paralleltest // serial: shared database fixture
 func TestListAuditLog_FiltersByTarget(t *testing.T) {
@@ -324,8 +313,7 @@ func TestListAuditLog_FiltersByTarget(t *testing.T) {
 	}
 }
 
-// TestListAuditLog_Pagination - page 2 returns the next slice using the
-// same page/pageSize/total envelope established.
+// TestListAuditLog_Pagination verifies non-overlapping pages and envelope metadata.
 //
 //nolint:paralleltest,gocyclo // serial: shared database fixture; pagination has 3 sequential pages
 func TestListAuditLog_Pagination(t *testing.T) {
@@ -361,14 +349,12 @@ func TestListAuditLog_Pagination(t *testing.T) {
 		t.Fatalf("page3 items = %d, want 1", len(page3.Items))
 	}
 
-	// Pages must not overlap.
 	if page1.Items[0].ID == page2.Items[0].ID || page1.Items[1].ID == page2.Items[1].ID {
 		t.Error("page 1 and page 2 overlap")
 	}
 }
 
-// TestListAuditLog_EmptyStore - no rows returns an empty (not nil) items
-// slice and a zero total.
+// TestListAuditLog_EmptyStore verifies an empty non-nil result with a zero total.
 //
 //nolint:paralleltest // serial: shared database fixture
 func TestListAuditLog_EmptyStore(t *testing.T) {
@@ -389,9 +375,7 @@ func TestListAuditLog_EmptyStore(t *testing.T) {
 	}
 }
 
-// TestListAuditLog_Sc002_AllActionsFromT05ToT10 - one action from
-// each is recorded and retrievable by its own
-// action string via ListAuditLog (no HTTP).
+// TestListAuditLog_Sc002_AllActionsFromT05ToT10 verifies each action string round-trips through ListAuditLog.
 //
 //nolint:paralleltest // serial: shared database fixture
 func TestListAuditLog_Sc002_AllActionsFromT05ToT10(t *testing.T) {
@@ -450,10 +434,7 @@ func equalIntSlices(a, b []int) bool {
 	return true
 }
 
-// TestRecordAdminAction_InsertsRowWithAdminFields - admin mutations write a
-// row with cluster="" and vmid=nil, plus the new target/detail/IP/severity
-// columns. Verified via a direct SELECT since QueryAudit only reads the
-// original six columns.
+// TestRecordAdminAction_InsertsRowWithAdminFields verifies the admin target, detail, IP, and severity columns.
 //
 //nolint:paralleltest // serial: shared database fixture
 func TestRecordAdminAction_InsertsRowWithAdminFields(t *testing.T) {
@@ -509,8 +490,7 @@ func TestRecordAdminAction_InsertsRowWithAdminFields(t *testing.T) {
 	}
 }
 
-// TestRecordAction_StillWritesSeverity - the 15 existing VM callers are
-// unchanged in signature but the row now carries a derived severity.
+// TestRecordAction_StillWritesSeverity verifies that VM actions derive severity.
 //
 //nolint:paralleltest // serial: shared database fixture
 func TestRecordAction_StillWritesSeverity(t *testing.T) {
@@ -533,12 +513,7 @@ func TestRecordAction_StillWritesSeverity(t *testing.T) {
 	}
 }
 
-//  - Retention -
-
-// insertAuditRowAtTimestamp writes an audit_log row with an explicit timestamp
-// (bypassing time.Now) so prune tests can place rows inside or outside the
-// retention window without waiting. The nullable columns receive empty
-// strings, matching what RecordAction writes in production.
+// insertAuditRowAtTimestamp places rows inside or outside the retention window without waiting.
 func insertAuditRowAtTimestamp(t *testing.T, st *store.Store, ts time.Time) {
 	t.Helper()
 
@@ -606,7 +581,6 @@ func TestPruneAuditLog_DeletesOldRowsKeepsRecent(t *testing.T) {
 	ctx := context.Background()
 
 	now := time.Now().UTC()
-	// Two rows outside a 30-day window, one inside.
 	insertAuditRowAtTimestamp(t, st, now.Add(-40*24*time.Hour))
 	insertAuditRowAtTimestamp(t, st, now.Add(-35*24*time.Hour))
 	insertAuditRowAtTimestamp(t, st, now.Add(-10*24*time.Hour))
@@ -635,7 +609,6 @@ func TestPruneAuditLog_FloorRetentionDoesNotEmptyTable(t *testing.T) {
 	st := newAuditStore(t)
 	ctx := context.Background()
 
-	// A row just inside the 30-day floor.
 	insertAuditRowAtTimestamp(t, st, time.Now().UTC().Add(-29*24*time.Hour))
 
 	deleted, err := st.PruneAuditLog(ctx, 30)
@@ -676,7 +649,6 @@ func TestCountAuditPrunePreview_MatchesPrune(t *testing.T) {
 		t.Errorf("preview = %d, want 2", preview)
 	}
 
-	// Preview must not delete.
 	rows, err := st.QueryAudit(ctx)
 	if err != nil {
 		t.Fatalf("QueryAudit: %v", err)
@@ -724,9 +696,7 @@ func TestPruneAuditLog_DoesNotBlockConcurrentQuery(t *testing.T) {
 	}
 }
 
-// TestListAuditLog_CurrentIncarnation_ExcludesPreviousVMIDOwner - Proxmox
-// reuses VMIDs. Rows of a deleted VM must not appear in the history of a new
-// VM created under the same cluster+vmid.
+// TestListAuditLog_CurrentIncarnation_ExcludesPreviousVMIDOwner verifies reused VMIDs do not leak prior history.
 //
 //nolint:paralleltest // serial: shared database fixture
 func TestListAuditLog_CurrentIncarnation_ExcludesPreviousVMIDOwner(t *testing.T) {
@@ -774,8 +744,7 @@ func TestListAuditLog_CurrentIncarnation_ExcludesPreviousVMIDOwner(t *testing.T)
 	}
 }
 
-// TestListAuditLog_CurrentIncarnation_ExternalCreateAfterDelete - a VM created
-// outside PVMSS (no vm_create row) after a delete only sees rows after that delete.
+// TestListAuditLog_CurrentIncarnation_ExternalCreateAfterDelete verifies post-delete history without a create row.
 //
 //nolint:paralleltest // serial: shared database fixture
 func TestListAuditLog_CurrentIncarnation_ExternalCreateAfterDelete(t *testing.T) {
@@ -806,8 +775,7 @@ func TestListAuditLog_CurrentIncarnation_ExternalCreateAfterDelete(t *testing.T)
 	}
 }
 
-// RecordVMActionDetail is the VM-scoped variant that carries the structured
-// JSON detail the audit UI renders; the row must keep the VM as target.
+// TestRecordVMActionDetail_InsertsRowWithDetail verifies structured detail and VM targeting.
 //
 //nolint:paralleltest // serial: shared database fixture
 func TestRecordVMActionDetail_InsertsRowWithDetail(t *testing.T) {

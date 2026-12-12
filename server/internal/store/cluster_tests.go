@@ -10,8 +10,7 @@ import (
 // MaxClusterTestHistory is how many connection tests are kept per cluster.
 const MaxClusterTestHistory = 100
 
-// ClusterTest is one explicit connection test. Actor and DurationMs are
-// empty/nil for rows backfilled from before history existed.
+// ClusterTest is one explicit connection test; backfilled rows may lack Actor and DurationMs.
 type ClusterTest struct {
 	Cluster    string
 	Status     string
@@ -22,9 +21,7 @@ type ClusterTest struct {
 	TestedAt   time.Time
 }
 
-// RecordClusterTest updates the cluster's last-test columns and appends the
-// test to its history, pruning beyond MaxClusterTestHistory, in one
-// transaction. sql.ErrNoRows when the cluster is unknown or removed.
+// RecordClusterTest records a test, prunes history, and updates the cluster in one transaction or returns sql.ErrNoRows.
 func (s *Store) RecordClusterTest(ctx context.Context, test ClusterTest) error {
 	tx, err := s.db.BeginTx(ctx, nil)
 	if err != nil {

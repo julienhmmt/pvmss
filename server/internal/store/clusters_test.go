@@ -149,11 +149,6 @@ func TestClusters_LastActiveGuard(t *testing.T) {
 	}
 }
 
-// TestEnsureSeedClusters_SetsDisplayNames - the fake cluster seed now sets a
-// human-readable DisplayName for each demo cluster so the sidebar doesn't
-// show the raw internal name "default" on a fresh deployment.
-//
-
 func openProxmoxStore(t *testing.T, dbPath, url, tokenID, tokenSecret string) *store.Store {
 	t.Helper()
 
@@ -292,7 +287,6 @@ func TestCreateCluster_SeedsPolicyRow(t *testing.T) {
 		t.Errorf("PolicyRow = %+v, want %+v", got, want)
 	}
 
-	// The fake-mode secondary cluster previously had no policy row at all.
 	if _, err := st.PolicyRow(ctx, "secondary"); err != nil {
 		t.Errorf("secondary cluster policy row: %v", err)
 	}
@@ -317,10 +311,7 @@ func TestCreateCluster_SeedsPolicyRow(t *testing.T) {
 	}
 }
 
-// The recovery CLI writes cluster rows whose token_secret_ciphertext comes
-// from the standalone EncryptClusterToken; a server opened under the same
-// session secret must read them back. This is the contract that makes CLI
-// recovery usable at all.
+// TestEncryptClusterToken_ReadableByServer verifies CLI-written ciphertexts decrypt under the same session secret.
 //
 //nolint:paralleltest // serial: shared database fixture
 func TestEncryptClusterToken_ReadableByServer(t *testing.T) {
@@ -350,9 +341,7 @@ func TestEncryptClusterToken_ReadableByServer(t *testing.T) {
 	}
 }
 
-// The encryption key is derived from the session secret: a store opened
-// under a different secret must fail to decrypt, proving the derivation is
-// actually bound to the secret and not a constant or a stored key.
+// TestStore_TokenEncryption_WrongSecretCannotDecrypt verifies the encryption key is bound to the session secret.
 //
 //nolint:paralleltest // serial: shared database fixture
 func TestStore_TokenEncryption_WrongSecretCannotDecrypt(t *testing.T) {
@@ -374,8 +363,7 @@ func TestStore_TokenEncryption_WrongSecretCannotDecrypt(t *testing.T) {
 	}
 }
 
-// Misconfiguration must fail closed: a store with no encryption key refuses
-// to write or read secrets rather than persisting them in the clear.
+// TestStore_NoEncryptionKeyFailsClosed verifies secrets are never written or read without an encryption key.
 //
 //nolint:paralleltest // serial: shared database fixture
 func TestStore_NoEncryptionKeyFailsClosed(t *testing.T) {
@@ -463,8 +451,7 @@ func TestStore_SetClusterTLS(t *testing.T) {
 	}
 }
 
-// Discovery fills an empty display name but never overwrites a chosen label:
-// a connection test must not stomp an admin-set name.
+// TestStore_SetDiscoveredClusterDisplayName verifies discovery never overwrites an admin-chosen label.
 //
 //nolint:paralleltest // serial: shared database fixture
 func TestStore_SetDiscoveredClusterDisplayName(t *testing.T) {
@@ -514,9 +501,6 @@ func TestClusters_SoftDeleteRevokesBoundSessions(t *testing.T) {
 		t.Fatalf("CreateCluster: %v", err)
 	}
 
-	// Sessions bound to the removed cluster can only fail - every request
-	// resolves the client through a registry that no longer has it - so they
-	// are revoked in the same transaction. Cluster-less local sessions stay.
 	bound := auth.SessionRecord{
 		Hash:      []byte("bound-session-hash"),
 		Identity:  auth.Identity{Username: "bob@pve", Cluster: row.Name},
