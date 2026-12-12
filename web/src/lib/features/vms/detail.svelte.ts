@@ -273,6 +273,14 @@ export class VmDetailStore {
 		await this.load();
 	}
 
+	#applyLiveStatus(status: VmStatus, lock?: string): void {
+		if (this.entity === null) return;
+		const updated = { ...this.entity, status };
+		if (lock === undefined) delete updated.lock;
+		else updated.lock = lock;
+		this.entity = updated;
+	}
+
 	/**
 	 * Reads the live status (bypassing the up-to-30s-old projection) and patches
 	 * the entity. For pages that must show the true power state right away, e.g.
@@ -285,9 +293,7 @@ export class VmDetailStore {
 		try {
 			const live = await get<{ status: VmStatus; lock?: string }>(`${this.#basePath}/status`);
 			if (this.entity === null || this.actionInFlight) return;
-			this.entity = live.lock === undefined
-				? { ...this.entity, status: live.status }
-				: { ...this.entity, status: live.status, lock: live.lock };
+			this.#applyLiveStatus(live.status, live.lock);
 		} catch (err) {
 			// The VM is gone (deleted or out of scope): drop the entity so the
 			// `entity === null` guard ends this poll instead of hitting the
@@ -406,13 +412,7 @@ export class VmDetailStore {
 			await convergeSingle(
 				{ cluster: this.cluster, vmid: this.entity.vmid },
 				target,
-				(status, lock) => {
-					if (this.entity !== null) {
-						this.entity = lock === undefined
-							? { ...this.entity, status }
-							: { ...this.entity, status, lock };
-					}
-				},
+				(status, lock) => this.#applyLiveStatus(status, lock),
 			);
 			return true;
 		} catch (err) {
@@ -477,15 +477,7 @@ export class VmDetailStore {
 			const converged = await convergeSingle(
 				{ cluster: this.cluster, vmid: this.entity.vmid },
 				target,
-				(status, lock) => {
-					if (this.entity !== null) {
-						// The live read also carries the Proxmox lock name - 
-						// keep the badge honest while the page stays open.
-						this.entity = lock === undefined
-							? { ...this.entity, status }
-							: { ...this.entity, status, lock };
-					}
-				},
+				(status, lock) => this.#applyLiveStatus(status, lock),
 			);
 			// Timed out: the last live reading is already shown; say so
 			// instead of letting the caller toast a success.

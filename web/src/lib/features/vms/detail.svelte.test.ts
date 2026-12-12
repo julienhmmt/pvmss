@@ -94,12 +94,16 @@ describe('VmDetailStore.action', () => {
 
 	it('refreshLiveStatus patches status and lock from the live endpoint without load()', async () => {
 		const { calls } = stubFetchSequence([
+			{ status: 200, body: { status: 'running', lock: 'backup' } },
 			{ status: 200, body: { status: 'running', uptime: 5 } }
 		]);
 
 		const store = makeStore({ ...baseEntity, status: 'stopped' });
 		await store.refreshLiveStatus();
+		expect(store.entity?.lock).toBe('backup');
+		await store.refreshLiveStatus();
 
+		expect(store.entity?.lock).toBeUndefined();
 		expect(store.entity?.status).toBe('running');
 		expect(calls).not.toContain('/api/v1/vms/default/100');
 	});
@@ -141,10 +145,11 @@ describe('VmDetailStore.action', () => {
 
 	it('refreshLiveStatus keeps the entity on a transient error', async () => {
 		stubFetchSequence([{ status: 502, body: { code: 'cluster_error', message: 'boom' } }]);
-		const store = makeStore({ ...baseEntity, status: 'running' });
+		const store = makeStore({ ...baseEntity, lock: 'backup', status: 'running' });
 
 		await store.refreshLiveStatus();
 
+		expect(store.entity?.lock).toBe('backup');
 		expect(store.entity?.status).toBe('running');
 		expect(store.gone).toBe(false);
 	});
@@ -196,10 +201,11 @@ describe('VmDetailStore.action', () => {
 			{ status: 200, body: { status: 'stopped', uptime: 0 } }
 		]);
 
-		const store = makeStore({ ...baseEntity, status: 'running' });
+		const store = makeStore({ ...baseEntity, lock: 'backup', status: 'running' });
 		const promise = store.action('stop');
 		await vi.waitFor(() => expect(promise).resolves.toBeNull());
 
+		expect(store.entity?.lock).toBeUndefined();
 		expect(store.entity?.status).toBe('stopped');
 		expect(store.actionInFlight).toBe(false);
 	});
@@ -289,11 +295,12 @@ describe('VmDetailStore.bootFromCdrom', () => {
 			{ status: 200, body: { status: 'running', uptime: 0 } }
 		]);
 
-		const store = makeStore({ ...baseEntity, status: 'stopped' });
+		const store = makeStore({ ...baseEntity, lock: 'backup', status: 'stopped' });
 		const promise = store.bootFromCdrom();
 		await vi.waitFor(() => expect(promise).resolves.toBe(true));
 
 		expect(calls[0]).toBe('/api/v1/vms/default/100/boot-cdrom');
+		expect(store.entity?.lock).toBeUndefined();
 		expect(store.entity?.status).toBe('running');
 		expect(store.bootCdromInFlight).toBe(false);
 		expect(store.bootCdromError).toBeNull();
