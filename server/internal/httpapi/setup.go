@@ -96,6 +96,10 @@ func (handler *Setup) needsAdmin(r *http.Request) (bool, error) {
 // and closes itself as soon as any administrator exists (the needsAdmin
 // check, re-evaluated on every call).
 func (handler *Setup) ServeCreateAdmin(w http.ResponseWriter, r *http.Request) {
+	handler.serveCreateAdmin(w, r, 0)
+}
+
+func (handler *Setup) serveCreateAdmin(w http.ResponseWriter, r *http.Request, hops int) {
 	if r.Method != http.MethodPost {
 		writeAdminError(w, http.StatusMethodNotAllowed, "method_not_allowed", msgMethodNotAllowed)
 		return
@@ -157,7 +161,7 @@ func (handler *Setup) ServeCreateAdmin(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	if err := handler.store.RecordAdminAction(r.Context(), setupAccountCreatedBy, "setup.admin.create", "local_account", username, detailJSON("first administrator created through setup", nil), clientIP(r, 0)); err != nil {
+	if err := handler.store.RecordAdminAction(r.Context(), setupAccountCreatedBy, "setup.admin.create", "local_account", username, detailJSON("first administrator created through setup", nil), clientIP(r, hops)); err != nil {
 		logctx.FromOr(r.Context(), handler.log).WarnContext(r.Context(), "failed to record setup admin action", "component", "httpapi", "error", err)
 	}
 

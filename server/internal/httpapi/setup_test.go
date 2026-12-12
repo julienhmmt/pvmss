@@ -466,3 +466,23 @@ func TestSetupCreateAdmin_BodyValidation(t *testing.T) {
 		})
 	}
 }
+
+func TestSetupCreateAdmin_AuditsForwardedClient(t *testing.T) {
+	t.Parallel()
+	st := newSetupStore(t)
+	logger := slog.Default()
+	router := httpapi.NewRouter(httpapi.RouterConfig{
+		Health: http.NotFoundHandler(), Store: st, Log: logger,
+		Setup: httpapi.NewSetup(st, false, logger), TrustedProxyHops: 1,
+	})
+	req := httptest.NewRequestWithContext(t.Context(), http.MethodPost, "/api/v1/setup/admin", strings.NewReader(`{"username":"owner","password":"correct horse battery"}`))
+	req.Header.Set("Content-Type", "application/json")
+	req.Header.Set("X-Forwarded-For", "192.0.2.90")
+	response := httptest.NewRecorder()
+	router.ServeHTTP(response, req)
+	if response.Code != http.StatusCreated {
+		t.Fatalf("status = %d, want 201", response.Code)
+	}
+
+	requireAuditClientIP(t, st, "setup.admin.create")
+}

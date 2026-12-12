@@ -314,7 +314,9 @@ func registerAuthRoutes(mux *http.ServeMux, cfg RouterConfig, protect protectFun
 	if cfg.Setup != nil {
 		mux.Handle("GET /api/v1/setup", clusterListLimiter.middleware(http.HandlerFunc(cfg.Setup.ServeStatus)))
 		// Credential-issuing endpoint: shares the login brute-force budget.
-		mux.Handle("POST /api/v1/setup/admin", authLimiter.middleware(http.HandlerFunc(cfg.Setup.ServeCreateAdmin)))
+		mux.Handle("POST /api/v1/setup/admin", authLimiter.middleware(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+			cfg.Setup.serveCreateAdmin(w, r, hops)
+		})))
 	}
 
 	mux.Handle("POST /api/v1/auth/logout", protect(http.HandlerFunc(cfg.Auth.Logout), authWriteLimiter))
