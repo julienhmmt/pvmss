@@ -1,3 +1,4 @@
+import { getLocale, setLocale } from '#lib/paraglide/runtime.js';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { MetricsStore } from './metrics.svelte';
 
@@ -41,6 +42,22 @@ describe('MetricsStore', () => {
 		vi.unstubAllGlobals();
 		vi.useRealTimers();
 		lastSource = null;
+	});
+
+	it('localizes network and malformed stream errors', async ({ onTestFinished }) => {
+		const previous = getLocale();
+		onTestFinished(() => setLocale(previous, { reload: false }));
+		await setLocale('fr', { reload: false });
+		vi.stubGlobal('fetch', vi.fn().mockRejectedValue(new TypeError('Failed to fetch')));
+		const store = new MetricsStore('default', 100, () => true);
+
+		await store.loadHistory();
+		expect(store.error).toBe('Impossible de charger l’historique des métriques.');
+
+		store.connect();
+		lastSource!.onmessage?.(new MessageEvent('message', { data: '{}' }));
+		expect(store.streamError).toBe('Les données de mesure reçues sont invalides.');
+		store.disconnect();
 	});
 
 	it('does not connect when the VM is not running', () => {

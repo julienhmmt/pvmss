@@ -73,9 +73,9 @@ export class ConsoleStore {
 		let rfb: RFB;
 		try {
 			rfb = new RFB(container, url, { shared: true });
-		} catch (err) {
+		} catch {
 			this.state = 'error';
-			this.error = err instanceof Error ? err.message : m['vms.console.errorConnection']();
+			this.error = m['vms.console.errorConnection']();
 			return;
 		}
 
@@ -147,14 +147,14 @@ export class ConsoleStore {
 	/** Reads the local clipboard and pastes it into the remote VM. */
 	async pasteFromLocalClipboard(): Promise<void> {
 		if (navigator.clipboard === undefined) {
-			this.error = 'Clipboard API is not available in this browser';
+			this.error = m['vms.console.errorClipboardUnavailable']();
 			return;
 		}
 		try {
 			const text = await navigator.clipboard.readText();
 			this.pasteToVM(text);
 		} catch {
-			this.error = 'Clipboard permission denied - cannot read from your local clipboard';
+			this.error = m['vms.console.errorClipboardRead']();
 		}
 	}
 
@@ -162,13 +162,13 @@ export class ConsoleStore {
 	async copyFromVMToLocal(): Promise<void> {
 		if (this.clipboard.fromVM === '') return;
 		if (navigator.clipboard === undefined) {
-			this.error = 'Clipboard API is not available in this browser';
+			this.error = m['vms.console.errorClipboardUnavailable']();
 			return;
 		}
 		try {
 			await navigator.clipboard.writeText(this.clipboard.fromVM);
 		} catch {
-			this.error = 'Clipboard permission denied - cannot write to your local clipboard';
+			this.error = m['vms.console.errorClipboardWrite']();
 		}
 	}
 
@@ -181,7 +181,7 @@ export class ConsoleStore {
 		const detail = (e as CustomEvent<{ clean?: boolean }>).detail;
 		this.state = 'disconnected';
 		if (detail && typeof detail === 'object' && 'clean' in detail && !detail.clean) {
-			this.error = 'Connection lost unexpectedly';
+			this.error = m['vms.console.errorDisconnected']();
 		}
 		this.#rfb = null;
 	}
@@ -189,9 +189,9 @@ export class ConsoleStore {
 	#onSecurityFailure(e: Event): void {
 		const detail = (e as CustomEvent<{ reason?: string }>).detail;
 		this.state = 'error';
-		this.error = detail && typeof detail === 'object' && 'reason' in detail
-			? `Security failure: ${detail.reason}`
-			: 'Security failure';
+		this.error = detail?.reason
+			? m['vms.console.errorSecurityReason']({ reason: detail.reason })
+			: m['vms.console.errorSecurity']();
 	}
 
 	#onClipboard(e: Event): void {

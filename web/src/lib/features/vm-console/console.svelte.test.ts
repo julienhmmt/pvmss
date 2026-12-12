@@ -1,3 +1,4 @@
+import { getLocale, setLocale } from '#lib/paraglide/runtime.js';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { ConsoleStore } from './console.svelte';
 import { fetchConsoleTicket } from './console';
@@ -82,6 +83,24 @@ describe('ConsoleStore.connect', () => {
 });
 
 describe('ConsoleStore listeners', () => {
+	it('localizes clipboard and connection failures', async ({ onTestFinished }) => {
+		const previous = getLocale();
+		onTestFinished(() => setLocale(previous, { reload: false }));
+		await setLocale('fr', { reload: false });
+		const store = new ConsoleStore('default', 100);
+		await store.connect(document.createElement('div'));
+		vi.stubGlobal('navigator', {});
+
+		await store.pasteFromLocalClipboard();
+		expect(store.error).toBe('Le presse-papiers est indisponible dans ce navigateur.');
+
+		const rfb = fakes.instances[0]!;
+		rfb.dispatchEvent(new CustomEvent('securityfailure', { detail: { reason: 'RFB' } }));
+		expect(store.error).toBe('Échec de la négociation de sécurité (RFB).');
+		rfb.dispatchEvent(new CustomEvent('disconnect', { detail: { clean: false } }));
+		expect(store.error).toBe('La connexion a été interrompue.');
+	});
+
 	it('ignores a late disconnect from a replaced RFB', async () => {
 		const store = new ConsoleStore('default', 100);
 		const container = document.createElement('div');

@@ -1,3 +1,5 @@
+import { ApiRequestError } from '#lib/shared/api/client.js';
+import { m } from '#lib/paraglide/messages.js';
 import {
 	buildMetricsStreamURL,
 	fetchMetricsHistory,
@@ -61,7 +63,7 @@ export class MetricsStore {
 			this.#history = history.samples;
 		} catch (err) {
 			if (requestId !== this.#requestId) return;
-			this.error = err instanceof Error ? err.message : 'failed to load metrics history';
+			this.error = err instanceof ApiRequestError ? err.message : m['vms.detail.metrics.errorHistory']();
 		} finally {
 			if (requestId === this.#requestId) this.loading = false;
 		}
@@ -99,8 +101,8 @@ export class MetricsStore {
 			try {
 				const sample = parseMetricsStreamMessage(event.data);
 				this.#mergeLiveTick(sample);
-			} catch (err) {
-				this.streamError = err instanceof Error ? err.message : 'invalid metrics tick';
+			} catch {
+				this.streamError = m['vms.detail.metrics.errorSample']();
 			}
 		};
 
