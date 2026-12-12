@@ -1,7 +1,10 @@
 import { expect, it, vi } from 'vitest';
 import { flushSync, mount, unmount } from 'svelte';
 import { m } from '#lib/paraglide/messages.js';
+import { goto } from '$app/navigation';
 import Page from '../../../routes/admin/docs/+page.svelte';
+
+vi.mock('$app/navigation', () => ({ goto: vi.fn() }));
 
 it.each([
 	{ code: 'internal_error', status: 500 },
@@ -65,6 +68,33 @@ it('shows only the server-assigned slug and keeps it read-only', async () => {
 		const slug = Array.from(document.querySelectorAll<HTMLInputElement>('dialog input'))
 			.find((field) => field.value === 'original');
 		expect(slug?.readOnly).toBe(true);
+	} finally {
+		await unmount(page);
+		vi.unstubAllGlobals();
+	}
+});
+
+it('opens the saved article in its edited language through the router', async () => {
+	const article = {
+		id: 'intro', lang: 'fr', title: 'Bonjour', category: 'Guides', bodyMd: 'Article',
+		audience: 'user', enabled: true, isSystem: false, sortOrder: 0
+	};
+	vi.stubGlobal('fetch', vi.fn()
+		.mockResolvedValueOnce(Response.json([article]))
+		.mockResolvedValueOnce(Response.json(article)));
+	const page = mount(Page, { target: document.body });
+	try {
+		flushSync();
+		const label = m['admin.docs.editLabel']({ title: article.title });
+		const edit = () => document.querySelector<HTMLButtonElement>(`button[aria-label="${label}"]`);
+		await vi.waitFor(() => expect(edit()).toBeTruthy());
+		edit()?.click();
+		flushSync();
+		const view = Array.from(document.querySelectorAll<HTMLButtonElement>('dialog button'))
+			.find((button) => button.textContent?.trim() === m['docs.saveAndView']());
+		if (!view) throw new Error('missing save and view action');
+		view.click();
+		await vi.waitFor(() => expect(goto).toHaveBeenCalledWith('/docs/intro?lang=fr'));
 	} finally {
 		await unmount(page);
 		vi.unstubAllGlobals();

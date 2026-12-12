@@ -1,4 +1,6 @@
 <script lang="ts">
+	import { goto } from '$app/navigation';
+	import { resolve } from '$app/paths';
 	import type { AdminDocPage, DocCreateInput, DocSortColumn, DocUpdateInput } from './docs.svelte';
 	import DocsFormDialog from './DocsFormDialog.svelte';
 	import Alert from '#lib/shared/ui/Alert.svelte';
@@ -140,7 +142,7 @@
 			const updated = await onUpdate(editing.id, editing.lang, buildUpdateInput());
 			showForm = false;
 			if (updated) {
-				window.location.href = `/docs/${updated.id}`;
+				await goto(`${resolve('/docs/[id]', { id: updated.id })}?lang=${encodeURIComponent(updated.lang)}`);
 			}
 		} catch {
 			// saveError is set by the store; keep the form open so the user can retry.
