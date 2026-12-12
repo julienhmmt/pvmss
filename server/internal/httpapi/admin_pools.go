@@ -87,6 +87,13 @@ func (h *AdminPools) clientFor(clusterName string) (cluster.Client, error) {
 	return h.clients.Client(clusterName)
 }
 
+func (h *AdminPools) refresherFor(clusterName string) (vm.IndexRefresher, error) {
+	if registry, ok := h.source.(*inventory.Registry); ok {
+		return registry.Worker(clusterName)
+	}
+	return h.refresher, nil
+}
+
 // projectionFor resolves the inventory.Projection for clusterName, falling
 // back to the single bound projection when source is nil. When clusterName
 // is empty and a multi-cluster registry is bound, the first available
@@ -447,13 +454,10 @@ func (h *AdminPools) ServeDelete(w http.ResponseWriter, r *http.Request) {
 		writeAdminError(w, http.StatusNotFound, "cluster_not_found", msgClusterNotFound)
 		return
 	}
-	refresher := h.refresher
-	if registry, ok := h.source.(*inventory.Registry); ok {
-		refresher, err = registry.Worker(clusterName)
-		if err != nil {
-			writeAdminError(w, http.StatusNotFound, "cluster_not_found", msgClusterNotFound)
-			return
-		}
+	refresher, err := h.refresherFor(clusterName)
+	if err != nil {
+		writeAdminError(w, http.StatusNotFound, "cluster_not_found", msgClusterNotFound)
+		return
 	}
 	result, err := pools.Delete(r.Context(), pools.CascadeDeps{Actor: actor, Client: client, Projection: projection, ClusterName: clusterName, Writer: writer, Audit: h.audit, Refresher: refresher, Managed: h.store}, name)
 	if errors.Is(err, pools.ErrNotFound) {

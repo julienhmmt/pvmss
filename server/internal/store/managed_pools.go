@@ -93,6 +93,7 @@ func (s *Store) ManagedPoolSSOUser(ctx context.Context, cluster, name string) (s
 	if errors.Is(err, sql.ErrNoRows) {
 		return "", false, nil
 	}
+
 	if err != nil {
 		return "", false, fmt.Errorf("query managed pool: %w", err)
 	}
