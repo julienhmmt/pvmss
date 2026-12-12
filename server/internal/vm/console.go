@@ -1,10 +1,4 @@
-// Package vm - console ticket store and Resolve()-gated ticket issuance.
-//
-// the console ticket store stays in process memory: a map, a mutex, a TTL, and
-// oldest-eviction when the fixed capacity is reached. It is never persisted
-// to SQLite or any store shared between replicas - PVMSS is single-instance
-// by design (SQLite on a ReadWriteOnce volume), so externalizing the store
-// would add write contention for zero functional gain.
+// Package vm issues single-use console tickets for authorized VMs.
 package vm
 
 import (
@@ -21,15 +15,11 @@ import (
 	"time"
 )
 
-// TicketTTL is the hardcoded validity window for a console ticket. Long enough to cover the
-// WebSocket upgrade round-trip, short
-// enough that a stale, unconsumed ticket is not a standing capability.
-// Exported so the HTTP handler can include expiresInSeconds in the response.
+// TicketTTL allows time for the WebSocket upgrade while limiting exposure of unused tickets.
 const TicketTTL = 30 * time.Second
 
 // ticketStoreCapacity caps the number of outstanding tickets. When the cap is
-// reached, the oldest entry is evicted before inserting a new one - the "TTL + éviction du plus
-// ancien", unchanged.
+// reached, the oldest entry is evicted before inserting a new one.
 const ticketStoreCapacity = 256
 
 // ErrInvalidTicket is returned by ConsoleTicketStore.Consume when the token is
@@ -88,10 +78,7 @@ type ConsoleTicket struct {
 	ExpiresAt time.Time
 }
 
-// ConsoleTicketStore is the in-memory ticket store. Constructed once in
-// main.go and passed into httpapi alongside every other dependency - no
-// package-level singleton, no global mutable state. A single map holds both
-// VNC and serial terminal tickets, distinguished by the Kind field.
+// ConsoleTicketStore keeps tickets in memory because PVMSS runs as a single instance.
 type ConsoleTicketStore struct {
 	mu      sync.Mutex
 	tickets map[string]ConsoleTicket
@@ -106,11 +93,7 @@ func NewConsoleTicketStore() *ConsoleTicketStore {
 	}
 }
 
-// Issue generates an opaque, cryptographically random token, stores the entry,
-// appends to the insertion-order slice, and evicts the oldest entry if the
-// fixed capacity is exceeded. Returns the new ticket. The caller supplies the
-// binding fields (Kind, Username, Cluster, VMID, Node, ProxmoxTicket, Port,
-// Origin); Issue fills Token, IssuedAt and ExpiresAt.
+// Issue binds a random token to the supplied ticket and evicts the oldest entry at capacity.
 func (s *ConsoleTicketStore) Issue(ticket ConsoleTicket) ConsoleTicket {
 	token, err := generateConsoleToken()
 	if err != nil {
@@ -138,12 +121,8 @@ func (s *ConsoleTicketStore) Issue(ticket ConsoleTicket) ConsoleTicket {
 	return ticket
 }
 
-// Consume looks up the token. Missing, expired, or a (kind, user, cluster,
-// vmid, origin) mismatch against what was bound at issuance → ErrInvalidTicket. On success,
-// the entry is deleted from the map BEFORE returning it - a concurrent second
-// Consume for the same token cannot observe it as still present, closing the
-// single-use race. A mismatched Consume does NOT consume the ticket:
-// it remains valid for its real (kind, user, cluster, vmid).
+// Consume removes a matching ticket under lock so concurrent upgrades cannot reuse it.
+// A binding mismatch leaves the ticket available to its intended client.
 func (s *ConsoleTicketStore) Consume(kind ConsoleKind, token, username, clusterName string, vmid int, origin string) (ConsoleTicket, error) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
@@ -205,8 +184,6 @@ func generateConsoleToken() (string, error) {
 	return base64.RawURLEncoding.EncodeToString(b), nil
 }
 
-//  - GetConsoleTicket: Resolve()-gated issuance -
-
 // ProxyFetcher fetches the Proxmox-side ticket and port for a console session.
 // The VNC path supplies a wrapper around relay.GetVNCTicket; the serial path
 // supplies one around relay.GetTermProxy. Both return (ticket, port, error).
@@ -215,8 +192,7 @@ func generateConsoleToken() (string, error) {
 type ProxyFetcher func(ctx context.Context, clusterName string, vmid int, node string) (ticket string, port int, err error)
 
 // ConsoleTicketDeps groups the shared dependencies and resolution context
-// for GetConsoleTicket. It collapses the eight positional parameters the
-// function used to take (SonarQube go:S107).
+// for GetConsoleTicket (SonarQube go:S107).
 type ConsoleTicketDeps struct {
 	Index       *inventory.Index
 	Actor       auth.Identity
@@ -230,12 +206,7 @@ type ConsoleTicketDeps struct {
 	Origin string
 }
 
-// GetConsoleTicket is the only path from a ticket HTTP request to a console
-// capability. It calls Resolve() first (the same and only ownership
-// gate every other write uses), then the proxy fetcher to obtain the
-// Proxmox-side ticket, then the in-memory store to issue the opaque capability,
-// then records the audit entry. The node is always Resolve()'s server-resolved
-// value - the caller never supplies one.
+// GetConsoleTicket checks ownership before fetching a proxy ticket for the inventory node.
 func GetConsoleTicket(ctx context.Context, deps ConsoleTicketDeps) (ConsoleTicket, error) {
 	entity, err := Resolve(deps.Index, deps.Actor, deps.ClusterName, deps.VMID)
 	if err != nil {
@@ -264,10 +235,6 @@ func GetConsoleTicket(ctx context.Context, deps ConsoleTicketDeps) (ConsoleTicke
 
 	return ticket, nil
 }
-
-//  - test-only helpers (kept in production file so the white-box tests in
-// console_test.go can exercise eviction and expiry without duplicating the
-//  store's internals). Not used by any production caller. -
 
 // expireForTest forces a ticket's ExpiresAt into the past. Test-only.
 func (s *ConsoleTicketStore) expireForTest(token string) {

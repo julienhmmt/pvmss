@@ -77,7 +77,6 @@ func TestResolveResources_PlacementEqualScoreCatalogOrderBreaksTie(t *testing.T)
 
 	req := CreateRequest{CPUCores: 2, MemoryMB: 2048, Disk: DiskRequest{SizeGB: 20}}
 	resources := placementResources()
-	// All nodes identical → equal score → first in catalog order wins.
 	caps := map[string]policy.Capacity{
 		placementNodeA: {Node: placementNodeA, PhysicalVCPUs: 16, PhysicalRAMGB: 64, MaxDiskGB: 1000, UsedVCPUs: 8, UsedRAMGB: 32, UsedDiskGB: 500},
 		placementNodeB: {Node: placementNodeB, PhysicalVCPUs: 16, PhysicalRAMGB: 64, MaxDiskGB: 1000, UsedVCPUs: 8, UsedRAMGB: 32, UsedDiskGB: 500},

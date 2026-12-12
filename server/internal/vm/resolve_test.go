@@ -27,10 +27,7 @@ func buildResolveIndex(t *testing.T) *inventory.Index {
 	return &idx
 }
 
-// TestResolve is the literal table from the five combinations
-// that prove Resolve is the single ownership gate.
-// This is the most important test - it is the structural proof is
-// closed (spec: "resolve_test.go + this phase's tests are the structural proof").
+// Resolve must apply the tag gate even for administrators.
 //
 //nolint:paralleltest // serial: shared fake VM fixture
 func TestResolve(t *testing.T) {
@@ -150,10 +147,7 @@ func TestResolve_AdminStillRequiresPvmssTag(t *testing.T) {
 	}
 }
 
-// TestResolve_NodeAlwaysFromIndex - the returned node is exactly what the
-// Index recorded, never re-derived from request input (root cause).
-// This is the one-line fix at the center of there is no node parameter
-// to forge because Resolve does not accept one.
+// A request must never supply the node used for a write.
 //
 //nolint:paralleltest // serial: shared fake VM fixture
 func TestResolve_NodeAlwaysFromIndex(t *testing.T) {

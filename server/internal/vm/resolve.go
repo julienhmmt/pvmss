@@ -12,17 +12,10 @@ import (
 	"time"
 )
 
-// ErrNotFound is returned by Resolve when the (cluster, vmid) pair is absent
-// from the Index OR when the VM exists but lacks the mandatory pvmss tag
-// (a VM outside PVMSS scope is indistinguishable from a nonexistent one - the response never
-// confirms a VM's existence to a caller who shouldn't see it).
+// ErrNotFound hides untagged VMs by treating them as absent.
 var ErrNotFound = errors.New("vm not found")
 
-// ErrForbidden is returned by Resolve when the VM is tagged pvmss but the
-// caller's pool does not own it and the caller is not an admin. This
-// is the only branch that distinguishes "wrong owner" from "doesn't exist" -
-// and only to tell a legitimate owner-in-training their action was understood
-// but denied, not to leak existence to a probing caller.
+// ErrForbidden denies a non-admin access to a tagged VM outside their pool.
 var ErrForbidden = errors.New("forbidden")
 
 // pvmssTag is the mandatory tag that scopes a VM into PVMSS. A VM
@@ -35,8 +28,6 @@ func FormatVMRef(clusterName string, vmid int) string {
 	return fmt.Sprintf("%s:%d", clusterName, vmid)
 }
 
-// adminActionRecorder is the subset of the store needed to record resolve
-// failures. It avoids a direct store import by a name that would be circular.
 type adminActionRecorder interface {
 	RecordAdminAction(ctx context.Context, actor, action, targetType, targetID, detail, ip string) error
 }
@@ -51,11 +42,7 @@ func recordResolveFailed(auditor adminActionRecorder, actor auth.Identity, clust
 	_ = auditor.RecordAdminAction(context.Background(), actor.Username, "vm.resolve_failed", "vm", targetID, detail, "")
 }
 
-// Entity is a single VM resolved through the ownership gate - the only value
-// a write handler may use to identify its target. The Node field is
-// authoritative: it comes from the Index, never from request input (root cause). Carries the
-// detail-view metrics so GET /vms/:id can
-// return it directly.
+// Entity identifies an authorized VM. Its node always comes from inventory.
 type Entity struct {
 	Cluster string
 	VMID    int
@@ -86,34 +73,8 @@ type Entity struct {
 	Agent bool
 }
 
-// Resolve is the ONLY function capable of turning a (cluster, vmid) pair into
-// a writable VM entity anywhere in the codebase. Every write
-// handler - action, delete, patch - calls this first and uses nothing else to
-// identify the target VM or its node., no future handler can reach
-// Proxmox for a write without going through it: the class of bug
-// represents becomes structurally unreachable, not merely patched at one call
-// site.
-//
-// In order:
-// 1. Look up (cluster, vmid) in index.ByVMID. Not found → ErrNotFound.
-// 2. Check the pvmss tag. Absent → ErrNotFound (same error as step 1).
-// 3. If actor.IsAdmin, skip to step 5.
-// 4. Check entity.Pool == actor.Pool. Mismatch → ErrForbidden.
-// 5. Return Entity - the node exactly as recorded in the Index.
-//
-// Resolve is pure: it reads the Index snapshot it is handed and never calls
-// the cluster client. Callers do, after Resolve returns (reads and writes are separated). It is re-evaluated on every single write
-// request - no request-scoped or session-scoped caching of a prior
-// authorization result.
-//
-// Source widened from a concrete *inventory.Index to the one-method
-// inventory.LookupSource interface so Resolve can dispatch through whichever
-// cluster's projection clusterName names (single decode point preserved -
-// rather than pushing per-cluster lookup out to every
-// caller). *inventory.Index still implements LookupSource, so this is a
-// backward-compatible widening: every existing call site keeps compiling and
-// behaving identically. actor/clusterName/vmid's order, types, and the
-// (Entity, error) return are unchanged.
+// Resolve checks the pvmss tag and pool ownership on every write using the current projection.
+// Admins bypass only the pool check. Callers must use the returned node for cluster writes.
 func Resolve(source inventory.LookupSource, actor auth.Identity, clusterName string, vmid int, auditors ...adminActionRecorder) (Entity, error) {
 	// Resolve failures are audited when the caller passes a recorder - the
 	// same opt-in variadic List uses for its policy read.

@@ -73,9 +73,7 @@ func dropLeaseRow(ctx context.Context, st *store.Store, log *slog.Logger, cluste
 	}
 }
 
-// ExtendLease sets a leased VM's expiry to now + min(Days, MaxDays). It goes
-// through Resolve, so only the VM's owner (or an admin) can extend it. A VM
-// without a lease row is refused with store.ErrLeaseNotFound.
+// ExtendLease extends an existing lease for the owner or an admin, subject to MaxDays.
 func ExtendLease(ctx context.Context, source inventory.LookupSource, st *store.Store, req LeaseExtension, now time.Time) (store.VMLease, error) {
 	if _, err := Resolve(source, req.Actor, req.ClusterName, req.VMID, st); err != nil {
 		return store.VMLease{}, err

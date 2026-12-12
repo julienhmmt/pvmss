@@ -51,7 +51,6 @@ func WaitCreateTask(ctx context.Context, creator cluster.Creator, upid string) e
 			case cluster.TaskError:
 				return fmt.Errorf("create task failed: %s%s", status.ExitMessage, tailLog(status.Log))
 			case cluster.TaskRunning:
-				// Still running - fall through to the deadline check below.
 			}
 		}
 

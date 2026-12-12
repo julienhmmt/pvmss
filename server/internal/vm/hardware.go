@@ -105,8 +105,7 @@ func finalizeHardwareWrite(ctx context.Context, deps HardwareDependencies) error
 }
 
 // hardwareApply groups the concrete hardware values and restart flag passed to
-// applyHardware. It collapses the five positional parameters that helper used
-// to take (SonarQube go:S107).
+// applyHardware (SonarQube go:S107).
 type hardwareApply struct {
 	Sockets      int
 	Cores        int

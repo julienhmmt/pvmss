@@ -6,12 +6,8 @@ import (
 	"pvmss/server/internal/policy"
 )
 
-// createFromISO is the original creation path: CreateVM with an optional
-// ISO, then cloud-init snippet attachment. adds waitCreateTask
-// before cloud-init attachment so the Proxmox create lock is released, and
-// forces StartAfterCreate off when a cloud-init template is requested (the VM
-// is started explicitly after the snippet is attached, preventing a first boot
-// without cloud-init).
+// createFromISO is the ISO creation path: validate, allocate a VMID,
+// dispatch CreateVM, and record the audit entry.
 func createFromISO(ctx context.Context, policyService *policy.Policy, deps CreateDeps, clusterName string, actor auth.Identity, req CreateRequest) (CreateResult, error) {
 	plan, err := planCreate(ctx, policyService, deps, clusterName, req, inheritedDiskLayout{})
 	if err != nil {

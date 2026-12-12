@@ -8,14 +8,10 @@ import (
 	"pvmss/server/internal/inventory"
 )
 
-// MetricsSample is a VM's metrics history point, re-exported from cluster
-// so callers outside this package never import cluster directly (matching
-// the Snapshot type alias pattern in snapshots.go).
+// MetricsSample exposes a cluster history point to VM API callers.
 type MetricsSample = cluster.MetricsSample
 
-// MetricsDependencies contains the resolved read dependency for a metrics
-// history request. No Writer, Policy, or Audit - this is a plain read, same
-// as ListSnapshots needs no Audit for its own read path.
+// MetricsDependencies supplies read-only access to VM metrics history.
 type MetricsDependencies struct {
 	Index       *inventory.Index
 	Actor       auth.Identity

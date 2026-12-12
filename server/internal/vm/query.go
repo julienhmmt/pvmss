@@ -1,7 +1,4 @@
-// Package vm resolves VM list queries against the inventory projection.
-// List is the single read path behind GET /api/v1/vms - scope enforcement,
-// search classification, filtering, sorting, and pagination all happen here,
-// in one pure function with no I/O.
+// Package vm queries the inventory projection without contacting Proxmox.
 //
 //nolint:wsl_v5 // query stages remain adjacent to make scope enforcement visible
 package vm
@@ -23,9 +20,7 @@ import (
 // never silently defaulted.
 var ErrInvalidSortBy = errors.New("invalid sort column")
 
-// Scope is the requested result perimeter. All is honoured only for an admin
-// caller; any other caller is silently treated as Mine (an override, never an error that would
-// confirm the parameter exists to a probing caller).
+// Scope requests visibility. Non-admin callers silently fall back to Mine.
 type Scope string
 
 // List scopes: "mine" limits to the caller's pool, "all" spans every pool (admin only).
@@ -72,17 +67,13 @@ const (
 	poolPrefix      = "pvmss-"
 )
 
-// ListQuery is the resolved combination of search, filters, sort, page, and
-// scope. Scope is a requested value only - List re-derives the effective
-// scope from the caller's identity and never trusts it as-is.
+// ListQuery carries requested filters and pagination. List enforces the caller's scope.
 type ListQuery struct {
 	Cluster string
 	Search  string
 	Status  cluster.VMStatus
 	Node    string
-	// Pool narrows the result to one PVMSS pool (one self-service user). It
-	// only bites on an admin scope=all listing; a pool-scoped caller already
-	// sees nothing outside their own pool.
+	// Pool narrows an admin's all-cluster listing to one personal pool.
 	Pool     string
 	SortBy   SortBy
 	SortDir  SortDir
@@ -186,7 +177,6 @@ func list(ctx context.Context, source inventory.Source, query ListQuery, identit
 	return result, nil
 }
 
-// withDefaults fills zero-valued fields with the defaults.
 func withDefaults(query ListQuery) ListQuery {
 	if query.Page < 1 {
 		query.Page = defaultPage
@@ -216,9 +206,7 @@ func validSortBy(sortBy SortBy) bool {
 	return false
 }
 
-// scopedVMs is the ONLY branch point for scope in the whole request path
-// scope=all is honoured for an admin and silently treated
-// as mine for anyone else.
+// Only admins can widen their scope beyond their own pool.
 func scopedVMs(source inventory.Source, query ListQuery, identity auth.Identity) []cluster.VM {
 	clusterFilter, ok := TargetCluster(identity, query.Cluster)
 	if !ok {
@@ -230,10 +218,7 @@ func scopedVMs(source inventory.Source, query ListQuery, identity auth.Identity)
 	selected := selectedIndexes(clusterNames, indexes, clusterFilter)
 	pool := identity.Pool
 	adminAll := query.Scope == ScopeAll && identity.IsAdmin
-	// An empty Pool means the identity owns no pool (the local admin, or a
-	// PVE account never assigned one) - never treat that as "mine": Index.ByPool
-	// also keys unpooled/orphan VMs under "", so without this guard those VMs
-	// would incorrectly appear as owned by every pool-less identity.
+	// ByPool indexes orphan VMs under the empty string. A pool-less user owns none of them.
 	if pool == "" && !adminAll {
 		return []cluster.VM{}
 	}

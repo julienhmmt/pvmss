@@ -88,19 +88,14 @@ func notApprovedError(err error) error {
 // override this with their own bus value.
 const defaultDiskBus = "scsi"
 
-// maxVMIDRetries is the maximum number of VMID collision retries after the
-// first attempt (max 3 attempts total). GET /cluster/nextid
-// returns the smallest free ID without reserving it, so two concurrent
-// creations can collide; retrying with a fresh VMID is not a mutation replay.
-const maxVMIDRetries = 2 // 1 initial + 2 retries = 3 attempts
+// Proxmox nextid does not reserve the ID. A collision requires a fresh VMID.
+const maxVMIDRetries = 2
 
 // auditLogMsg is the slog message used when RecordAction fails - the audit
 // trail is best-effort and never blocks a successful create/clone.
 const auditLogMsg = "record audit failed"
 
-// allowedNetworkModels is the fixed whitelist of NIC models the server
-// accepts (spirit: the catalog constrains bridges, this constrains the model - a forged request
-// with an arbitrary string is rejected).
+// The catalog restricts bridges, so NIC models need a separate allowlist.
 var allowedNetworkModels = map[string]bool{
 	"virtio":  true,
 	"e1000":   true,
@@ -116,15 +111,8 @@ var allowedOSTypes = map[string]bool{
 	"win11": true,
 }
 
-// CreateRequest is the single creation request shape both frontend modes
-// build. It deliberately carries no pool field (nothing to forge) and no mode field (the server
-// cannot tell and does not care which
-// wizard produced it).
-//
-// The VM source is exactly one of: an ISO (Windows, appliances, any
-// installer) or a Proxmox template (cloned). The two are mutually exclusive: a request carrying
-// more than one is rejected with ErrInvalidSource before any VMID is
-// allocated.
+// CreateRequest cannot combine an ISO with a template. Both wizard modes use
+// the actor's pool so the client cannot choose a different owner.
 type CreateRequest struct {
 	Cluster   string `json:"cluster"`
 	Name      string `json:"name"`
@@ -144,15 +132,8 @@ type CreateRequest struct {
 	ISO        *ISORequest    `json:"iso,omitempty"`
 	OSType     string         `json:"ostype,omitempty"`
 	TemplateID int            `json:"templateId,omitempty"`
-	// UEFI requests bios=ovmf + machine=q35 + efidisk0.
-	// Pointer so "omitted" (default true - modern OSes expect UEFI boot) is
-	// distinguishable from an explicit false (legacy SeaBIOS). TPM requests
-	// tpmstate0 alongside the EFI disk; ignored when UEFI is false - TPM 2.0
-	// requires UEFI. TPM stays off by default even though UEFI doesn't.
-	// There is deliberately no Secure Boot field: the EFI disk is always
-	// provisioned with an empty key store, because an approved ISO's signing
-	// is unknown and an unsigned one would never boot (see
-	// cluster.setUEFIFormKeys).
+	// UEFI defaults to true. Explicit false requests SeaBIOS, which cannot use TPM 2.0.
+	// Leave Secure Boot keys empty because approved ISOs may be unsigned.
 	UEFI             *bool `json:"uefi,omitempty"`
 	TPM              bool  `json:"tpm,omitempty"`
 	StartAfterCreate bool  `json:"startAfterCreate,omitempty"`
@@ -183,15 +164,7 @@ type ISORequest struct {
 	File    string `json:"file"`
 }
 
-// HardwareUpdater is the post-clone mutation contract. After the clone task completes, the
-// caller applies hardware
-// overrides (cores/memory/sockets), resizes the disk if enlargement is
-// requested, writes extra disks, and starts the VM if StartAfterCreate is
-// set. Delete is included
-// for the rollback path (purge a half-made VM after a failed create/clone task). Defined as a
-// narrow interface so vm.Create depends only
-// on the methods it calls, not the full Writer surface; cluster.Fake and the
-// real Proxmox client both satisfy it.
+// HardwareUpdater applies post-clone changes and purges failed creations during rollback.
 type HardwareUpdater interface {
 	UpdateHardware(ctx context.Context, node string, vmid, sockets, cores, memoryMB int, tags []string) error
 	SetTags(ctx context.Context, node string, vmid int, tags []string) error
@@ -223,9 +196,7 @@ type CreateResult struct {
 	Warnings []string
 }
 
-// CreateDeps groups the collaborators vm.Create needs beyond the per-request
-// arguments (ctx, actor, clusterName, req). Bundling them keeps Create's
-// parameter count under go:S107's ceiling without losing any dependency.
+// CreateDeps supplies the catalog, policy and cluster services used during creation.
 type CreateDeps struct {
 	Store     *store.Store
 	Creator   cluster.Creator
@@ -249,29 +220,9 @@ type TemplateReader interface {
 	TemplateByVMID(ctx context.Context, vmid int) (cluster.TemplateVM, error)
 }
 
-// Create validates a creation request and dispatches it as an asynchronous
-// cluster task:
-//
-// 1. a non-admin actor must have a personal pool; admins are exempt
-// 2. the name must be a valid hostname
-// 3. a profile's catalog values override any request hardware fields
-// 4. CPU/memory/disk must be within the technical ceiling
-// 5. unset node/storage/bridge are auto-selected from the first approved
-// catalog entries; every referenced resource must be a catalog
-// member
-// 6. the VMID comes from the cluster client's single allocation point
-// the pool is always the actor's own; the pvmss tag
-// is always present
-// 7. the dispatch is recorded in the audit log
-//
-// Index invalidation is NOT done here - the VM does not exist yet;
-// the task-status handler invalidates when the task reaches ok.
-//
-// A step-7 audit-write failure does not fail the request: the cluster task
-// from step 6 is already dispatched and real, so returning an error here
-// would tell the client creation failed when it did not - the same
-// log-don't-fail rule the task-status handler already applies to a failed
-// post-completion invalidation (tasks.go).
+// Create validates and dispatches a VM creation in the actor's pool.
+// The task handler invalidates the index on success. An audit failure after
+// dispatch must not tell the client that creation failed.
 func Create(ctx context.Context, actor auth.Identity, clusterName string, req CreateRequest, deps CreateDeps) (CreateResult, error) {
 	policyService := deps.Policy
 
@@ -282,9 +233,6 @@ func Create(ctx context.Context, actor auth.Identity, clusterName string, req Cr
 
 	deps.VMIDMin, deps.VMIDMax = gabarit.VMIDMin, gabarit.VMIDMax
 
-	// Administrators (local or cluster) cannot create VMs through the
-	// self-service portal - VM ownership requires a personal pool, which admins
-	// do not have. A non-admin must have a personal pool to own the VM.
 	if actor.IsAdmin {
 		return CreateResult{}, ErrAdminCannotCreate
 	}
@@ -293,8 +241,6 @@ func Create(ctx context.Context, actor auth.Identity, clusterName string, req Cr
 		return CreateResult{}, ErrNoPool
 	}
 
-	// ISO and template are mutually
-	// exclusive sources.
 	sources := 0
 	if req.ISO != nil {
 		sources++

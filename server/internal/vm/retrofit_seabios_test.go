@@ -18,7 +18,6 @@ import (
 func TestRetrofitToSeaBIOS_HappyPath(t *testing.T) {
 	fixture := newCreateFixture(t)
 
-	// Create a UEFI VM (explicit uefi=true), stopped.
 	uefi := true
 	req := detailedRequest()
 	req.UEFI = &uefi
@@ -29,7 +28,6 @@ func TestRetrofitToSeaBIOS_HappyPath(t *testing.T) {
 		t.Fatalf("Create: %v", err)
 	}
 
-	// Confirm it is UEFI before retrofit.
 	fw, err := fixture.fake.ReadFirmwareConfig(context.Background(), cluster.FakeNode01, result.VMID)
 	if err != nil {
 		t.Fatalf("ReadFirmwareConfig before: %v", err)
@@ -61,7 +59,6 @@ func TestRetrofitToSeaBIOS_HappyPath(t *testing.T) {
 		t.Fatalf("RetrofitToSeaBIOS: %v", err)
 	}
 
-	// Confirm it is SeaBIOS after retrofit.
 	fw, err = fixture.fake.ReadFirmwareConfig(context.Background(), cluster.FakeNode01, result.VMID)
 	if err != nil {
 		t.Fatalf("ReadFirmwareConfig after: %v", err)
@@ -71,7 +68,6 @@ func TestRetrofitToSeaBIOS_HappyPath(t *testing.T) {
 		t.Errorf("after retrofit: %+v, want SeaBIOS", fw)
 	}
 
-	// Audit row recorded.
 	calls := cluster.FakeCallsFor(result.VMID)
 	if !slices.ContainsFunc(calls, func(c cluster.FakeCall) bool { return c.Action == "retrofit_seabios" }) {
 		t.Errorf("retrofit_seabios audit/call not recorded: %+v", calls)
@@ -113,7 +109,6 @@ func TestRetrofitToSeaBIOS_RefusesTPM(t *testing.T) {
 		t.Fatalf("error = %v, want ErrRetrofitRefused", err)
 	}
 
-	// No retrofit_seabios call recorded.
 	for _, c := range cluster.FakeCallsFor(result.VMID) {
 		if c.Action == "retrofit_seabios" {
 			t.Errorf("retrofit_seabios was called despite refusal: %+v", c)
@@ -194,7 +189,6 @@ func TestRetrofitToSeaBIOS_RunningRequiresConfirmation(t *testing.T) {
 		t.Fatalf("error = %v, want ErrRetrofitRequiresConfirmation", err)
 	}
 
-	// No stop or retrofit call recorded.
 	for _, c := range cluster.FakeCallsFor(result.VMID) {
 		if c.Action == actionStop || c.Action == "retrofit_seabios" {
 			t.Errorf("writer was touched despite no confirmation: %+v", c)

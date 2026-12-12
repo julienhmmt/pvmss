@@ -13,10 +13,8 @@ import (
 
 var errBoom = errors.New("boom")
 
-// oldestAutoSnapshot is the first of the three scheduler snapshots from autoSnapshots.
 const oldestAutoSnapshot = "pvmss-auto-20261028-0300"
 
-// autoSnapshots returns three scheduler snapshots, oldest first.
 func autoSnapshots() []cluster.VMSnapshot {
 	return []cluster.VMSnapshot{
 		{Name: oldestAutoSnapshot, CreatedAt: sweepNow.Add(-4 * 24 * time.Hour)},

@@ -19,16 +19,12 @@ import (
 // Defined once to avoid repeating the literal in every write path (go:S1192).
 const auditWrapFmt = "record audit: %w"
 
-// forceStopPoll is the interval between delete retries while waiting for a
-// force-stop to take effect. maxForceStopWait bounds the total wait - a var so
-// tests can shorten it. Mirrors the pool cascade's poll-then-timeout shape.
+// Tests can shorten maxForceStopWait to bound polling after a forced stop.
 const forceStopPoll = 100 * time.Millisecond
 
 var maxForceStopWait = 15 * time.Second
 
-// AuditRecorder is the store dependency for recording a write. Only the method
-// Needs is on the interface, so the handler test can use the real store
-// and production can use *store.Store.
+// AuditRecorder records VM writes in the action trail.
 type AuditRecorder interface {
 	RecordAction(ctx context.Context, actor, clusterName string, vmid int, action string) error
 }
@@ -53,10 +49,7 @@ var validActions = map[string]bool{
 	"resume":    true,
 }
 
-// hostnameRe validates a VM name as a hostname: alphanumeric and hyphen, no
-// leading/trailing hyphen, ≤ 63 chars (legacy validation.go rule, reused per
-// ). Lowercase only - a Proxmox VM name becomes a DNS label when
-// cloud-init sets the hostname.
+// Cloud-init uses the VM name as a DNS label, so require a lowercase hostname.
 var hostnameRe = regexp.MustCompile(`^[a-z0-9]([a-z0-9-]{0,61}[a-z0-9])?$`)
 
 const maxDescriptionLength = 512
@@ -65,9 +58,7 @@ const maxDescriptionLength = 512
 // messages without duplicating the constant.
 const MaxDescriptionLength = maxDescriptionLength
 
-// IsValidAction reports whether action is one of the five accepted power
-// transitions. Exported so the handler can reject malformed input
-// before calling Resolve (malformed input rejected first).
+// IsValidAction reports whether action is one of the accepted power transitions.
 func IsValidAction(action string) bool {
 	return validActions[action]
 }
@@ -75,9 +66,7 @@ func IsValidAction(action string) bool {
 // ErrInvalidName is returned when a PATCH name fails the hostname validation.
 var ErrInvalidName = errors.New("invalid name")
 
-// ErrActionRejected is returned when an action string is not one of the five
-// accepted values. The handler validates before calling Resolve, so this is a
-// defence-in-depth guard at the domain layer too.
+// ErrActionRejected protects domain callers that bypass HTTP action validation.
 var ErrActionRejected = errors.New("action rejected")
 
 // ErrEmptyPatch is returned when a PATCH body has neither name nor description.
@@ -86,10 +75,7 @@ var ErrEmptyPatch = errors.New("empty patch")
 // ErrDescriptionTooLong is returned when a description exceeds the max length.
 var ErrDescriptionTooLong = errors.New("description too long")
 
-// ValidateName checks a VM name against the hostname rule. Exported
-// so the handler can validate before calling Resolve (rejecting malformed input
-// before any authorization check - malformed input is
-// rejected first).
+// ValidateName checks a VM name against the hostname rule.
 func ValidateName(name string) error {
 	if !hostnameRe.MatchString(name) {
 		return fmt.Errorf("%w: %q", ErrInvalidName, name)
@@ -99,8 +85,7 @@ func ValidateName(name string) error {
 }
 
 // WriteDeps groups the shared dependencies and resolution context for a
-// single-VM write (Delete/Patch). It collapses the seven positional parameters
-// these functions used to take (SonarQube go:S107).
+// single-VM write (Delete/Patch) (SonarQube go:S107).
 type WriteDeps struct {
 	Index       *inventory.Index
 	Actor       auth.Identity
@@ -126,29 +111,15 @@ type WriteDeps struct {
 	Policy *policy.Policy
 }
 
-// Action performs a power transition on a VM. It is the only path from an
-// HTTP action request to the cluster writer. The node is always
-// Resolve()'s server-resolved value - the caller cannot supply one (root cause, structurally
-// closed). After the write, it records the audit entry.
-//
-// Action does NOT refresh the Index - the caller owns refresh.
-// handleAction refreshes once for a single-VM action; BulkAction refreshes
-// once per distinct affected cluster. This avoids N redundant cluster
-// snapshots during a bulk action.
-//
-// shutdown is a pure guest-agent/ACPI shutdown: the guest OS decides whether
-// to stop, and a guest that ignores the request keeps running (the user then
-// chooses stop explicitly). With Force, shutdown skips the ACPI request and
-// stops the VM directly.
+// Action applies a power transition to the node selected by Resolve.
+// Callers refresh the index so bulk requests can refresh each cluster once.
 func Action(ctx context.Context, deps BulkDeps, index *inventory.Index, clusterName string, vmid int, action string) error {
 	_, err := ActionTask(ctx, deps, index, clusterName, vmid, action)
 
 	return err
 }
 
-// ActionTask is Action that also returns the Proxmox task UPID the power
-// transition started. The UPID is empty when no cluster task was started (the
-// idempotent no-op, or a writer without the ActionTasker capability).
+// ActionTask also returns the UPID, empty for a no-op or a writer without ActionTasker.
 func ActionTask(ctx context.Context, deps BulkDeps, index *inventory.Index, clusterName string, vmid int, action string) (string, error) {
 	result, err := ActionOutcome(ctx, deps, index, clusterName, vmid, action)
 
@@ -177,10 +148,7 @@ func ActionOutcome(ctx context.Context, deps BulkDeps, index *inventory.Index, c
 		return ActionResult{UPID: upid}, err
 	}
 
-	// Idempotence: start on a running VM and stop on a stopped
-	// VM are successes, not errors. The user asked for the target state and
-	// it already holds. Only applies to start/stop (target states), not to
-	// transitions like reboot/reset/shutdown/pause/resume.
+	// Only start and stop express target states, so only those can succeed as no-ops.
 	if deps.StatusReader != nil && isIdempotentNoop(action) {
 		live, readErr := deps.StatusReader.VMStatus(ctx, entity.Node, entity.VMID)
 		if readErr == nil && isAlreadyInTargetState(action, live.Status) {
@@ -194,9 +162,7 @@ func ActionOutcome(ctx context.Context, deps BulkDeps, index *inventory.Index, c
 		}
 	}
 
-	// Retry-on-lock: a VM locked by backup/migrate/snapshot/etc.
-	// rejects actions with "VM is locked (lockname)". Retry with backoff
-	// until the lock clears or the budget expires.
+	// Proxmox locks during backup or migration can clear within the retry budget.
 	ejected, err := ejectUnavailableISO(ctx, deps, entity, clusterName, action)
 	if err != nil {
 		return ActionResult{}, err
@@ -263,7 +229,6 @@ func invokeAction(ctx context.Context, writer cluster.Writer, node string, vmid 
 	return "", writer.Action(ctx, node, vmid, action)
 }
 
-// Lock retry constants. Vars so tests can shorten them.
 const lockRetryBudget = 30 * time.Second
 
 var (
@@ -275,9 +240,7 @@ var (
 	MaxLockRetryWait = lockRetryBudget
 )
 
-// actionWithLockRetry calls deps.Writer.Action and retries when the error
-// indicates a VM lock (e.g. "VM is locked (backup)"). Returns a named-lock
-// error when the budget expires.
+// actionWithLockRetry reports the lock name if the retry budget expires.
 func actionWithLockRetry(ctx context.Context, deps BulkDeps, entity Entity, action string) (string, error) {
 	upid, err := invokeAction(ctx, deps.Writer, entity.Node, entity.VMID, action)
 	if err == nil {
@@ -289,7 +252,6 @@ func actionWithLockRetry(ctx context.Context, deps BulkDeps, entity Entity, acti
 		return "", err
 	}
 
-	// Retry with backoff until the lock clears or the budget expires.
 	deadline := time.NewTimer(MaxLockRetryWait)
 	defer deadline.Stop()
 
@@ -344,16 +306,8 @@ func extractLockName(err error) (string, bool) {
 	return msg[start : start+end], true
 }
 
-// Delete permanently removes a VM and its disks (no soft-delete, no undo).
-// Same Resolve() gate as Action - not a parallel ownership check.
-//
-// A running VM is rejected by the cluster writer with cluster.ErrVMRunning
-// (real Proxmox returns HTTP 500 "VM X is running - destroy failed"; the fake
-// mirrors it). When deps.Force is set, Delete force-stops the VM first and
-// retries the destroy until the stop takes effect (bounded by maxForceStopWait);
-// the stop is recorded as its own "stop" audit entry so the action trail shows
-// the force-stop that preceded the destroy. The HTTP handler only sets Force
-// after the user has confirmed the force-stop in the UI.
+// Delete permanently destroys a VM and its disks. A running VM requires Force,
+// which separately audits the stop and bounds the wait for it to take effect.
 func Delete(ctx context.Context, deps WriteDeps) error {
 	entity, err := Resolve(deps.Index, deps.Actor, deps.ClusterName, deps.VMID, deps.Store)
 	if err != nil {
@@ -464,13 +418,7 @@ func ClearDescription(ctx context.Context, deps WriteDeps) error {
 	return nil
 }
 
-// Patch updates a VM's name and/or description. At least one field must be
-// non-empty; name is validated as a hostname. The audit action is
-// "rename" when name changes, "edit_description" when only description changes.
-// The handler re-resolves from the refreshed projection to return the updated
-// Entity - Patch itself does not return it, keeping the domain layer free of
-// projection references.
-// Patch renames and/or updates the description of a VM through the Resolve gate.
+// Patch updates the name or description. A rename takes precedence in the audit trail.
 func Patch(ctx context.Context, deps WriteDeps, name, description string) error {
 	if name == "" && strings.TrimSpace(description) == "" {
 		return ErrEmptyPatch

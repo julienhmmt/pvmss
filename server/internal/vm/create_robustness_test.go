@@ -65,8 +65,6 @@ func policyWithStaticProjection(st *store.Store, projection *inventory.Projectio
 	return svc
 }
 
-//  - VMID collision retry -
-
 // TestCreate_VMIDCollisionRetry_SucceedsOnSecondAttempt - a CreateVM
 // that returns ErrVMIDTaken once then succeeds produces a single VM with a
 // different VMID than the first attempt, and no error reaches the client.
@@ -87,7 +85,6 @@ func TestCreate_VMIDCollisionRetry_SucceedsOnSecondAttempt(t *testing.T) {
 		t.Fatalf("no UPID returned")
 	}
 
-	// Exactly one VM should exist in the snapshot.
 	snap, err := fixture.fake.Snapshot(context.Background())
 	if err != nil {
 		t.Fatalf("Snapshot: %v", err)
@@ -132,8 +129,6 @@ func TestCreate_VMIDCollisionRetry_ExhaustsAfterThreeAttempts(t *testing.T) {
 	}
 }
 
-//  - (b): Rollback on failed task -
-
 // TestCreate_RollbackOnFailedCloneTask_PurgesHalfMadeVM - when the clone
 // task fails, the half-made VM is purged. The clone path always waits for the
 // task, so a task error triggers rollback regardless of cloud-init.
@@ -165,8 +160,6 @@ func TestCreate_RollbackOnFailedCloneTask_PurgesHalfMadeVM(t *testing.T) {
 	}
 }
 
-//  - (c): Name uniqueness by pool -
-
 // TestCreate_NameUniqueness_RejectsDuplicateInSamePool - a name already
 // used by a VM in the actor's pool is rejected with ErrNameTaken before any
 // VMID is consumed.
@@ -175,7 +168,6 @@ func TestCreate_RollbackOnFailedCloneTask_PurgesHalfMadeVM(t *testing.T) {
 func TestCreate_NameUniqueness_RejectsDuplicateInSamePool(t *testing.T) {
 	fixture := newCreateFixture(t)
 
-	// First, create a VM named "web-prod" in Alice's pool.
 	result, err := fixture.create(t, aliceIdentity(), detailedRequest())
 	if err != nil {
 		t.Fatalf("first Create: %v", err)
@@ -184,7 +176,6 @@ func TestCreate_NameUniqueness_RejectsDuplicateInSamePool(t *testing.T) {
 	// Build a projection that sees the first VM, so the name check finds it.
 	service := policyWithProjection(t, fixture)
 
-	// Now try to create another VM with the same name in Alice's pool.
 	req := detailedRequest()
 	req.Name = result.Name
 
@@ -193,7 +184,6 @@ func TestCreate_NameUniqueness_RejectsDuplicateInSamePool(t *testing.T) {
 		t.Fatalf("error = %v, want ErrNameTaken", err)
 	}
 
-	// No VMID should have been consumed for the rejected request.
 	if calls := cluster.FakeCalls(); len(calls) == 0 {
 		t.Fatalf("expected at least one call from the first create")
 	}
@@ -207,7 +197,6 @@ func TestCreate_NameUniqueness_RejectsDuplicateInSamePool(t *testing.T) {
 func TestCreate_NameUniqueness_AllowsSameNameInDifferentPool(t *testing.T) {
 	fixture := newCreateFixture(t)
 
-	// Create a VM named "web-prod" in Alice's pool.
 	aliceReq := detailedRequest()
 	aliceReq.Name = "web-prod"
 
@@ -219,7 +208,6 @@ func TestCreate_NameUniqueness_AllowsSameNameInDifferentPool(t *testing.T) {
 	// Build a projection that sees Alice's VM.
 	service := policyWithProjection(t, fixture)
 
-	// Bob tries the same name in his own pool - must succeed.
 	bobReq := detailedRequest()
 	bobReq.Name = "web-prod"
 

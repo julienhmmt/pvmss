@@ -326,10 +326,6 @@ func TestBulkAction_NonExistentClusterError(t *testing.T) {
 	}
 }
 
-// =============================================================================
-// Bulk refresh behavior
-// =============================================================================
-
 // countingRefresher is an IndexRefresher that counts Refresh calls.
 // Thread-safe via the embedded mutex.
 type countingRefresher struct {
@@ -395,7 +391,6 @@ func TestBulkAction_SingleCluster_OneRefresh(t *testing.T) {
 	refresher := &countingRefresher{}
 	refresherResolver := newCountingRefresherResolver()
 
-	// 10 targets on the same cluster.
 	targets := make([]vm.BulkTarget, 10)
 	for i := range targets {
 		targets[i] = vm.BulkTarget{Cluster: testClusterName, VMID: 101 + i}
@@ -410,7 +405,6 @@ func TestBulkAction_SingleCluster_OneRefresh(t *testing.T) {
 		Refresher:         refresher,
 	}, targets, "start")
 
-	// With RefresherResolver, the per-cluster refresher is used once.
 	if got := refresherResolver.callsFor(testClusterName); got != 1 {
 		t.Errorf("refresh calls for %q = %d, want 1", testClusterName, got)
 	}
@@ -439,7 +433,6 @@ func TestBulkAction_TwoClusters_OneRefreshPerCluster(t *testing.T) {
 	}}
 	refresherResolver := newCountingRefresherResolver()
 
-	// 5 targets on cluster-a, 5 on cluster-b.
 	targets := []vm.BulkTarget{
 		{Cluster: clusterA, VMID: 101},
 		{Cluster: clusterA, VMID: 102},
@@ -490,7 +483,6 @@ func TestBulkAction_FailedTarget_StillRefreshes(t *testing.T) {
 		Audit:             noopAudit{},
 	}, targets, "start")
 
-	// One target failed, one succeeded.
 	if results[0].Status != bulkStatusError {
 		t.Errorf("result[0] = %q, want error", results[0].Status)
 	}
@@ -499,7 +491,6 @@ func TestBulkAction_FailedTarget_StillRefreshes(t *testing.T) {
 		t.Errorf("result[1] = %q, want ok", results[1].Status)
 	}
 
-	// Refresh still happened once for the cluster.
 	if got := refresherResolver.callsFor(testClusterName); got != 1 {
 		t.Errorf("refresh calls = %d, want 1 (even with a failed target)", got)
 	}

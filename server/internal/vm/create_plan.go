@@ -142,12 +142,8 @@ func installNICModel(req CreateRequest) string {
 	return defaultNetworkModel
 }
 
-// planCreate runs the pre-allocation validation that follows the quota and
-// name reservation (reserveCreate): catalog, hardware ranges, gabarit,
-// resource resolution, node capacity, and live disk-space check.
+// All placement and capacity checks must precede VMID allocation.
 func planCreate(ctx context.Context, policyService *policy.Policy, deps CreateDeps, clusterName string, req CreateRequest, inherited inheritedDiskLayout) (createPlan, error) {
-	// TPM 2.0 requires UEFI - reject the impossible
-	// combination early, before any VMID or catalog work.
 	if err := checkUEFICompat(req); err != nil {
 		return createPlan{}, err
 	}
@@ -177,9 +173,6 @@ func planCreate(ctx context.Context, policyService *policy.Policy, deps CreateDe
 
 	totalGB := totalDiskSize(diskGB, extras) + inherited.additionalGB
 
-	// Fetch node capacities for placement scoring and storage
-	// free space from the projection for best-storage selection, then resolve
-	// and validate the placement (node/storage/NICs against the catalog).
 	node, storage, nics, err := resolvePlacement(ctx, placementRequest(req, sockets, cpuCores, memoryMB, totalGB), policyService, clusterName, resources, deps.Log)
 	if err != nil {
 		return createPlan{}, err
@@ -325,7 +318,6 @@ func checkLiveDiskSpace(ctx context.Context, freeSpace FreeSpaceChecker, node, s
 	return nil
 }
 
-// bytesPerGB is the conversion factor for disk-space checks.
 const bytesPerGB int64 = 1024 * 1024 * 1024
 
 // fetchNodeCapacities reads the capacity of each approved node from the policy
@@ -470,7 +462,6 @@ func resolveNode(req CreateRequest, resources catalog.Resources, capacities map[
 		}
 	}
 
-	// Hard filter: node must have at least one approved storage and bridge.
 	candidates = hostableNodes(resources, candidates)
 	if len(candidates) == 0 {
 		return "", fmt.Errorf("%w: no approved node with storage and bridge in catalog", ErrNotApproved)
@@ -709,8 +700,6 @@ func checkTechnicalRange(cpuCores, memoryMB, diskGB int) error {
 	return nil
 }
 
-// firstStorageOnNode returns the first approved storage attached to node, or "" when none is
-// (catalog queries are ordered, so this is deterministic).
 // bestStorageOnNode picks the approved storage with the most free space on
 // the selected node. Falls back to catalog order when
 // free-space data is unavailable (zero free bytes). Catalog order breaks ties

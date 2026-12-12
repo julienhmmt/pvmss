@@ -229,12 +229,10 @@ func bobIdentity() auth.Identity {
 	return auth.Identity{Username: cluster.FakeUserBob, Pool: cluster.FakePoolBob}
 }
 
-// mustPolicyService builds a policy service over the fixture's store.
 func mustPolicyService(st *store.Store) *policy.Policy {
 	return policy.New(st, nil)
 }
 
-// mustGabarit reads the cluster's gabarit, failing the test on error.
 func mustGabarit(t *testing.T, st *store.Store) policy.Gabarit {
 	t.Helper()
 
@@ -485,8 +483,6 @@ func TestCreate_AdminCannotCreate(t *testing.T) {
 	}
 }
 
-// TestCreate_PvmssTagAlwaysPresent
-//
 //nolint:paralleltest // serial: shared fake VM and database fixtures
 func TestCreate_PvmssTagAlwaysPresent(t *testing.T) {
 	fixture := newCreateFixture(t)
@@ -575,8 +571,6 @@ func TestCreate_AuditFailureDoesNotFailCreate(t *testing.T) {
 		t.Fatalf("unexpected result: %+v", result)
 	}
 }
-
-//  - Sockets and multi-NIC -
 
 // TestCreate_Sockets_PopulatesForm - sockets=2, cores=4 produces a VM with
 // Sockets=2, Cores=4, and CPUCores=8 (sockets*cores) in the fake dataset

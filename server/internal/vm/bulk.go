@@ -1,10 +1,4 @@
-// Package vm implements bulk VM actions. The one function of
-// substance here is BulkAction, a loop over the exported
-// Action. Later work either wires it to HTTP/frontend or proves,
-// by test, a property it already has. Nothing here re-implements
-// Resolve()'s tag or pool check, no step reads the Index directly, and no step
-// calls cluster.Client directly - every one of those is inside Action(),
-// called once per target, unmodified.
+// Package vm resolves ownership and orchestrates VM operations across clusters.
 package vm
 
 import (
@@ -25,10 +19,7 @@ const (
 	bulkStatusError    = "error"
 )
 
-// MaxBulkTargets is the upper bound on the number of targets a single bulk
-// request may carry. It reuses MaxListPageSize figure
-// rather than introducing an independent Configuration field. The handler references this
-// constant directly.
+// MaxBulkTargets bounds the work a single bulk request can dispatch.
 const MaxBulkTargets = 100
 
 // BulkTarget identifies one VM inside a bulk request. Cluster is the same
@@ -41,12 +32,7 @@ type BulkTarget struct {
 	VMID    int    `json:"vmid"`
 }
 
-// BulkTargetResult is one entry in a BulkActionResponse. Exactly one entry per
-// element of the request's Targets, in the same order. Message is present only
-// when Status is "error" - it carries whatever error Action() produced for
-// that target (ownership, not-found, or an invalid-state-transition failure
-// from the underlying cluster.Client call), verbatim, never re-worded into a
-// bulk-specific vocabulary.
+// BulkTargetResult reports one target's outcome, with a message only on error.
 type BulkTargetResult struct {
 	Cluster string `json:"cluster"`
 	VMID    int    `json:"vmid"`
@@ -60,17 +46,13 @@ type BulkTargetResult struct {
 	EjectedISO *EjectedISO `json:"ejectedIso,omitempty"`
 }
 
-// BulkActionRequest is the POST /api/v1/vms/bulk-action body. Action is one
-// value for the whole request - not per-target. Targets is 1 to MaxBulkTargets
-// inclusive; 0 or over the ceiling is rejected before any target is touched.
+// BulkActionRequest applies one action to between 1 and MaxBulkTargets VMs.
 type BulkActionRequest struct {
 	Action  string       `json:"action"`
 	Targets []BulkTarget `json:"targets"`
 }
 
-// BulkActionResponse is the 200 body. Results has exactly one entry per
-// element of the request's Targets, same order, never absent, never empty for
-// a request that passed the whole-request validations.
+// BulkActionResponse preserves target order, including duplicates and failures.
 type BulkActionResponse struct {
 	Results []BulkTargetResult `json:"results"`
 }
@@ -102,13 +84,7 @@ type ClusterRefresherResolver interface {
 	RefresherFor(cluster string) (IndexRefresher, error)
 }
 
-// BulkDeps groups the collaborators BulkAction (and the per-target Action it
-// loops over) need beyond the per-request arguments (ctx, targets, kind).
-// Bundling them keeps BulkAction's and Action's parameter counts under
-// go:S107's ceiling without losing any dependency. Resolver and
-// WriterResolver are used only by BulkAction, to vary the index and writer
-// per target; Action ignores them and uses Writer directly (its caller
-// already resolved the one clusterName it needs before constructing deps).
+// BulkDeps resolves the index and writer separately for each target's cluster.
 type BulkDeps struct {
 	Resolver          ClusterIndexResolver
 	WriterResolver    ClusterWriterResolver
@@ -133,24 +109,8 @@ type BulkDeps struct {
 	ISOGuardFor func(ctx context.Context, clusterName string) (*ISOGuard, error)
 }
 
-// BulkAction performs one power transition on every target in targets, in
-// array order, and returns one BulkTargetResult per target. It is pure
-// orchestration - no logic of its own beyond the loop. Each iteration calls
-// the existing, unmodified Action(), which alone performs Resolve()'s
-// tag/ownership check, the underlying cluster.Client call, store.RecordAction,
-// and the Index invalidation for target.Cluster - all exactly as they
-// already happen for a single-VM request.
-//
-// Action() returns nil → the result entry is {Cluster, VMID, Status: "ok"}.
-// Action() returns an error → the result entry is {Cluster, VMID, Status:
-// "error", Message: err.Error()} - the error's own message, not a re-derived
-// one. This function contains no switch over error kinds and no logic that
-// treats a 403 differently from a 502 for the purpose of building the result
-// entry.
-//
-// A target whose cluster has no ready Index produces an "error" entry whose
-// Message is the resolver's own error string - the batch never fails as a
-// whole.
+// BulkAction dispatches in request order through the single-VM ownership gate.
+// A failed target does not abort the rest of the batch.
 func BulkAction(
 	ctx context.Context,
 	deps BulkDeps,
@@ -175,18 +135,13 @@ func BulkAction(
 
 	results = settleBulkTasks(ctx, deps.TaskWait, results, pending)
 
-	// Refresh once per distinct affected cluster. Not once per
-	// target - that was N redundant cluster snapshots. Best-effort: a refresh
-	// failure is logged, not returned, so the batch result is unaffected.
+	// Refresh once per cluster. A refresh failure cannot undo dispatched actions.
 	refreshAfterBulk(ctx, deps, affectedClusters)
 
 	return results
 }
 
-// refreshAfterBulk refreshes the projection once per distinct cluster that
-// was targeted by the bulk action. Uses the per-cluster RefresherResolver
-// when available (multi-cluster), falling back to the single Refresher
-// (single-cluster mode). Best-effort - errors are swallowed.
+// refreshAfterBulk uses the shared refresher when no per-cluster resolver is configured.
 func refreshAfterBulk(ctx context.Context, deps BulkDeps, clusters map[string]struct{}) {
 	for clusterName := range clusters {
 		refresher := deps.Refresher

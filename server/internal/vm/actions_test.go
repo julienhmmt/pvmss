@@ -79,10 +79,6 @@ func actionsIndex(t *testing.T) *cluster.Fake {
 	return &cluster.Fake{}
 }
 
-// =============================================================================
-// IsValidAction
-// =============================================================================
-
 func TestIsValidAction(t *testing.T) {
 	t.Parallel()
 
@@ -98,10 +94,6 @@ func TestIsValidAction(t *testing.T) {
 		}
 	}
 }
-
-// =============================================================================
-// Action
-// =============================================================================
 
 //nolint:paralleltest // serial: shared fake VM fixture
 func TestAction_SuccessRecordsAuditAndRefreshes(t *testing.T) {
@@ -203,10 +195,6 @@ func TestAction_AuditErrorWrapped(t *testing.T) {
 		t.Errorf("err = %q, want it wrapped with \"record audit\"", err.Error())
 	}
 }
-
-// =============================================================================
-// Delete
-// =============================================================================
 
 //nolint:paralleltest // serial: shared fake VM fixture
 func TestDelete_SuccessRemovesVMAndRecordsAudit(t *testing.T) {
@@ -367,10 +355,6 @@ func TestDelete_ForceStopsRunningVMThenDeletes(t *testing.T) {
 		t.Errorf("audit rows missing delete entry for VM 100: %+v", rows)
 	}
 }
-
-// =============================================================================
-// Patch
-// =============================================================================
 
 //nolint:paralleltest // serial: shared fake VM fixture
 func TestPatch_EmptyPatchRejected(t *testing.T) {
@@ -533,10 +517,6 @@ func TestPatch_AuditErrorWrapped(t *testing.T) {
 	}
 }
 
-// =============================================================================
-// Shutdown escalation
-// =============================================================================
-
 // scriptedStatusReader returns a sequence of statuses on successive calls,
 // then repeats the last one. Thread-safe via the embedded mutex.
 type scriptedStatusReader struct {
@@ -666,10 +646,6 @@ func TestAction_ShutdownForce_SkipsShutdownGoesDirectlyToStop(t *testing.T) {
 	}
 }
 
-// =============================================================================
-// Idempotence
-// =============================================================================
-
 //nolint:paralleltest // serial: shared fake VM fixture
 func TestAction_Idempotence_TargetStateHolds_NoWriterCall(t *testing.T) {
 	cases := []struct {
@@ -747,10 +723,6 @@ func TestAction_Idempotence_RebootOnRunning_WriterCallStillHappens(t *testing.T)
 	}
 }
 
-// =============================================================================
-// Retry-on-lock
-// =============================================================================
-
 // lockErrorWriter returns a "VM is locked (backup)" error for the first N
 // Action calls, then delegates to the embedded Fake.
 type lockErrorWriter struct {
@@ -788,7 +760,6 @@ func TestAction_RetryOnLock_SucceedsAfterRetries(t *testing.T) {
 	fake := actionsIndex(t)
 	idx := buildResolveIndex(t)
 	st := bulkTestStore(t)
-	// Lock errors for the first 2 calls, success on the 3rd.
 	writer := &lockErrorWriter{Fake: *fake, successAfter: 2}
 
 	// VM 101 is stopped → start should eventually succeed.

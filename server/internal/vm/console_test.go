@@ -170,7 +170,6 @@ func TestConsoleTicketStore_ConsumeWithWrongKind_Fails(t *testing.T) {
 		t.Fatalf("VNC ticket consumed as terminal err = %v, want ErrInvalidTicket", err)
 	}
 
-	// The VNC ticket is NOT consumed by the wrong-kind attempt.
 	if _, err := store.Consume(KindVNC, vnc.Token, testConsoleUser, "default", 101, testConsoleOrigin); err != nil {
 		t.Fatalf("VNC ticket was consumed by wrong-kind attempt: %v", err)
 	}

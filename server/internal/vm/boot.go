@@ -16,7 +16,6 @@ import (
 // ISO mounted.
 var ErrCDROMNotMounted = errors.New("no iso mounted in cdrom drive")
 
-// Boot poll constants. Vars so tests can shorten them.
 var (
 	// BootPollInterval is the interval between live-status polls while waiting
 	// for the guest to start. A var so tests can shorten it.

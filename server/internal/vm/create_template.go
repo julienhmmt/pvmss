@@ -10,10 +10,7 @@ import (
 	"pvmss/server/internal/policy"
 )
 
-// createFromTemplate is the clone path: CloneVM from an approved
-// Proxmox template, wait for the clone task, then apply post-clone configuration
-// (hardware overrides, disk resize, cloud-init, start). The clone stays on the
-// template's node (cross-node clone is forbidden).
+// Template clones must stay on the source node.
 func createFromTemplate(ctx context.Context, policyService *policy.Policy, deps CreateDeps, clusterName string, actor auth.Identity, req CreateRequest) (CreateResult, error) {
 	tmpl, err := resolveTemplate(ctx, deps.Store, clusterName, req.TemplateID)
 	if err != nil {
@@ -87,10 +84,7 @@ func createFromTemplate(ctx context.Context, policyService *policy.Policy, deps 
 	cloneSpec.NewVMID = finalVMID
 	result := CreateResult{Cluster: clusterName, VMID: finalVMID, Name: req.Name, Node: tmpl.Node, UPID: upid}
 
-	// Wait for the clone task to finish before any post-clone
-	// configuration. The VM does not exist until the task completes.
-	// If the task fails, the half-made VM is purged
-	// (best-effort) so it does not consume the user's quota.
+	// Configuration requires a completed clone. Purge failed clones to release quota.
 	if waitErr := awaitCloneTask(ctx, deps.Creator, upid); waitErr != nil {
 		cleanupFailedClone(ctx, deps, actor, clusterName, finalVMID, tmpl.Node, waitErr)
 

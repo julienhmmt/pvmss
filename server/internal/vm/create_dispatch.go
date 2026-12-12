@@ -77,8 +77,6 @@ func rollbackFailedCreate(ctx context.Context, deps CreateDeps, actor auth.Ident
 	}
 
 	if err := deps.Writer.Delete(ctx, node, vmid); err != nil {
-		// Best-effort: log and move on. The original error is what the
-		// caller reports; a failed cleanup must not mask it.
 		deps.Log.ErrorContext(ctx, "rollback: failed to purge half-made vm", "component", "vm", "cluster", clusterName, "vmid", vmid, "node", node, "reason", reason, "error", err)
 
 		return
