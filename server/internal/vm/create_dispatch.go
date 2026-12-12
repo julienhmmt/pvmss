@@ -94,7 +94,7 @@ func rollbackFailedCreate(ctx context.Context, deps CreateDeps, actor auth.Ident
 // explicitly supplied hardware (so applyPostCloneConfig can skip the
 // post-clone UpdateHardware that would otherwise shrink the clone).
 func defaultTemplateHardware(req *CreateRequest) bool {
-	override := req.CPUCores != 0 || req.MemoryMB != 0
+	override := req.ProfileID != "" || req.CPUCores != 0 || req.MemoryMB != 0
 	if req.CPUCores == 0 {
 		req.CPUCores = MinCPUCores
 	}
@@ -290,7 +290,7 @@ func applyCloneExtraDisks(ctx context.Context, cfg postCloneConfig, result *Crea
 }
 
 // applyCloneHardware applies hardware overrides when the caller explicitly
-// supplied CPU/memory, and always stamps the mandatory pvmss tag.
+// supplied a profile or CPU/memory, and always stamps the mandatory pvmss tag.
 // In simple template mode (no hardware override), SetTags is used so the
 // clone inherits the template's hardware unchanged - UpdateHardware would
 // shrink it to the plan's minimums (1 vCPU / 128 MB).

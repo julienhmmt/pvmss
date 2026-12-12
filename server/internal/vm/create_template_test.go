@@ -159,6 +159,35 @@ func TestCreate_TemplateClone_ProfileDiskBelowTemplateStillRejected(t *testing.T
 	}
 }
 
+//nolint:paralleltest // serial: shared fake VM and database fixtures
+func TestCreate_TemplateClone_ProfileAppliesHardware(t *testing.T) {
+	fixture := newCreateFixture(t)
+	profile := store.ProfileValues{Label: "Dual socket", Sockets: 2, CPUCores: 2, MemoryMB: 6144, DiskGB: 20, Bus: "scsi"}
+	if err := fixture.store.InsertProfile(t.Context(), testClusterName, "dual", profile); err != nil {
+		t.Fatalf("InsertProfile: %v", err)
+	}
+
+	req := vm.CreateRequest{Cluster: testClusterName, Name: "profile-clone", TemplateID: 9000, ProfileID: "dual"}
+	result, err := fixture.create(t, aliceIdentity(), req)
+	if err != nil {
+		t.Fatalf("Create: %v", err)
+	}
+
+	snap, err := fixture.fake.Snapshot(t.Context())
+	if err != nil {
+		t.Fatalf("Snapshot: %v", err)
+	}
+	idx := slices.IndexFunc(snap.VMs, func(v cluster.VM) bool { return v.VMID == result.VMID })
+	if idx < 0 {
+		t.Fatalf("cloned VM %d not in snapshot", result.VMID)
+	}
+
+	clone := snap.VMs[idx]
+	if clone.Sockets != 2 || clone.Cores != 2 || clone.MemoryTotal != 6144<<20 {
+		t.Errorf("clone has %d sockets, %d cores per socket, %d MiB RAM, want 2, 2, 6144", clone.Sockets, clone.Cores, clone.MemoryTotal>>20)
+	}
+}
+
 // TestCreate_TemplateClone_OverridesNodeToTemplateNode
 // a forged request that names a different node is overridden - the clone
 // stays on the template's node.
