@@ -1,13 +1,5 @@
-// Package checklist mechanically generates the parity checklist by
-//
-//	walking the fiche directories under.claude/v0.4/{auth,vm,admin,plateforme}/
-//
-// and cross-referencing each fiche ID against the table.
-//
-// The tool reads no database and has no dependency on tranche completion -
-// it only reads fiche filenames and the hardcoded mapping. Its
-// conclusions about legacy removal readiness are only valid once every
-// tranche it names is actually merged.
+// Package checklist generates the parity checklist from fiche filenames and
+// the hardcoded tranche mapping.
 //
 //nolint:goconst // tranche labels and gap/deliberate strings are data, not constants
 package checklist
@@ -204,8 +196,6 @@ func Generate(w io.Writer, repoRoot string) error {
 	return err
 }
 
-// walkFiches walks the four fiche subdirectories and returns entries
-// cross-referenced against the table.
 func walkFiches(repoRoot string) ([]FicheEntry, error) {
 	baseDir := filepath.Join(repoRoot, ".claude", "v0.4")
 
@@ -278,8 +268,6 @@ func collectFicheEntries(dirPath string, _ ficheDir) ([]FicheEntry, error) {
 	return entries, nil
 }
 
-// labelFromFilename extracts a human-readable label from a fiche filename
-// by stripping the ID prefix and file extension, replacing hyphens with spaces.
 func labelFromFilename(filename string) string {
 	base := strings.TrimSuffix(filename, ".md")
 	if idx := strings.Index(base, "-"); idx >= 0 {
@@ -289,7 +277,6 @@ func labelFromFilename(filename string) string {
 	return strings.ReplaceAll(base, "-", " ")
 }
 
-// ficheDirForID returns the display name of the directory a fiche belongs to.
 func ficheDirForID(id string) string {
 	if len(id) == 0 {
 		return ""

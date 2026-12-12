@@ -30,8 +30,6 @@ func newPolicyServiceWithProjectionOnly(t *testing.T, projection *inventory.Proj
 	return policyWithStaticProjection(st, projection, nil)
 }
 
-// --- SetPolicy ---
-
 func TestSetPolicy_ValidGabaritAndQuota_PersistsAllFields(t *testing.T) {
 	t.Parallel()
 
@@ -127,8 +125,6 @@ func TestSetPolicy_InvalidQuota_ReturnsErrInvalidPolicy(t *testing.T) {
 		t.Fatalf("error = %v, want ErrInvalidPolicy", err)
 	}
 }
-
-// --- SetNodeCapacity ---
 
 func TestSetNodeCapacity_InvalidCapacity_ReturnsErrInvalidPolicy(t *testing.T) {
 	t.Parallel()
@@ -268,8 +264,6 @@ func TestSetNodeCapacity_ZeroCapacityAlwaysAccepted(t *testing.T) {
 	}
 }
 
-// --- discoveredNode via client snapshot error ---
-
 func TestSetNodeCapacity_ClientSnapshotError_ReturnsWrappedError(t *testing.T) {
 	t.Parallel()
 
@@ -281,8 +275,6 @@ func TestSetNodeCapacity_ClientSnapshotError_ReturnsWrappedError(t *testing.T) {
 		t.Fatal("expected error from failing snapshot client, got nil")
 	}
 }
-
-// --- discoveredNode via projection (no client) ---
 
 func TestSetNodeCapacity_ProjectionOnly_FindsNode(t *testing.T) {
 	t.Parallel()
@@ -314,8 +306,6 @@ func TestSetNodeCapacity_ProjectionOnly_UnknownNodeReturnsErrNotFound(t *testing
 	}
 }
 
-// --- discoveredNode with nil client and nil projection ---
-
 func TestSetNodeCapacity_NoClientNoProjection_ReturnsErrNotFound(t *testing.T) {
 	t.Parallel()
 
@@ -327,8 +317,6 @@ func TestSetNodeCapacity_NoClientNoProjection_ReturnsErrNotFound(t *testing.T) {
 		t.Fatalf("error = %v, want cluster.ErrNotFound", err)
 	}
 }
-
-// --- Error type Error() methods ---
 
 func TestBelowCurrentUsageError_Error_VCPUsDimension(t *testing.T) {
 	t.Parallel()

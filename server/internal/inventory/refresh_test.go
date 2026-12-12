@@ -24,7 +24,6 @@ func TestRefresh_OutsideGuardSucceeds(t *testing.T) {
 	projection := inventory.NewProjection()
 	worker := inventory.NewWorker(client, projection, time.Hour, testLogger())
 
-	// Populate the projection first.
 	_, _ = worker.Refresh(context.Background())
 	callsBefore := client.calls.Load()
 
@@ -56,7 +55,6 @@ func TestRefresh_InsideGuardRefusedWithZeroCalls(t *testing.T) {
 	projection := inventory.NewProjection()
 	worker := inventory.NewWorker(client, projection, time.Hour, testLogger())
 
-	// Populate the projection.
 	_, _ = worker.Refresh(context.Background())
 	callsBefore := client.calls.Load()
 
@@ -145,11 +143,9 @@ func TestRefresh_FailingClientReturnsUnreachable(t *testing.T) {
 	projection := inventory.NewProjection()
 	worker := inventory.NewWorker(client, projection, time.Hour, testLogger())
 
-	// Populate.
 	_, _ = worker.Refresh(context.Background())
 	before := projection.Load()
 
-	// Make the client fail.
 	client.err = cluster.ErrUnreachable
 	refresher := inventory.NewRefresher(worker, 1*time.Millisecond)
 	time.Sleep(2 * time.Millisecond)

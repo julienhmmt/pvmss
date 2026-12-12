@@ -1,8 +1,5 @@
-// Package adoption detects cluster-side leftovers from a previous PVMSS
-// instance (pvmss-* pools unknown to managed_pools, pvmss-tagged VMs, tags
-// absent from catalog_tags) and re-registers the ones an administrator
-// selects. It only writes PVMSS-side rows: the VMs, pools and tags themselves
-// already exist on the Proxmox cluster.
+// Package adoption registers selected pools, VMs and tags left by a previous
+// instance in the local database without modifying Proxmox.
 package adoption
 
 import "pvmss/server/internal/cluster"

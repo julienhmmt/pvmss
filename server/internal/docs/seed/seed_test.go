@@ -93,8 +93,6 @@ func TestSeedDocumentationPages_Idempotent(t *testing.T) {
 	}
 }
 
-// assertRecoveredBilingual checks that the reintegrated v0.3 guides are present
-// in both languages with the correct audience and a non-trivial body.
 func assertRecoveredBilingual(t *testing.T, st *store.Store) {
 	t.Helper()
 
@@ -134,8 +132,6 @@ func assertRecoveredBilingual(t *testing.T, st *store.Store) {
 	}
 }
 
-// assertBuiltInAdminBilingual checks that the built-in admin overview page is
-// seeded in both English and French.
 func assertBuiltInAdminBilingual(t *testing.T, st *store.Store) {
 	t.Helper()
 
@@ -155,7 +151,6 @@ func assertBuiltInAdminBilingual(t *testing.T, st *store.Store) {
 	}
 }
 
-// storeRow reads one row via the store (helper to avoid pulling catalog here).
 func storeRow(st *store.Store, id, lang string) (store.DocumentationPageRow, error) {
 	return st.GetDocumentationPage(context.Background(), id, lang)
 }

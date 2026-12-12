@@ -79,7 +79,6 @@ func TestEnsureForSSO_NeverGrantsOnExistingPool(t *testing.T) {
 
 	cluster.ClearFakeCalls()
 
-	// Same user again while its hash pool exists (e.g. its ACL was removed).
 	if _, err := pools.EnsureForSSO(ctx, client, nil, "default", "a-b@zitadel"); !errors.Is(err, pools.ErrAlreadyExists) {
 		t.Fatalf("err = %v, want ErrAlreadyExists for taken %q", err, second)
 	}

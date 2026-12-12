@@ -191,7 +191,6 @@ func SetTagColor(ctx context.Context, st *store.Store, cluster, name, color stri
 		return TagWithCount{}, err
 	}
 
-	// Read back to return the full row.
 	tags, err := st.CatalogTags(ctx, cluster)
 	if err != nil {
 		return TagWithCount{}, err

@@ -104,7 +104,7 @@ func TestMapNodeLimits_PreSchemaV2_ZeroValues(t *testing.T) {
 	t.Parallel()
 
 	legacyDB := openLegacyDB(t)
-	// Seed a node_limits row with NULL for the schemaV2 columns
+
 	ctx := context.Background()
 	if _, err := legacyDB.ExecContext(ctx,
 		`INSERT INTO node_limits (node_name, max_vms) VALUES (?, ?)`,

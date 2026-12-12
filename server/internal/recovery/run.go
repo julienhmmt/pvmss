@@ -12,30 +12,16 @@ import (
 // RunOptions configures a recovery run.
 type RunOptions struct {
 	ClusterName     string
-	ProxmoxCreds    ProxmoxCreds // from flags, may be zero-valued
-	SessionSecret   string       // for token encryption (SESSION_SECRET)
+	ProxmoxCreds    ProxmoxCreds
+	SessionSecret   string // Must match the server key so it can decrypt the migrated token.
 	DryRun          bool
-	Environ         Environ             // defaults to os.Getenv if nil
-	StorageResolver StorageNodeResolver // nil = skip storage expansion
+	Environ         Environ             // defaults to os.Getenv when nil
+	StorageResolver StorageNodeResolver // nil skips live storage expansion
 }
 
-// Run executes the full recovery sequence:
-//
-// 1. Map cluster from env/flags → upsert clusters row
-// 2. Map enabled_nodes → upsert catalog_nodes
-// 3. Map enabled_storages → expand nodes → upsert catalog_storages
-// 4. Map enabled_vmbrs → upsert catalog_bridges
-// 5. Map enabled_isos → split volids → upsert catalog_isos
-// 6. Map vm_profiles → parse JSON → upsert catalog_profiles
-// 7. Map tags → assign colors → upsert catalog_tags
-// 8. Map vm_limits → upsert vm_limits (4 fields only)
-// 9. Map node_limits → upsert node_limits
-//
-// Every step is per-row error tolerant: a single malformed row is skipped
-// and named in the summary, never aborting the whole run. A database error
-// aborts and rolls back every write: the run is one transaction. The only step that touches live
-// Proxmox is step 3's
-// storage-node expansion.
+// Run migrates settings in one transaction. Malformed rows are reported and
+// skipped, while database errors roll back the run. Only storage expansion
+// contacts Proxmox.
 func Run(ctx context.Context, legacyDB, v04DB *sql.DB, opts RunOptions) (Summary, error) {
 	tx, err := v04DB.BeginTx(ctx, nil)
 	if err != nil {
@@ -141,7 +127,6 @@ func runFull(ctx context.Context, legacyDB *sql.DB, v04DB dbtx, opts RunOptions,
 	return sum, nil
 }
 
-// stepNodes maps enabled_nodes → catalog_nodes.
 func stepNodes(ctx context.Context, legacyDB *sql.DB, v04DB dbtx, opts RunOptions, sum *Summary) error {
 	nodeRows, err := mapNodes(ctx, legacyDB)
 	if err != nil {
@@ -162,8 +147,6 @@ func stepNodes(ctx context.Context, legacyDB *sql.DB, v04DB dbtx, opts RunOption
 	return nil
 }
 
-// stepStorages maps enabled_storages → catalog_storages with live node
-// expansion. Skips are recorded but never abort the run.
 func stepStorages(ctx context.Context, legacyDB *sql.DB, v04DB dbtx, opts RunOptions, sum *Summary) error {
 	storageRows, storageSkips, err := mapStorages(ctx, legacyDB, opts.ClusterName, opts.StorageResolver)
 	if err != nil {
@@ -191,7 +174,6 @@ func stepStorages(ctx context.Context, legacyDB *sql.DB, v04DB dbtx, opts RunOpt
 	return nil
 }
 
-// stepBridges maps enabled_vmbrs → catalog_bridges.
 func stepBridges(ctx context.Context, legacyDB *sql.DB, v04DB dbtx, opts RunOptions, sum *Summary) error {
 	bridgeRows, err := mapBridges(ctx, legacyDB)
 	if err != nil {
@@ -272,7 +254,6 @@ func stepProfiles(ctx context.Context, legacyDB *sql.DB, v04DB dbtx, opts RunOpt
 	return nil
 }
 
-// stepTags maps tags → catalog_tags with the default palette.
 func stepTags(ctx context.Context, legacyDB *sql.DB, v04DB dbtx, opts RunOptions, sum *Summary) error {
 	tagRows, err := MapTags(ctx, legacyDB)
 	if err != nil {
@@ -293,7 +274,6 @@ func stepTags(ctx context.Context, legacyDB *sql.DB, v04DB dbtx, opts RunOptions
 	return nil
 }
 
-// stepVMLimits maps vm_limits → vm_limits (4 fields only).
 func stepVMLimits(ctx context.Context, legacyDB *sql.DB, v04DB dbtx, opts RunOptions, sum *Summary) error {
 	vmLimits, err := mapVMLimits(ctx, legacyDB)
 	if err != nil {
@@ -314,7 +294,6 @@ func stepVMLimits(ctx context.Context, legacyDB *sql.DB, v04DB dbtx, opts RunOpt
 	return nil
 }
 
-// stepNodeLimits maps node_limits → node_limits.
 func stepNodeLimits(ctx context.Context, legacyDB *sql.DB, v04DB dbtx, opts RunOptions, sum *Summary) error {
 	nodeLimitRows, err := mapNodeLimits(ctx, legacyDB)
 	if err != nil {

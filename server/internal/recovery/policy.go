@@ -78,8 +78,6 @@ func mapNodeLimits(ctx context.Context, legacyDB *sql.DB) ([]NodeLimitsRow, erro
 // This is the literal implementation of the three no-source fields
 // are never written by this function.
 func upsertVMLimits(ctx context.Context, v04DB dbtx, cluster string, row VMLimitsRow) error {
-	// Insert with the defaults for the three no-source fields; an existing
-	// row keeps them and gets only the four copied fields.
 	_, err := v04DB.ExecContext(ctx, `
 		INSERT INTO vm_limits (
 			cluster, max_sockets, max_cores, max_memory_mb,

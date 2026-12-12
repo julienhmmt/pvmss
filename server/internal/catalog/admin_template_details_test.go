@@ -15,7 +15,6 @@ const (
 	detailsVMIDNoPool = 9203
 )
 
-// detailsTemplate is a discovered template carrying every admin-facing field.
 func detailsTemplate(vmid int, storage string) cluster.TemplateVM {
 	return cluster.TemplateVM{
 		VMID: vmid, Node: node01, Name: "tmpl", DiskStorage: storage, DiskSizeGB: 8, DiskBus: testProfileBus,

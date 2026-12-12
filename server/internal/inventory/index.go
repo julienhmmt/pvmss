@@ -1,7 +1,5 @@
-// Package inventory owns the in-memory projection of cluster data - a
-// periodically refreshed index built from a cluster.Snapshot, indexed for
-// the lookups later work needs (by VM ID, by pool, by node). The index
-// is never persisted (it is a cache, never a source of truth).
+// Package inventory caches cluster snapshots in memory for VM, pool and node
+// lookups. The cache is never authoritative.
 //
 //nolint:wsl_v5 // index construction keeps copy and index stages adjacent
 package inventory

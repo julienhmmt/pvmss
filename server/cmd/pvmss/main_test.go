@@ -254,8 +254,6 @@ func TestRun_DatabaseOpenFails_Returns1(t *testing.T) {
 	}
 }
 
-// webFixture writes the minimal SPA index the server requires in
-// PVMSS_WEB_DIR.
 func webFixture(t *testing.T, dir string) string {
 	t.Helper()
 
@@ -271,7 +269,6 @@ func webFixture(t *testing.T, dir string) string {
 	return webDir
 }
 
-// assertCleanShutdown SIGTERMs the process and wants run() to return 0.
 func assertCleanShutdown(t *testing.T, done chan int) {
 	t.Helper()
 
@@ -329,8 +326,6 @@ func TestRun(t *testing.T) {
 	assertCleanShutdown(t, done)
 }
 
-// awaitFreshSetupStatus polls /api/v1/setup until the freshly booted server
-// answers, and wants it to still need both an administrator and a cluster.
 func awaitFreshSetupStatus(t *testing.T, base string) {
 	t.Helper()
 
@@ -369,7 +364,6 @@ func awaitFreshSetupStatus(t *testing.T, base string) {
 	}
 }
 
-// createSetupOwner runs the wizard's admin-creation step.
 func createSetupOwner(t *testing.T, base string) {
 	t.Helper()
 
@@ -384,8 +378,6 @@ func createSetupOwner(t *testing.T, base string) {
 	}
 }
 
-// loginSetupOwner signs the fresh owner in and returns the session's Cookie
-// header value plus its CSRF token.
 func loginSetupOwner(t *testing.T, base string) (string, string) {
 	t.Helper()
 
@@ -421,8 +413,6 @@ func loginSetupOwner(t *testing.T, base string) (string, string) {
 	return sessionCookies.String(), csrfToken
 }
 
-// createFirstCluster registers the wizard's first cluster - the write that
-// flips the server out of setup mode.
 func createFirstCluster(t *testing.T, base, sessionCookies, csrfToken string) {
 	t.Helper()
 
@@ -448,8 +438,6 @@ func createFirstCluster(t *testing.T, base, sessionCookies, csrfToken string) {
 	}
 }
 
-// awaitRouterSwap polls an admin route the setup router does not mount: a 200
-// proves the full router replaced it.
 func awaitRouterSwap(t *testing.T, base, sessionCookies string) {
 	t.Helper()
 
@@ -503,8 +491,6 @@ func TestRun_SetupMode(t *testing.T) {
 	assertCleanShutdown(t, done)
 }
 
-// openTestStore opens a store in a temp dir with the fake cluster source so
-// ensureSeedClusters populates the demo cluster rows.
 func openTestStore(t *testing.T) *store.Store {
 	t.Helper()
 	dir := t.TempDir()
@@ -552,7 +538,6 @@ func TestDiscoverClusterDisplayNames_PopulatesEmptyRows(t *testing.T) {
 		t.Fatalf("NewRegistryWithFactory: %v", err)
 	}
 
-	// Wipe display names so discovery has work to do.
 	for _, row := range rows {
 		if err := st.SetClusterDisplayName(ctx, row.Name, ""); err != nil {
 			t.Fatalf("clear DisplayName %q: %v", row.Name, err)
@@ -564,7 +549,7 @@ func TestDiscoverClusterDisplayNames_PopulatesEmptyRows(t *testing.T) {
 		t.Fatalf("ListClusters after clear: %v", err)
 	}
 
-	_ = clearedRows // kept for clarity: discovery now reads rows internally
+	_ = clearedRows
 
 	discoverClusterDisplayNames(ctx, registry, st, slog.Default())
 
@@ -593,8 +578,6 @@ func TestDiscoverClusterDisplayNames_SkipsFake(t *testing.T) {
 		t.Fatalf("ListClusters: %v", err)
 	}
 
-	// Wipe seeded display names to simulate a database created before the seed
-	// fix - discovery must not fill the fake rows with their internal names.
 	for _, row := range rows {
 		if err := st.SetClusterDisplayName(ctx, row.Name, ""); err != nil {
 			t.Fatalf("clear DisplayName %q: %v", row.Name, err)

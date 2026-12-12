@@ -1,10 +1,5 @@
-// Package telemetry wires OpenTelemetry tracing and log correlation.
-//
-// Tracing is opt-in through the standard OTEL_* environment: without an OTLP
-// endpoint (or with OTEL_SDK_DISABLED=true) nothing is exported, no goroutine
-// starts and the global tracer stays the no-op default. The SDK reads the
-// OTEL_* variables itself; this package never parses or logs them, because
-// OTEL_EXPORTER_OTLP_HEADERS may hold credentials.
+// Package telemetry configures OpenTelemetry traces, metrics and log correlation.
+// Leave OTLP headers to the SDK because they may contain credentials.
 package telemetry
 
 import (

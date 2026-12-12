@@ -88,27 +88,22 @@ func sweepOrphans[Key comparable, A any](
 	return nil
 }
 
-// nodeOrphanRow flattens a stored node approval row for sweepOrphans.
 func nodeOrphanRow(row store.CatalogNodeEnabled) orphanRow[string] {
 	return orphanRow[string]{key: row.Name, enabled: row.Enabled}
 }
 
-// storageOrphanRow flattens a stored storage approval row for sweepOrphans.
 func storageOrphanRow(row store.CatalogStorageEnabled) orphanRow[nameNodeKey] {
 	return orphanRow[nameNodeKey]{key: nameNodeKey{Name: row.Name, Node: row.Node}, enabled: row.Enabled}
 }
 
-// bridgeOrphanRow flattens a stored bridge approval row for sweepOrphans.
 func bridgeOrphanRow(row store.CatalogBridgeEnabled) orphanRow[nameNodeKey] {
 	return orphanRow[nameNodeKey]{key: nameNodeKey{Name: row.Name, Node: row.Node}, enabled: row.Enabled}
 }
 
-// isoOrphanRow flattens a stored ISO approval row for sweepOrphans.
 func isoOrphanRow(row store.CatalogISOEnabled) orphanRow[fileKey] {
 	return orphanRow[fileKey]{key: fileKey{Node: row.Node, Storage: row.Storage, File: row.File}, enabled: row.Enabled}
 }
 
-// removeNodeOrphan deletes an enabled orphan node approval row.
 func removeNodeOrphan(ctx context.Context, st *store.Store, clusterName string, row orphanRow[string]) error {
 	if err := st.DeleteNode(ctx, clusterName, row.key); err != nil {
 		return fmt.Errorf("auto-remove orphan node %q: %w", row.key, err)
@@ -117,7 +112,6 @@ func removeNodeOrphan(ctx context.Context, st *store.Store, clusterName string, 
 	return nil
 }
 
-// removeStorageOrphan deletes an enabled orphan storage approval row.
 func removeStorageOrphan(ctx context.Context, st *store.Store, clusterName string, row orphanRow[nameNodeKey]) error {
 	if err := st.DeleteStorage(ctx, clusterName, row.key.Name, row.key.Node); err != nil {
 		return fmt.Errorf("auto-remove orphan storage %q on %q: %w", row.key.Name, row.key.Node, err)
@@ -126,7 +120,6 @@ func removeStorageOrphan(ctx context.Context, st *store.Store, clusterName strin
 	return nil
 }
 
-// removeBridgeOrphan deletes an enabled orphan bridge approval row.
 func removeBridgeOrphan(ctx context.Context, st *store.Store, clusterName string, row orphanRow[nameNodeKey]) error {
 	if err := st.DeleteBridge(ctx, clusterName, row.key.Node, row.key.Name); err != nil {
 		return fmt.Errorf("auto-remove orphan bridge %q on %q: %w", row.key.Name, row.key.Node, err)
@@ -135,7 +128,6 @@ func removeBridgeOrphan(ctx context.Context, st *store.Store, clusterName string
 	return nil
 }
 
-// removeISOOrphan deletes an enabled orphan ISO approval row.
 func removeISOOrphan(ctx context.Context, st *store.Store, clusterName string, row orphanRow[fileKey]) error {
 	if err := st.DeleteISO(ctx, clusterName, row.key.Node, row.key.Storage, row.key.File); err != nil {
 		return fmt.Errorf("auto-remove orphan iso %q on %q: %w", row.key.File, row.key.Node, err)
@@ -144,19 +136,14 @@ func removeISOOrphan(ctx context.Context, st *store.Store, clusterName string, r
 	return nil
 }
 
-// missingNodeApproval builds the Missing=true view of a disabled orphan node.
 func missingNodeApproval(row orphanRow[string]) NodeApproval {
 	return NodeApproval{Name: row.key, Missing: true}
 }
 
-// missingStorageApproval builds the Missing=true view of a disabled orphan
-// storage.
 func missingStorageApproval(row orphanRow[nameNodeKey]) StorageApproval {
 	return StorageApproval{Name: row.key.Name, Node: row.key.Node, Missing: true}
 }
 
-// missingBridgeApproval builds the Missing=true view of a disabled orphan
-// bridge.
 func missingBridgeApproval(row orphanRow[nameNodeKey]) BridgeApproval {
 	return BridgeApproval{Name: row.key.Name, Node: row.key.Node, Missing: true}
 }
@@ -175,7 +162,6 @@ func (f fileEntry) key() fileKey {
 	return fileKey{Node: f.Node, Storage: f.Storage, File: f.File}
 }
 
-// isoFileEntries normalizes discovered ISOs for adminListFiles.
 func isoFileEntries(discovered []cluster.ISOImage) []fileEntry {
 	out := make([]fileEntry, 0, len(discovered))
 	for _, iso := range discovered {
@@ -185,7 +171,6 @@ func isoFileEntries(discovered []cluster.ISOImage) []fileEntry {
 	return out
 }
 
-// isoApprovalView builds the approval view of one discovered ISO.
 func isoApprovalView(file fileEntry, enabled bool) ISOApproval {
 	return ISOApproval{
 		Storage: file.Storage, Node: file.Node, File: file.File,
@@ -193,7 +178,6 @@ func isoApprovalView(file fileEntry, enabled bool) ISOApproval {
 	}
 }
 
-// missingISOApproval builds the Missing=true view of a disabled orphan ISO.
 func missingISOApproval(row orphanRow[fileKey]) ISOApproval {
 	return ISOApproval{Storage: row.key.Storage, Node: row.key.Node, File: row.key.File, Missing: true}
 }

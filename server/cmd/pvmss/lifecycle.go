@@ -152,7 +152,6 @@ func inventoryStats(reg *inventory.Registry) func() []telemetry.ClusterStat {
 // net/http/pprof refuses a duration longer than the server's WriteTimeout.
 const pprofWriteTimeout = 2 * time.Minute
 
-// registerPprof mounts the net/http/pprof handlers on mux (not the default mux).
 func registerPprof(mux *http.ServeMux) {
 	mux.HandleFunc("GET /debug/pprof/", pprof.Index)
 	mux.HandleFunc("GET /debug/pprof/cmdline", pprof.Cmdline)

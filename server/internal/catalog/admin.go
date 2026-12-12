@@ -139,7 +139,6 @@ func AdminListNodes(ctx context.Context, st *store.Store, client cluster.Client,
 		discoveredByName[node.Name] = true
 	}
 
-	// Count VMs per node from the snapshot.
 	vmCountByNode := make(map[string]int)
 	for _, vm := range snap.VMs {
 		vmCountByNode[vm.Node]++

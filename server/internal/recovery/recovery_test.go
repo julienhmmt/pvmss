@@ -1,7 +1,4 @@
-// recovery_test.go is the CLI-level integration test: it builds
-// cmd/pvmss-recover and cmd/pvmss-checklist as real binaries and drives
-// them as subprocesses against fixtures, asserting exit codes and
-// database contents.
+// Package recovery_test exercises the recovery and checklist CLIs end to end.
 package recovery_test
 
 import (
@@ -15,8 +12,6 @@ import (
 	"testing"
 )
 
-// buildRecoveryBinary compiles a server/cmd/<name> binary into a temp dir
-// and returns its path.
 func buildRecoveryBinary(ctx context.Context, t *testing.T, repoRoot, cmdName string) string {
 	t.Helper()
 
@@ -35,8 +30,6 @@ func buildRecoveryBinary(ctx context.Context, t *testing.T, repoRoot, cmdName st
 	return bin
 }
 
-// exitCodeOf extracts the process exit code from exec.Command.Run's error,
-// failing the test if the command could not even start.
 func exitCodeOf(t *testing.T, err error) int {
 	t.Helper()
 
@@ -79,10 +72,8 @@ func TestRecoveryCLI_EndToEnd(t *testing.T) {
 	recoverBin := buildRecoveryBinary(ctx, t, repoRoot, "pvmss-recover")
 	checklistBin := buildRecoveryBinary(ctx, t, repoRoot, "pvmss-checklist")
 
-	//  - pvmss-checklist: SUMMARY must match exactly (quickstart Step 1) -
 	runChecklistGolden(ctx, t, checklistBin, testfixture.ChecklistFiches(t))
 
-	//  - pvmss-recover: seed a legacy fixture, run against a migrated v0.4 db -
 	legacyPath := openAndSeedLegacyDB(ctx, t)
 	v04Path := openAndMigrateV04DB(t)
 
@@ -90,10 +81,6 @@ func TestRecoveryCLI_EndToEnd(t *testing.T) {
 	assertRecoverEdgeCases(ctx, t, recoverBin, legacyPath, v04Path)
 }
 
-// openAndSeedLegacyDB creates a file-backed legacy fixture database, applies the
-// legacy schema, seeds it with the default dataset, and returns its path.
-// Extracted from TestRecoveryCLI_EndToEnd to keep that test's Cognitive
-// Complexity under the go:S3776 threshold.
 func openAndSeedLegacyDB(ctx context.Context, t *testing.T) string {
 	t.Helper()
 
@@ -117,8 +104,6 @@ func openAndSeedLegacyDB(ctx context.Context, t *testing.T) string {
 	return path
 }
 
-// openAndMigrateV04DB creates a file-backed v0.4 fixture database, runs the
-// v0.4 migrations, and returns its path.
 func openAndMigrateV04DB(t *testing.T) string {
 	t.Helper()
 
@@ -140,9 +125,6 @@ func openAndMigrateV04DB(t *testing.T) string {
 	return path
 }
 
-// runChecklistGolden runs pvmss-checklist and asserts the golden
-// summary: "58 fiches found" and the exact SUMMARY
-// line "53 closed, 5 open (3 real gaps, 2 deliberate design decisions)".
 func runChecklistGolden(ctx context.Context, t *testing.T, bin, repoRoot string) {
 	t.Helper()
 
@@ -160,8 +142,6 @@ func runChecklistGolden(ctx context.Context, t *testing.T, bin, repoRoot string)
 	}
 }
 
-// runRecoverCmd runs pvmss-recover against the given fixture paths and
-// returns its combined output and exit code.
 func runRecoverCmd(ctx context.Context, t *testing.T, bin, legacyPath, v04Path string) (string, int) {
 	t.Helper()
 
@@ -177,9 +157,6 @@ func runRecoverCmd(ctx context.Context, t *testing.T, bin, legacyPath, v04Path s
 	return string(out), exitCodeOf(t, err)
 }
 
-// runRecoverGolden runs pvmss-recover once and asserts the happy path
-// exit 0, a SUMMARY line, and the recovered
-// database contents match defaultSeed()'s known values.
 func runRecoverGolden(ctx context.Context, t *testing.T, bin, legacyPath, v04Path string) {
 	t.Helper()
 
@@ -192,7 +169,6 @@ func runRecoverGolden(ctx context.Context, t *testing.T, bin, legacyPath, v04Pat
 		t.Errorf("pvmss-recover output missing SUMMARY line:\n%s", out)
 	}
 
-	// Inspect the target database directly (Step 3 validate block).
 	assertRecoveredDB(ctx, t, v04Path)
 }
 
@@ -246,7 +222,6 @@ func assertRecoveredDB(ctx context.Context, t *testing.T, v04Path string) {
 func assertRecoverEdgeCases(ctx context.Context, t *testing.T, bin, legacyPath, v04Path string) {
 	t.Helper()
 
-	//  - Idempotence: re-running produces identical row counts -
 	if _, code := runRecoverCmd(ctx, t, bin, legacyPath, v04Path); code != 0 {
 		t.Fatalf("second pvmss-recover run exit=%d, want 0", code)
 	}
@@ -261,7 +236,6 @@ func assertRecoverEdgeCases(ctx context.Context, t *testing.T, bin, legacyPath, 
 		t.Errorf("catalog_nodes count after second run = %d, want 2 (no duplicates)", n)
 	}
 
-	//  - Exit code 2: invalid cluster name -
 	badNameCmd := exec.CommandContext(ctx, bin, //nolint:gosec // test invokes its own freshly built binary
 		"--legacy-db", legacyPath,
 		"--v0.4-db", v04Path,
@@ -272,7 +246,6 @@ func assertRecoverEdgeCases(ctx context.Context, t *testing.T, bin, legacyPath, 
 		t.Errorf("pvmss-recover with invalid --cluster-name: exit=%d, want 2", code)
 	}
 
-	// --- Exit code 1: unreadable --legacy-db ---
 	badPathCmd := exec.CommandContext(ctx, bin, //nolint:gosec // test invokes its own freshly built binary
 		"--legacy-db", filepath.Join(t.TempDir(), "does-not-exist.db"),
 		"--v0.4-db", v04Path,

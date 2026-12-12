@@ -46,7 +46,6 @@ func newSwapFixture(t *testing.T, build func() (http.Handler, error)) *setupRout
 	}
 }
 
-// failFirstBuild returns a build that fails on its first call and succeeds after.
 func failFirstBuild(calls *atomic.Int32) func() (http.Handler, error) {
 	return func() (http.Handler, error) {
 		if calls.Add(1) == 1 {

@@ -122,8 +122,6 @@ func splitHiddenPools(pools []OrphanPool, dismissed map[store.RecoveryDismissal]
 	return visible, hidden
 }
 
-// splitHiddenLooseVMs moves dismissed loose VMs (matched by vmid) to the
-// hidden list.
 func splitHiddenLooseVMs(vms []VMRef, dismissed map[store.RecoveryDismissal]struct{}) ([]VMRef, []HiddenLooseVM) {
 	visible := []VMRef{}
 	hidden := []HiddenLooseVM{}
@@ -140,8 +138,6 @@ func splitHiddenLooseVMs(vms []VMRef, dismissed map[store.RecoveryDismissal]stru
 	return visible, hidden
 }
 
-// splitHiddenTags moves dismissed tags to the hidden list; the suggested
-// color is kept so a hidden tag can still be adopted.
 func splitHiddenTags(tags []OrphanTag, dismissed map[store.RecoveryDismissal]struct{}) ([]OrphanTag, []HiddenTag) {
 	visible := []OrphanTag{}
 	hidden := []HiddenTag{}

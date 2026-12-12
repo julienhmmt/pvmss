@@ -41,7 +41,6 @@ func TestReorderProfiles_AdminAndUserOrder(t *testing.T) {
 		t.Fatalf("order admin=%v user=%v, want %v", adminIDs, userIDs, want)
 	}
 
-	// A new profile lands at the end.
 	created, err := catalog.CreateProfile(ctx, st, "default", catalog.ProfileSpec{Label: "Tiny", CPUCores: 1, MemoryMB: 512, DiskGB: 5, Bus: testProfileBus})
 	if err != nil {
 		t.Fatal(err)

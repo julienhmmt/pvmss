@@ -151,12 +151,10 @@ func nodeImportFailure(err error) (string, bool) {
 	}
 }
 
-// hasCapacityCaps reports whether the node already carries any configured cap.
 func hasCapacityCaps(capacity Capacity) bool {
 	return capacity.MaxVMs != 0 || capacity.MaxVCPUs != 0 || capacity.MaxRAMGB != 0 || capacity.MaxDiskGB != 0
 }
 
-// sameCapacityCaps reports whether the node already holds exactly these caps.
 func sameCapacityCaps(current, wanted Capacity) bool {
 	return current.MaxVMs == wanted.MaxVMs && current.MaxVCPUs == wanted.MaxVCPUs &&
 		current.MaxRAMGB == wanted.MaxRAMGB && current.MaxDiskGB == wanted.MaxDiskGB

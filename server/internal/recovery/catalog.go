@@ -194,8 +194,6 @@ func splitISOVolid(name string) (storage, file string, ok bool) {
 	return name[:idx], name[idx+1:], true
 }
 
-//  - Upsert helpers -
-
 func upsertNode(ctx context.Context, v04DB dbtx, cluster string, r NodeRow) error {
 	_, err := v04DB.ExecContext(ctx, `
 		INSERT INTO catalog_nodes (cluster, name, enabled) VALUES (?, ?, ?)

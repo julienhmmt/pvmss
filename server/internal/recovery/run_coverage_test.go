@@ -9,8 +9,6 @@ import (
 	"testing"
 )
 
-// --- Run: MapCluster error path (invalid cluster name) ---
-
 func TestRun_InvalidClusterName_ReturnsError(t *testing.T) {
 	t.Parallel()
 
@@ -26,8 +24,6 @@ func TestRun_InvalidClusterName_ReturnsError(t *testing.T) {
 		t.Fatal("expected error for invalid cluster name, got nil")
 	}
 }
-
-// --- Run: write cluster error path (non-dry-run with a bad v0.4 db) ---
 
 func TestRun_WriteClusterError_ReturnsWrappedError(t *testing.T) {
 	t.Parallel()
@@ -56,8 +52,6 @@ func TestRun_WriteClusterError_ReturnsWrappedError(t *testing.T) {
 		t.Errorf("error = %v, want it to contain 'write cluster'", runErr)
 	}
 }
-
-// --- Run: stepNodes error path (bad legacy db) ---
 
 func TestRun_StepNodesError_BadLegacyDB(t *testing.T) {
 	t.Parallel()
@@ -101,8 +95,6 @@ func openV04DBWithoutTable(t *testing.T, tableName string) *sql.DB {
 	return db
 }
 
-// --- Run: stepNodes write error path (catalog_nodes dropped) ---
-
 func TestRun_StepNodesWriteError_BadV04DB(t *testing.T) {
 	t.Parallel()
 
@@ -130,8 +122,6 @@ func TestRun_StepNodesWriteError_BadV04DB(t *testing.T) {
 		t.Fatal("expected upsertNode error, got nil")
 	}
 }
-
-// --- Run: live storage resolver wiring (resolved creds trigger live resolver) ---
 
 func TestRun_LiveStorageResolverWired_WhenCredsAvailable(t *testing.T) {
 	t.Parallel()
@@ -169,8 +159,6 @@ func TestRun_LiveStorageResolverWired_WhenCredsAvailable(t *testing.T) {
 	}
 }
 
-// --- Run: custom Environ is used (not os.Getenv) ---
-
 func TestRun_CustomEnvironUsed(t *testing.T) {
 	t.Parallel()
 
@@ -199,8 +187,6 @@ func TestRun_CustomEnvironUsed(t *testing.T) {
 		t.Errorf("cluster written = %d, want 1", sum.Cluster.Written)
 	}
 }
-
-// --- Run: full write path with all tables populated ---
 
 func TestRun_WritePath_AllTablesPopulated(t *testing.T) {
 	t.Parallel()
@@ -248,8 +234,6 @@ func TestRun_WritePath_AllTablesPopulated(t *testing.T) {
 	}
 }
 
-// --- Run: stepStorages with resolver that returns nodes ---
-
 func TestRun_StepStoragesWithResolver_ExpandsNodes(t *testing.T) {
 	t.Parallel()
 
@@ -283,8 +267,6 @@ func TestRun_StepStoragesWithResolver_ExpandsNodes(t *testing.T) {
 	}
 }
 
-// --- Run: stepISOs with skip reasons ---
-
 func TestRun_StepISOsWithSkips_RecordsSkipReasons(t *testing.T) {
 	t.Parallel()
 
@@ -316,8 +298,6 @@ func TestRun_StepISOsWithSkips_RecordsSkipReasons(t *testing.T) {
 	}
 }
 
-// --- Run: stepProfiles with skip reasons (malformed JSON) ---
-
 func TestRun_StepProfilesWithSkips_RecordsSkipReasons(t *testing.T) {
 	t.Parallel()
 
@@ -345,8 +325,6 @@ func TestRun_StepProfilesWithSkips_RecordsSkipReasons(t *testing.T) {
 		t.Error("expected at least one skipped profile")
 	}
 }
-
-// --- RenderSummary: full output with skip reasons and vm_limits note ---
 
 func TestRenderSummary_FullOutputWithSkipsAndNote(t *testing.T) {
 	t.Parallel()
@@ -399,8 +377,6 @@ func TestRenderSummary_FullOutputWithSkipsAndNote(t *testing.T) {
 	}
 }
 
-// --- RenderSummary: vm_limits without note uses the read/written/skipped format ---
-
 func TestRenderSummary_VMLimitsWithoutNote_UsesCountFormat(t *testing.T) {
 	t.Parallel()
 
@@ -413,8 +389,6 @@ func TestRenderSummary_VMLimitsWithoutNote_UsesCountFormat(t *testing.T) {
 		t.Errorf("output missing vm_limits count format: %q", out)
 	}
 }
-
-// --- RenderSummary: table result with Note renders the note ---
 
 func TestRenderSummary_TableResultWithNote_RendersNote(t *testing.T) {
 	t.Parallel()
@@ -429,8 +403,6 @@ func TestRenderSummary_TableResultWithNote_RendersNote(t *testing.T) {
 	}
 }
 
-// --- RenderSummary: empty summary does not panic ---
-
 func TestRenderSummary_EmptySummary_DoesNotPanic(t *testing.T) {
 	t.Parallel()
 
@@ -443,8 +415,6 @@ func TestRenderSummary_EmptySummary_DoesNotPanic(t *testing.T) {
 		t.Errorf("output missing zero SUMMARY line: %q", out)
 	}
 }
-
-// --- Run: stepBridges write error path ---
 
 func TestRun_StepBridgesWriteError_BadV04DB(t *testing.T) {
 	t.Parallel()
@@ -482,8 +452,6 @@ func TestRun_StepBridgesWriteError_BadV04DB(t *testing.T) {
 	}
 }
 
-// --- Run: stepTags write error path ---
-
 func TestRun_StepTagsWriteError_BadV04DB(t *testing.T) {
 	t.Parallel()
 
@@ -511,8 +479,6 @@ func TestRun_StepTagsWriteError_BadV04DB(t *testing.T) {
 	}
 }
 
-// --- Run: stepNodeLimits write error path ---
-
 func TestRun_StepNodeLimitsWriteError_BadV04DB(t *testing.T) {
 	t.Parallel()
 
@@ -538,8 +504,6 @@ func TestRun_StepNodeLimitsWriteError_BadV04DB(t *testing.T) {
 	}
 }
 
-// --- Run: stepVMLimits write error path ---
-
 func TestRun_StepVMLimitsWriteError_BadV04DB(t *testing.T) {
 	t.Parallel()
 
@@ -561,8 +525,6 @@ func TestRun_StepVMLimitsWriteError_BadV04DB(t *testing.T) {
 		t.Fatal("expected upsertVMLimits error, got nil")
 	}
 }
-
-// --- Run: stepProfiles write error path ---
 
 func TestRun_StepProfilesWriteError_BadV04DB(t *testing.T) {
 	t.Parallel()
@@ -588,8 +550,6 @@ func TestRun_StepProfilesWriteError_BadV04DB(t *testing.T) {
 		t.Fatal("expected upsertProfile error, got nil")
 	}
 }
-
-// --- Run: stepISOs write error path ---
 
 func TestRun_StepISOsWriteError_BadV04DB(t *testing.T) {
 	t.Parallel()
@@ -620,8 +580,6 @@ func TestRun_StepISOsWriteError_BadV04DB(t *testing.T) {
 		t.Fatal("expected upsertISO error, got nil")
 	}
 }
-
-// --- Run: stepStorages write error path ---
 
 func TestRun_StepStoragesWriteError_BadV04DB(t *testing.T) {
 	t.Parallel()
@@ -655,8 +613,6 @@ func TestRun_StepStoragesWriteError_BadV04DB(t *testing.T) {
 	}
 }
 
-// --- Run: stepStorages error from mapStorages (bad legacy db) ---
-
 func TestRun_StepStoragesMapError_BadLegacyDB(t *testing.T) {
 	t.Parallel()
 
@@ -669,8 +625,6 @@ func TestRun_StepStoragesMapError_BadLegacyDB(t *testing.T) {
 
 	t.Cleanup(func() { _ = badLegacy.Close() })
 
-	// Create only the enabled_nodes table so stepNodes succeeds, but not
-	// enabled_storages so stepStorages fails.
 	if _, err := badLegacy.ExecContext(ctx,
 		`CREATE TABLE enabled_nodes (name TEXT PRIMARY KEY, enabled BOOLEAN)`); err != nil {
 		t.Fatalf("create nodes table: %v", err)
@@ -688,8 +642,6 @@ func TestRun_StepStoragesMapError_BadLegacyDB(t *testing.T) {
 	}
 }
 
-// --- Run: stepBridges error from mapBridges (bad legacy db) ---
-
 func TestRun_StepBridgesMapError_BadLegacyDB(t *testing.T) {
 	t.Parallel()
 
@@ -702,7 +654,6 @@ func TestRun_StepBridgesMapError_BadLegacyDB(t *testing.T) {
 
 	t.Cleanup(func() { _ = badLegacy.Close() })
 
-	// Create nodes and storages tables so those steps pass, but not bridges.
 	for _, ddl := range []string{
 		`CREATE TABLE enabled_nodes (name TEXT PRIMARY KEY, enabled BOOLEAN)`,
 		`CREATE TABLE enabled_storages (storage_id TEXT PRIMARY KEY, enabled BOOLEAN)`,
@@ -723,8 +674,6 @@ func TestRun_StepBridgesMapError_BadLegacyDB(t *testing.T) {
 		t.Fatal("expected mapBridges error, got nil")
 	}
 }
-
-// --- Run: stepISOs error from mapISOs (bad legacy db) ---
 
 func TestRun_StepISOsMapError_BadLegacyDB(t *testing.T) {
 	t.Parallel()
@@ -760,8 +709,6 @@ func TestRun_StepISOsMapError_BadLegacyDB(t *testing.T) {
 	}
 }
 
-// --- Run: stepProfiles error from MapProfiles (bad legacy db) ---
-
 func TestRun_StepProfilesMapError_BadLegacyDB(t *testing.T) {
 	t.Parallel()
 
@@ -796,8 +743,6 @@ func TestRun_StepProfilesMapError_BadLegacyDB(t *testing.T) {
 		t.Fatal("expected MapProfiles error, got nil")
 	}
 }
-
-// --- Run: stepTags error from MapTags (bad legacy db) ---
 
 func TestRun_StepTagsMapError_BadLegacyDB(t *testing.T) {
 	t.Parallel()
@@ -835,8 +780,6 @@ func TestRun_StepTagsMapError_BadLegacyDB(t *testing.T) {
 	}
 }
 
-// --- Run: stepVMLimits error from mapVMLimits (bad legacy db) ---
-
 func TestRun_StepVMLimitsMapError_BadLegacyDB(t *testing.T) {
 	t.Parallel()
 
@@ -873,8 +816,6 @@ func TestRun_StepVMLimitsMapError_BadLegacyDB(t *testing.T) {
 		t.Fatal("expected mapVMLimits error, got nil")
 	}
 }
-
-// --- Run: stepNodeLimits error from mapNodeLimits (bad legacy db) ---
 
 func TestRun_StepNodeLimitsMapError_BadLegacyDB(t *testing.T) {
 	t.Parallel()
@@ -914,8 +855,6 @@ func TestRun_StepNodeLimitsMapError_BadLegacyDB(t *testing.T) {
 	}
 }
 
-// --- Run: DryRun skips all writes but still reads ---
-
 func TestRun_DryRunSkipsWrites(t *testing.T) {
 	t.Parallel()
 
@@ -936,18 +875,14 @@ func TestRun_DryRunSkipsWrites(t *testing.T) {
 		t.Fatalf("Run dry-run: %v", err)
 	}
 
-	// In dry-run mode, Written counts are populated but no rows are persisted.
 	if sum.CatalogNodes.Read == 0 {
 		t.Error("expected catalog_nodes read > 0 in dry-run")
 	}
 
-	// Verify nothing was actually written to the v0.4 DB for this cluster.
 	if n := countRows(t, v04DB, `SELECT COUNT(*) FROM catalog_nodes WHERE cluster = ?`, "recover-test"); n != 0 {
 		t.Errorf("catalog_nodes rows = %d, want 0 (dry-run)", n)
 	}
 }
-
-// --- Run: idempotence (two non-dry runs produce identical counts) ---
 
 func TestRun_IdempotentTwoRuns(t *testing.T) {
 	t.Parallel()
@@ -991,7 +926,6 @@ func TestRun_LaterStepFailure_RollsBackEarlierWrites(t *testing.T) {
 	v04DB := openV04DB(t)
 	ctx := context.Background()
 
-	// Break the tags step on this throwaway test database.
 	if _, err := v04DB.ExecContext(ctx, `ALTER TABLE catalog_tags RENAME TO catalog_tags_gone`); err != nil {
 		t.Fatalf("rename catalog_tags: %v", err)
 	}

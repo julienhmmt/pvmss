@@ -162,7 +162,6 @@ func TestWorker_FailingCycleLeavesPreviousIndex(t *testing.T) {
 	projection := inventory.NewProjection()
 	worker := inventory.NewWorker(client, projection, time.Hour, testLogger())
 
-	// First refresh succeeds.
 	firstAt, err := worker.Refresh(context.Background())
 	if err != nil {
 		t.Fatalf("first refresh: %v", err)
@@ -173,7 +172,6 @@ func TestWorker_FailingCycleLeavesPreviousIndex(t *testing.T) {
 		t.Fatal("first refresh should have stored an index")
 	}
 
-	// Second refresh fails - the client returns an error.
 	client.err = cluster.ErrUnreachable
 
 	_, err = worker.Refresh(context.Background())
@@ -289,7 +287,6 @@ func TestWorker_RunDoesInitialRefresh(t *testing.T) {
 		close(done)
 	}()
 
-	// Wait for the initial refresh to populate the projection.
 	deadline := time.After(2 * time.Second)
 
 	for projection.Load() == nil {
@@ -339,7 +336,6 @@ func TestWorker_ShrinkingDataset(t *testing.T) {
 		t.Fatalf("expected 3 nodes initially, got %d", len(projection.Load().Nodes))
 	}
 
-	// Shrink the dataset to 1 node, 0 VMs, 0 storages.
 	client.snapshot = cluster.Snapshot{
 		Nodes:    []cluster.Node{{Name: cluster.FakeNode01, Status: cluster.NodeOnline}},
 		VMs:      nil,

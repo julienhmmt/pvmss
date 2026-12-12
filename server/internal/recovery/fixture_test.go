@@ -11,9 +11,7 @@ import (
 	_ "modernc.org/sqlite" // pure-Go SQLite driver
 )
 
-// legacySchemaDDL is the exact v0.3 schema transcribed from
-// backend/database/schema.go (path removed with v0.3 - kept for git archaeology). This fixture is the test-only source of
-// truth for the legacy shape the recovery tool reads.
+// legacySchemaDDL mirrors the v0.3 schema the recovery tool reads.
 const legacySchemaDDL = `
 CREATE TABLE IF NOT EXISTS enabled_nodes (
     name       TEXT PRIMARY KEY,
@@ -78,9 +76,6 @@ CREATE TABLE IF NOT EXISTS sftp_config (
 );
 `
 
-// openLegacyDB creates a temp-file SQLite database with the v0.3 schema
-// and seeds it with the provided fixture data. The caller closes the DB
-// via t.Cleanup.
 func openLegacyDB(t *testing.T) *sql.DB {
 	t.Helper()
 	path := filepath.Join(t.TempDir(), "legacy.db")
@@ -99,8 +94,6 @@ func openLegacyDB(t *testing.T) *sql.DB {
 	return db
 }
 
-// mustExec runs a statement against db, failing the test on error. It is the
-// shared seed helper used by seedLegacyDB to keep each table's block flat.
 func mustExec(t *testing.T, db *sql.DB, query string, args ...any) {
 	t.Helper()
 
@@ -109,7 +102,6 @@ func mustExec(t *testing.T, db *sql.DB, query string, args ...any) {
 	}
 }
 
-// seedLegacyData populates every legacy table the recovery tool reads.
 func seedLegacyDB(t *testing.T, db *sql.DB, seed legacySeed) {
 	t.Helper()
 
@@ -156,8 +148,6 @@ func seedLegacyDB(t *testing.T, db *sql.DB, seed legacySeed) {
 	}
 }
 
-// openV04DB creates a temp-file SQLite database and applies the v0.4
-// schema migrations so the recovery tool has a valid target to write into.
 func openV04DB(t *testing.T) *sql.DB {
 	t.Helper()
 	path := filepath.Join(t.TempDir(), "v04.db")
@@ -176,13 +166,9 @@ func openV04DB(t *testing.T) *sql.DB {
 	return db
 }
 
-// storeRunMigrations applies the v0.4 schema migrations to a raw *sql.DB
-// so the recovery tool has a valid target to write into during tests.
 func storeRunMigrations(db *sql.DB) error {
 	return store.RunMigrations(context.Background(), db, store.Migrations)
 }
-
-// --- Fixture seed structs ---
 
 type legacySeed struct {
 	Nodes []struct {
@@ -233,8 +219,6 @@ type legacyNodeLimits struct {
 	maxDiskGB int
 }
 
-// defaultSeed returns a fixture with representative data across every
-// table the recovery tool reads. Tests can override individual fields.
 func defaultSeed() legacySeed {
 	return legacySeed{
 		Nodes: []struct {
@@ -294,7 +278,6 @@ func defaultSeed() legacySeed {
 	}
 }
 
-// countRows is a test helper that returns the row count for a given SQL query.
 func countRows(t *testing.T, db *sql.DB, query string, args ...any) int {
 	t.Helper()
 

@@ -85,9 +85,6 @@ func TestNewLogger(t *testing.T) {
 	}
 }
 
-// validateJSONLogger writes three structured entries through a JSON logger and
-// asserts the emitted log file contains exactly those entries with the right
-// levels and components (logging contract).
 func validateJSONLogger(t *testing.T, path string) {
 	t.Helper()
 
@@ -153,8 +150,6 @@ func validateJSONLogger(t *testing.T, path string) {
 	}
 }
 
-// validateConsoleLogger writes one text entry through a console logger and
-// asserts the emitted log file contains the message and component.
 func validateConsoleLogger(t *testing.T, path string) {
 	t.Helper()
 

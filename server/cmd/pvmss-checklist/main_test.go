@@ -11,8 +11,6 @@ import (
 	"testing"
 )
 
-// findRepoRoot walks up from the test's working directory to locate the
-// pvmss repository root by looking for server/cmd.
 func findRepoRoot(t *testing.T) string {
 	t.Helper()
 
@@ -34,8 +32,6 @@ func findRepoRoot(t *testing.T) string {
 	return ""
 }
 
-// buildChecklistBinary compiles cmd/pvmss-checklist into a temp dir and
-// returns its path.
 func buildChecklistBinary(ctx context.Context, t *testing.T, repoRoot string) string {
 	t.Helper()
 
@@ -54,8 +50,6 @@ func buildChecklistBinary(ctx context.Context, t *testing.T, repoRoot string) st
 	return bin
 }
 
-// exitCodeOf extracts the process exit code from exec.Command.Run's error,
-// failing the test if the command could not even start.
 func exitCodeOf(t *testing.T, err error) int {
 	t.Helper()
 

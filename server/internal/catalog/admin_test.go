@@ -14,8 +14,6 @@ import (
 
 const storageLocalLVM = "local-lvm"
 
-// openAdminStore opens a fully-migrated store seeded with the demo catalog
-// fixture and the pvmss tag, ready for admin catalog operations.
 func openAdminStore(t *testing.T) *store.Store {
 	t.Helper()
 
@@ -36,7 +34,6 @@ func openAdminStore(t *testing.T) *store.Store {
 	return st
 }
 
-// findApprovalNode returns the NodeApproval with the given name, or fails.
 func findApprovalNode(t *testing.T, nodes []catalog.NodeApproval, name string) catalog.NodeApproval {
 	t.Helper()
 
@@ -51,7 +48,6 @@ func findApprovalNode(t *testing.T, nodes []catalog.NodeApproval, name string) c
 	return catalog.NodeApproval{}
 }
 
-// findApprovalStorage returns the StorageApproval matching (name, node).
 func findApprovalStorage(t *testing.T, storages []catalog.StorageApproval, name, node string) catalog.StorageApproval {
 	t.Helper()
 
@@ -134,7 +130,6 @@ func TestSetNodeEnabled_UpsertNeverDeletes(t *testing.T) {
 		t.Fatal("pve-node-03 should start disabled")
 	}
 
-	// Toggle on.
 	if err := catalog.SetNodeEnabled(ctx, st, cluster.Fake{}, "default", "pve-node-03", true); err != nil {
 		t.Fatalf("SetNodeEnabled true: %v", err)
 	}
@@ -149,7 +144,6 @@ func TestSetNodeEnabled_UpsertNeverDeletes(t *testing.T) {
 		t.Fatal("pve-node-03 should be enabled after toggle on")
 	}
 
-	// Toggle off - row persists, enabled=false.
 	if err := catalog.SetNodeEnabled(ctx, st, cluster.Fake{}, "default", "pve-node-03", false); err != nil {
 		t.Fatalf("SetNodeEnabled false: %v", err)
 	}
@@ -224,7 +218,6 @@ func TestSetStorageEnabled_PerPairIsolation(t *testing.T) {
 		t.Error("local@pve-node-01 should not be enabled")
 	}
 
-	// Toggle local@pve-node-02 off.
 	if err := catalog.SetStorageEnabled(ctx, st, cluster.Fake{}, "default", "local", "pve-node-02", false); err != nil {
 		t.Fatalf("SetStorageEnabled: %v", err)
 	}
@@ -444,7 +437,6 @@ func TestSetStorageEnabled_TogglePersists(t *testing.T) {
 	ctx := context.Background()
 
 	// local@pve-node-01 is discovered but not approved (seed approves only local@pve-node-02).
-	// Toggle it on, then off, asserting each step.
 	if err := catalog.SetStorageEnabled(ctx, st, cluster.Fake{}, "default", "local", "pve-node-01", true); err != nil {
 		t.Fatalf("SetStorageEnabled on: %v", err)
 	}
@@ -567,7 +559,6 @@ func TestEnsurePvmssTag_InsertsForNonDefaultCluster(t *testing.T) {
 
 	const otherCluster = "other-cluster"
 
-	// First call: ensurePvmssTag inserts the missing pvmss tag.
 	tags, err := catalog.ListTags(ctx, st, nil, otherCluster)
 	if err != nil {
 		t.Fatalf("ListTags first call: %v", err)
@@ -575,9 +566,6 @@ func TestEnsurePvmssTag_InsertsForNonDefaultCluster(t *testing.T) {
 
 	assertPvmssTagLazilySeeded(t, tags)
 
-	// Second call: ensurePvmssTag's exists-early-return path - the tag is
-	// already present, so no re-insert. The list must still contain exactly one
-	// pvmss row.
 	tags, err = catalog.ListTags(ctx, st, nil, otherCluster)
 	if err != nil {
 		t.Fatalf("ListTags second call: %v", err)
@@ -615,7 +603,6 @@ func assertPvmssTagLazilySeeded(t *testing.T, tags []catalog.TagWithCount) {
 	t.Fatal("ensurePvmssTag did not insert pvmss for non-default cluster")
 }
 
-// countTagsByName returns how many tags in the list carry the given name.
 func countTagsByName(tags []catalog.TagWithCount, name string) int {
 	count := 0
 
@@ -640,7 +627,6 @@ func (c templateSetClient) ListTemplates(_ context.Context) ([]cluster.TemplateV
 	return c.templates, nil
 }
 
-// findApprovalTemplate returns the TemplateApproval with the given VMID.
 func findApprovalTemplate(t *testing.T, templates []catalog.TemplateApproval, vmid int) catalog.TemplateApproval {
 	t.Helper()
 
@@ -1001,7 +987,6 @@ func TestAdminListStorages_SharedOnceAndFansOut(t *testing.T) {
 	assertStorageEnabled(t, after, "ceph-data")
 }
 
-// storageRowsNamed returns the approvals for one storage name.
 func storageRowsNamed(list []catalog.StorageApproval, name string) []catalog.StorageApproval {
 	var rows []catalog.StorageApproval
 
@@ -1014,7 +999,6 @@ func storageRowsNamed(list []catalog.StorageApproval, name string) []catalog.Sto
 	return rows
 }
 
-// enabledStorageRowCount counts the enabled stored approval rows for name.
 func enabledStorageRowCount(ctx context.Context, t *testing.T, st *store.Store, clusterName, name string) int {
 	t.Helper()
 
@@ -1034,7 +1018,6 @@ func enabledStorageRowCount(ctx context.Context, t *testing.T, st *store.Store, 
 	return count
 }
 
-// assertStorageEnabled fails when any row for name is disabled.
 func assertStorageEnabled(t *testing.T, list []catalog.StorageApproval, name string) {
 	t.Helper()
 

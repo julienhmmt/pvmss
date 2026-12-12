@@ -10,8 +10,6 @@ import (
 	"testing"
 )
 
-// openCatalogStore opens a migrated store in a temp dir seeded with the demo
-// catalog fixture for cluster "default".
 func openCatalogStore(t *testing.T) *store.Store {
 	t.Helper()
 
@@ -103,8 +101,6 @@ func TestApprovedResources_ISONodePopulated(t *testing.T) {
 	st := openCatalogStore(t)
 	ctx := context.Background()
 
-	// Seed one ISO on pve-node-01 and the same file on pve-node-02 (shared
-	// storage pattern - one row per node).
 	for _, row := range []struct{ node, storage, file string }{
 		{node01, "local", "debian-12.iso"},
 		{"pve-node-02", "local", "debian-12.iso"},

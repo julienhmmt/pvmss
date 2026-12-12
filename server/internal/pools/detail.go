@@ -60,8 +60,6 @@ func Detail(ctx context.Context, client cluster.Client, projection *inventory.Pr
 	return detail, nil
 }
 
-// findPool resolves name against the cluster's pool list, or returns
-// ErrNotFound when no pool with that name exists.
 func findPool(ctx context.Context, client cluster.Client, name string) (cluster.Pool, error) {
 	poolList, err := client.ListPools(ctx)
 	if err != nil {

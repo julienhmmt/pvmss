@@ -45,8 +45,6 @@ func (s staticProjectionSource) Projection(string) (*inventory.Projection, error
 	return s.projection, nil
 }
 
-// policyWithStaticProjection builds a policy service whose projection reads
-// all hit the one test projection regardless of cluster name.
 func policyWithStaticProjection(st *store.Store, projection *inventory.Projection, client policy.Snapshotter) *policy.Policy {
 	svc := policy.New(st, client)
 	if projection != nil {

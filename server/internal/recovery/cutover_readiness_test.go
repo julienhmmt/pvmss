@@ -1,12 +1,4 @@
-// cutover_readiness_test.go asserts the post-cutover state of deployment
-// manifests and the Dockerfile: they must reference only v0.4 paths
-// (server/, web/), never legacy paths (backend/, frontend/).
-//
-// Authored this test as a pre-cutover canary (asserting legacy
-// entrypoints were still present); flipped it to assert the
-// post-cutover state updated the manifests. The net
-// result is a live test that fails loudly if someone reverts the
-// manifests to legacy paths.
+// Package recovery_test checks deployment manifests for legacy v0.3 path regressions.
 package recovery_test
 
 import (
@@ -17,7 +9,6 @@ import (
 	"testing"
 )
 
-// findRepoRootForCutover finds the repository root by walking up from cwd.
 func findRepoRootForCutover(t *testing.T) string {
 	t.Helper()
 
@@ -49,7 +40,6 @@ func TestCutoverReadiness_HelmChartReferencesV04(t *testing.T) {
 	repoRoot := findRepoRootForCutover(t)
 	helmDir := filepath.Join(repoRoot, "helm")
 
-	// Walk all yaml files under helm/
 	err := filepath.Walk(helmDir, func(path string, info os.FileInfo, err error) error {
 		if err != nil || info.IsDir() {
 			return err

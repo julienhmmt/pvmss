@@ -116,7 +116,6 @@ func startSyslogReceiver(t *testing.T, cert tls.Certificate) *syslogReceiver {
 	return rcv
 }
 
-// readFrames reads "<len> <msg>" frames until the connection closes.
 func readFrames(conn net.Conn, out chan<- string) {
 	defer func() { _ = conn.Close() }()
 
@@ -155,7 +154,6 @@ func recvLine(t *testing.T, ch <-chan string) string {
 	return ""
 }
 
-// newSyslogLogger builds a NewLogger wired to rcv, writing stdout to a temp file.
 func newSyslogLogger(t *testing.T, rcv *syslogReceiver, caPath, level string) (*slog.Logger, *slog.LevelVar, string) {
 	t.Helper()
 
@@ -236,7 +234,6 @@ func setSyslogEnv(t *testing.T, tc syslogSettingsCase) {
 	t.Setenv("PVMSS_SYSLOG_TLS_KEY_FILE", tc.key)
 }
 
-// assertLoadError reports whether cfg assertions should run.
 func assertLoadError(t *testing.T, tc syslogSettingsCase, err error) bool {
 	t.Helper()
 

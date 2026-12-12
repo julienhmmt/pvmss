@@ -214,7 +214,6 @@ func UpdateProfile(ctx context.Context, st *store.Store, cluster, id string, spe
 		return AdminProfile{}, err
 	}
 
-	// Read back the enabled state (update doesn't change it).
 	rows, err := st.CatalogProfilesEnabled(ctx, cluster)
 	if err != nil {
 		return AdminProfile{}, err

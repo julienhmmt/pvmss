@@ -95,10 +95,8 @@ func TestRegistry_StartRefreshMutateRefreshCycle(t *testing.T) {
 		t.Fatalf("expected 25 VMs after initial refresh, got %d", len(initial.ByVMID))
 	}
 
-	// Wait for at least one ticker-driven automatic refresh.
 	waitForAutoRefresh(t, projection, initial.RefreshedAt)
 
-	// Mutate the fake cluster (delete a VM), then manual refresh.
 	firstVM := firstVMFromIndex(t, initial)
 	mutateAndManualRefresh(t, registry, writer, firstVM)
 
@@ -116,8 +114,6 @@ func TestRegistry_StartRefreshMutateRefreshCycle(t *testing.T) {
 	cancel()
 }
 
-// newRegistryWithWriter wires a single-cluster fake inventory registry like
-// main.go does and returns the fake's Writer for cluster mutations.
 func newRegistryWithWriter(t *testing.T) (*inventory.Registry, cluster.Writer) {
 	t.Helper()
 	clusterRegistry := newTestClusterRegistry(t, inventoryTestCluster)
@@ -134,8 +130,6 @@ func newRegistryWithWriter(t *testing.T) (*inventory.Registry, cluster.Writer) {
 	return registry, writer
 }
 
-// waitForAutoRefresh polls until the projection holds an index newer than
-// since, proving the ticker fired at least once.
 func waitForAutoRefresh(t *testing.T, projection *inventory.Projection, since time.Time) {
 	t.Helper()
 	deadline := time.Now().Add(2 * time.Second)
@@ -151,8 +145,6 @@ func waitForAutoRefresh(t *testing.T, projection *inventory.Projection, since ti
 	}
 }
 
-// mutateAndManualRefresh deletes the VM on the fake cluster then triggers a
-// manual refresh so the projection picks the mutation up.
 func mutateAndManualRefresh(t *testing.T, registry *inventory.Registry, writer cluster.Writer, vm cluster.VM) {
 	t.Helper()
 	if err := writer.Delete(context.Background(), vm.Node, vm.VMID); err != nil {
@@ -167,7 +159,6 @@ func mutateAndManualRefresh(t *testing.T, registry *inventory.Registry, writer c
 	}
 }
 
-// waitForProjection polls until the projection is non-nil or the deadline fires.
 func waitForProjection(t *testing.T, projection *inventory.Projection, timeout time.Duration) {
 	t.Helper()
 	deadline := time.After(timeout)

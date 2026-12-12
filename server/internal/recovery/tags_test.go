@@ -24,7 +24,7 @@ func TestMapTags_DirectCopy(t *testing.T) {
 	if len(tags) != 4 {
 		t.Fatalf("len(tags) = %d, want 4", len(tags))
 	}
-	// Tags are ordered alphabetically - dev, prod, pvmss, test
+
 	if tags[0].Name != "dev" {
 		t.Errorf("tags[0].Name = %q, want %q (alphabetical)", tags[0].Name, "dev")
 	}
@@ -52,11 +52,11 @@ func TestMapTags_DeterministicColors(t *testing.T) {
 	if err != nil {
 		t.Fatalf("MapTags: %v", err)
 	}
-	// First 8 tags get unique palette colors; 9th wraps around to palette[0]
+
 	if tags[0].Color != tags[8].Color {
 		t.Errorf("color wrapping: tags[0]=%q tags[8]=%q, want same (palette wraps)", tags[0].Color, tags[8].Color)
 	}
-	// Same input → same output (deterministic)
+
 	tags2, err := recovery.MapTags(context.Background(), legacyDB)
 	if err != nil {
 		t.Fatalf("second MapTags: %v", err)

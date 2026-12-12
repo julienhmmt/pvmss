@@ -1,8 +1,5 @@
-// Package recovery implements the one-time v0.3 → v0.4 data migration tool
-// (Bascule). It reads a legacy SQLite database and upserts
-// admin-configured facts into a fresh v0.4 database. The package never
-// touches sftp_config and never requires a running v0.4 server
-// process.
+// Package recovery migrates v0.3 admin settings into a v0.4 SQLite database
+// offline, leaving sftp_config untouched.
 package recovery
 
 import "context"
@@ -61,8 +58,6 @@ func (osEnviron) Get(key string) string { return getEnv(key) }
 type StorageNodeResolver interface {
 	StorageNodes(ctx context.Context, storageName string) ([]string, error)
 }
-
-//  - Row types returned by the per-table mapping functions -
 
 // ClusterRow is the single clusters row the tool writes per invocation.
 // TokenSecretCiphertext is the AES-256-GCM-encrypted token secret.

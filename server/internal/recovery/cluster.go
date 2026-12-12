@@ -88,8 +88,6 @@ func upsertCluster(ctx context.Context, v04DB dbtx, row ClusterRow) error {
 	return nil
 }
 
-//  - Token encryption (scheme, reimplemented - same algorithm) -
-
 // encryptToken encrypts a token secret with the store's own scheme
 // (store.EncryptClusterToken), so the server can decrypt what recovery wrote.
 func encryptToken(secret, sessionSecret string) ([]byte, error) {

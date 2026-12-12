@@ -75,7 +75,6 @@ func Load() (Configuration, error) {
 	return cfg, nil
 }
 
-// loadCore reads the required core settings: port, DB path, and host.
 func loadCore(cfg *Configuration) error {
 	portStr, ok := os.LookupEnv("PVMSS_PORT")
 
@@ -152,7 +151,6 @@ func parseMetricsPort(mainPort int) (int, error) {
 	return port, nil
 }
 
-// loadLogSettings reads and validates the log level, format, and output.
 func loadLogSettings(cfg *Configuration) error {
 	cfg.LogLevel = strings.TrimSpace(os.Getenv("LOG_LEVEL"))
 	if cfg.LogLevel == "" {
@@ -180,7 +178,6 @@ func loadLogSettings(cfg *Configuration) error {
 	return nil
 }
 
-// loadSecuritySettings reads the session secret and admin password hash.
 func loadSecuritySettings(cfg *Configuration) error {
 	cfg.SessionSecret = strings.TrimSpace(os.Getenv("SESSION_SECRET"))
 	if len(cfg.SessionSecret) < 32 {
@@ -271,7 +268,6 @@ func loadClusterSettings(cfg *Configuration) error {
 	return nil
 }
 
-// loadInventorySettings reads the inventory refresh and quota settings.
 func loadInventorySettings(cfg *Configuration) error {
 	refreshInterval, err := loadPositiveDuration("PVMSS_INVENTORY_REFRESH_INTERVAL", defaultInventoryRefreshInterval)
 	if err != nil {
@@ -359,8 +355,6 @@ func loadSSHSettings(cfg *Configuration) error {
 	return nil
 }
 
-// loadSyslogSettings reads the optional SIEM syslog sink. An empty address keeps
-// it off; the TLS files are read here so a bad path fails startup.
 func loadSyslogSettings(cfg *Configuration) error {
 	cfg.SyslogAddr = strings.TrimSpace(os.Getenv("PVMSS_SYSLOG_ADDR"))
 	cfg.SyslogTLSCAFile = strings.TrimSpace(os.Getenv("PVMSS_SYSLOG_TLS_CA_FILE"))

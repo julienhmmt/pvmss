@@ -89,8 +89,6 @@ CREATE TABLE IF NOT EXISTS sftp_config (
 );
 `
 
-// buildLegacyFixture creates a file-backed legacy SQLite database with the
-// v0.3 schema and a small representative dataset, then returns its path.
 func buildLegacyFixture(t *testing.T) string {
 	t.Helper()
 

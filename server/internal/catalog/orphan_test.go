@@ -36,8 +36,6 @@ func TestAdminListISOs_EnabledOrphanAutoRemoved(t *testing.T) {
 	st := openAdminStore(t)
 	ctx := context.Background()
 
-	// Approve an ISO that the fake cluster reports, then switch to a client
-	// that reports nothing - the approval becomes an enabled orphan.
 	if err := catalog.SetISOEnabled(ctx, st, cluster.Fake{}, "default",
 		catalog.ISORef{Node: node01, Storage: storageLocal, File: debianGenericISO}, true); err != nil {
 		t.Fatalf("SetISOEnabled: %v", err)
@@ -77,7 +75,6 @@ func TestAdminListISOs_DisabledOrphanSurfacedAsMissing(t *testing.T) {
 	st := openAdminStore(t)
 	ctx := context.Background()
 
-	// Approve then disable - the row persists with enabled=false.
 	if err := catalog.SetISOEnabled(ctx, st, cluster.Fake{}, "default",
 		catalog.ISORef{Node: node01, Storage: storageLocal, File: debianGenericISO}, true); err != nil {
 		t.Fatalf("SetISOEnabled true: %v", err)
@@ -174,7 +171,6 @@ func TestAdminListNodes_DisabledOrphanSurfacedAsMissing(t *testing.T) {
 	st := openAdminStore(t)
 	ctx := context.Background()
 
-	// Seed a disabled approval for a node that empty discovery does not report.
 	if err := st.SetNodeEnabled(ctx, "default", "ghost-node", false); err != nil {
 		t.Fatalf("seed disabled node: %v", err)
 	}
@@ -305,7 +301,6 @@ func TestAdminListBridges_EnabledOrphanAutoRemoved(t *testing.T) {
 	st := openAdminStore(t)
 	ctx := context.Background()
 
-	// Approve a bridge the fake reports, then switch to empty discovery.
 	if err := catalog.SetBridgeEnabled(ctx, st, cluster.Fake{}, "default", node01, bridgeVMbr0, true); err != nil {
 		t.Fatalf("SetBridgeEnabled: %v", err)
 	}

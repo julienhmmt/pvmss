@@ -25,7 +25,6 @@ func TestRun_SftpConfigPopulated_NoEffect(t *testing.T) {
 		SessionSecret: "test-session-secret-at-least-32-bytes!!",
 	}
 
-	// Run 1: fixture WITHOUT sftp_config
 	legacyDB1 := openLegacyDB(t)
 	seedLegacyDB(t, legacyDB1, defaultSeed()) // SFTPConfig: false
 	v04DB1 := openV04DB(t)
@@ -35,7 +34,6 @@ func TestRun_SftpConfigPopulated_NoEffect(t *testing.T) {
 		t.Fatalf("Run without sftp: %v", err)
 	}
 
-	// Run 2: fixture WITH sftp_config populated
 	legacyDB2 := openLegacyDB(t)
 	seed2 := defaultSeed()
 	seed2.SFTPConfig = true
@@ -79,11 +77,9 @@ func TestRecoveryPackage_NoSftpReferences(t *testing.T) {
 	// This is enforced by the behavioral test (Run ignores sftp_config)
 	// and by the design: the recovery tool simply never queries
 	// sftp_config - there is no code path that reads it.
-	_ = recovery.Summary{} // use the package to ensure it's imported
+	_ = recovery.Summary{}
 }
 
-// summariesEqual compares two Summary structs for semantic equality
-// (ignoring CreatedAt timestamps which may differ by nanoseconds).
 func summariesEqual(a, b recovery.Summary) bool {
 	if !tableResultsEqual(a.Cluster, b.Cluster) {
 		return false

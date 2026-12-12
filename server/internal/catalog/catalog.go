@@ -1,7 +1,4 @@
-// Package catalog exposes the admin-curated set of resources a VM creation
-// may reference: approved nodes, storages, bridges, ISOs, and VM
-// hardware profiles, scoped per cluster. the catalog is fixture data
-// seeded by store migration version 7 and read-only; adds the admin CRUD.
+// Package catalog manages the resources administrators approve for VM creation in each cluster.
 package catalog
 
 import (

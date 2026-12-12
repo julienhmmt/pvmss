@@ -15,7 +15,6 @@ import (
 	"strings"
 )
 
-// parseSyslogAddr requires host:port with a port in 1-65535.
 func parseSyslogAddr(addr string) (string, error) {
 	host, port, err := net.SplitHostPort(addr)
 	if err != nil {

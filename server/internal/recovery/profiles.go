@@ -8,7 +8,6 @@ import (
 )
 
 // legacyProfileConfig is the JSON shape stored in vm_profiles.config.
-// Fields match the v0.3 VMProfileConfig struct (backend/state/settings.go, removed).
 type legacyProfileConfig struct {
 	Sockets int    `json:"sockets"`
 	Cores   int    `json:"cores"`
@@ -75,7 +74,7 @@ func MapProfiles(ctx context.Context, legacyDB *sql.DB) ([]ProfileRow, []SkipRea
 			ID:       id,
 			Label:    name,
 			CPUCores: cfg.Cores,
-			MemoryMB: cfg.RAMGB * 1024, // GB → MB
+			MemoryMB: cfg.RAMGB * 1024,
 			DiskGB:   cfg.DiskGB,
 			Bus:      cfg.DiskBus,
 			Enabled:  enabled,

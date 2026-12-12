@@ -1,5 +1,4 @@
-// Package policy provides the persistent gabarit, quota, and node-capacité
-// values used by VM creation and mutation guards.
+// Package policy provides resource limits, quotas and node capacity checks for VM creation and updates.
 package policy
 
 import (
@@ -282,7 +281,6 @@ func defaultPolicyRow(clusterName string) store.PolicyRow {
 	}
 }
 
-// policyRowFrom flattens Settings back into its persisted row form.
 func policyRowFrom(clusterName string, settings Settings) store.PolicyRow {
 	return store.PolicyRow{
 		Cluster:          clusterName,
@@ -383,7 +381,6 @@ func NodePVMSSRAMGB(index *inventory.Index, node string) int {
 	return int(pvmssUsage(index, node).ramBytes / bytesPerGB)
 }
 
-// pvmssUsage totals the pvmss-tagged VMs the index places on node.
 func pvmssUsage(index *inventory.Index, node string) nodeUsage {
 	var usage nodeUsage
 

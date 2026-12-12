@@ -1,6 +1,4 @@
-// Command pvmss is the next-gen PVMSS server entry point: it wires the
-// config, store, cluster client, inventory projection and HTTP API together
-// and serves the SPA + REST endpoints on a single port.
+// Command pvmss serves the SPA and REST API on a single port.
 //
 //nolint:wsl_v5 // composition root keeps dependency wiring readable
 package main

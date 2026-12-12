@@ -1,6 +1,4 @@
-// Package logctx carries a request-scoped *slog.Logger in a context.Context so
-// any code holding the request ctx can log with requestId/user attached,
-// without threading a logger through signatures.
+// Package logctx carries a request logger with request ID and user through context.Context.
 package logctx
 
 import (

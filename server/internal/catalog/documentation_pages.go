@@ -87,7 +87,6 @@ func DeriveDocumentationPageID(title string) string {
 	return cloudinit.Slugify(title, "page")
 }
 
-// toPage maps a store row to the catalog struct.
 func toPage(r store.DocumentationPageRow) DocumentationPage {
 	return DocumentationPage{
 		ID: r.ID, Lang: r.Lang, Title: r.Title, Category: r.Category, BodyMD: r.BodyMD,
@@ -158,8 +157,6 @@ func GetDocumentationPage(ctx context.Context, st *store.Store, id, lang string)
 	return toPage(fallback), nil
 }
 
-// validateDocumentationPage checks the shared field constraints used by create
-// and update.
 func validateDocumentationPage(title, lang, category, bodyMD, audience string) error {
 	if strings.TrimSpace(title) == "" {
 		return fmt.Errorf("%w: title is required", ErrInvalidDocumentationPage)
@@ -326,7 +323,6 @@ func SetDocumentationPageEnabled(ctx context.Context, st *store.Store, id, lang 
 	return nil
 }
 
-// readDocumentationPageBack returns the current row state after an update.
 func readDocumentationPageBack(ctx context.Context, st *store.Store, id, lang string) (DocumentationPage, error) {
 	row, err := st.GetDocumentationPage(ctx, id, lang)
 	if err != nil {

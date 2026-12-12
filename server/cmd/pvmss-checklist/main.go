@@ -1,14 +1,4 @@
-// Command pvmss-checklist mechanically generates the parity checklist
-//
-//	by walking the fiche directories under.claude/v0.4/{auth,vm,admin,plateforme}/
-//
-// and cross-referencing each fiche against the table.
-//
-// Usage:
-//
-//	pvmss-checklist --repo-root /path/to/pvmss
-//
-// Exit code is always 0 - this is a report, not a gate.
+// Command pvmss-checklist generates the parity checklist report.
 package main
 
 import (

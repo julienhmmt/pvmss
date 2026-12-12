@@ -173,7 +173,6 @@ func deleteMembers(ctx context.Context, deps CascadeDeps, members []cluster.VM) 
 	}
 }
 
-// waitForEmpty reports whether the pool emptied before the bounded wait ended.
 func waitForEmpty(ctx context.Context, projection *inventory.Projection, name string, needed bool) bool {
 	if !needed || poolEmpty(projection, name) {
 		return true

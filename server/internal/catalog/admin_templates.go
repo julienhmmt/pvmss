@@ -95,7 +95,6 @@ func newTemplateApproval(tmpl cluster.TemplateVM) TemplateApproval {
 	}
 }
 
-// approvedStorageKeys indexes the enabled (name, node) catalog storages.
 func approvedStorageKeys(ctx context.Context, st *store.Store, clusterName string) (map[nameNodeKey]bool, error) {
 	rows, err := st.CatalogStoragesEnabled(ctx, clusterName)
 	if err != nil {

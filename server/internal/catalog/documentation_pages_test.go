@@ -46,12 +46,9 @@ func TestDocumentationPages_CatalogRoundTrip(t *testing.T) {
 	testDocToggleAndDelete(ctx, t, st)
 }
 
-// testDocCreateAndDuplicate verifies slug derivation, the enabled default, the
-// duplicate-slang rejection, and same-slug/different-lang coexistence.
 func testDocCreateAndDuplicate(ctx context.Context, t *testing.T, st *store.Store) {
 	t.Helper()
 
-	// Create derives the slug and inserts enabled.
 	page, err := catalog.CreateDocumentationPage(ctx, st, "Getting started", "en", "Intro", "# Hello", "user")
 	if err != nil {
 		t.Fatalf("create: %v", err)
@@ -72,8 +69,6 @@ func testDocCreateAndDuplicate(ctx context.Context, t *testing.T, st *store.Stor
 	}
 }
 
-// testDocEnFallback verifies lang resolution: fr returns fr, de falls back to
-// en, and an unknown id is not found.
 func testDocEnFallback(ctx context.Context, t *testing.T, st *store.Store) {
 	t.Helper()
 
@@ -93,7 +88,6 @@ func testDocEnFallback(ctx context.Context, t *testing.T, st *store.Store) {
 	}
 }
 
-// testDocUpdate verifies mutable-field updates and the not-found path.
 func testDocUpdate(ctx context.Context, t *testing.T, st *store.Store) {
 	t.Helper()
 
@@ -116,12 +110,9 @@ func testDocUpdate(ctx context.Context, t *testing.T, st *store.Store) {
 	}
 }
 
-// testDocToggleAndDelete verifies enabled toggling, the enabled-only list
-// filter, non-system deletion, and the delete not-found path.
 func testDocToggleAndDelete(ctx context.Context, t *testing.T, st *store.Store) {
 	t.Helper()
 
-	// Toggle flips enabled.
 	if err := catalog.SetDocumentationPageEnabled(ctx, st, "getting-started", "en", false); err != nil {
 		t.Fatalf("toggle: %v", err)
 	}
@@ -387,12 +378,10 @@ func TestDocumentationPages_WriteErrors(t *testing.T) {
 		t.Fatalf("seed page: %v", err)
 	}
 
-	// Freeze the database: reads work, writes fail.
 	if _, err := st.DB().ExecContext(ctx, "PRAGMA query_only=1"); err != nil {
 		t.Fatalf("set query_only: %v", err)
 	}
 
-	// Create: Exists returns (false, nil), Insert fails.
 	_, err = catalog.CreateDocumentationPage(ctx, st, "Another page", "en", "", testDocBody, testAudienceUser)
 	assertDocStoreError(t, err)
 
@@ -406,7 +395,6 @@ func TestDocumentationPages_WriteErrors(t *testing.T) {
 	err = catalog.DeleteDocumentationPage(ctx, st, "write-error", "en")
 	assertDocStoreError(t, err)
 
-	// Toggle: Exists returns (true, nil), SetDocumentationPageEnabled fails.
 	err = catalog.SetDocumentationPageEnabled(ctx, st, "write-error", "en", false)
 	assertDocStoreError(t, err)
 }

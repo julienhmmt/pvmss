@@ -33,10 +33,8 @@ type instruments struct {
 	authLogins      metric.Int64Counter
 }
 
-// providers caches instruments per MeterProvider, so the recorders below work
-// with whichever provider is installed (and with a fresh one per test) without
-// call sites holding instrument handles.
-var providers sync.Map // metric.MeterProvider -> *instruments
+// providers maps metric.MeterProvider to *instruments so tests can swap providers.
+var providers sync.Map
 
 func inst() *instruments {
 	mp := otel.GetMeterProvider()

@@ -112,8 +112,6 @@ func TestGenerate_DeliberateVsGap(t *testing.T) {
 	}
 }
 
-// findFicheLine returns the first line of output that starts with fiche+" ",
-// or "" if no such line exists.
 func findFicheLine(output, fiche string) string {
 	for line := range strings.SplitSeq(output, "\n") {
 		if strings.HasPrefix(line, fiche+"  ") {

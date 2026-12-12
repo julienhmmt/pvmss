@@ -73,7 +73,6 @@ func TestImportNodeCapacities_Outcomes(t *testing.T) {
 	service, _ := newPolicyService(t)
 	ctx := context.Background()
 	// pve-node-03 hosts one small pvmss VM, so caps just above its usage pass
-	// both the below-usage and the physical checks.
 	capped := policy.Capacity{MaxVMs: 3, MaxVCPUs: 4, MaxRAMGB: 6, MaxDiskGB: 2048}
 
 	items := []policy.NodeCapacityImport{

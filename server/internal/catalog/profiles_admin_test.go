@@ -274,7 +274,6 @@ func TestSetProfileEnabled_Toggle(t *testing.T) {
 		t.Error("disabled profile should not appear in T06's Profiles")
 	}
 
-	// Re-enable.
 	err = catalog.SetProfileEnabled(ctx, st, "default", testProfileID, true)
 	if err != nil {
 		t.Fatalf("SetProfileEnabled re-enable: %v", err)
@@ -290,7 +289,6 @@ func TestSetProfileEnabled_Toggle(t *testing.T) {
 	}
 }
 
-// findAdminProfileByID returns the admin profile with the given id.
 func findAdminProfileByID(profiles []catalog.AdminProfile, id string) (catalog.AdminProfile, bool) {
 	for _, p := range profiles {
 		if p.ID == id {
@@ -301,7 +299,6 @@ func findAdminProfileByID(profiles []catalog.AdminProfile, id string) (catalog.A
 	return catalog.AdminProfile{}, false
 }
 
-// findProfileByID returns the profile with the given id.
 func findProfileByID(profiles []catalog.Profile, id string) (catalog.Profile, bool) {
 	for _, p := range profiles {
 		if p.ID == id {
@@ -326,10 +323,6 @@ func TestSetProfileEnabled_NotFound(t *testing.T) {
 	}
 }
 
-//  - Tags tests -
-
-// buildTagProjection creates a projection from the fake cluster snapshot for
-// tag VM count tests.
 func buildTagProjection(t *testing.T) *inventory.Projection {
 	t.Helper()
 
@@ -496,8 +489,6 @@ func TestCreateTag_DefaultColor(t *testing.T) {
 		t.Errorf("default color = %q, want #4f46e5", tag.Color)
 	}
 
-	// Read it back through ListTags to confirm the persisted row carries the
-	// default, not an empty string.
 	tags, err := catalog.ListTags(ctx, st, nil, "default")
 	if err != nil {
 		t.Fatalf("ListTags: %v", err)

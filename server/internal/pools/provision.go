@@ -42,7 +42,6 @@ type GeneratedCredentials struct {
 // yielding ~32 ASCII characters - well above minPasswordLength.
 const generatedPasswordLength = 24
 
-// generatePassword returns a random base64-encoded password.
 func generatePassword() (string, error) {
 	b := make([]byte, generatedPasswordLength)
 	if _, err := rand.Read(b); err != nil {

@@ -132,7 +132,6 @@ func listSharedISOs(ctx context.Context, st *store.Store, clusterName string, gr
 	return sweepSharedISOOrphans(ctx, st, clusterName, out, discovered, rowNodes, enabledAny)
 }
 
-// extendSharedISO approves the ISO on every node that sees it but has no row.
 func extendSharedISO(ctx context.Context, st *store.Store, clusterName string, group sharedISOGroup, withRow []string) error {
 	for _, node := range group.nodes {
 		if slices.Contains(withRow, node) {
@@ -178,8 +177,6 @@ func sweepSharedISOOrphans(
 	return out, nil
 }
 
-// sharedStorageNames returns the names of the storages the cluster reports as
-// shared (one datastore visible on every node).
 func sharedStorageNames(ctx context.Context, client cluster.Client) (map[string]bool, error) {
 	snap, err := cluster.ReadTopology(ctx, client)
 	if err != nil {
@@ -197,7 +194,6 @@ func sharedStorageNames(ctx context.Context, client cluster.Client) (map[string]
 	return shared, nil
 }
 
-// isSharedStorageName reports whether storage is shared per live topology.
 func isSharedStorageName(ctx context.Context, client cluster.Client, storage string) (bool, error) {
 	shared, err := sharedStorageNames(ctx, client)
 	if err != nil {
@@ -207,7 +203,6 @@ func isSharedStorageName(ctx context.Context, client cluster.Client, storage str
 	return shared[storage], nil
 }
 
-// isoNodes returns every node that reports (storage, file).
 func isoNodes(ctx context.Context, client cluster.Client, storage, file string) ([]string, error) {
 	isos, err := client.ListISOs(ctx)
 	if err != nil {

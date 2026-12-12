@@ -330,8 +330,6 @@ func cookieByName(cookies []*http.Cookie, name string) *http.Cookie {
 	return nil
 }
 
-// issueSession logs identity in and returns the session cookie plus the CSRF
-// cookie that SetCookie wrote.
 func issueSession(t *testing.T, manager *auth.SessionManager, identity auth.Identity) (*http.Cookie, *http.Cookie) {
 	t.Helper()
 

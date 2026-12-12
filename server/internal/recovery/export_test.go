@@ -1,6 +1,4 @@
-// export_test.go exposes unexported recovery functions for black-box
-// testing in the recovery_test package. This file is only compiled during
-// `go test` and never ships in the binary.
+// Package recovery exposes recovery internals to black-box tests.
 package recovery
 
 import (

@@ -1,7 +1,4 @@
-// Package seed holds the built-in documentation pages embedded at build time.
-// SeedDocumentationPages idempotently inserts any missing
-// (id, lang) rows with is_system=1 so admin edits to seeded pages are never
-// clobbered on restart.
+// Package seed installs missing built-in documentation pages without overwriting admin edits.
 package seed
 
 import (
