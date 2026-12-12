@@ -105,5 +105,3 @@ func (h *AdminCatalog) ServeStorageToggle(w http.ResponseWriter, r *http.Request
 		[]any{map[string]any{auditKeyCluster: clusterName, auditKeyName: req.Name, auditKeyNode: req.Node, auditKeyEnabled: req.Enabled}})
 	writeAdminJSON(w, http.StatusOK, storageToggleResponse{Name: req.Name, Node: req.Node, Enabled: req.Enabled})
 }
-
-//  - Bridges -

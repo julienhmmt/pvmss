@@ -219,9 +219,6 @@ func TestAccessLog_HijackLogsUpgradeAndClose(t *testing.T) {
 	}
 }
 
-// TestAccessLog_WarnsOnceAboutUnconfiguredProxy: with no trusted proxy hop,
-// forwarded requests all share the proxy's IP for the per-IP limits; the
-// operator gets one warning, not one per request.
 func TestAccessLog_WarnsOnceAboutUnconfiguredProxy(t *testing.T) {
 	t.Parallel()
 

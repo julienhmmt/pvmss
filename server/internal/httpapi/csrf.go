@@ -13,7 +13,6 @@ import (
 //nolint:gosec // G101: this is a public HTTP header name, not a credential.
 const csrfTokenHeader = "X-CSRF-Token"
 
-// csrfMiddleware holds the CSRF enforcer and the audit dependency.
 type csrfMiddleware struct {
 	auth             *Auth
 	store            *store.Store

@@ -20,10 +20,6 @@ func (r workerResolver) RefresherFor(string) (vm.IndexRefresher, error) {
 	return r.worker, nil
 }
 
-// TestVMCreate_ProjectionContainsVMAfterTaskCompletes - a create that returns
-// 202 must surface the new VM in the inventory projection once its task
-// completes, without any manual refresh or task-tray poll.
-//
 //nolint:paralleltest // serial: shared fake VM and database fixtures, poll var
 func TestVMCreate_ProjectionContainsVMAfterTaskCompletes(t *testing.T) {
 	origPoll := vm.CreateTaskPoll

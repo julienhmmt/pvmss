@@ -18,8 +18,6 @@ func (okWorkerClient) Snapshot(context.Context) (cluster.Snapshot, error) {
 	return cluster.Snapshot{}, nil
 }
 
-// TestClusterRefresh_LegacySingleRefresher exercises the no-registry path the
-// handler keeps for direct construction.
 func TestClusterRefresh_LegacySingleRefresher(t *testing.T) {
 	t.Parallel()
 

@@ -28,10 +28,6 @@ func (client *failFirstAddDiskClient) AddDisk(ctx context.Context, node string, 
 	return client.Fake.AddDisk(ctx, node, vmid, bus, storage, sizeGB)
 }
 
-// TestVMCreate_TemplateExtraDiskWarning - a failed post-clone extra disk is
-// still a 202 (the clone exists), with warnings the wizard can toast and no
-// start call after the partial failure.
-//
 //nolint:paralleltest // serial: shared fake VM and database fixtures
 func TestVMCreate_TemplateExtraDiskWarning(t *testing.T) {
 	client := &failFirstAddDiskClient{}

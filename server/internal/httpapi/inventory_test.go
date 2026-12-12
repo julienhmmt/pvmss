@@ -14,9 +14,6 @@ import (
 	"time"
 )
 
-// TestClusterRefresh_Success - POST /cluster/refresh returns 202 Accepted
-// immediately; the refresh runs in the background and populates the projection.
-//
 //nolint:paralleltest // serial: shared inventory fixture
 func TestClusterRefresh_Success(t *testing.T) {
 	client := &stubClusterClient{snapshot: cluster.Snapshot{
@@ -49,13 +46,9 @@ func TestClusterRefresh_Success(t *testing.T) {
 		t.Fatal("refreshedAt should not be empty")
 	}
 
-	// Wait for the background refresh to populate the projection.
 	waitForProjection(t, projection, 2*time.Second)
 }
 
-// TestClusterRefresh_TooSoon - a second immediate call returns 429 with
-// retryAfterSeconds.
-//
 //nolint:paralleltest // serial: shared inventory fixture
 func TestClusterRefresh_TooSoon(t *testing.T) {
 	client := &stubClusterClient{snapshot: cluster.Snapshot{
@@ -68,7 +61,6 @@ func TestClusterRefresh_TooSoon(t *testing.T) {
 	auth := nodesTestAuth(t)
 	h := httpapi.NewClusterRefreshWithRegistry(refreshRegistryFor(projection, refresher), nil, auth, logger)
 
-	// First refresh returns 202 (async).
 	w1 := httptest.NewRecorder()
 	r1 := httptest.NewRequest(http.MethodPost, "/api/v1/cluster/refresh", nil)
 	r1.AddCookie(aliceCookie(t, auth))
@@ -82,7 +74,6 @@ func TestClusterRefresh_TooSoon(t *testing.T) {
 	// check on the second call sees a recent RefreshedAt.
 	waitForProjection(t, projection, 2*time.Second)
 
-	// Second immediate refresh is refused.
 	w2 := httptest.NewRecorder()
 	r2 := httptest.NewRequest(http.MethodPost, "/api/v1/cluster/refresh", nil)
 	r2.AddCookie(aliceCookie(t, auth))
@@ -129,7 +120,6 @@ func TestClusterRefresh_TooSoonMakesZeroClientCalls(t *testing.T) {
 	auth := nodesTestAuth(t)
 	h := httpapi.NewClusterRefreshWithRegistry(refreshRegistryFor(projection, refresher), nil, auth, logger)
 
-	// First refresh (async - wait for it to complete).
 	w1 := httptest.NewRecorder()
 	r1 := httptest.NewRequest(http.MethodPost, "/api/v1/cluster/refresh", nil)
 	r1.AddCookie(aliceCookie(t, auth))
@@ -139,7 +129,6 @@ func TestClusterRefresh_TooSoonMakesZeroClientCalls(t *testing.T) {
 
 	callsAfterFirst := client.calls
 
-	// Second immediate refresh - should be refused with 0 additional calls.
 	w2 := httptest.NewRecorder()
 	r2 := httptest.NewRequest(http.MethodPost, "/api/v1/cluster/refresh", nil)
 	r2.AddCookie(aliceCookie(t, auth))
@@ -150,11 +139,6 @@ func TestClusterRefresh_TooSoonMakesZeroClientCalls(t *testing.T) {
 	}
 }
 
-// TestClusterRefresh_Unreachable - with async refresh the handler returns
-// 202 Accepted immediately even when the cluster is unreachable; the refresh
-// fails in the background and the client learns the outcome by re-reading the
-// projection (re-loading the VM list or polling /health).
-//
 //nolint:paralleltest // serial: shared inventory fixture
 func TestClusterRefresh_Unreachable(t *testing.T) {
 	client := &stubClusterClient{err: cluster.ErrUnreachable}
@@ -188,7 +172,6 @@ func TestClusterRefresh_Unreachable(t *testing.T) {
 	}
 }
 
-// waitForProjection polls until the projection is non-nil or the deadline fires.
 func waitForProjection(t *testing.T, projection *inventory.Projection, timeout time.Duration) {
 	t.Helper()
 
@@ -204,8 +187,6 @@ func waitForProjection(t *testing.T, projection *inventory.Projection, timeout t
 	}
 }
 
-// TestClusterRefresh_MethodNotAllowed - non-POST returns 405.
-//
 //nolint:paralleltest // serial: shared inventory fixture
 func TestClusterRefresh_MethodNotAllowed(t *testing.T) {
 	client := &stubClusterClient{}

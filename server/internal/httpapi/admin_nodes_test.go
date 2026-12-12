@@ -38,9 +38,6 @@ type adminToggleResponse struct {
 	Enabled bool   `json:"enabled"`
 }
 
-// TestAdminNodes_ListAsAdmin_ReturnsAllNodes - GET /admin/nodes as admin
-// returns every fake node, with correct enabled per the seed.
-//
 //nolint:paralleltest // serial: shared fake dataset and database fixture
 func TestAdminNodes_ListAsAdmin_ReturnsAllNodes(t *testing.T) {
 	handler, authHandler, _ := newAdminHandler(t)
@@ -214,9 +211,6 @@ func TestAdminNodeNetwork_ReadFailureReportsUnavailable(t *testing.T) {
 	}
 }
 
-// TestAdminNodes_ListAsNonAdmin_Returns403 - GET /admin/nodes as a
-// non-admin identity returns 403.
-//
 //nolint:paralleltest // serial: shared fake dataset and database fixture
 func TestAdminNodes_ListAsNonAdmin_Returns403(t *testing.T) {
 	handler, authHandler, _ := newAdminHandler(t)
@@ -335,9 +329,6 @@ func TestAdminNodePCI_UnknownNodeReturns404(t *testing.T) {
 	}
 }
 
-// TestAdminNodes_ToggleUnapprovedNode - POST /admin/nodes/toggle on the
-// unapproved node returns 200, and a subsequent GET reflects it.
-//
 //nolint:paralleltest // serial: shared fake dataset and database fixture
 func TestAdminNodes_ToggleUnapprovedNode(t *testing.T) {
 	handler, authHandler, _ := newAdminHandler(t)
@@ -358,7 +349,6 @@ func TestAdminNodes_ToggleUnapprovedNode(t *testing.T) {
 		t.Fatalf("toggle response = %+v", toggleResp)
 	}
 
-	// Subsequent GET reflects the change.
 	list := adminGet(t, handler, authHandler, cookie, "/api/v1/admin/nodes?cluster=default")
 	if list.Code != http.StatusOK {
 		t.Fatalf("list status = %d", list.Code)
@@ -376,9 +366,6 @@ func TestAdminNodes_ToggleUnapprovedNode(t *testing.T) {
 	}
 }
 
-// TestAdminNodes_ToggleUnknownNode_Returns404 - toggling a node not in
-// the discovery set returns 404.
-//
 //nolint:paralleltest // serial: shared fake dataset and database fixture
 func TestAdminNodes_ToggleUnknownNode_Returns404(t *testing.T) {
 	handler, authHandler, _ := newAdminHandler(t)
@@ -489,7 +476,6 @@ func assertCrossClusterToggleIsolation(
 ) {
 	t.Helper()
 
-	// Explicitly approve pve-node-01 for secondary only.
 	toggle := adminPost(t, handler, authHandler, cookie, "/api/v1/admin/nodes/toggle",
 		`{"cluster":"secondary","name":"pve-node-01","enabled":true}`)
 	if toggle.Code != http.StatusOK {
@@ -502,7 +488,6 @@ func assertCrossClusterToggleIsolation(
 		t.Fatal("default:pve-node-01 should remain enabled - secondary's toggle must not touch it")
 	}
 
-	// Reverse direction: explicitly revoke pve-node-01 on default only.
 	revoke := adminPost(t, handler, authHandler, cookie, "/api/v1/admin/nodes/toggle",
 		`{"cluster":"default","name":"pve-node-01","enabled":false}`)
 	if revoke.Code != http.StatusOK {
@@ -516,13 +501,6 @@ func assertCrossClusterToggleIsolation(
 	}
 }
 
-// TestAdminNodes_ClusterRequiredOnceMultipleConfigured - at the
-//
-//	nodes-endpoint level: once 2+ clusters are configured, omitting ?cluster=
-//
-// on GET /admin/nodes returns 400 cluster_required rather than silently
-// defaulting to an arbitrary cluster.
-//
 //nolint:paralleltest // shared fake dataset and database fixture
 func TestAdminNodes_ClusterRequiredOnceMultipleConfigured(t *testing.T) {
 	handler, authHandler := newMultiClusterAdminCatalogHandler(t)

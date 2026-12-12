@@ -179,7 +179,6 @@ func (h *VMDetail) writeCDROMError(w http.ResponseWriter, err error) {
 	}
 }
 
-// writeBootCDROMError maps vm.BootFromCDROM errors to HTTP statuses.
 func (h *VMDetail) writeBootCDROMError(w http.ResponseWriter, err error) {
 	if h.writeCommonVMError(w, err) {
 		return

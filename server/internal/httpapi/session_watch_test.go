@@ -23,7 +23,6 @@ import (
 // revoked stream must close well inside the test deadline.
 const sessionWatchTestInterval = 20 * time.Millisecond
 
-// logoutAs revokes the session behind cookie through the real logout handler.
 func logoutAs(t *testing.T, authHandler *httpapi.Auth, cookie *http.Cookie) {
 	t.Helper()
 
@@ -107,9 +106,6 @@ func TestVMConsole_WebSocket_ClosesWhenSessionRevoked(t *testing.T) {
 	assertWebSocketEnds(t, conn)
 }
 
-// TestVMMetrics_Stream_ClosesWhenSessionRevoked - an open metrics SSE stream
-// must end once its session is logged out, not keep ticking.
-//
 //nolint:paralleltest // serial: shared fake fixtures
 func TestVMMetrics_Stream_ClosesWhenSessionRevoked(t *testing.T) {
 	handler, authHandler := newVMMetricsHandler(t)

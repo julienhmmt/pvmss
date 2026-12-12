@@ -108,12 +108,6 @@ func projectionRefreshedAt(t *testing.T, registry *inventory.Registry, clusterNa
 	return index.RefreshedAt
 }
 
-// TestVMDetail_ActionOnSecondaryClusterRefreshesOnlySecondaryProjection is the
-// acceptance test for an action on a non-default cluster must
-// refresh that cluster's projection, not the default cluster's. Before the
-// fix, the handler used the default cluster's worker for every cluster, so
-// the default projection was refreshed instead.
-//
 //nolint:paralleltest // serial: shared fake cluster and database fixtures
 func TestVMDetail_ActionOnSecondaryClusterRefreshesOnlySecondaryProjection(t *testing.T) {
 	handler, cookie, inventoryRegistry := newTwoClusterRefresherFixture(t)
@@ -149,9 +143,7 @@ func TestVMDetail_ActionOnSecondaryClusterRefreshesOnlySecondaryProjection(t *te
 	}
 }
 
-// TestVMDetail_SingleClusterFallbackUsesBoundRefresher is the non-regression
-// test: when deps.Source is not a *inventory.Registry (single-cluster mode),
-// the fallback refresher is used for every cluster name.
+// Without a registry, every cluster shares the bound refresher.
 //
 //nolint:paralleltest // serial: shared fake cluster and database fixtures
 func TestVMDetail_SingleClusterFallbackUsesBoundRefresher(t *testing.T) {
@@ -191,7 +183,6 @@ func TestVMDetail_SingleClusterFallbackUsesBoundRefresher(t *testing.T) {
 
 	before := projection.Load().RefreshedAt
 
-	// VM 101 is stopped, owned by alice. Start it.
 	req := detailRequest(http.MethodPost, "/api/v1/vms/default/101/actions", `{"action":"start"}`, cookie)
 	rec := httptest.NewRecorder()
 	handler.ServeHTTP(rec, req)
@@ -205,13 +196,7 @@ func TestVMDetail_SingleClusterFallbackUsesBoundRefresher(t *testing.T) {
 	}
 }
 
-// TestVMDetail_StatusOnSecondaryClusterResolvesPerClusterReader is the
-// regression test for the cross-cluster bug in handleStatus: before the fix,
-// the handler used the fallback statusReader (bound to the default cluster)
-// instead of resolving the per-cluster reader via Clients. In multi-cluster
-// mode where deps.StatusReader is nil (the fallback), the old code returned
-// 503 no_status_reader for every cluster; the fix resolves the secondary
-// cluster's own client via statusReaderFor.
+// Multi-cluster deployments can omit the fallback reader, so each request needs its own cluster client.
 //
 //nolint:paralleltest // serial: shared fake cluster and database fixtures
 func TestVMDetail_StatusOnSecondaryClusterResolvesPerClusterReader(t *testing.T) {

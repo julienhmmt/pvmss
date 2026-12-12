@@ -48,11 +48,6 @@ func findConfigField(t *testing.T, info appInfoDTO, name string) configFieldDTO 
 	return configFieldDTO{}
 }
 
-// TestAdminAppInfo_AsAdmin_ReturnsVersionAndConfig - GET /admin/appinfo
-// as admin returns version, config fields with AdminPasswordHash redacted,
-// and per-cluster health.
-//
-
 func TestAdminAppInfo_AsAdmin_ReturnsVersionAndConfig(t *testing.T) {
 	// Set a known admin password hash in the env so config.Load succeeds and
 	// the redaction test is meaningful. t.Setenv handles cleanup automatically.
@@ -89,7 +84,6 @@ func TestAdminAppInfo_AsAdmin_ReturnsVersionAndConfig(t *testing.T) {
 		}
 	}
 
-	// Per-cluster health from the projection.
 	if len(info.Clusters) == 0 {
 		t.Error("clusters is empty - projection health not read")
 	}
@@ -181,10 +175,6 @@ func TestAdminAppInfo_Reveal_ReturnsSecretValues(t *testing.T) {
 	}
 }
 
-// TestAdminAppInfo_AsNonAdmin_Returns403 - GET /admin/appinfo as
-// non-admin returns 403; GET /public/version as non-admin and as no identity
-// returns 200 both times.
-//
 //nolint:paralleltest // serial: shared env
 func TestAdminAppInfo_AsNonAdmin_Returns403(t *testing.T) {
 	ops, auth, _ := newAdminOpsHandler(t)
@@ -195,22 +185,17 @@ func TestAdminAppInfo_AsNonAdmin_Returns403(t *testing.T) {
 		t.Fatalf("appinfo as non-admin = %d, want 403", rec.Code)
 	}
 
-	// Public version succeeds for non-admin.
 	pubRec := opsGet(t, ops, auth, aliceCookie, "/api/v1/public/version")
 	if pubRec.Code != http.StatusOK {
 		t.Errorf("public version as non-admin = %d, want 200", pubRec.Code)
 	}
 
-	// Public version succeeds with no identity at all.
 	noAuthRec := opsGet(t, ops, auth, nil, "/api/v1/public/version")
 	if noAuthRec.Code != http.StatusOK {
 		t.Errorf("public version as no identity = %d, want 200", noAuthRec.Code)
 	}
 }
 
-// TestPublicVersion_ReturnsOnlyVersion - GET /public/version returns
-// only {"version": "..."}, no config, no health.
-//
 //nolint:paralleltest // serial: shared env
 func TestPublicVersion_ReturnsOnlyVersion(t *testing.T) {
 	ops, auth, _ := newAdminOpsHandler(t)

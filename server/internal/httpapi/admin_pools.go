@@ -541,7 +541,6 @@ type poolDetailDTO struct {
 	Activity  []auditEntryDTO `json:"activity"`
 }
 
-// poolQuotaDTO is the pool's VM count against the per-user allowance.
 type poolQuotaDTO struct {
 	Used    int `json:"used"`
 	Allowed int `json:"allowed"`

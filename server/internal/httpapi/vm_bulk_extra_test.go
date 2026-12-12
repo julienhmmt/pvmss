@@ -15,9 +15,6 @@ import (
 	"testing"
 )
 
-// TestVMBulk_MethodNotAllowed - a non-POST method → 405 with an Allow: POST
-// header, before any auth or body parsing.
-//
 //nolint:paralleltest // serial: shared fake VM and database fixtures
 func TestVMBulk_MethodNotAllowed(t *testing.T) {
 	handler, _ := newVMBulkHandler(t)
@@ -35,8 +32,6 @@ func TestVMBulk_MethodNotAllowed(t *testing.T) {
 	}
 }
 
-// TestVMBulk_InvalidBody - malformed JSON → 400 invalid_request.
-//
 //nolint:paralleltest // serial: shared fake VM and database fixtures
 func TestVMBulk_InvalidBody(t *testing.T) {
 	handler, authHandler := newVMBulkHandler(t)

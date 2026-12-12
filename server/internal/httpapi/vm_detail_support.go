@@ -31,7 +31,6 @@ func (h *VMDetail) parsePath(r *http.Request) (string, int, bool) {
 	return clusterName, vmid, true
 }
 
-// parseIntPathValue reads a path parameter as a positive integer.
 func parseIntPathValue(r *http.Request, key string) (int, error) {
 	raw := r.PathValue(key)
 	if raw == "" {
@@ -263,7 +262,6 @@ func (h *VMDetail) writeResolveError(w http.ResponseWriter, err error) {
 	}
 }
 
-// writeActionError maps vm.Action / vm.Delete errors to HTTP statuses.
 func (h *VMDetail) writeActionError(w http.ResponseWriter, err error) {
 	switch {
 	case errors.Is(err, vm.ErrForbidden):
@@ -291,7 +289,6 @@ func (h *VMDetail) writeActionError(w http.ResponseWriter, err error) {
 	}
 }
 
-// writePatchError maps vm.Patch errors to HTTP statuses.
 func (h *VMDetail) writePatchError(w http.ResponseWriter, err error) {
 	switch {
 	case errors.Is(err, vm.ErrForbidden):

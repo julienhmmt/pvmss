@@ -73,7 +73,6 @@ func deleteNamedSnapshot(t *testing.T, handler *httpapi.VMSnapshots, name string
 	return task.UPID
 }
 
-// assertSnapshotNotListed fails when name still appears in ListSnapshots.
 func assertSnapshotNotListed(t *testing.T, handler *httpapi.VMSnapshots, name string, cookie *http.Cookie) {
 	t.Helper()
 
@@ -383,10 +382,6 @@ func TestVMSnapshotsCoverage_Create_ThenRollback_Success(t *testing.T) {
 	}
 }
 
-// TestVMSnapshotsCoverage_DeleteCollidingNameDeletesSnapshot guards against
-// path-suffix dispatch: a snapshot named like a sibling route must still be
-// deleted by DELETE .../snapshots/{name}, not rolled back, read or cleared.
-//
 //nolint:paralleltest // serial: shared fake and SQLite fixtures
 func TestVMSnapshotsCoverage_DeleteCollidingNameDeletesSnapshot(t *testing.T) {
 	for _, name := range []string{"rollback", "config", "snapshot-schedule"} {

@@ -38,9 +38,6 @@ func (m mockRefresherResolver) RefresherFor(cluster string) (vm.IndexRefresher, 
 	return nil, fmt.Errorf("cluster %q not found", cluster)
 }
 
-// TestVMDetail_RefresherFor_ResolvedByCluster is a table-driven test on
-// refresherFor: a known cluster returns that cluster's refresher; an unknown
-// cluster returns the fallback (never nil).
 func TestVMDetail_RefresherFor_ResolvedByCluster(t *testing.T) {
 	t.Parallel()
 
@@ -86,9 +83,6 @@ func TestVMDetail_RefresherFor_ResolvedByCluster(t *testing.T) {
 	}
 }
 
-// TestVMDetail_RefresherFor_SingleClusterFallback verifies that when no
-// ClusterRefresherResolver is set (single-cluster mode), the fallback
-// refresher is always returned regardless of the cluster name.
 func TestVMDetail_RefresherFor_SingleClusterFallback(t *testing.T) {
 	t.Parallel()
 

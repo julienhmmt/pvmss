@@ -9,7 +9,6 @@ import (
 	"time"
 )
 
-// leaseExtendRequest is the owner's PUT /vms/:cluster/:vmid/lease body.
 type leaseExtendRequest struct {
 	Days int `json:"days"`
 }

@@ -154,10 +154,6 @@ func TestVMSnapshots_ListAndCreate_OwnerContract(t *testing.T) {
 	}
 }
 
-// TestVMSnapshots_ConfigEndpoint - GET .../snapshots/{name}/config
-// returns the stored config; a missing snapshot is a 404 snapshot_not_found;
-// "current" resolves to the live config without a list entry.
-//
 //nolint:paralleltest // serial: shared fake and SQLite fixtures
 func TestVMSnapshots_ConfigEndpoint(t *testing.T) {
 	handler, authHandler := newVMSnapshotsHandler(t)
@@ -220,9 +216,6 @@ func seedSnapshotRequest(t *testing.T, name string) string {
 	return name
 }
 
-// TestVMSnapshots_List_IncludesCapability - the list carries the
-// snapshot capability so the create dialog can grey options with a reason.
-//
 //nolint:paralleltest // serial: shared fake and SQLite fixtures
 func TestVMSnapshots_List_IncludesCapability(t *testing.T) {
 	handler, authHandler := newVMSnapshotsHandler(t)
@@ -246,7 +239,6 @@ func TestVMSnapshots_List_IncludesCapability(t *testing.T) {
 		t.Fatalf("decode list: %v", err)
 	}
 
-	// Fake VM 101: disks on lvmthin (snapshot-capable), stopped (no RAM state).
 	if !body.Capability.CanSnapshot {
 		t.Error("canSnapshot = false, want true")
 	}

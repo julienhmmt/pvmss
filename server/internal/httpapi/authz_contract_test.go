@@ -114,8 +114,6 @@ func fillPath(path string) string {
 	return result
 }
 
-// --- Admin black-box contract ---
-
 //nolint:paralleltest // serial: shared router and database fixtures
 func TestAdminAuthorization_BlackBox(t *testing.T) {
 	routes := extractRoutePatterns(t)
@@ -155,8 +153,6 @@ func filterAdminRoutes(routes []extractedRoute) []extractedRoute {
 
 	return out
 }
-
-// --- adminProtect fail-closed boundary test ---
 
 //nolint:paralleltest // serial: shared auth and session fixtures
 func TestAdminProtect_FailClosed(t *testing.T) {
@@ -240,8 +236,6 @@ func runAdminProtectCase(t *testing.T, authHandler *httpapi.Auth, cookie *http.C
 	}
 }
 
-// --- CSRF contract ---
-
 // csrfExemptRoutes lists non-GET routes that are deliberately not wrapped in
 // the browser-session CSRF middleware because they are public, unauthenticated
 // endpoints (login, admin-login). Exemption justifications are
@@ -297,8 +291,6 @@ func TestCSRFContract_NonGETRoutesRejected(t *testing.T) {
 		})
 	}
 }
-
-// --- Resolve() syntaxic contract ---
 
 var handlerSourceMap = map[string]string{
 	"cfg.VMDetail":        vmDetailGo,
@@ -396,8 +388,6 @@ func runResolveContractCase(t *testing.T, r extractedRoute) {
 	}
 }
 
-// --- IDOR black-box ---
-
 var vmRequestBodies = map[string]string{
 	"POST /api/v1/vms/{cluster}/{vmid}/actions":               `{"action":"stop"}`,
 	"POST /api/v1/vms/{cluster}/{vmid}/clone":                 `{"name":"copy"}`,
@@ -483,8 +473,6 @@ func runIDORContractCase(t *testing.T, mux http.Handler, r extractedRoute, bobSe
 		t.Fatalf("%s %s: status = %d, want 403 (IDOR)", r.Method, path, rec.Code)
 	}
 }
-
-// --- Shared test router ---
 
 type consoleRelayStub struct{}
 

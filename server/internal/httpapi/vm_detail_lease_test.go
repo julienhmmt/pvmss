@@ -130,7 +130,7 @@ func TestLeaseRemove_GuardsAndSuccess(t *testing.T) {
 	if got := doLease(t, handler, http.MethodDelete, badVMIDPath, "", admin).Code; got != http.StatusBadRequest {
 		t.Fatalf("bad path = %d, want 400", got)
 	}
-	// No lease row yet -> lease_not_found.
+
 	if got := doLease(t, handler, http.MethodDelete, "101", "", admin).Code; got != http.StatusNotFound {
 		t.Fatalf("no lease = %d, want 404", got)
 	}

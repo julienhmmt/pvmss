@@ -159,7 +159,6 @@ func (h *VMMetrics) handleStream(w http.ResponseWriter, r *http.Request) {
 	_ = rc.SetReadDeadline(time.Time{})
 	_ = rc.SetWriteDeadline(time.Time{})
 
-	// Configure the client's automatic reconnection interval.
 	if _, err := fmt.Fprintf(w, "retry: %d\n\n", metricsStreamRetryMs); err != nil {
 		logctx.FromOr(r.Context(), h.log).WarnContext(r.Context(), "metrics stream: failed to write retry header", "component", "httpapi", "error", err)
 		return

@@ -338,7 +338,6 @@ func (h *Auth) localAccountLogin(w http.ResponseWriter, r *http.Request, usernam
 	h.startSession(w, r, auth.Identity{Username: account.Username, DisplayName: account.Username, IsAdmin: true, Provider: auth.ProviderLocal})
 }
 
-// rejectLocalLogin audits and answers a local account rejection.
 func (h *Auth) rejectLocalLogin(w http.ResponseWriter, r *http.Request, username, reason string) {
 	telemetry.RecordLogin(r.Context(), "failure")
 	logctx.FromOr(r.Context(), h.log).WarnContext(r.Context(), "local login failed", "component", "httpapi", "event", "auth", "result", "failure", "user", username, "reason", reason)

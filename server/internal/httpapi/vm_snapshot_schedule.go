@@ -24,7 +24,6 @@ type snapshotScheduleDTO struct {
 	LastFailureAt string `json:"lastFailureAt"`
 }
 
-// handleSchedule serves PUT and DELETE .../snapshot-schedule.
 func (h *VMSnapshots) handleSchedule(w http.ResponseWriter, r *http.Request) {
 	switch r.Method {
 	case http.MethodPut:
@@ -101,7 +100,6 @@ func (h *VMSnapshots) writeScheduleError(w http.ResponseWriter, err error) {
 	}
 }
 
-// writeScheduleResult answers a set with the stored schedule.
 func (h *VMSnapshots) writeScheduleResult(w http.ResponseWriter, r *http.Request, deps vm.ScheduleDependencies, status int) {
 	schedule, found, err := h.store.GetSnapshotSchedule(r.Context(), deps.ClusterName, deps.VMID)
 	if err != nil || !found {

@@ -6,8 +6,6 @@ import (
 	"testing"
 )
 
-// TestRenderMarkdownToHTML_ExternalLinkGetsTargetBlank - external links get
-// target="_blank" + rel="noopener noreferrer"; internal anchors do not.
 func TestRenderMarkdownToHTML_ExternalLinkGetsTargetBlank(t *testing.T) {
 	t.Parallel()
 	cases := []struct {
@@ -67,7 +65,6 @@ func TestRenderMarkdownToHTML_RawHTMLEscaped(t *testing.T) {
 	}
 }
 
-// TestRenderMarkdownToHTML_BasicElements - headings, lists, code, emphasis.
 func TestRenderMarkdownToHTML_BasicElements(t *testing.T) {
 	t.Parallel()
 	md := "# Title\n\n- one\n- two\n\nA **bold** and *italic* and `code`.\n\n```\ncode block\n```"
@@ -81,8 +78,6 @@ func TestRenderMarkdownToHTML_BasicElements(t *testing.T) {
 	}
 }
 
-// TestRenderMarkdownToHTML_OrderedListAndKindSwitch - ordered lists render as
-// <ol>, and switching from unordered to ordered reopens the list.
 func TestRenderMarkdownToHTML_OrderedListAndKindSwitch(t *testing.T) {
 	t.Parallel()
 	md := "- a\n- b\n1. c\n2. d"
@@ -101,8 +96,6 @@ func TestRenderMarkdownToHTML_OrderedListAndKindSwitch(t *testing.T) {
 	}
 }
 
-// TestRenderMarkdownToHTML_StarBullet - the "* " prefix is also an unordered
-// list item.
 func TestRenderMarkdownToHTML_StarBullet(t *testing.T) {
 	t.Parallel()
 	got := renderMarkdownToHTML("* star item")
@@ -111,8 +104,6 @@ func TestRenderMarkdownToHTML_StarBullet(t *testing.T) {
 	}
 }
 
-// TestRenderMarkdownToHTML_UnterminatedCodeBlock - a fenced block without a
-// closing fence still emits its accumulated content.
 func TestRenderMarkdownToHTML_UnterminatedCodeBlock(t *testing.T) {
 	t.Parallel()
 	got := renderMarkdownToHTML("```\nunfinished code")
@@ -121,8 +112,6 @@ func TestRenderMarkdownToHTML_UnterminatedCodeBlock(t *testing.T) {
 	}
 }
 
-// TestRenderMarkdownToHTML_ParagraphBreaksOnSpecialLines - a paragraph stops at
-// a following heading, list item, or code fence.
 func TestRenderMarkdownToHTML_ParagraphBreaksOnSpecialLines(t *testing.T) {
 	t.Parallel()
 	md := "Intro line\n# Heading\n- item\n```\ncode\n```"
@@ -137,8 +126,6 @@ func TestRenderMarkdownToHTML_ParagraphBreaksOnSpecialLines(t *testing.T) {
 	}
 }
 
-// TestRenderMarkdownToHTML_EmptyAndCRLF - empty input and CRLF line endings are
-// handled without panics or stray tags.
 func TestRenderMarkdownToHTML_EmptyAndCRLF(t *testing.T) {
 	t.Parallel()
 	if got := renderMarkdownToHTML(""); got != "" {
@@ -151,8 +138,6 @@ func TestRenderMarkdownToHTML_EmptyAndCRLF(t *testing.T) {
 	}
 }
 
-// TestRenderMarkdownToHTML_MultipleInlineCodeSpans - two code spans exercise the
-// multi-index placeholder restore path in renderInline.
 func TestRenderMarkdownToHTML_MultipleInlineCodeSpans(t *testing.T) {
 	t.Parallel()
 	got := renderMarkdownToHTML("Use `foo` and `bar` together.")
@@ -161,7 +146,6 @@ func TestRenderMarkdownToHTML_MultipleInlineCodeSpans(t *testing.T) {
 	}
 }
 
-// TestHeadingTag_OutOfRange - levels outside 1-3 clamp to h3.
 func TestHeadingTag_OutOfRange(t *testing.T) {
 	t.Parallel()
 	cases := []struct {
@@ -181,7 +165,6 @@ func TestHeadingTag_OutOfRange(t *testing.T) {
 	}
 }
 
-// TestMatchOrderedItem_NoMatch - a non-list line returns no match.
 func TestMatchOrderedItem_NoMatch(t *testing.T) {
 	t.Parallel()
 	if content, ok := matchOrderedItem("not a list item"); ok || content != "" {
@@ -189,7 +172,6 @@ func TestMatchOrderedItem_NoMatch(t *testing.T) {
 	}
 }
 
-// TestIndexPlaceholder_MultiDigit - indices above 0 exercise the base-36 loop.
 func TestIndexPlaceholder_MultiDigit(t *testing.T) {
 	t.Parallel()
 	cases := []struct {
@@ -207,8 +189,6 @@ func TestIndexPlaceholder_MultiDigit(t *testing.T) {
 	}
 }
 
-// TestRenderMarkdownToHTML_DangerousURLSchemesRejected - the renderer escapes
-// or drops dangerous URLs while keeping http(s) links safe.
 func TestRenderMarkdownToHTML_DangerousURLSchemesRejected(t *testing.T) {
 	t.Parallel()
 

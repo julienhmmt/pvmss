@@ -19,7 +19,6 @@ import (
 	"time"
 )
 
-// bulkTargetDTO mirrors the request body's target shape.
 type bulkTargetDTO struct {
 	Cluster string `json:"cluster"`
 	VMID    int    `json:"vmid"`
@@ -134,19 +133,11 @@ func bulkBody(action string, targets []bulkTargetDTO) string {
 	return string(body)
 }
 
-// =============================================================================
-// POST /vms/bulk-action
-// =============================================================================
-
-// TestVMBulk_AllOwnedStatusCompatible - valid batch, all targets owned
-// and status-compatible → 200, results has one ok entry per target.
-//
 //nolint:paralleltest // serial: shared fake VM and database fixtures
 func TestVMBulk_AllOwnedStatusCompatible(t *testing.T) {
 	handler, authHandler := newVMBulkHandler(t)
 	cookie := aliceCookie(t, authHandler)
 
-	// VM 101 and 124 are stopped, owned by alice - start succeeds on both.
 	rec, resp := serveBulk(handler, bulkRequest(bulkBody("start", bulkTargets(101, 124)), cookie))
 	if rec.Code != http.StatusOK {
 		t.Fatalf("status = %d, want %d; body=%s", rec.Code, http.StatusOK, rec.Body.String())
@@ -163,9 +154,6 @@ func TestVMBulk_AllOwnedStatusCompatible(t *testing.T) {
 	}
 }
 
-// TestVMBulk_SpansTwoClusters - batch spanning two clusters → each
-// target resolved against its own cluster's index, both succeed independently.
-//
 //nolint:paralleltest // serial: shared fake VM and database fixtures
 func TestVMBulk_SpansTwoClusters(t *testing.T) {
 	t.Cleanup(cluster.ResetFake)
@@ -221,9 +209,6 @@ func TestVMBulk_SpansTwoClusters(t *testing.T) {
 	}
 }
 
-// TestVMBulk_InvalidAction - invalid action string → 400 invalid_action,
-// no target processed (fake client call log: 0 entries for this request).
-//
 //nolint:paralleltest // serial: shared fake VM and database fixtures
 func TestVMBulk_InvalidAction(t *testing.T) {
 	handler, authHandler := newVMBulkHandler(t)
@@ -247,8 +232,6 @@ func TestVMBulk_InvalidAction(t *testing.T) {
 	}
 }
 
-// TestVMBulk_EmptyTargets - empty targets → 400 empty_targets.
-//
 //nolint:paralleltest // serial: shared fake VM and database fixtures
 func TestVMBulk_EmptyTargets(t *testing.T) {
 	handler, authHandler := newVMBulkHandler(t)
@@ -264,9 +247,6 @@ func TestVMBulk_EmptyTargets(t *testing.T) {
 	}
 }
 
-// TestVMBulk_TooManyTargets - targets with 101 entries → 400
-// too_many_targets, fake client call log: 0 entries.
-//
 //nolint:paralleltest // serial: shared fake VM and database fixtures
 func TestVMBulk_TooManyTargets(t *testing.T) {
 	handler, authHandler := newVMBulkHandler(t)
@@ -291,8 +271,6 @@ func TestVMBulk_TooManyTargets(t *testing.T) {
 	}
 }
 
-// TestVMBulk_Unauthenticated - no cookie → 401.
-//
 //nolint:paralleltest // serial: shared fake VM and database fixtures
 func TestVMBulk_Unauthenticated(t *testing.T) {
 	handler, _ := newVMBulkHandler(t)
@@ -303,14 +281,6 @@ func TestVMBulk_Unauthenticated(t *testing.T) {
 	}
 }
 
-// =============================================================================
-// A mixed batch never fails as a whole
-// =============================================================================
-
-// TestVMBulk_MixedOwnedAndNonOwned - batch of 3 where 2 targets belong
-// to alice and 1 to bob (forged directly) → 200, 3 result entries, bob's entry
-// status "error", alice's 2 entries reflect their real outcome.
-//
 //nolint:paralleltest // serial: shared fake VM and database fixtures
 func TestVMBulk_MixedOwnedAndNonOwned(t *testing.T) {
 	handler, authHandler := newVMBulkHandler(t)
@@ -343,10 +313,6 @@ func TestVMBulk_MixedOwnedAndNonOwned(t *testing.T) {
 	}
 }
 
-// TestVMBulk_NonOwnedTargetZeroClientCalls - same batch - fake client
-// call log records zero calls for bob's (cluster, vmid) (closure guarantee, per-target inside a
-// batch).
-//
 //nolint:paralleltest // serial: shared fake VM and database fixtures
 func TestVMBulk_NonOwnedTargetZeroClientCalls(t *testing.T) {
 	handler, authHandler := newVMBulkHandler(t)
@@ -358,7 +324,7 @@ func TestVMBulk_NonOwnedTargetZeroClientCalls(t *testing.T) {
 	if rec.Code != http.StatusOK {
 		t.Fatalf("status = %d, want %d", rec.Code, http.StatusOK)
 	}
-	// VM 103 is bob's - zero fake client calls for it.
+
 	if calls := cluster.FakeCallsFor(103); len(calls) != 0 {
 		t.Errorf("fake calls for 103 (non-owned) = %d, want 0", len(calls))
 	}
@@ -369,10 +335,6 @@ func TestVMBulk_NonOwnedTargetZeroClientCalls(t *testing.T) {
 	}
 }
 
-// TestVMBulk_NonexistentVMNotFoundMessage - a target naming a
-// nonexistent VM → that entry's message is the same error the single-VM
-// endpoint uses for the same case (vm.ErrNotFound).
-//
 //nolint:paralleltest // serial: shared fake VM and database fixtures
 func TestVMBulk_NonexistentVMNotFoundMessage(t *testing.T) {
 	handler, authHandler := newVMBulkHandler(t)
@@ -398,10 +360,6 @@ func TestVMBulk_NonexistentVMNotFoundMessage(t *testing.T) {
 		t.Errorf("result[1].Message = %q, want %q (vm.ErrNotFound verbatim)", resp.Results[1].Message, vm.ErrNotFound.Error())
 	}
 }
-
-// =============================================================================
-// bearer credentials are not accepted
-// =============================================================================
 
 // TestVMBulk_BearerHeaderDoesNotAuthenticate - PVMSS has no API tokens, so an
 // Authorization bearer header must never stand in for a session cookie.

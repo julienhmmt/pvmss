@@ -48,7 +48,6 @@ func (h *VMDetail) handleDisk(w http.ResponseWriter, r *http.Request) {
 	}
 }
 
-// handleDiskCreate adds a new disk to the VM from a POST body.
 func (h *VMDetail) handleDiskCreate(w http.ResponseWriter, r *http.Request, deps vm.DiskDependencies, _ int) {
 	var request diskRequest
 	if err := decodeJSON(w, r, &request); err != nil {
@@ -104,7 +103,6 @@ func (h *VMDetail) handleDiskResize(w http.ResponseWriter, r *http.Request, deps
 	h.writeDiskError(w, vm.ErrDiskNotFound)
 }
 
-// handleDiskDelete removes a disk by key.
 func (h *VMDetail) handleDiskDelete(w http.ResponseWriter, r *http.Request, deps vm.DiskDependencies, diskKey string) {
 	if err := vm.DeleteDisk(r.Context(), deps, diskKey); err != nil {
 		h.writeDiskError(w, err)

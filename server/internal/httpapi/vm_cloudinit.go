@@ -50,7 +50,6 @@ func (h *VMCloudInit) index(w http.ResponseWriter, clusterName string) (*invento
 	return loadClusterIndex(h.resolver, clusterName, func(status int, code, message string) { h.writeError(w, status, code, message) })
 }
 
-// readerFor resolves the cluster.CloudInitReader for clusterName.
 func (h *VMCloudInit) readerFor(w http.ResponseWriter, clusterName string) (cluster.CloudInitReader, bool) {
 	reader, err := resolveCapability(h.clients, h.reader, clusterName, "CloudInitReader")
 	if err != nil {

@@ -82,10 +82,6 @@ func TestRouter_SPAFallback(t *testing.T) {
 
 // TestRouter_CloudInitRoutesAreSpecific verifies that cloudinit routes require
 
-// TestRouter_BootCDROMRouteRegistered verifies the boot-cdrom route is wired
-// through NewRouter: an unauthenticated POST must reach the handler (401), not
-// fall through to the mux's 404. Regression: the handler existed but the mux
-// pattern was missing, so every real request 404'd.
 func TestRouter_BootCDROMRouteRegistered(t *testing.T) {
 	t.Parallel()
 
@@ -157,9 +153,6 @@ func TestRouter_MissingBuildDir_HealthStillWorks(t *testing.T) {
 	}
 }
 
-// TestRouter_DocsRoutesRegistered verifies the docs and admin-docs routes are
-// wired through NewRouter when the handlers are provided.
-//
 //nolint:paralleltest // serial: shared router and database fixtures
 func TestRouter_DocsRoutesRegistered(t *testing.T) {
 	logger := slog.New(slog.NewJSONHandler(os.Stdout, nil))
@@ -179,7 +172,6 @@ func TestRouter_DocsRoutesRegistered(t *testing.T) {
 		Docs: docs, AdminDocs: adminDocs,
 	})
 
-	// Public docs list - reaches the handler (empty list, 200).
 	rec := httptest.NewRecorder()
 	req := httptest.NewRequestWithContext(context.Background(), http.MethodGet, "/api/v1/docs", nil)
 	mux.ServeHTTP(rec, req)
@@ -188,7 +180,6 @@ func TestRouter_DocsRoutesRegistered(t *testing.T) {
 		t.Fatalf("public docs list status = %d, want 200: %s", rec.Code, rec.Body.String())
 	}
 
-	// Admin docs list without auth - reaches the RequireAdmin guard (401).
 	rec = httptest.NewRecorder()
 	req = httptest.NewRequestWithContext(context.Background(), http.MethodGet, "/api/v1/admin/docs", nil)
 	mux.ServeHTTP(rec, req)
@@ -197,7 +188,6 @@ func TestRouter_DocsRoutesRegistered(t *testing.T) {
 		t.Fatalf("admin docs list without auth status = %d, want 401", rec.Code)
 	}
 
-	// Admin docs list with non-admin auth - reaches the RequireAdmin guard (403).
 	alice := loginCookie(t, authHandler, `{"username":"alice","password":"pvmss-alice"}`)
 	rec = httptest.NewRecorder()
 	req = httptest.NewRequestWithContext(context.Background(), http.MethodGet, "/api/v1/admin/docs", nil)
@@ -208,7 +198,6 @@ func TestRouter_DocsRoutesRegistered(t *testing.T) {
 		t.Fatalf("admin docs list with non-admin status = %d, want 403", rec.Code)
 	}
 
-	// Admin docs list with admin auth - reaches the handler (200).
 	cookie := adminCookie(t, authHandler)
 	rec = httptest.NewRecorder()
 	req = httptest.NewRequestWithContext(context.Background(), http.MethodGet, "/api/v1/admin/docs", nil)

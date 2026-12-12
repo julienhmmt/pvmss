@@ -147,7 +147,6 @@ func (h *AdminOps) ServeAudit(w http.ResponseWriter, r *http.Request) {
 	})
 }
 
-// auditConfigDTO is the response body for GET /admin/audit/config.
 type auditConfigDTO struct {
 	RetentionDays int `json:"retentionDays"`
 }
@@ -165,7 +164,6 @@ func (h *AdminOps) ServeAuditConfig(w http.ResponseWriter, r *http.Request) {
 	writeAdminJSON(w, http.StatusOK, auditConfigDTO{RetentionDays: cfg.RetentionDays})
 }
 
-// auditConfigRequest is the body for PUT /api/v1/admin/audit/config.
 type auditConfigRequest struct {
 	RetentionDays int `json:"retentionDays"`
 }
@@ -198,7 +196,6 @@ func (h *AdminOps) ServeAuditConfigUpdate(w http.ResponseWriter, r *http.Request
 	writeAdminJSON(w, http.StatusOK, auditConfigDTO(req))
 }
 
-// prunePreviewDTO is the response body for GET /admin/audit/prune-preview.
 type prunePreviewDTO struct {
 	RetentionDays int   `json:"retentionDays"`
 	RowsToDelete  int64 `json:"rowsToDelete"`
@@ -317,8 +314,6 @@ func (h *AdminOps) ServeDBExport(w http.ResponseWriter, r *http.Request) {
 	detail := exportDetail(tables)
 	_ = h.store.RecordAdminAction(r.Context(), actor.Username, "admin.db_export", "db", "", detail, ip)
 }
-
-//  - Database import -
 
 type importPreviewDTO struct {
 	StagingToken  string               `json:"stagingToken"`

@@ -8,25 +8,17 @@ import (
 	"testing"
 )
 
-// TestAdminIntegration_ToggleNodeThenApprovedResourcesIncludesIt
-// toggle a node on via the admin handler, then call the catalog.ApprovedResources directly (no
-// HTTP) and confirm it includes the
-// newly approved node - proof that both surfaces share one
-// source of truth.
-//
 //nolint:paralleltest // serial: shared fake dataset and database fixture
 func TestAdminIntegration_ToggleNodeThenApprovedResourcesIncludesIt(t *testing.T) {
 	handler, authHandler, st := newAdminHandler(t)
 	cookie := adminCookie(t, authHandler)
 
-	// Toggle pve-node-03 on.
 	rec := adminPost(t, handler, authHandler, cookie, "/api/v1/admin/nodes/toggle",
 		`{"cluster":"default","name":"pve-node-03","enabled":true}`)
 	if rec.Code != http.StatusOK {
 		t.Fatalf("toggle status = %d: %s", rec.Code, rec.Body.String())
 	}
 
-	// Cross-surface: ApprovedResources now includes pve-node-03.
 	resources, err := catalog.ApprovedResources(context.Background(), st, "default")
 	if err != nil {
 		t.Fatalf("ApprovedResources: %v", err)

@@ -12,14 +12,12 @@ import (
 	"time"
 )
 
-// vmLiveStatusResponse mirrors the GET /vms/:cluster/:vmid/status 200 body.
 type vmLiveStatusResponse struct {
 	Status string `json:"status"`
 	Lock   string `json:"lock,omitempty"`
 	Uptime int64  `json:"uptime"`
 }
 
-// statusBatchResponse mirrors the POST /vms/status 200 body - a bare array.
 type statusBatchResponse = []statusBatchItem
 
 type statusBatchItem struct {
@@ -29,10 +27,6 @@ type statusBatchItem struct {
 	Lock    string `json:"lock,omitempty"`
 	Uptime  int64  `json:"uptime"`
 }
-
-// =============================================================================
-// GET /vms/:cluster/:vmid/status - live status read
-// =============================================================================
 
 //nolint:paralleltest // serial: shared fake authentication state
 func TestVMDetail_Status_OwnerSeesLiveStatus(t *testing.T) {
@@ -95,7 +89,6 @@ func TestVMDetail_Status_ReflectsActionImmediately(t *testing.T) {
 //nolint:paralleltest // serial: shared fake authentication state
 func TestVMDetail_Status_ForbiddenForNonOwner(t *testing.T) {
 	handler, auth, _, _ := newVMDetailHandler(t)
-	// Bob does not own VM 100 (alice does).
 	cookie := bobCookie(t, auth)
 
 	req := detailRequest(http.MethodGet, "/api/v1/vms/default/100/status", "", cookie)
@@ -120,10 +113,6 @@ func TestVMDetail_Status_NotFoundForUnknownVM(t *testing.T) {
 		t.Fatalf("status = %d, want %d", rec.Code, http.StatusNotFound)
 	}
 }
-
-// =============================================================================
-// POST /vms/status - batch live status read
-// =============================================================================
 
 //nolint:paralleltest // serial: shared fake authentication state
 func TestVMStatusBatch_ReturnsLiveStatusForMultipleVMs(t *testing.T) {

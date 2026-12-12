@@ -7,10 +7,6 @@ import (
 	"testing"
 )
 
-// TestVMDetail_RetrofitSeaBIOS_NonAdminForbidden - the retrofit action is
-// admin-only; a non-admin owner gets 403 and
-// the writer is not touched.
-//
 //nolint:paralleltest,dupl // serial: shared fake cluster dataset; standard POST-403 pattern
 func TestVMDetail_RetrofitSeaBIOS_NonAdminForbidden(t *testing.T) {
 	cluster.ResetFake()
@@ -31,9 +27,6 @@ func TestVMDetail_RetrofitSeaBIOS_NonAdminForbidden(t *testing.T) {
 	}
 }
 
-// TestVMDetail_RetrofitSeaBIOS_Unauthenticated - the retrofit endpoint
-// requires auth.
-//
 //nolint:paralleltest // serial: shared fake cluster dataset
 func TestVMDetail_RetrofitSeaBIOS_Unauthenticated(t *testing.T) {
 	cluster.ResetFake()
@@ -48,8 +41,6 @@ func TestVMDetail_RetrofitSeaBIOS_Unauthenticated(t *testing.T) {
 	}
 }
 
-// TestVMDetail_RetrofitSeaBIOS_MethodNotAllowed - non-POST methods are rejected.
-//
 //nolint:paralleltest // serial: shared fake cluster dataset
 func TestVMDetail_RetrofitSeaBIOS_MethodNotAllowed(t *testing.T) {
 	cluster.ResetFake()

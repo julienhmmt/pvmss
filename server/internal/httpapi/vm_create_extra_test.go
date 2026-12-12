@@ -76,8 +76,6 @@ func newVMCreateHandlerWithCreator(t *testing.T, creator cluster.Creator) (*http
 	), authHandler
 }
 
-// TestVMCreate_Unauthenticated - no cookie → 401, never reaches vm.Create.
-//
 //nolint:paralleltest // serial: shared fake VM and database fixtures
 func TestVMCreate_Unauthenticated(t *testing.T) {
 	handler, _ := newVMCreateHandlerWithCreator(t, cluster.Fake{})
@@ -95,8 +93,6 @@ func TestVMCreate_Unauthenticated(t *testing.T) {
 	}
 }
 
-// TestVMCreate_InvalidBody - malformed JSON → 400 invalid_request.
-//
 //nolint:paralleltest // serial: shared fake VM and database fixtures
 func TestVMCreate_InvalidBody(t *testing.T) {
 	handler, authHandler := newVMCreateHandlerWithCreator(t, cluster.Fake{})
@@ -110,9 +106,6 @@ func TestVMCreate_InvalidBody(t *testing.T) {
 	assertAPIError(t, rec.Body.Bytes(), apiCodeInvalidRequest)
 }
 
-// TestVMCreate_ClusterCreateErrorMapped - a NextVMID failure wraps to
-// ErrClusterCreate, which writeCreateFailure maps to 502 cluster_error.
-//
 //nolint:paralleltest // serial: shared fake VM and database fixtures
 func TestVMCreate_ClusterCreateErrorMapped(t *testing.T) {
 	handler, authHandler := newVMCreateHandlerWithCreator(t, failingCreator{
@@ -129,8 +122,6 @@ func TestVMCreate_ClusterCreateErrorMapped(t *testing.T) {
 	assertAPIError(t, rec.Body.Bytes(), apiCodeClusterError)
 }
 
-// TestVMCreateCatalog_Unauthenticated - GET catalog without a cookie → 401.
-//
 //nolint:paralleltest // serial: shared fake VM and database fixtures
 func TestVMCreateCatalog_Unauthenticated(t *testing.T) {
 	handler, _ := newVMCreateHandlerWithCreator(t, cluster.Fake{})
@@ -146,10 +137,6 @@ func TestVMCreateCatalog_Unauthenticated(t *testing.T) {
 	assertAPIError(t, rec.Body.Bytes(), apiCodeUnauthenticated)
 }
 
-// TestVMCreateCatalog_DefaultClusterWhenOmitted - a request without a cluster
-// query parameter falls back to the default cluster name and still serves the
-// seeded catalog (the ServeCatalog default-cluster branch).
-//
 //nolint:paralleltest // serial: shared fake VM and database fixtures
 func TestVMCreateCatalog_DefaultClusterWhenOmitted(t *testing.T) {
 	handler, authHandler := newVMCreateHandlerWithCreator(t, cluster.Fake{})

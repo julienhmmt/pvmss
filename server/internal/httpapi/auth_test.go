@@ -377,7 +377,6 @@ func TestAuth_LoginPVE_PerAccountThrottle(t *testing.T) {
 		t.Fatalf("throttled status = %d, want 429", response.Code)
 	}
 
-	// Another account on the same cluster keeps its own budget.
 	response = serveJSON(handler.Login, "/api/v1/auth/login", `{"username":"bob","password":"wrong"}`)
 	if response.Code != http.StatusUnauthorized {
 		t.Fatalf("bob status = %d, want 401", response.Code)

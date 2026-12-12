@@ -279,9 +279,6 @@ func TestAdminAccounts_BootstrapWinsOverSetupAccount(t *testing.T) {
 	}
 }
 
-// TestSetupOwner_IsOwnerInPrincipal - the session identity must carry
-// isOwner for the setup account: the SPA hides the Accounts tab on it.
-//
 //nolint:paralleltest // serial: shared store fixture
 func TestSetupOwner_IsOwnerInPrincipal(t *testing.T) {
 	for name, tc := range map[string]struct {
@@ -373,9 +370,6 @@ func TestAdminAccounts_SetupOwnerProtected(t *testing.T) {
 	}
 }
 
-// TestAdminAccounts_SetupOwnerMayDeleteOthers - the protection targets only
-// the setup row, not the owner's other account mutations.
-//
 //nolint:paralleltest // serial: shared store fixture
 func TestAdminAccounts_SetupOwnerMayDeleteOthers(t *testing.T) {
 	st := newSetupStore(t)
@@ -393,9 +387,6 @@ func TestAdminAccounts_SetupOwnerMayDeleteOthers(t *testing.T) {
 	}
 }
 
-// TestAdminAccounts_SetupOwnerUnprotectedWithBootstrap - once a bootstrap
-// owner exists the setup account is an ordinary local admin again.
-//
 //nolint:paralleltest // serial: shared store fixture
 func TestAdminAccounts_SetupOwnerUnprotectedWithBootstrap(t *testing.T) {
 	st := newSetupStore(t)

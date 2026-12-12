@@ -83,11 +83,6 @@ func assertNodeSummariesValid(t *testing.T, nodes []nodeSummaryDTO) {
 	}
 }
 
-// TestAdminDashboard_AsAdmin_ReturnsPvmssNodesAndVmCounts - GET
-// /admin/dashboard as admin returns only nodes hosting PVMSS-managed VMs,
-// each with CPU/RAM usage and a VM count; the total VM count and per-status
-// counts match the in-memory Index; storage is no longer surfaced.
-//
 //nolint:paralleltest // serial: shared fake dataset
 func TestAdminDashboard_AsAdmin_ReturnsPvmssNodesAndVmCounts(t *testing.T) {
 	ops, auth, _ := newAdminOpsHandler(t)
@@ -163,11 +158,6 @@ func TestAdminDashboard_NodeSummariesIncludeClusterKey(t *testing.T) {
 	}
 }
 
-// TestAdminDashboard_AlertsCarryClusterKey - every alert exposes the cluster
-// registry key in clusterKey so the UI can deep-link into
-// /admin/nodes/{clusterKey}/{node}; cluster keeps the administrator-facing
-// display label, which differs from the key here on purpose.
-//
 //nolint:paralleltest // serial: shared fake dataset
 func TestAdminDashboard_AlertsCarryClusterKey(t *testing.T) {
 	authHandler := newAuthHandler(t)
@@ -264,9 +254,6 @@ func TestAdminDashboardVMCounts_SplitsPvmssAndOtherVMs(t *testing.T) {
 	}
 }
 
-// TestAdminDashboard_AsNonAdmin_Returns403 - GET /admin/dashboard as
-// non-admin returns 403.
-//
 //nolint:paralleltest // serial: shared fake dataset
 func TestAdminDashboard_AsNonAdmin_Returns403(t *testing.T) {
 	ops, auth, _ := newAdminOpsHandler(t)

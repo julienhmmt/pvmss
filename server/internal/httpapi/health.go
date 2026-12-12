@@ -149,7 +149,6 @@ func (h *Health) ownClusterCheck(r *http.Request) *CheckResult {
 	return nil
 }
 
-// demoMode reports whether the instance is wired to the fake cluster client.
 func (h *Health) demoMode() bool {
 	if h.freshness == nil {
 		return false

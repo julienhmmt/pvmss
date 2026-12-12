@@ -71,8 +71,6 @@ func newTargetStore(t *testing.T) *store.Store {
 	return st
 }
 
-// TestVMCreate_RequiresClusterWhenAmbiguous - an admin request that names no
-// cluster on a multi-cluster provider is refused before any client call.
 func TestVMCreate_RequiresClusterWhenAmbiguous(t *testing.T) {
 	t.Parallel()
 
@@ -90,9 +88,6 @@ func TestVMCreate_RequiresClusterWhenAmbiguous(t *testing.T) {
 	}
 }
 
-// TestVMCreate_NilClientsUsesCreator - a handler without a client provider
-// resolves the target from its own creator.
-//
 //nolint:paralleltest // serial: shared fake fixtures
 func TestVMCreate_NilClientsUsesCreator(t *testing.T) {
 	authHandler := newAuthHandler(t)
@@ -108,7 +103,6 @@ func TestVMCreate_NilClientsUsesCreator(t *testing.T) {
 	}
 }
 
-// TestVMCreate_ClusterClientMissing - a named cluster with no client answers 404.
 func TestVMCreate_ClusterClientMissing(t *testing.T) {
 	t.Parallel()
 
@@ -122,10 +116,6 @@ func TestVMCreate_ClusterClientMissing(t *testing.T) {
 	}
 }
 
-// TestVMCreate_ClientCapabilityGates - a client missing a required create
-// capability answers 500 before any cluster call; a fully capable client
-// passes the gates and reaches request validation.
-//
 //nolint:paralleltest // serial: shared fake fixtures
 func TestVMCreate_ClientCapabilityGates(t *testing.T) {
 	for _, testCase := range []struct {
@@ -148,8 +138,6 @@ func TestVMCreate_ClientCapabilityGates(t *testing.T) {
 	}
 }
 
-// TestVMCreate_RefusedWhenClusterCreationDisabled - an admin-closed cluster
-// answers 403 before any client call.
 func TestVMCreate_RefusedWhenClusterCreationDisabled(t *testing.T) {
 	t.Parallel()
 

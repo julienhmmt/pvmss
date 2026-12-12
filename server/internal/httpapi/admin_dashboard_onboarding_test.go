@@ -108,7 +108,6 @@ func assertOnboardingSteps(t *testing.T, steps []onboardingStepDTO, seeded int) 
 	}
 }
 
-// openOnboardingStore opens a store with the dash cluster registered.
 func openOnboardingStore(t *testing.T) *store.Store {
 	t.Helper()
 
@@ -216,7 +215,6 @@ func TestAdminOnboarding_MarkDone(t *testing.T) {
 		t.Fatalf("first step = %+v, want done and manual", first)
 	}
 
-	// Marking every remaining step empties the checklist.
 	onb, _ = onboardingPut(t, st, `{"steps":["storages","bridges","images","profiles","users","policy"]}`)
 	if onb != nil {
 		t.Fatalf("onboarding = %+v, want nil after marking all done", onb)

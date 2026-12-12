@@ -104,9 +104,6 @@ func sortedVMIDs(list vmListResponse) []int {
 	return ids
 }
 
-// TestVMs_DefaultScopeReturnsOnlyCallerPool - GET /vms with no scope
-// parameter returns exactly the caller's pool.
-//
 //nolint:paralleltest // serial: shared fake VM and database fixtures
 func TestVMs_DefaultScopeReturnsOnlyCallerPool(t *testing.T) {
 	handler, authHandler := newVMsHandler(t)
@@ -132,9 +129,6 @@ func TestVMs_DefaultScopeReturnsOnlyCallerPool(t *testing.T) {
 	}
 }
 
-// TestVMs_NonAdminScopeAllSilentlyOverridden - scope=all from a
-// non-admin returns the same result as no scope at all.
-//
 //nolint:paralleltest // serial: shared fake VM and database fixtures
 func TestVMs_NonAdminScopeAllSilentlyOverridden(t *testing.T) {
 	handler, authHandler := newVMsHandler(t)
@@ -148,9 +142,6 @@ func TestVMs_NonAdminScopeAllSilentlyOverridden(t *testing.T) {
 	}
 }
 
-// TestVMs_AdminScopeAllReturnsAcrossPools - an admin asking for
-// scope=all sees pvmss-tagged VMs across pools (untagged VMs 109, 110, 121, 122 are excluded).
-//
 //nolint:paralleltest // serial: shared fake VM and database fixtures
 func TestVMs_AdminScopeAllReturnsAcrossPools(t *testing.T) {
 	handler, authHandler := newVMsHandler(t)
@@ -179,9 +170,6 @@ func TestVMs_AdminScopeAllReturnsAcrossPools(t *testing.T) {
 	}
 }
 
-// TestVMs_PoolFilterNarrowsAdminList - the admin "all machines" page narrows
-// scope=all to one pool; the facet lists only PVMSS ("pvmss-") pools.
-//
 //nolint:paralleltest // serial: shared fake VM and database fixtures
 func TestVMs_PoolFilterNarrowsAdminList(t *testing.T) {
 	snap, err := (cluster.Fake{}).Snapshot(context.Background())
@@ -221,9 +209,6 @@ func TestVMs_PoolFilterNarrowsAdminList(t *testing.T) {
 	}
 }
 
-// TestVMs_NonAdminPoolFilterIsHarmless - a pool-scoped caller passing another
-// pool's name still sees only their own machines.
-//
 //nolint:paralleltest // serial: shared fake VM and database fixtures
 func TestVMs_NonAdminPoolFilterIsHarmless(t *testing.T) {
 	handler, authHandler := newVMsHandler(t)
@@ -239,9 +224,6 @@ func TestVMs_NonAdminPoolFilterIsHarmless(t *testing.T) {
 	}
 }
 
-// TestVMs_NoVMsOwnedEmptyReason - a caller whose pool has no VMs gets
-// emptyReason no_vms_owned, not an error.
-//
 //nolint:paralleltest // serial: shared fake VM and database fixtures
 func TestVMs_NoVMsOwnedEmptyReason(t *testing.T) {
 	handler, authHandler := newVMsHandler(t)
@@ -262,8 +244,6 @@ func TestVMs_NoVMsOwnedEmptyReason(t *testing.T) {
 	}
 }
 
-// TestVMs_SearchByName
-//
 //nolint:paralleltest // serial: shared fake VM and database fixtures
 func TestVMs_SearchByName(t *testing.T) {
 	handler, authHandler := newVMsHandler(t)
@@ -275,8 +255,6 @@ func TestVMs_SearchByName(t *testing.T) {
 	}
 }
 
-// TestVMs_SearchByTag
-//
 //nolint:paralleltest // serial: shared fake VM and database fixtures
 func TestVMs_SearchByTag(t *testing.T) {
 	handler, authHandler := newVMsHandler(t)
@@ -290,8 +268,6 @@ func TestVMs_SearchByTag(t *testing.T) {
 	}
 }
 
-// TestVMs_SearchByNumericID
-//
 //nolint:paralleltest // serial: shared fake VM and database fixtures
 func TestVMs_SearchByNumericID(t *testing.T) {
 	handler, authHandler := newVMsHandler(t)
@@ -303,8 +279,6 @@ func TestVMs_SearchByNumericID(t *testing.T) {
 	}
 }
 
-// TestVMs_SearchNoMatch
-//
 //nolint:paralleltest // serial: shared fake VM and database fixtures
 func TestVMs_SearchNoMatch(t *testing.T) {
 	handler, authHandler := newVMsHandler(t)
@@ -320,8 +294,6 @@ func TestVMs_SearchNoMatch(t *testing.T) {
 	}
 }
 
-// TestVMs_StatusFilterCombinedWithSearch
-//
 //nolint:paralleltest // serial: shared fake VM and database fixtures
 func TestVMs_StatusFilterCombinedWithSearch(t *testing.T) {
 	handler, authHandler := newVMsHandler(t)
@@ -333,9 +305,6 @@ func TestVMs_StatusFilterCombinedWithSearch(t *testing.T) {
 	}
 }
 
-// TestVMs_NodeFilterKeepsFacet - the node filter narrows results but
-// availableNodes still lists every node in the scoped set (facet pre-filter).
-//
 //nolint:paralleltest // serial: shared fake VM and database fixtures
 func TestVMs_NodeFilterKeepsFacet(t *testing.T) {
 	handler, authHandler := newVMsHandler(t)
@@ -351,8 +320,6 @@ func TestVMs_NodeFilterKeepsFacet(t *testing.T) {
 	}
 }
 
-// TestVMs_SortColumns - every supported column, both directions.
-//
 //nolint:paralleltest // serial: shared fake VM and database fixtures
 func TestVMs_SortColumns(t *testing.T) {
 	handler, authHandler := newVMsHandler(t)
@@ -390,9 +357,6 @@ func sortedVMIDsOrderPreserved(list vmListResponse) []int {
 	return ids
 }
 
-// assertBadRequestCode decodes a 400 response body and asserts the error code
-// matches wantCode. Shared by the invalid-sort and page-size tests to avoid
-// duplicated decode-and-check blocks (dupl).
 func assertBadRequestCode(t *testing.T, body []byte, wantCode string) {
 	t.Helper()
 
@@ -408,9 +372,6 @@ func assertBadRequestCode(t *testing.T, body []byte, wantCode string) {
 	}
 }
 
-// TestVMs_InvalidSortColumnRejected - unsupported sort column → 400,
-// never silently defaulted.
-//
 //nolint:paralleltest // serial: shared fake VM and database fixtures
 func TestVMs_InvalidSortColumnRejected(t *testing.T) {
 	handler, authHandler := newVMsHandler(t)
@@ -424,9 +385,6 @@ func TestVMs_InvalidSortColumnRejected(t *testing.T) {
 	assertBadRequestCode(t, response.Body.Bytes(), "invalid_sort_column")
 }
 
-// TestVMs_PageBeyondRangeClamps - a page past the end returns the
-// nearest valid page, not an error or an empty result.
-//
 //nolint:paralleltest // serial: shared fake VM and database fixtures
 func TestVMs_PageBeyondRangeClamps(t *testing.T) {
 	handler, authHandler := newVMsHandler(t)
@@ -446,8 +404,6 @@ func TestVMs_PageBeyondRangeClamps(t *testing.T) {
 	}
 }
 
-// TestVMs_PageSizeOverMaximumRejected
-//
 //nolint:paralleltest // serial: shared fake VM and database fixtures
 func TestVMs_PageSizeOverMaximumRejected(t *testing.T) {
 	handler, authHandler := newVMsHandler(t)
@@ -461,9 +417,6 @@ func TestVMs_PageSizeOverMaximumRejected(t *testing.T) {
 	assertBadRequestCode(t, response.Body.Bytes(), "page_size_too_large")
 }
 
-// TestVMs_QuotaReported - a non-admin default-scope request carries
-// quota; an admin scope=all request omits it entirely.
-//
 //nolint:paralleltest // serial: shared fake VM and database fixtures
 func TestVMs_QuotaReported(t *testing.T) {
 	handler, authHandler := newVMsHandler(t)
@@ -488,8 +441,6 @@ func TestVMs_QuotaReported(t *testing.T) {
 	}
 }
 
-// TestVMs_Unauthenticated - the endpoint requires a resolved identity.
-//
 //nolint:paralleltest // serial: shared fake VM and database fixtures
 func TestVMs_Unauthenticated(t *testing.T) {
 	handler, _ := newVMsHandler(t)

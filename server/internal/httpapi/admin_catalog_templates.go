@@ -296,5 +296,3 @@ func (h *AdminCatalog) ServeTemplateUpdate(w http.ResponseWriter, r *http.Reques
 		OverrideDiscovery: true, Description: description,
 	})
 }
-
-//  - helpers -

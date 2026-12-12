@@ -274,9 +274,7 @@ func registerVMRoutes(mux *http.ServeMux, cfg RouterConfig, protect protectFunc,
 		mux.Handle("POST /api/v1/vms/{cluster}/{vmid}/snapshots", protect(snapshots, vmWriteLimiter))
 		mux.Handle("POST /api/v1/vms/{cluster}/{vmid}/snapshots/{name}/rollback", protect(snapshots, vmWriteLimiter))
 		mux.Handle("DELETE /api/v1/vms/{cluster}/{vmid}/snapshots/{name}", protect(snapshots, vmWriteLimiter))
-		// One snapshot's stored config - the pre-rollback diff.
 		mux.Handle("GET /api/v1/vms/{cluster}/{vmid}/snapshots/{name}/config", snapshots)
-		// Automatic snapshot schedule: set (PUT) or remove (DELETE).
 		mux.Handle("PUT /api/v1/vms/{cluster}/{vmid}/snapshot-schedule", protect(snapshots, vmWriteLimiter))
 		mux.Handle("DELETE /api/v1/vms/{cluster}/{vmid}/snapshot-schedule", protect(snapshots, vmWriteLimiter))
 	}
@@ -492,7 +490,6 @@ func spaCacheControl(name string) string {
 	}
 }
 
-// writeJSON writes a JSON response with the given status code and returns any write error.
 func writeJSON(w http.ResponseWriter, status int, body []byte) error {
 	w.Header().Set("Content-Type", "application/json")
 	w.WriteHeader(status)
@@ -501,7 +498,6 @@ func writeJSON(w http.ResponseWriter, status int, body []byte) error {
 	return err
 }
 
-// writeError writes a JSON error response with the given status code and detail.
 func writeError(w http.ResponseWriter, status int, detail string) error {
 	body, err := json.Marshal(errorResponse{Detail: detail})
 	if err != nil {
@@ -511,7 +507,6 @@ func writeError(w http.ResponseWriter, status int, detail string) error {
 	return writeJSON(w, status, body)
 }
 
-// writeTextError writes a plain-text error response with the given status code and detail.
 func writeTextError(w http.ResponseWriter, status int, detail string) error {
 	w.Header().Set("Content-Type", "text/plain; charset=utf-8")
 	w.WriteHeader(status)

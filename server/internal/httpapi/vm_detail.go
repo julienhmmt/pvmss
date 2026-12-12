@@ -79,7 +79,6 @@ func (h *VMDetail) dispatchBySuffix(w http.ResponseWriter, r *http.Request) bool
 	return false
 }
 
-// dispatchByMethod routes the base /vms/{cluster}/{vmid} path by HTTP method.
 func (h *VMDetail) dispatchByMethod(w http.ResponseWriter, r *http.Request) {
 	switch r.Method {
 	case http.MethodGet:

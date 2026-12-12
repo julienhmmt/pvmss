@@ -7,9 +7,6 @@ import (
 	"testing"
 )
 
-// TestAdminAuditExport_AsAdmin_ReturnsCSV - GET /admin/audit/export streams
-// every matching row as CSV, newest first, with a header row.
-//
 //nolint:paralleltest // serial: shared database fixture
 func TestAdminAuditExport_AsAdmin_ReturnsCSV(t *testing.T) {
 	ops, auth, _ := newAdminOpsHandler(t)
@@ -50,8 +47,6 @@ func TestAdminAuditExport_AsAdmin_ReturnsCSV(t *testing.T) {
 	}
 }
 
-// TestAdminAuditExport_FilterApplies - the same filters as /admin/audit.
-//
 //nolint:paralleltest // serial: shared database fixture
 func TestAdminAuditExport_FilterApplies(t *testing.T) {
 	ops, auth, _ := newAdminOpsHandler(t)
@@ -69,8 +64,6 @@ func TestAdminAuditExport_FilterApplies(t *testing.T) {
 	}
 }
 
-// TestAdminAuditExport_AsNonAdmin_Returns403.
-//
 //nolint:paralleltest // serial: shared database fixture
 func TestAdminAuditExport_AsNonAdmin_Returns403(t *testing.T) {
 	ops, auth, _ := newAdminOpsHandler(t)

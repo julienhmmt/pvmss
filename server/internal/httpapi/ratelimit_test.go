@@ -69,7 +69,6 @@ func TestUserRateLimiter_Allow(t *testing.T) {
 		t.Fatal("requests from a different user should not count against alice")
 	}
 
-	// After the window elapses, alice's budget resets.
 	if allowed, _ := l.allow("alice", base.Add(2*time.Minute)); !allowed {
 		t.Fatal("request after window elapses should be allowed again")
 	}
@@ -94,7 +93,6 @@ func TestUserRateLimiter_RetryAfter(t *testing.T) {
 		t.Fatal("3rd request within window should be rejected")
 	}
 
-	// The first hit is 20s into the window, so 40s remain.
 	if retry < 39*time.Second || retry > 41*time.Second {
 		t.Fatalf("retryAfter = %v, want ~40s", retry)
 	}
@@ -201,9 +199,6 @@ func TestUserRateLimiter_MiddlewareSetsRetryAfter(t *testing.T) {
 	}
 }
 
-// TestWindowLimiter_AuditsOneRejectionPerWindow: every 429 used to write an
-// audit row, so an unauthenticated client could grow the audit table without
-// bound by hammering past its limit.
 func TestWindowLimiter_AuditsOneRejectionPerWindow(t *testing.T) {
 	t.Parallel()
 
@@ -227,9 +222,6 @@ func TestWindowLimiter_AuditsOneRejectionPerWindow(t *testing.T) {
 	}
 }
 
-// TestUserRateLimiter_ClusterScopedBudget - the same username on two clusters
-// is two distinct accounts; a single username key would let one cluster's
-// writes starve a same-named user on another cluster.
 func TestUserRateLimiter_ClusterScopedBudget(t *testing.T) {
 	t.Parallel()
 
@@ -253,7 +245,6 @@ func TestUserRateLimiter_ClusterScopedBudget(t *testing.T) {
 
 	serve := func(cookie *http.Cookie) *httptest.ResponseRecorder {
 		req := httptest.NewRequestWithContext(context.Background(), http.MethodPost, "/", nil)
-		// Same client IP for both - only the principal key differs.
 		req.RemoteAddr = "192.0.2.9:1000"
 		req.AddCookie(cookie)
 

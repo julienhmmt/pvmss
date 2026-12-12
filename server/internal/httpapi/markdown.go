@@ -40,7 +40,6 @@ type mdRenderer struct {
 	codeBuf    strings.Builder
 }
 
-// render runs the line dispatch loop and flushes any trailing state.
 func (m *mdRenderer) render() string {
 	for m.i < len(m.lines) {
 		line := m.lines[m.i]
@@ -59,7 +58,6 @@ func (m *mdRenderer) render() string {
 
 		trimmed := strings.TrimSpace(line)
 
-		// Blank line ends a paragraph/list.
 		if trimmed == "" {
 			m.flushList()
 			m.i++
@@ -79,7 +77,6 @@ func (m *mdRenderer) render() string {
 			continue
 		}
 
-		// Paragraph: collect consecutive non-blank, non-special lines.
 		m.collectParagraph()
 	}
 
@@ -93,7 +90,6 @@ func (m *mdRenderer) render() string {
 	return m.out.String()
 }
 
-// flushList closes an open list item and its list, resetting the list state.
 func (m *mdRenderer) flushList() {
 	m.closeListItem()
 
@@ -109,7 +105,6 @@ func (m *mdRenderer) flushList() {
 	}
 }
 
-// closeListItem closes the current list item if one is open.
 func (m *mdRenderer) closeListItem() {
 	if m.inListItem {
 		m.out.WriteString("</li>\n")
@@ -138,7 +133,6 @@ func (m *mdRenderer) handleCodeFence(line string) bool {
 	return true
 }
 
-// emitCodeBlock writes the escaped, accumulated code buffer as a pre/code block.
 func (m *mdRenderer) emitCodeBlock() {
 	m.out.WriteString("<pre><code>")
 	m.out.WriteString(escapeHTML(m.codeBuf.String()))
@@ -322,7 +316,6 @@ func renderInline(text string) string {
 	protected = italicStarRe.ReplaceAllString(protected, "<em>$1</em>")
 	protected = italicUnderscoreRe.ReplaceAllString(protected, "<em>$1</em>")
 
-	// Restore code spans.
 	for idx, span := range codeSpans {
 		protected = strings.ReplaceAll(protected, "\x00CODE"+indexPlaceholder(idx)+"\x00", "<code>"+span+"</code>")
 	}
@@ -437,7 +430,6 @@ func extractLink(s string, start int) (next int, text, dest string, ok bool) {
 		return 0, "", "", false
 	}
 
-	// Find the closing ']' for the link text.
 	closeBracket := strings.IndexByte(s[start+1:], ']')
 	if closeBracket == -1 {
 		return 0, "", "", false

@@ -19,7 +19,6 @@ const (
 	wantNotFound = "not_found"
 )
 
-// multiRefreshRegistry binds one refresher per cluster name.
 func multiRefreshRegistry(t *testing.T, names ...string) *inventory.Registry {
 	t.Helper()
 
@@ -39,9 +38,6 @@ func multiRefreshRegistry(t *testing.T, names ...string) *inventory.Registry {
 	return registry
 }
 
-// TestClusterRefresh_AdminRefreshAll - an admin POST without ?cluster=
-// refreshes every cluster and reports a per-cluster outcome map.
-//
 //nolint:paralleltest // serial: shared inventory fixture
 func TestClusterRefresh_AdminRefreshAll(t *testing.T) {
 	registry := multiRefreshRegistry(t, dashCluster, dashWestCluster)
@@ -73,10 +69,6 @@ func TestClusterRefresh_AdminRefreshAll(t *testing.T) {
 	}
 }
 
-// TestClusterRefresh_AdminRefreshAllMissingRefresher - a listed cluster with
-// no refresher reports not_found; when nothing can refresh at all, the handler
-// answers 503.
-//
 //nolint:paralleltest // serial: shared inventory fixture
 func TestClusterRefresh_AdminRefreshAllMissingRefresher(t *testing.T) {
 	registry := inventory.NewRegistryFromProjections(map[string]*inventory.Projection{dashCluster: inventory.NewProjection()})
@@ -97,9 +89,6 @@ func TestClusterRefresh_AdminRefreshAllMissingRefresher(t *testing.T) {
 	}
 }
 
-// TestClusterRefresh_AdminRefreshAllMixedOutcomes - a refresh-all where one
-// cluster accepts and one has no refresher reports both outcomes in the map.
-//
 //nolint:paralleltest // serial: shared inventory fixture
 func TestClusterRefresh_AdminRefreshAllMixedOutcomes(t *testing.T) {
 	registry := multiRefreshRegistry(t, dashCluster)
@@ -131,9 +120,6 @@ func TestClusterRefresh_AdminRefreshAllMixedOutcomes(t *testing.T) {
 	}
 }
 
-// TestClusterRefresh_AdminRefreshAllUnreachable - when every refresh fails the
-// first failure decides the response; an unreachable cluster maps to 502.
-//
 //nolint:paralleltest // serial: shared inventory fixture
 func TestClusterRefresh_AdminRefreshAllUnreachable(t *testing.T) {
 	projection := inventory.NewProjection()
@@ -159,8 +145,6 @@ func TestClusterRefresh_AdminRefreshAllUnreachable(t *testing.T) {
 	}
 }
 
-// TestClusterRefresh_Unauthenticated - a request without a session is refused
-// before any refresh.
 func TestClusterRefresh_Unauthenticated(t *testing.T) {
 	t.Parallel()
 
@@ -176,9 +160,6 @@ func TestClusterRefresh_Unauthenticated(t *testing.T) {
 	}
 }
 
-// TestClusterRefresh_AdminUnknownCluster - ?cluster= naming a cluster with no
-// refresher answers 404.
-//
 //nolint:paralleltest // serial: shared inventory fixture
 func TestClusterRefresh_AdminUnknownCluster(t *testing.T) {
 	registry := multiRefreshRegistry(t, dashCluster)

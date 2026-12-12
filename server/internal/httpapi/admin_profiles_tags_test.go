@@ -10,8 +10,6 @@ import (
 	"testing"
 )
 
-//  - Profile DTOs for tests -
-
 type adminProfileDTO struct {
 	ID          string `json:"id"`
 	Label       string `json:"label"`
@@ -34,13 +32,6 @@ type statusDTO struct {
 	Status string `json:"status"`
 }
 
-// =============================================================================
-// Profile handler tests
-// =============================================================================
-
-// TestAdminProfiles_ListAsAdmin - GET /admin/profiles returns all profiles
-// including the 3 seeded ones, all enabled.
-//
 //nolint:paralleltest // serial: shared fake dataset and database fixture
 func TestAdminProfiles_ListAsAdmin(t *testing.T) {
 	handler, authHandler, _ := newAdminHandler(t)
@@ -75,8 +66,6 @@ func TestAdminProfiles_ListAsAdmin(t *testing.T) {
 	}
 }
 
-// TestAdminProfiles_ListAsNonAdmin_Returns403 - non-admin gets 403.
-//
 //nolint:paralleltest // serial: shared fake dataset and database fixture
 func TestAdminProfiles_ListAsNonAdmin_Returns403(t *testing.T) {
 	handler, authHandler, _ := newAdminHandler(t)
@@ -88,8 +77,6 @@ func TestAdminProfiles_ListAsNonAdmin_Returns403(t *testing.T) {
 	}
 }
 
-// TestAdminProfiles_Create - POST creates a new profile, returns 201.
-//
 //nolint:paralleltest // serial: shared fake dataset and database fixture
 func TestAdminProfiles_Create(t *testing.T) {
 	handler, authHandler, _ := newAdminHandler(t)
@@ -115,8 +102,6 @@ func TestAdminProfiles_Create(t *testing.T) {
 	}
 }
 
-// TestAdminProfiles_CreateDuplicate_Returns409 - slug collision returns 409.
-//
 //nolint:paralleltest // serial: shared fake dataset and database fixture
 func TestAdminProfiles_CreateDuplicate_Returns409(t *testing.T) {
 	handler, authHandler, _ := newAdminHandler(t)
@@ -129,8 +114,6 @@ func TestAdminProfiles_CreateDuplicate_Returns409(t *testing.T) {
 	}
 }
 
-// TestAdminProfiles_CreateInvalid_Returns400 - out-of-range fields return 400.
-//
 //nolint:paralleltest // serial: shared fake dataset and database fixture
 func TestAdminProfiles_CreateInvalid_Returns400(t *testing.T) {
 	handler, authHandler, _ := newAdminHandler(t)
@@ -143,8 +126,6 @@ func TestAdminProfiles_CreateInvalid_Returns400(t *testing.T) {
 	}
 }
 
-// TestAdminProfiles_Update - PUT updates an existing profile.
-//
 //nolint:paralleltest,dupl // serial: shared fake dataset; intentionally parallel to TestAdminTags_UpdateColor
 func TestAdminProfiles_Update(t *testing.T) {
 	handler, authHandler, _ := newAdminHandler(t)
@@ -166,9 +147,6 @@ func TestAdminProfiles_Update(t *testing.T) {
 	}
 }
 
-// TestAdminProfiles_UpdateNotFound_Returns404 - updating a non-existent
-// profile returns 404.
-//
 //nolint:paralleltest // serial: shared fake dataset and database fixture
 func TestAdminProfiles_UpdateNotFound_Returns404(t *testing.T) {
 	handler, authHandler, _ := newAdminHandler(t)
@@ -181,14 +159,11 @@ func TestAdminProfiles_UpdateNotFound_Returns404(t *testing.T) {
 	}
 }
 
-// TestAdminProfiles_Delete - DELETE removes a profile.
-//
 //nolint:paralleltest,dupl // serial: shared fake dataset; intentionally parallel to TestAdminTags_DeleteSuccess
 func TestAdminProfiles_Delete(t *testing.T) {
 	handler, authHandler, _ := newAdminHandler(t)
 	cookie := adminCookie(t, authHandler)
 
-	// Create a profile to delete.
 	adminPost(t, handler, authHandler, cookie, "/api/v1/admin/profiles",
 		`{"cluster":"default","label":"Temp","cpuCores":1,"memoryMB":2048,"diskGB":20,"bus":"scsi"}`)
 
@@ -207,8 +182,6 @@ func TestAdminProfiles_Delete(t *testing.T) {
 	}
 }
 
-// TestAdminProfiles_Toggle - disabling a profile and re-enabling it.
-//
 //nolint:paralleltest // serial: shared fake dataset and database fixture
 func TestAdminProfiles_Toggle(t *testing.T) {
 	handler, authHandler, _ := newAdminHandler(t)
@@ -221,7 +194,6 @@ func TestAdminProfiles_Toggle(t *testing.T) {
 		t.Fatalf("toggle off: status = %d, want %d: %s", rec.Code, http.StatusOK, rec.Body.String())
 	}
 
-	// Verify it's disabled in the list.
 	rec = adminGet(t, handler, authHandler, cookie, "/api/v1/admin/profiles?cluster=default")
 
 	var profiles []adminProfileDTO
@@ -243,9 +215,6 @@ func TestAdminProfiles_Toggle(t *testing.T) {
 	}
 }
 
-// TestAdminProfiles_NonAdminAll_Returns403 - every profile endpoint returns
-// 403 for non-admin.
-//
 //nolint:paralleltest // serial: shared fake dataset and database fixture
 func TestAdminProfiles_NonAdminAll_Returns403(t *testing.T) {
 	handler, authHandler, _ := newAdminHandler(t)
@@ -261,13 +230,6 @@ func TestAdminProfiles_NonAdminAll_Returns403(t *testing.T) {
 	assertAllAdminReturn403(t, handler, authHandler, alice, checks)
 }
 
-// =============================================================================
-// Tag handler tests
-// =============================================================================
-
-// TestAdminTags_ListAsAdmin - GET /admin/tags returns the seeded pvmss tag
-// with a live VM count > 0 and protected = true.
-//
 //nolint:paralleltest // serial: shared fake dataset and database fixture
 func TestAdminTags_ListAsAdmin(t *testing.T) {
 	handler, authHandler, _ := newAdminHandler(t)
@@ -304,8 +266,6 @@ func TestAdminTags_ListAsAdmin(t *testing.T) {
 	}
 }
 
-// TestAdminTags_ListAsNonAdmin_Returns403 - non-admin gets 403.
-//
 //nolint:paralleltest // serial: shared fake dataset and database fixture
 func TestAdminTags_ListAsNonAdmin_Returns403(t *testing.T) {
 	handler, authHandler, _ := newAdminHandler(t)
@@ -317,8 +277,6 @@ func TestAdminTags_ListAsNonAdmin_Returns403(t *testing.T) {
 	}
 }
 
-// TestAdminTags_Create - POST creates a new tag.
-//
 //nolint:paralleltest // serial: shared fake dataset and database fixture
 func TestAdminTags_Create(t *testing.T) {
 	handler, authHandler, _ := newAdminHandler(t)
@@ -344,8 +302,6 @@ func TestAdminTags_Create(t *testing.T) {
 	}
 }
 
-// TestAdminTags_CreateDuplicate_Returns409 - duplicate name returns 409.
-//
 //nolint:paralleltest // serial: shared fake dataset and database fixture
 func TestAdminTags_CreateDuplicate_Returns409(t *testing.T) {
 	handler, authHandler, _ := newAdminHandler(t)
@@ -358,9 +314,6 @@ func TestAdminTags_CreateDuplicate_Returns409(t *testing.T) {
 	}
 }
 
-// TestAdminTags_CreateInvalidName_Returns400 - non-alphanumeric name returns
-// 400.
-//
 //nolint:paralleltest // serial: shared fake dataset and database fixture
 func TestAdminTags_CreateInvalidName_Returns400(t *testing.T) {
 	handler, authHandler, _ := newAdminHandler(t)
@@ -373,8 +326,6 @@ func TestAdminTags_CreateInvalidName_Returns400(t *testing.T) {
 	}
 }
 
-// TestAdminTags_UpdateColor - PUT changes the color, even for pvmss.
-//
 //nolint:paralleltest,dupl // serial: shared fake dataset; intentionally parallel to TestAdminProfiles_Update
 func TestAdminTags_UpdateColor(t *testing.T) {
 	handler, authHandler, _ := newAdminHandler(t)
@@ -396,8 +347,6 @@ func TestAdminTags_UpdateColor(t *testing.T) {
 	}
 }
 
-// TestAdminTags_DeletePvmss_Returns403 - deleting pvmss returns 403.
-//
 //nolint:paralleltest // serial: shared fake dataset and database fixture
 func TestAdminTags_DeletePvmss_Returns403(t *testing.T) {
 	handler, authHandler, _ := newAdminHandler(t)
@@ -409,14 +358,11 @@ func TestAdminTags_DeletePvmss_Returns403(t *testing.T) {
 	}
 }
 
-// TestAdminTags_DeleteSuccess - deleting a non-pvmss tag succeeds.
-//
 //nolint:paralleltest,dupl // serial: shared fake dataset; intentionally parallel to TestAdminProfiles_Delete
 func TestAdminTags_DeleteSuccess(t *testing.T) {
 	handler, authHandler, _ := newAdminHandler(t)
 	cookie := adminCookie(t, authHandler)
 
-	// Create a tag to delete.
 	adminPost(t, handler, authHandler, cookie, "/api/v1/admin/tags",
 		`{"cluster":"default","name":"temp","color":"#000000"}`)
 
@@ -435,9 +381,6 @@ func TestAdminTags_DeleteSuccess(t *testing.T) {
 	}
 }
 
-// TestAdminTags_NonAdminAll_Returns403 - every tag endpoint returns 403 for
-// non-admin.
-//
 //nolint:paralleltest // serial: shared fake dataset and database fixture
 func TestAdminTags_NonAdminAll_Returns403(t *testing.T) {
 	handler, authHandler, _ := newAdminHandler(t)
@@ -460,9 +403,6 @@ type adminEndpointCheck struct {
 	body   string
 }
 
-// assertAllAdminReturn403 dispatches each check through the matching admin
-// helper and asserts every response is 403 Forbidden. Shared by the profile
-// and tag non-admin test matrices.
 func assertAllAdminReturn403(
 	t *testing.T,
 	handler *httpapi.AdminCatalog,
@@ -492,16 +432,12 @@ func assertAllAdminReturn403(
 	}
 }
 
-// profileDescriptionDTO is the description-bearing shape of a profile response.
 type profileDescriptionDTO struct {
 	ID          string `json:"id"`
 	Description string `json:"description"`
 	Enabled     bool   `json:"enabled"`
 }
 
-// TestAdminProfiles_DescriptionLifecycle - POST and PUT return the description,
-// PUT with an empty string clears it, and the list keeps it for disabled rows.
-//
 //nolint:paralleltest // serial: shared fake dataset and database fixture
 func TestAdminProfiles_DescriptionLifecycle(t *testing.T) {
 	handler, authHandler, _ := newAdminHandler(t)
@@ -550,7 +486,6 @@ func TestAdminProfiles_DescriptionLifecycle(t *testing.T) {
 	}
 }
 
-// findDescriptionDTO returns the profile with the given id, or a zero value.
 func findDescriptionDTO(profiles []profileDescriptionDTO, id string) profileDescriptionDTO {
 	for _, p := range profiles {
 		if p.ID == id {
@@ -561,9 +496,6 @@ func findDescriptionDTO(profiles []profileDescriptionDTO, id string) profileDesc
 	return profileDescriptionDTO{}
 }
 
-// TestAdminProfiles_DescriptionAuditRow - the create audit row carries the
-// description like the other profile fields.
-//
 //nolint:paralleltest // serial: shared fake dataset and database fixture
 func TestAdminProfiles_DescriptionAuditRow(t *testing.T) {
 	handler, authHandler, st := newAdminHandler(t)

@@ -9,19 +9,15 @@ import (
 	"strings"
 )
 
-// catalogDeleteFunc deletes one catalog item by cluster and id.
 type catalogDeleteFunc func(ctx context.Context, st *store.Store, cluster, id string) error
 
-// catalogToggleFunc sets the enabled state of one catalog item.
 type catalogToggleFunc func(ctx context.Context, st *store.Store, cluster, id string, enabled bool) error
 
-// catalogToggleRequest is the common request body for toggle endpoints.
 type catalogToggleRequest struct {
 	Cluster string `json:"cluster"`
 	Enabled bool   `json:"enabled"`
 }
 
-// catalogToggleResponse is the common response shape for toggle endpoints.
 type catalogToggleResponse struct {
 	ID      string `json:"id"`
 	Enabled bool   `json:"enabled"`

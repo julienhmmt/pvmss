@@ -94,7 +94,6 @@ func withSecurityHeaders(spaPolicy string, next http.Handler) http.Handler {
 	})
 }
 
-// isAPIPath reports whether the request targets an API endpoint (vs. the SPA).
 func isAPIPath(p string) bool {
 	return len(p) >= 4 && p[:4] == "/api"
 }

@@ -228,10 +228,6 @@ func aliceClusterCookie(t *testing.T, authHandler *httpapi.Auth) *http.Cookie {
 	return response.Result().Cookies()[0]
 }
 
-// TestAdminClusters_NonAdminReturns403 - every /admin/clusters/*
-// endpoint rejects a non-admin identity with 403, matching the contract's
-// {"code":"forbidden","message":"admin only"} body on each.
-//
 //nolint:paralleltest // HTTP fixture shares fake cluster state
 func TestAdminClusters_NonAdminReturns403(t *testing.T) {
 	fixture := newAdminClusterFixture(t)
@@ -273,10 +269,7 @@ func TestAdminClusters_NonAdminReturns403(t *testing.T) {
 	}
 }
 
-// TestAdminClusters_CreateValidatesAndReactivates - create path: 201 on
-// a genuinely new name, 400 on an invalid name, 409 on an active-name
-// collision, and 201-with-reactivation (removedAt cleared, fresh token
-// required) on re-adding a previously soft-deleted name.
+// Reusing a soft-deleted name reactivates the cluster. An active name conflicts.
 //
 //nolint:paralleltest,gocyclo // HTTP fixture shares fake cluster state; create path covers 4 contract branches in one sequential test
 func TestAdminClusters_CreateValidatesAndReactivates(t *testing.T) {
@@ -287,7 +280,6 @@ func TestAdminClusters_CreateValidatesAndReactivates(t *testing.T) {
 		return adminClusterRequest(t, fixture, cookie, clusterRequestSpec{Method: fixture.handler.ServeCreate, HTTPMethod: http.MethodPost, Path: adminClustersPath, Name: "", Body: body})
 	}
 
-	// New cluster: 201, correct shape, untested.
 	response := create(`{"name":"tertiary","displayName":"Tertiary","url":"https://pve-d.example.com:8006/api2/json","tlsInsecureSkipVerify":true,"tokenId":"pvmss@pve!service","tokenSecret":"tertiary-secret"}`)
 	if response.Code != http.StatusCreated {
 		t.Fatalf("create status = %d, want 201: %s", response.Code, response.Body.String())
@@ -300,14 +292,12 @@ func TestAdminClusters_CreateValidatesAndReactivates(t *testing.T) {
 		t.Fatalf("created cluster = %+v, unexpected shape", created)
 	}
 
-	// Invalid name: 400.
 	response = create(`{"name":"Not_Valid","url":"https://pve-e.example.com:8006/api2/json","tokenId":"pvmss@pve!service","tokenSecret":"s"}`)
 	if response.Code != http.StatusBadRequest {
 		t.Fatalf("invalid name status = %d, want 400: %s", response.Code, response.Body.String())
 	}
 	assertClusterErrorBody(t, response, "invalid_cluster_name")
 
-	// Active-name collision: 409.
 	response = create(`{"name":"secondary","url":"https://pve-b2.example.com:8006/api2/json","tokenId":"pvmss@pve!service","tokenSecret":"s"}`)
 	if response.Code != http.StatusConflict {
 		t.Fatalf("duplicate name status = %d, want 409: %s", response.Code, response.Body.String())
@@ -347,7 +337,6 @@ func TestAdminClusters_UpdateRejectsNameAnd404sOnRemoved(t *testing.T) {
 		return adminClusterRequest(t, fixture, cookie, clusterRequestSpec{Method: fixture.handler.ServeUpdate, HTTPMethod: http.MethodPut, Path: "/api/v1/admin/clusters/" + name, Name: name, Body: body})
 	}
 
-	// Valid update: 200, new URL reflected.
 	response := update(crossSecondaryCluster, `{"url":"https://pve-b2.example.com:8006/api2/json","tlsInsecureSkipVerify":true,"tokenId":"pvmss@pve!service","tokenSecret":"s"}`)
 	if response.Code != http.StatusOK {
 		t.Fatalf("update status = %d, want 200: %s", response.Code, response.Body.String())
@@ -366,14 +355,12 @@ func TestAdminClusters_UpdateRejectsNameAnd404sOnRemoved(t *testing.T) {
 		t.Fatalf("update-with-name status = %d, want 400 (unknown field rejected): %s", response.Code, response.Body.String())
 	}
 
-	// Unknown cluster: 404.
 	response = update("nonexistent", `{"url":"https://pve-z.example.com:8006/api2/json","tokenId":"pvmss@pve!service"}`)
 	if response.Code != http.StatusNotFound {
 		t.Fatalf("unknown cluster status = %d, want 404: %s", response.Code, response.Body.String())
 	}
 	assertClusterErrorBody(t, response, "not_found")
 
-	// Soft-deleted cluster cannot be updated: 404.
 	createResponse := adminClusterRequest(t, fixture, cookie, clusterRequestSpec{Method: fixture.handler.ServeCreate, HTTPMethod: http.MethodPost, Path: adminClustersPath, Name: "", Body: `{"name":"tertiary-for-update","url":"https://pve-f.example.com:8006/api2/json","tokenId":"pvmss@pve!service","tokenSecret":"s"}`})
 	if createResponse.Code != http.StatusCreated {
 		t.Fatalf("create tertiary-for-update status = %d: %s", createResponse.Code, createResponse.Body.String())
@@ -388,9 +375,6 @@ func TestAdminClusters_UpdateRejectsNameAnd404sOnRemoved(t *testing.T) {
 	}
 }
 
-// TestAdminClusters_UpdateSetsDisplayName covers the editable display label:
-// the PUT persists displayName and the response reflects it.
-//
 //nolint:paralleltest // serial: shared fake cluster dataset
 func TestAdminClusters_UpdateSetsDisplayName(t *testing.T) {
 	fixture := newAdminClusterFixture(t)
@@ -551,12 +535,6 @@ func TestAdminClusters_TestKeepsAdminDisplayName(t *testing.T) {
 	}
 }
 
-// TestAdminClusters_TestReachableReportsOKAndPersists - test path
-// (reachable branch): a healthy cluster's test returns 200 status "ok" with
-// version/counts, and - per the contract's "a test is the refresh"
-// rule - the subsequent GET /admin/clusters list reflects the new
-// lastTestStatus/lastTestAt.
-//
 //nolint:paralleltest,gocyclo // HTTP fixture shares fake cluster state; test+list assertion path is sequential by contract
 func TestAdminClusters_TestReachableReportsOKAndPersists(t *testing.T) {
 	fixture := newAdminClusterFixture(t)
@@ -603,11 +581,7 @@ func TestAdminClusters_TestReachableReportsOKAndPersists(t *testing.T) {
 	}
 }
 
-// TestAdminClusters_LiveVersionOverridesStaleDB - the admin Clusters page
-// must show the live inventory version (refreshed every cycle by the
-// background worker), not a stale value persisted by a past manual Test.
-// Regression for the bug where a Proxmox upgrade was invisible until an
-// admin clicked Test again.
+// The stored version can lag behind upgrades until the next connection test.
 //
 //nolint:paralleltest // HTTP fixture shares fake cluster state
 func TestAdminClusters_LiveVersionOverridesStaleDB(t *testing.T) {
@@ -675,9 +649,6 @@ func TestAdminClusters_DeleteLastClusterConflictAndReactivateRoundTrip(t *testin
 	assertClusterErrorBody(t, response, "last_cluster")
 }
 
-// TestAdminClusters_SnippetSettingsValidation - an invalid storage id and
-// the retired SSH fields are rejected; all-empty settings stay valid.
-//
 //nolint:paralleltest // HTTP fixture shares fake cluster state
 func TestAdminClusters_SnippetSettingsValidation(t *testing.T) {
 	fixture := newAdminClusterFixture(t)
@@ -732,7 +703,6 @@ type clusterDetailForTest struct {
 	} `json:"inventory"`
 }
 
-// serveClusterDetail runs GET /{name} and decodes the detail response.
 func serveClusterDetail(t *testing.T, fixture adminClusterFixture, name string) (*httptest.ResponseRecorder, clusterDetailForTest) {
 	t.Helper()
 	cookie := adminClusterCookie(t, fixture.auth)
@@ -750,9 +720,6 @@ func serveClusterDetail(t *testing.T, fixture adminClusterFixture, name string) 
 	}
 	return response, detail
 }
-
-// TestAdminClusters_ClusterDetail - GET /{name} answers the cluster DTO plus
-// freshness markers: a warm index reports stale=false with a refresh time.
 
 //nolint:paralleltest // HTTP fixture shares fake cluster state
 func TestAdminClusters_ClusterDetail(t *testing.T) {
@@ -782,9 +749,7 @@ func TestAdminClusters_ClusterDetail(t *testing.T) {
 	}
 }
 
-// TestAdminClusters_ClusterDetailInventory - every indexed node is listed
-// (the dashboard hides zero-VM nodes, this endpoint must not) and alerts are
-// scoped to the requested cluster.
+// Unlike the dashboard, cluster detail includes nodes with no VMs.
 
 //nolint:paralleltest // HTTP fixture shares fake cluster state
 func TestAdminClusters_ClusterDetailInventory(t *testing.T) {

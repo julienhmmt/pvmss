@@ -192,7 +192,6 @@ func TestVMMetrics_Stream_StoppedVMRejected(t *testing.T) {
 	handler, authHandler := newVMMetricsHandler(t)
 	cookie := aliceCookie(t, authHandler)
 
-	// VM 101 is stopped in the default fake fixture.
 	rec := httptest.NewRecorder()
 	handler.ServeHTTP(rec, metricsRequest("/api/v1/vms/default/101/metrics/stream", cookie))
 

@@ -112,8 +112,6 @@ func TestTasks_PollTransitions(t *testing.T) {
 	}
 }
 
-// TestTasks_UnknownUPID - an unknown upid is a 404.
-//
 //nolint:paralleltest // serial: shared fake task fixture
 func TestTasks_UnknownUPID(t *testing.T) {
 	handler, authHandler, _ := newTasksHandler(t)
@@ -127,9 +125,6 @@ func TestTasks_UnknownUPID(t *testing.T) {
 	assertAPIError(t, response.Body.Bytes(), "not_found")
 }
 
-// TestTasks_RequiresAuth - the endpoint is authenticated, like every
-// /api/v1 route.
-//
 //nolint:paralleltest // serial: shared fake task fixture
 func TestTasks_RequiresAuth(t *testing.T) {
 	handler, _, _ := newTasksHandler(t)
@@ -246,7 +241,6 @@ func newPinnedTasksFixture(t *testing.T, clients map[string]cluster.Client) (*ht
 	return httpapi.NewTasksWithRegistry(authHandler, provider, cluster.Fake{}, worker, nil, logger), sessions
 }
 
-// signedSessionCookie mints a session cookie for identity from sessions.
 func signedSessionCookie(t *testing.T, sessions *auth.SessionManager, identity auth.Identity) *http.Cookie {
 	t.Helper()
 
@@ -320,12 +314,6 @@ func TestTasks_PinsNonAdminToSignInCluster(t *testing.T) {
 	}
 }
 
-// TestTasks_WithRegistry_PollsNamedCluster - the registry-backed handler
-// resolves the ?cluster= param to that cluster's own Creator and polls the
-// task against it. A task created on the "secondary" cluster is observed
-// running→ok only when the poll names "secondary"; polling it through the
-// default cluster's client (the pre-fix behaviour) would 404.
-//
 //nolint:paralleltest // serial: shared fake task fixture
 func TestTasks_WithRegistry_PollsNamedCluster(t *testing.T) {
 	secondary := cluster.Fake{}
@@ -382,11 +370,6 @@ func TestTasks_WithRegistry_PollsNamedCluster(t *testing.T) {
 	}
 }
 
-//	TestTasks_WithRegistry_UnknownClusterReturns404 - a ?cluster= naming a
-//
-// cluster the registry does not know is a 404 cluster_not_found, not a poll
-// against the default cluster's client (which would silently mislead).
-//
 //nolint:paralleltest // serial: shared fake task fixture
 func TestTasks_WithRegistry_UnknownClusterReturns404(t *testing.T) {
 	handler, authHandler, _ := newTasksHandlerWithRegistry(t, map[string]cluster.Client{
@@ -490,11 +473,6 @@ func (m *taskRefresherRecorder) RefresherFor(clusterName string) (vm.IndexRefres
 	return invalidator, nil
 }
 
-// TestTasks_WithRegistry_InvalidatesNamedClusterProjection - the
-// post-task invalidation resolves the ?cluster= param to that cluster's own
-// invalidator instead of the startup default. Fails before the fix (the
-// default worker was refreshed for every cluster).
-//
 //nolint:paralleltest // serial: shared fake task fixture
 func TestTasks_WithRegistry_InvalidatesNamedClusterProjection(t *testing.T) {
 	secondary := cluster.Fake{}

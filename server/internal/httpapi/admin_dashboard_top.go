@@ -10,7 +10,6 @@ import (
 // busyVMLimit is how many VMs each busiest-VM list on the dashboard shows.
 const busyVMLimit = 5
 
-// busyVMDTO is one row of the dashboard's busiest PVMSS VM lists.
 type busyVMDTO struct {
 	ClusterKey       string `json:"clusterKey"`
 	Cluster          string `json:"cluster"`

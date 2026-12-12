@@ -50,7 +50,6 @@ const (
 	dashLocal      = "local"
 )
 
-// approveComplete enables node with a storage, a bridge and an ISO.
 func approveComplete(t *testing.T, st *store.Store, node string) {
 	t.Helper()
 

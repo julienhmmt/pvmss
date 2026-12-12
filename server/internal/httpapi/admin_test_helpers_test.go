@@ -100,7 +100,6 @@ func adminMux(handler *httpapi.AdminCatalog, auth *httpapi.Auth) *http.ServeMux 
 	return mux
 }
 
-// adminGet performs an authenticated GET as admin against the given path.
 func adminGet(t *testing.T, handler *httpapi.AdminCatalog, auth *httpapi.Auth, cookie *http.Cookie, path string) *httptest.ResponseRecorder {
 	t.Helper()
 
@@ -115,7 +114,6 @@ func adminGet(t *testing.T, handler *httpapi.AdminCatalog, auth *httpapi.Auth, c
 	return rec
 }
 
-// adminPost performs an authenticated POST as admin with the given JSON body.
 func adminPost(t *testing.T, handler *httpapi.AdminCatalog, auth *httpapi.Auth, cookie *http.Cookie, path, body string) *httptest.ResponseRecorder {
 	t.Helper()
 
@@ -132,7 +130,6 @@ func adminPost(t *testing.T, handler *httpapi.AdminCatalog, auth *httpapi.Auth, 
 	return rec
 }
 
-// adminPut performs an authenticated PUT as admin with the given JSON body.
 func adminPut(t *testing.T, handler *httpapi.AdminCatalog, auth *httpapi.Auth, cookie *http.Cookie, path, body string) *httptest.ResponseRecorder {
 	t.Helper()
 
@@ -149,7 +146,6 @@ func adminPut(t *testing.T, handler *httpapi.AdminCatalog, auth *httpapi.Auth, c
 	return rec
 }
 
-// adminDelete performs an authenticated DELETE as admin.
 func adminDelete(t *testing.T, handler *httpapi.AdminCatalog, auth *httpapi.Auth, cookie *http.Cookie, path string) *httptest.ResponseRecorder {
 	t.Helper()
 

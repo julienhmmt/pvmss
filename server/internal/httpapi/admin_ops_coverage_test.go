@@ -22,10 +22,6 @@ import (
 	"golang.org/x/crypto/bcrypt"
 )
 
-// --- admin_ops.go coverage ---
-
-// TestAdminOpsCoverage_Audit_Unauthenticated_Returns401 exercises the
-// RequireAdmin guard on GET /admin/audit with no cookie at all.
 func TestAdminOpsCoverage_Audit_Unauthenticated_Returns401(t *testing.T) {
 	ops, auth, _ := newAdminOpsHandler(t)
 
@@ -35,8 +31,6 @@ func TestAdminOpsCoverage_Audit_Unauthenticated_Returns401(t *testing.T) {
 	}
 }
 
-// TestAdminOpsCoverage_Audit_InvalidVMID_Returns400 covers the parseAuditFilter
-// branch where vmid is present but not an integer.
 func TestAdminOpsCoverage_Audit_InvalidVMID_Returns400(t *testing.T) {
 	ops, auth, _ := newAdminOpsHandler(t)
 	cookie := adminCookie(t, auth)
@@ -49,8 +43,6 @@ func TestAdminOpsCoverage_Audit_InvalidVMID_Returns400(t *testing.T) {
 	assertAPIError(t, rec.Body.Bytes(), apiCodeInvalidRequest)
 }
 
-// TestAdminOpsCoverage_Audit_InvalidFrom_Returns400 covers the parseAuditFilter
-// branch where the from timestamp is malformed.
 func TestAdminOpsCoverage_Audit_InvalidFrom_Returns400(t *testing.T) {
 	ops, auth, _ := newAdminOpsHandler(t)
 	cookie := adminCookie(t, auth)
@@ -61,8 +53,6 @@ func TestAdminOpsCoverage_Audit_InvalidFrom_Returns400(t *testing.T) {
 	}
 }
 
-// TestAdminOpsCoverage_Audit_InvalidTo_Returns400 covers the parseAuditFilter
-// branch where the to timestamp is malformed.
 func TestAdminOpsCoverage_Audit_InvalidTo_Returns400(t *testing.T) {
 	ops, auth, _ := newAdminOpsHandler(t)
 	cookie := adminCookie(t, auth)
@@ -73,9 +63,6 @@ func TestAdminOpsCoverage_Audit_InvalidTo_Returns400(t *testing.T) {
 	}
 }
 
-// TestAdminOpsCoverage_Audit_ValidTimeFilters_ReturnsEntries covers the
-// parseAuditFilter happy path where from/to are valid RFC3339 timestamps and
-// vmid is a valid integer.
 func TestAdminOpsCoverage_Audit_ValidTimeFilters_ReturnsEntries(t *testing.T) {
 	ops, auth, _ := newAdminOpsHandler(t)
 	cookie := adminCookie(t, auth)
@@ -96,8 +83,6 @@ func TestAdminOpsCoverage_Audit_ValidTimeFilters_ReturnsEntries(t *testing.T) {
 	}
 }
 
-// TestAdminOpsCoverage_Dashboard_Unauthenticated_Returns401 exercises the
-// RequireAdmin guard on GET /admin/dashboard with no cookie.
 func TestAdminOpsCoverage_Dashboard_Unauthenticated_Returns401(t *testing.T) {
 	ops, auth, _ := newAdminOpsHandler(t)
 
@@ -107,9 +92,6 @@ func TestAdminOpsCoverage_Dashboard_Unauthenticated_Returns401(t *testing.T) {
 	}
 }
 
-// TestAdminOpsCoverage_Dashboard_InventoryNotReady_Returns503 covers the
-// ServeDashboard branch where the projection has not been populated yet
-// (Load returns nil).
 func TestAdminOpsCoverage_Dashboard_InventoryNotReady_Returns503(t *testing.T) {
 	authHandler := newAuthHandler(t)
 	st := auditAdminStore(t)
@@ -127,8 +109,6 @@ func TestAdminOpsCoverage_Dashboard_InventoryNotReady_Returns503(t *testing.T) {
 	assertAPIError(t, rec.Body.Bytes(), apiCodeInventoryNotReady)
 }
 
-// TestAdminOpsCoverage_DBExport_Unauthenticated_Returns401 exercises the
-// RequireAdmin guard on GET /admin/db/export with no cookie.
 func TestAdminOpsCoverage_DBExport_Unauthenticated_Returns401(t *testing.T) {
 	ops, auth, _ := newAdminOpsHandler(t)
 
@@ -138,8 +118,6 @@ func TestAdminOpsCoverage_DBExport_Unauthenticated_Returns401(t *testing.T) {
 	}
 }
 
-// TestAdminOpsCoverage_DBImport_Unauthenticated_Returns401 exercises the
-// RequireAdmin guard on POST /admin/db/import with no cookie.
 func TestAdminOpsCoverage_DBImport_Unauthenticated_Returns401(t *testing.T) {
 	ops, auth, _ := newAdminOpsHandler(t)
 
@@ -149,8 +127,6 @@ func TestAdminOpsCoverage_DBImport_Unauthenticated_Returns401(t *testing.T) {
 	}
 }
 
-// TestAdminOpsCoverage_DBImport_NonMultipartBody_Returns400 covers the
-// ServeDBImport branch where the body is not a valid multipart form.
 func TestAdminOpsCoverage_DBImport_NonMultipartBody_Returns400(t *testing.T) {
 	ops, auth, _ := newAdminOpsHandler(t)
 	cookie := adminCookie(t, auth)
@@ -169,8 +145,6 @@ func TestAdminOpsCoverage_DBImport_NonMultipartBody_Returns400(t *testing.T) {
 	assertAPIError(t, rec.Body.Bytes(), apiCodeInvalidUpload)
 }
 
-// TestAdminOpsCoverage_DBImport_MissingFileField_Returns400 covers the
-// ServeDBImport branch where the multipart form parses but has no "file" field.
 func TestAdminOpsCoverage_DBImport_MissingFileField_Returns400(t *testing.T) {
 	ops, auth, _ := newAdminOpsHandler(t)
 	cookie := adminCookie(t, auth)
@@ -194,8 +168,6 @@ func TestAdminOpsCoverage_DBImport_MissingFileField_Returns400(t *testing.T) {
 	assertAPIError(t, rec.Body.Bytes(), apiCodeInvalidUpload)
 }
 
-// TestAdminOpsCoverage_DBImportConfirm_Unauthenticated_Returns401 exercises
-// the RequireAdmin guard on POST /admin/db/import/confirm with no cookie.
 func TestAdminOpsCoverage_DBImportConfirm_Unauthenticated_Returns401(t *testing.T) {
 	ops, auth, _ := newAdminOpsHandler(t)
 
@@ -205,8 +177,6 @@ func TestAdminOpsCoverage_DBImportConfirm_Unauthenticated_Returns401(t *testing.
 	}
 }
 
-// TestAdminOpsCoverage_DBImportConfirm_InvalidJSON_Returns400 covers the
-// ServeDBImportConfirm branch where the request body is not valid JSON.
 func TestAdminOpsCoverage_DBImportConfirm_InvalidJSON_Returns400(t *testing.T) {
 	ops, auth, _ := newAdminOpsHandler(t)
 	cookie := adminCookie(t, auth)
@@ -219,8 +189,6 @@ func TestAdminOpsCoverage_DBImportConfirm_InvalidJSON_Returns400(t *testing.T) {
 	assertAPIError(t, rec.Body.Bytes(), apiCodeInvalidRequest)
 }
 
-// TestAdminOpsCoverage_DBImportConfirm_EmptyToken_Returns400 covers the
-// ServeDBImportConfirm branch where stagingToken is present but empty.
 func TestAdminOpsCoverage_DBImportConfirm_EmptyToken_Returns400(t *testing.T) {
 	ops, auth, _ := newAdminOpsHandler(t)
 	cookie := adminCookie(t, auth)
@@ -233,8 +201,6 @@ func TestAdminOpsCoverage_DBImportConfirm_EmptyToken_Returns400(t *testing.T) {
 	assertAPIError(t, rec.Body.Bytes(), apiCodeInvalidRequest)
 }
 
-// TestAdminOpsCoverage_AppInfo_Unauthenticated_Returns401 exercises the
-// RequireAdmin guard on GET /admin/appinfo with no cookie.
 func TestAdminOpsCoverage_AppInfo_Unauthenticated_Returns401(t *testing.T) {
 	ops, auth, _ := newAdminOpsHandler(t)
 
@@ -244,9 +210,6 @@ func TestAdminOpsCoverage_AppInfo_Unauthenticated_Returns401(t *testing.T) {
 	}
 }
 
-// TestAdminOpsCoverage_AppInfo_NoProjection_ReturnsEmptyClusters covers the
-// ServeAppInfo branch where the projection is nil - the clusters slice is
-// empty but the endpoint still returns 200 with config fields.
 func TestAdminOpsCoverage_AppInfo_NoProjection_ReturnsEmptyClusters(t *testing.T) {
 	t.Setenv("SESSION_SECRET", strings.Repeat("s", 32))
 
@@ -277,10 +240,6 @@ func TestAdminOpsCoverage_AppInfo_NoProjection_ReturnsEmptyClusters(t *testing.T
 	}
 }
 
-// --- admin_clusters.go coverage ---
-
-// TestAdminClustersCoverage_Unauthenticated_Returns401 exercises the
-// RequireAdmin guard on every /admin/clusters/* endpoint with no cookie.
 func TestAdminClustersCoverage_Unauthenticated_Returns401(t *testing.T) {
 	fixture := newAdminClusterFixture(t)
 
@@ -311,8 +270,6 @@ func TestAdminClustersCoverage_Unauthenticated_Returns401(t *testing.T) {
 	}
 }
 
-// TestAdminClustersCoverage_ListMethodNotAllowed_Returns405 covers the
-// ServeList branch that rejects non-GET methods.
 func TestAdminClustersCoverage_ListMethodNotAllowed_Returns405(t *testing.T) {
 	fixture := newAdminClusterFixture(t)
 	cookie := adminClusterCookie(t, fixture.auth)
@@ -327,8 +284,6 @@ func TestAdminClustersCoverage_ListMethodNotAllowed_Returns405(t *testing.T) {
 	assertAPIError(t, rec.Body.Bytes(), apiCodeMethodNotAllowed)
 }
 
-// TestAdminClustersCoverage_CreateInvalidJSON_Returns400 covers the ServeCreate
-// branch where the request body is not valid JSON.
 func TestAdminClustersCoverage_CreateInvalidJSON_Returns400(t *testing.T) {
 	fixture := newAdminClusterFixture(t)
 	cookie := adminClusterCookie(t, fixture.auth)
@@ -343,8 +298,6 @@ func TestAdminClustersCoverage_CreateInvalidJSON_Returns400(t *testing.T) {
 	assertAPIError(t, rec.Body.Bytes(), apiCodeInvalidRequest)
 }
 
-// TestAdminClustersCoverage_UpdateInvalidJSON_Returns400 covers the ServeUpdate
-// branch where the request body is not valid JSON.
 func TestAdminClustersCoverage_UpdateInvalidJSON_Returns400(t *testing.T) {
 	fixture := newAdminClusterFixture(t)
 	cookie := adminClusterCookie(t, fixture.auth)
@@ -360,8 +313,6 @@ func TestAdminClustersCoverage_UpdateInvalidJSON_Returns400(t *testing.T) {
 	assertAPIError(t, rec.Body.Bytes(), apiCodeInvalidRequest)
 }
 
-// TestAdminClustersCoverage_TestUnknownCluster_Returns404 covers the ServeTest
-// branch where GetCluster fails for an unknown cluster name.
 func TestAdminClustersCoverage_TestUnknownCluster_Returns404(t *testing.T) {
 	fixture := newAdminClusterFixture(t)
 	cookie := adminClusterCookie(t, fixture.auth)
@@ -375,8 +326,6 @@ func TestAdminClustersCoverage_TestUnknownCluster_Returns404(t *testing.T) {
 	}
 }
 
-// TestAdminClustersCoverage_DeleteUnknownCluster_Returns404 covers the
-// ServeDelete branch where the cluster does not exist.
 func TestAdminClustersCoverage_DeleteUnknownCluster_Returns404(t *testing.T) {
 	fixture := newAdminClusterFixture(t)
 	cookie := adminClusterCookie(t, fixture.auth)
@@ -390,11 +339,6 @@ func TestAdminClustersCoverage_DeleteUnknownCluster_Returns404(t *testing.T) {
 	}
 }
 
-// --- admin_pools.go coverage ---
-
-// TestAdminPoolsCoverage_Unauthenticated_Returns401 exercises the adminActor
-// guard (which returns 401, not 403, for missing identity) on every pools
-// endpoint.
 func TestAdminPoolsCoverage_Unauthenticated_Returns401(t *testing.T) {
 	handler, _ := newAdminPoolsHandler(t)
 
@@ -419,8 +363,6 @@ func TestAdminPoolsCoverage_Unauthenticated_Returns401(t *testing.T) {
 	}
 }
 
-// TestAdminPoolsCoverage_CreateInvalidJSON_Returns400 covers the ServeCreate
-// branch where the request body is not valid JSON.
 func TestAdminPoolsCoverage_CreateInvalidJSON_Returns400(t *testing.T) {
 	handler, authHandler := newAdminPoolsHandler(t)
 	cookie := adminCookie(t, authHandler)
@@ -433,8 +375,6 @@ func TestAdminPoolsCoverage_CreateInvalidJSON_Returns400(t *testing.T) {
 	assertAPIError(t, rec.Body.Bytes(), apiCodeInvalidRequest)
 }
 
-// TestAdminPoolsCoverage_DeleteEmptyName_Returns400 covers the ServeDelete
-// branch where the path name is empty.
 func TestAdminPoolsCoverage_DeleteEmptyName_Returns400(t *testing.T) {
 	handler, authHandler := newAdminPoolsHandler(t)
 	cookie := adminCookie(t, authHandler)
@@ -452,9 +392,6 @@ func TestAdminPoolsCoverage_DeleteEmptyName_Returns400(t *testing.T) {
 	assertAPIError(t, rec.Body.Bytes(), apiCodeInvalidPoolName)
 }
 
-// TestAdminPoolsCoverage_CreateUnknownCluster_Returns404 covers the ServeCreate
-// branch where clientFor cannot resolve the requested cluster. Uses a
-// registry-backed handler whose registry does not contain the requested name.
 func TestAdminPoolsCoverage_CreateUnknownCluster_Returns404(t *testing.T) {
 	handler, authHandler := newAdminPoolsRegistryHandler(t)
 	cookie := adminClusterCookie(t, authHandler)
@@ -468,8 +405,6 @@ func TestAdminPoolsCoverage_CreateUnknownCluster_Returns404(t *testing.T) {
 	assertAPIError(t, rec.Body.Bytes(), apiCodeClusterNotFound)
 }
 
-// TestAdminPoolsCoverage_ListUnknownCluster_Returns404 covers the ServeList
-// branch where clientFor cannot resolve the requested cluster.
 func TestAdminPoolsCoverage_ListUnknownCluster_Returns404(t *testing.T) {
 	handler, authHandler := newAdminPoolsRegistryHandler(t)
 	cookie := adminClusterCookie(t, authHandler)
@@ -481,8 +416,6 @@ func TestAdminPoolsCoverage_ListUnknownCluster_Returns404(t *testing.T) {
 	}
 }
 
-// TestAdminPoolsCoverage_DeleteUnknownCluster_Returns404 covers the ServeDelete
-// branch where clientFor cannot resolve the requested cluster.
 func TestAdminPoolsCoverage_DeleteUnknownCluster_Returns404(t *testing.T) {
 	handler, authHandler := newAdminPoolsRegistryHandler(t)
 	cookie := adminClusterCookie(t, authHandler)
@@ -567,10 +500,6 @@ func newAdminPoolsRegistryHandler(t *testing.T) (*httpapi.AdminPools, *httpapi.A
 	return handler, authHandler
 }
 
-// --- admin_policy.go coverage ---
-
-// TestAdminPolicyCoverage_Unauthenticated_Returns401 exercises the RequireAdmin
-// guard on GET and PUT /admin/policy with no cookie.
 func TestAdminPolicyCoverage_Unauthenticated_Returns401(t *testing.T) {
 	policyHandler, authHandler := newPolicyHandler(t)
 	mux := policyMux(policyHandler, authHandler)
@@ -595,9 +524,6 @@ func TestAdminPolicyCoverage_Unauthenticated_Returns401(t *testing.T) {
 	}
 }
 
-// assertAdminPolicyMethodNotAllowed checks a policy handler rejects the given
-// HTTP method with a 405 method_not_allowed response. Shared by the GET and PUT
-// policy coverage tests to avoid duplicated request setup (dupl).
 func assertAdminPolicyMethodNotAllowed(t *testing.T, method, path string, serve func(*httpapi.AdminPolicy, http.ResponseWriter, *http.Request)) {
 	t.Helper()
 
@@ -619,26 +545,18 @@ func assertAdminPolicyMethodNotAllowed(t *testing.T, method, path string, serve 
 	assertAPIError(t, rec.Body.Bytes(), apiCodeMethodNotAllowed)
 }
 
-// TestAdminPolicyCoverage_GetMethodNotAllowed_Returns405 covers the ServePolicy
-// branch that rejects non-GET methods. The handler is invoked directly (not via
-// a method-prefixed mux route) so the handler's own method check is exercised.
 func TestAdminPolicyCoverage_GetMethodNotAllowed_Returns405(t *testing.T) {
 	assertAdminPolicyMethodNotAllowed(t, http.MethodPost, "/api/v1/admin/policy?cluster=default", func(h *httpapi.AdminPolicy, rec http.ResponseWriter, req *http.Request) {
 		h.ServePolicy(rec, req)
 	})
 }
 
-// TestAdminPolicyCoverage_PutMethodNotAllowed_Returns405 covers the
-// ServePolicyUpdate branch that rejects non-PUT methods. The handler is
-// invoked directly so the handler's own method check is exercised.
 func TestAdminPolicyCoverage_PutMethodNotAllowed_Returns405(t *testing.T) {
 	assertAdminPolicyMethodNotAllowed(t, http.MethodGet, "/api/v1/admin/policy", func(h *httpapi.AdminPolicy, rec http.ResponseWriter, req *http.Request) {
 		h.ServePolicyUpdate(rec, req)
 	})
 }
 
-// TestAdminPolicyCoverage_PutInvalidJSON_Returns400 covers the ServePolicyUpdate
-// branch where the request body is not valid JSON.
 func TestAdminPolicyCoverage_PutInvalidJSON_Returns400(t *testing.T) {
 	policyHandler, authHandler := newPolicyHandler(t)
 	mux := policyMux(policyHandler, authHandler)
@@ -658,10 +576,6 @@ func TestAdminPolicyCoverage_PutInvalidJSON_Returns400(t *testing.T) {
 	assertAPIError(t, rec.Body.Bytes(), apiCodeInvalidRequest)
 }
 
-// TestAdminPolicyCoverage_PutClusterRequired_Returns400 covers the
-// ServePolicyUpdate branch where multiple clusters are configured but the
-// request body omits the cluster field - ResolveClusterValue returns
-// ErrClusterRequired.
 func TestAdminPolicyCoverage_PutClusterRequired_Returns400(t *testing.T) {
 	st := newAdminStore(t)
 	authHandler := newAuthHandler(t)
@@ -695,9 +609,6 @@ func TestAdminPolicyCoverage_PutClusterRequired_Returns400(t *testing.T) {
 	assertAPIError(t, rec.Body.Bytes(), apiCodeClusterRequired)
 }
 
-// TestAdminPolicyCoverage_GetClusterRequired_Returns400 covers the ServePolicy
-// branch where multiple clusters are configured but the query parameter is
-// omitted.
 func TestAdminPolicyCoverage_GetClusterRequired_Returns400(t *testing.T) {
 	st := newAdminStore(t)
 	authHandler := newAuthHandler(t)

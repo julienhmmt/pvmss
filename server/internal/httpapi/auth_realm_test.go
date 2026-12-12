@@ -54,7 +54,6 @@ func TestAuth_Login_RealmSelection(t *testing.T) {
 		t.Fatalf("pve login status = %d, want 200: %s", pve.Code, pve.Body.String())
 	}
 
-	// An explicitly typed realm is respected and must agree with the picker.
 	conflict := serveJSON(handler.Login, "/api/v1/auth/login", `{"username":"alice@pve","password":"pvmss-alice","realm":"pam"}`)
 	if conflict.Code != http.StatusBadRequest {
 		t.Fatalf("conflicting realm status = %d, want 400: %s", conflict.Code, conflict.Body.String())

@@ -91,11 +91,6 @@ func loadClusterDiscovery(ctx context.Context, client cluster.Client, data *cata
 
 	data.isos = isos
 
-	//
-	// for _, image := range images {
-	// 	data.images = append(data.images, catalog.Image{Storage: image.Storage, Node: image.Node, File: image.File, SizeBytes: image.SizeBytes})
-	// }
-
 	return nil
 }
 
@@ -219,12 +214,10 @@ func catalogFileDTOs[R, DTO any](resources []R, keyOf func(R) isoDiscoveryKey, l
 	return out
 }
 
-// catalogISOKey is the discovery key of an approved ISO row.
 func catalogISOKey(iso catalog.ISO) isoDiscoveryKey {
 	return isoDiscoveryKey{Node: iso.Node, Storage: iso.Storage, File: iso.File}
 }
 
-// liveISOKeys builds the discovery lookup set for ISOs.
 func liveISOKeys(isos []cluster.ISOImage) map[isoDiscoveryKey]bool {
 	live := make(map[isoDiscoveryKey]bool, len(isos))
 	for _, iso := range isos {
@@ -234,12 +227,10 @@ func liveISOKeys(isos []cluster.ISOImage) map[isoDiscoveryKey]bool {
 	return live
 }
 
-// catalogISOView maps an approved ISO row to its catalog DTO.
 func catalogISOView(iso catalog.ISO) catalogISODTO {
 	return catalogISODTO{Storage: iso.Storage, Node: iso.Node, File: iso.File}
 }
 
-// catalogProfileView maps a profile row to its catalog DTO.
 func catalogProfileView(profile catalog.Profile) catalogProfileDTO {
 	return catalogProfileDTO{
 		ID:              profile.ID,
@@ -254,7 +245,6 @@ func catalogProfileView(profile catalog.Profile) catalogProfileDTO {
 	}
 }
 
-// catalogTemplateView maps an approved Proxmox template (clone source) to its catalog DTO.
 func catalogTemplateView(tmpl catalog.Template) catalogTemplateDTO {
 	return catalogTemplateDTO{
 		VMID:        tmpl.VMID,

@@ -112,13 +112,11 @@ func NewVMBulkWithRegistry(deps VMBulkRegistryDeps) *VMBulk {
 	}
 }
 
-// bulkActionRequestDTO is the POST /api/v1/vms/bulk-action body.
 type bulkActionRequestDTO struct {
 	Action  string          `json:"action"`
 	Targets []vm.BulkTarget `json:"targets"`
 }
 
-// bulkActionResponseDTO is the 200 body.
 type bulkActionResponseDTO struct {
 	Results []vm.BulkTargetResult `json:"results"`
 }
@@ -202,7 +200,7 @@ func (h *VMBulk) writeJSONStatus(w http.ResponseWriter, status int, value any) {
 	}
 }
 
-// Compile-time interface checks.
+// Keep registryResolver compatible with bulk VM lookup.
 var (
 	_ vm.ClusterIndexResolver = registryResolver{}
 )

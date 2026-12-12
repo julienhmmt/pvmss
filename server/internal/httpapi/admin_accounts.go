@@ -411,7 +411,6 @@ func toLocalAccountDTO(account store.LocalAccount) localAccountDTO {
 	return dto
 }
 
-// validateLocalUsername normalises and checks a requested username.
 func validateLocalUsername(raw string) (string, error) {
 	username := strings.ToLower(strings.TrimSpace(raw))
 

@@ -21,7 +21,6 @@ import (
 	"github.com/coder/websocket"
 )
 
-// vncTicketResponse mirrors the POST /vnc- contract.
 type vncTicketResponse = ticketResponse
 
 // newVMConsoleHandler builds the console handler over the fake dataset with a
@@ -50,7 +49,6 @@ func newVMConsoleHandler(t *testing.T) (*httpapi.VMConsole, *httpapi.Auth, *vm.C
 	return handler, authHandler, tickets
 }
 
-// consoleRequest builds a request with the cluster and vmid path values set.
 func consoleRequest(method, path, body string, cookie *http.Cookie) *http.Request {
 	var req *http.Request
 	if body != "" {
@@ -73,23 +71,12 @@ func consoleRequest(method, path, body string, cookie *http.Cookie) *http.Reques
 	return req
 }
 
-// =============================================================================
-// POST /vnc-ticket
-// =============================================================================
-
-// TestVMConsole_PostVNCTicket_OwnerGetsOpaqueToken - the owner of VM 100
-// receives a 200 with a non-empty opaque token. No Proxmox ticket, node, or
-// port leaks into the response.
-//
 //nolint:paralleltest // serial: shared fake VM and database fixtures
 func TestVMConsole_PostVNCTicket_OwnerGetsOpaqueToken(t *testing.T) {
 	handler, authHandler, _ := newVMConsoleHandler(t)
 	assertOwnerGetsOpaqueToken(t, handler, consoleRequest, "/api/v1/vms/default/100/vnc-ticket", aliceCookie(t, authHandler))
 }
 
-// TestVMConsole_PostVNCTicket_NonOwnerForbidden - a non-owner gets 403,
-// byte-identical with the other VM endpoints.
-//
 //nolint:paralleltest // serial: shared fake VM and database fixtures
 func TestVMConsole_PostVNCTicket_NonOwnerForbidden(t *testing.T) {
 	handler, authHandler, _ := newVMConsoleHandler(t)
@@ -105,8 +92,6 @@ func TestVMConsole_PostVNCTicket_NonOwnerForbidden(t *testing.T) {
 	assertAPIError(t, rec.Body.Bytes(), apiCodeForbidden)
 }
 
-// TestVMConsole_PostVNCTicket_NotFound - a non-existent VMID gets 404.
-//
 //nolint:paralleltest // serial: shared fake VM and database fixtures
 func TestVMConsole_PostVNCTicket_NotFound(t *testing.T) {
 	handler, authHandler, _ := newVMConsoleHandler(t)
@@ -122,8 +107,6 @@ func TestVMConsole_PostVNCTicket_NotFound(t *testing.T) {
 	assertAPIError(t, rec.Body.Bytes(), apiCodeNotFound)
 }
 
-// TestVMConsole_PostVNCTicket_Unauthenticated - no cookie → 401.
-//
 //nolint:paralleltest // serial: shared fake VM and database fixtures
 func TestVMConsole_PostVNCTicket_Unauthenticated(t *testing.T) {
 	handler, _, _ := newVMConsoleHandler(t)
@@ -136,13 +119,6 @@ func TestVMConsole_PostVNCTicket_Unauthenticated(t *testing.T) {
 	}
 }
 
-// =============================================================================
-// GET /console/websocket
-// =============================================================================
-
-// TestVMConsole_WebSocket_MissingTokenReturns400 - a WebSocket request
-// without a token parameter is rejected with 400 before the upgrade.
-//
 //nolint:paralleltest // serial: shared fake VM and database fixtures
 func TestVMConsole_WebSocket_MissingTokenReturns400(t *testing.T) {
 	handler, authHandler, _ := newVMConsoleHandler(t)
@@ -156,9 +132,6 @@ func TestVMConsole_WebSocket_MissingTokenReturns400(t *testing.T) {
 	}
 }
 
-// TestVMConsole_WebSocket_InvalidTokenReturns400 - a WebSocket request
-// with a token that was never issued (or already consumed) is rejected with 400.
-//
 //nolint:paralleltest // serial: shared fake VM and database fixtures
 func TestVMConsole_WebSocket_InvalidTokenReturns400(t *testing.T) {
 	handler, authHandler, _ := newVMConsoleHandler(t)
@@ -173,9 +146,6 @@ func TestVMConsole_WebSocket_InvalidTokenReturns400(t *testing.T) {
 	}
 }
 
-// TestVMConsole_WebSocket_TicketBoundToDifferentVMRejected - a ticket
-// issued for VM 100 cannot be used against VM 101 (defense in depth).
-//
 //nolint:paralleltest // serial: shared fake VM and database fixtures
 func TestVMConsole_WebSocket_TicketBoundToDifferentVMRejected(t *testing.T) {
 	handler, authHandler, tickets := newVMConsoleHandler(t)
@@ -191,18 +161,11 @@ func TestVMConsole_WebSocket_TicketBoundToDifferentVMRejected(t *testing.T) {
 	})
 }
 
-// TestVMConsole_WebSocket_ValidTokenUpgradesAndRelaysRFBHandshake - with
-// a valid token, the handler upgrades to WebSocket and the fake relay speaks
-// the RFB 3.8 handshake. A real WebSocket client dials the endpoint, reads the
-// ProtocolVersion bytes, and asserts they match "RFB 003.008\n" - proving the
-// relay is genuinely functional, not a stub.
-//
 //nolint:paralleltest // serial: shared fake VM and database fixtures
 func TestVMConsole_WebSocket_ValidTokenUpgradesAndRelaysRFBHandshake(t *testing.T) {
 	handler, authHandler, _ := newVMConsoleHandler(t)
 	cookie := aliceCookie(t, authHandler)
 
-	// Issue a ticket via the HTTP endpoint.
 	ticketRec := httptest.NewRecorder()
 	handler.ServeHTTP(ticketRec, consoleRequest(http.MethodPost, "/api/v1/vms/default/100/vnc-ticket", "", cookie))
 
@@ -225,7 +188,6 @@ func TestVMConsole_WebSocket_ValidTokenUpgradesAndRelaysRFBHandshake(t *testing.
 	server := httptest.NewServer(mux)
 	defer server.Close()
 
-	// Convert the HTTP server URL to a WebSocket URL.
 	wsURL := "ws" + strings.TrimPrefix(server.URL, "http") + "/api/v1/vms/default/100/console/websocket?token=" + ticket.Token
 
 	ctx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
@@ -244,7 +206,6 @@ func TestVMConsole_WebSocket_ValidTokenUpgradesAndRelaysRFBHandshake(t *testing.
 	}
 	defer func() { _ = conn.CloseNow() }()
 
-	// Read the first message - the fake RFB server's ProtocolVersion string.
 	_, reader, err := conn.Reader(ctx)
 	if err != nil {
 		t.Fatalf("read first message: %v", err)
@@ -261,9 +222,6 @@ func TestVMConsole_WebSocket_ValidTokenUpgradesAndRelaysRFBHandshake(t *testing.
 	}
 }
 
-// TestVMConsole_PostVNCTicket_ClusterUnavailableReturns502 - contracts: when
-// the cluster client's GetVNCTicket fails, the response is 502
-// console_unavailable, not 500.
 func console502Handler(t *testing.T, snap cluster.Snapshot, authHandler *httpapi.Auth, tickets *vm.ConsoleTicketStore, st *store.Store, logger *slog.Logger) http.Handler {
 	t.Helper()
 

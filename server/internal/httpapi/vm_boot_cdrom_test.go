@@ -113,7 +113,6 @@ func TestVMDetail_BootCDROM_NoISORejected(t *testing.T) {
 	handler, authHandler, _, _ := newVMDetailHandler(t)
 	cookie := aliceCookie(t, authHandler)
 
-	// VM 124 is stopped and alice's, but has no CD-ROM mounted.
 	rec, _ := serveDetailError(handler, detailRequest(http.MethodPost, "/api/v1/vms/default/124/boot-cdrom", "", cookie))
 	if rec.Code != http.StatusConflict {
 		t.Fatalf("status = %d, want %d; body=%s", rec.Code, http.StatusConflict, rec.Body.String())

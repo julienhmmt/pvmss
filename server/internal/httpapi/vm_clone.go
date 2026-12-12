@@ -10,7 +10,6 @@ import (
 	"time"
 )
 
-// cloneRequest is the body of POST /api/v1/vms/{cluster}/{vmid}/clone.
 type cloneRequest struct {
 	Name string `json:"name"`
 }

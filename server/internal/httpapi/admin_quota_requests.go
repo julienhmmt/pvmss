@@ -11,7 +11,6 @@ import (
 	"strconv"
 )
 
-// registerAdminQuotaRequestRoutes wires the admin inbox for quota requests.
 func registerAdminQuotaRequestRoutes(mux *http.ServeMux, adminProtect adminRouteProtect, h *QuotaRequests) {
 	mux.Handle("GET /api/v1/admin/quota-requests", adminProtect(http.MethodGet, http.HandlerFunc(h.ServeAdminList)))
 	mux.Handle("POST /api/v1/admin/quota-requests/{id}/approve", adminProtect(http.MethodPost, http.HandlerFunc(h.ServeApprove)))

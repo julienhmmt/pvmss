@@ -72,7 +72,6 @@ func TestOIDC_StartAndCallbackSignsIn(t *testing.T) {
 		t.Fatalf("handshake cookie = %+v, want Lax, HttpOnly, short-lived", handshake)
 	}
 
-	// The fake IdP redirects straight back to the callback with its code.
 	idp := start.Header().Get("Location")
 	if !strings.HasPrefix(idp, "https://pvmss.example/api/v1/auth/oidc/callback?") {
 		t.Fatalf("auth url = %q, want the request origin's callback", idp)

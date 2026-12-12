@@ -174,9 +174,6 @@ func postVMCreate(t *testing.T, handler *httpapi.VMCreate, body string, cookie *
 	return recorder
 }
 
-// TestVMCreate_SimpleModeSuccess - a simple-mode request returns
-// 202 and the fake receives a spec whose pool is the actor's own.
-//
 //nolint:paralleltest // serial: shared fake VM and database fixtures
 func TestVMCreate_SimpleModeSuccess(t *testing.T) {
 	handler, authHandler, _ := newVMCreateHandler(t)
@@ -221,10 +218,6 @@ func TestVMCreate_SimpleModeSuccess(t *testing.T) {
 	t.Fatalf("created VM %d not in snapshot", result.VMID)
 }
 
-// TestVMCreate_PoolFieldHasNoEffect - a forged pool field in the
-// raw body either fails strict decoding or is dropped; the created VM's pool
-// is the actor's regardless.
-//
 //nolint:paralleltest // serial: shared fake VM and database fixtures
 func TestVMCreate_PoolFieldHasNoEffect(t *testing.T) {
 	handler, authHandler, _ := newVMCreateHandler(t)
@@ -278,9 +271,6 @@ func TestVMCreate_AdminCannotCreate(t *testing.T) {
 	}
 }
 
-// TestVMCreate_CatalogViolation - a storage outside the seeded
-// catalog is rejected with 400 and no task is created.
-//
 //nolint:paralleltest // serial: shared fake VM and database fixtures
 func TestVMCreate_CatalogViolation(t *testing.T) {
 	handler, authHandler, _ := newVMCreateHandler(t)
@@ -307,9 +297,6 @@ func TestVMCreate_CatalogViolation(t *testing.T) {
 	}
 }
 
-// TestVMCreateCatalog_SeededShape - the catalog endpoint serves
-// the seeded fixture (contract shape), sourced from the store.
-//
 //nolint:paralleltest // serial: shared fake VM and database fixtures
 func TestVMCreateCatalog_SeededShape(t *testing.T) {
 	handler, authHandler, st := newVMCreateHandler(t)
@@ -374,9 +361,6 @@ func TestVMCreateCatalog_SeededShape(t *testing.T) {
 	}
 }
 
-// TestVMCreateCatalog_ExposesProfileDescription - the public catalog carries
-// each profile's description, and an empty one is serialized as "".
-//
 //nolint:paralleltest // serial: shared fake identity fixture
 func TestVMCreateCatalog_ExposesProfileDescription(t *testing.T) {
 	handler, authHandler, st := newVMCreateHandler(t)
@@ -422,9 +406,6 @@ func TestVMCreateCatalog_ExposesProfileDescription(t *testing.T) {
 	}
 }
 
-// TestVMCreateCatalog_SelectsStorageClientByCluster verifies catalog discovery
-// uses the requested cluster's client rather than the default client.
-//
 //nolint:paralleltest // serial: shared fake identity fixture
 func TestVMCreateCatalog_SelectsStorageClientByCluster(t *testing.T) {
 	const secondaryStorage = "secondary-images"
@@ -491,9 +472,6 @@ func TestVMCreateCatalog_SelectsStorageClientByCluster(t *testing.T) {
 	}
 }
 
-// TestVMCreate_DetailedModeExactSpec - every field explicit; the fake
-// receives exactly those values, and no profile is involved.
-//
 //nolint:paralleltest // serial: shared fake VM and database fixtures
 func TestVMCreate_DetailedModeExactSpec(t *testing.T) {
 	handler, authHandler, _ := newVMCreateHandler(t)
@@ -539,9 +517,6 @@ func TestVMCreate_DetailedModeExactSpec(t *testing.T) {
 	t.Fatalf("created VM %d not in snapshot", result.VMID)
 }
 
-// TestVMCreate_DetailedCatalogViolations - each resource kind
-// outside the seeded catalog is rejected individually, no task created.
-//
 //nolint:paralleltest // serial: shared fake VM and database fixtures
 func TestVMCreate_DetailedCatalogViolations(t *testing.T) {
 	cases := []struct {
@@ -579,9 +554,6 @@ func TestVMCreate_DetailedCatalogViolations(t *testing.T) {
 	}
 }
 
-// TestVMCreate_DetailedInvalidHostname - the detailed path enforces the
-// same hostname rule as simple mode.
-//
 //nolint:paralleltest // serial: shared fake VM and database fixtures
 func TestVMCreate_DetailedInvalidHostname(t *testing.T) {
 	handler, authHandler, _ := newVMCreateHandler(t)
@@ -597,9 +569,6 @@ func TestVMCreate_DetailedInvalidHostname(t *testing.T) {
 	assertAPIError(t, response.Body.Bytes(), "invalid_name")
 }
 
-// TestVMCreate_DetailedOutOfRange - hardware values past the
-// fixed technical ceiling are rejected before any cluster call.
-//
 //nolint:paralleltest // serial: shared fake VM and database fixtures
 func TestVMCreate_DetailedOutOfRange(t *testing.T) {
 	cases := []struct {
@@ -740,11 +709,6 @@ func seedApprovedTemplate(t *testing.T, st *store.Store) {
 	}
 }
 
-// TestVMCreate_TemplateCloneIsolationVLAN - a simple-mode template clone goes
-// through the handler's live template reader: a template whose NIC VLAN
-// (untagged) differs from the isolation tag is refused with 400 not_approved,
-// and the same clone succeeds once the isolation tag is unset.
-//
 //nolint:paralleltest // serial: shared fake VM and database fixtures
 func TestVMCreate_TemplateCloneIsolationVLAN(t *testing.T) {
 	const body = `{"cluster":"default","name":"clone-01","templateId":9000,"network":[{"bridge":"vmbr0","model":"virtio"}]}`

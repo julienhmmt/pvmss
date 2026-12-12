@@ -180,7 +180,6 @@ func newIPRateLimiter(maxRequests int, window time.Duration, trustedProxyHops in
 	return &ipRateLimiter{newWindowLimiter(maxRequests, window, trustedProxyHops, st)}
 }
 
-// middleware wraps next, rejecting requests over the limit with 429.
 func (l *ipRateLimiter) middleware(next http.Handler) http.Handler {
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		ip := clientIP(r, l.trustedProxyHops)

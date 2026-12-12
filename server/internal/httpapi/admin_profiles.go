@@ -8,8 +8,6 @@ import (
 	"pvmss/server/internal/catalog"
 )
 
-//  - Profile DTOs -
-
 type adminProfileDTO struct {
 	ID          string `json:"id"`
 	Label       string `json:"label"`

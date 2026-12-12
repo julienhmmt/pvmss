@@ -101,7 +101,6 @@ type docRenderedDTO struct {
 	HTML  string `json:"html"`
 }
 
-// createDocViaAdmin creates a page as admin and returns the parsed DTO.
 func createDocViaAdmin(t *testing.T, docs *httpapi.DocsAPIHandler, admin *httpapi.AdminDocs, auth *httpapi.Auth, cookie *http.Cookie, body string) adminDocDTO {
 	t.Helper()
 	rec := docsServe(t, docs, admin, auth, docsRequest(http.MethodPost, "/api/v1/admin/docs", cookie, body))
@@ -117,8 +116,6 @@ func createDocViaAdmin(t *testing.T, docs *httpapi.DocsAPIHandler, admin *httpap
 	return dto
 }
 
-// assertDocNotInPublicList fetches the public docs list and fails when id is
-// still present (shared by the toggle and delete tests).
 func assertDocNotInPublicList(t *testing.T, docs *httpapi.DocsAPIHandler, admin *httpapi.AdminDocs, auth *httpapi.Auth, id string) {
 	t.Helper()
 	list := docsServe(t, docs, admin, auth, docsRequest(http.MethodGet, "/api/v1/docs", nil, ""))
@@ -134,9 +131,6 @@ func assertDocNotInPublicList(t *testing.T, docs *httpapi.DocsAPIHandler, admin 
 	}
 }
 
-// TestDocs_PublicList_HidesAdminAudienceFromNonAdmin - a user-audience page
-// is listed for everyone; an admin-audience page only for admins.
-//
 //nolint:paralleltest // serial: shared database fixture
 func TestDocs_PublicList_HidesAdminAudienceFromNonAdmin(t *testing.T) {
 	docs, admin, auth := newDocsHandlers(t)
@@ -145,7 +139,6 @@ func TestDocs_PublicList_HidesAdminAudienceFromNonAdmin(t *testing.T) {
 	createDocViaAdmin(t, docs, admin, auth, cookie, `{"title":"User guide","lang":"en","category":"x","bodyMd":"# Hi","audience":"user"}`)
 	createDocViaAdmin(t, docs, admin, auth, cookie, newAdminDocJSON("Admin guide", "# Hi"))
 
-	// Admin sees both.
 	rec := docsServe(t, docs, admin, auth, docsRequest(http.MethodGet, "/api/v1/docs", cookie, ""))
 	if rec.Code != http.StatusOK {
 		t.Fatalf("admin list status = %d: %s", rec.Code, rec.Body.String())
@@ -160,7 +153,6 @@ func TestDocs_PublicList_HidesAdminAudienceFromNonAdmin(t *testing.T) {
 		t.Fatalf("admin sees %d pages, want 2", len(adminList))
 	}
 
-	// Non-admin sees only the user page.
 	alice := loginCookie(t, auth, `{"username":"alice","password":"pvmss-alice"}`)
 	rec = docsServe(t, docs, admin, auth, docsRequest(http.MethodGet, "/api/v1/docs", alice, ""))
 	if rec.Code != http.StatusOK {
@@ -176,7 +168,6 @@ func TestDocs_PublicList_HidesAdminAudienceFromNonAdmin(t *testing.T) {
 		t.Fatalf("user sees %+v, want one user-audience page", userList)
 	}
 
-	// Anonymous also sees only the user page.
 	rec = docsServe(t, docs, admin, auth, docsRequest(http.MethodGet, "/api/v1/docs", nil, ""))
 	if rec.Code != http.StatusOK {
 		t.Fatalf("anon list status = %d: %s", rec.Code, rec.Body.String())
@@ -192,8 +183,6 @@ func TestDocs_PublicList_HidesAdminAudienceFromNonAdmin(t *testing.T) {
 	}
 }
 
-// TestDocs_GetDoc_404UnknownID - unknown id returns 404.
-//
 //nolint:paralleltest // serial: shared database fixture
 func TestDocs_GetDoc_404UnknownID(t *testing.T) {
 	docs, admin, auth := newDocsHandlers(t)
@@ -203,29 +192,23 @@ func TestDocs_GetDoc_404UnknownID(t *testing.T) {
 	}
 }
 
-// TestDocs_GetDoc_AdminAudienceGating - admin page: 401 anonymous, 403
-// non-admin, 200 admin.
-//
 //nolint:paralleltest // serial: shared database fixture
 func TestDocs_GetDoc_AdminAudienceGating(t *testing.T) {
 	docs, admin, auth := newDocsHandlers(t)
 	cookie := adminCookie(t, auth)
 	createDocViaAdmin(t, docs, admin, auth, cookie, newAdminDocJSON("Admin only", "# Secret"))
 
-	// Anonymous → 401.
 	rec := docsServe(t, docs, admin, auth, docsRequest(http.MethodGet, "/api/v1/docs/admin-only", nil, ""))
 	if rec.Code != http.StatusUnauthorized {
 		t.Fatalf("anon admin doc status = %d, want 401", rec.Code)
 	}
 
-	// Non-admin → 403.
 	alice := loginCookie(t, auth, `{"username":"alice","password":"pvmss-alice"}`)
 	rec = docsServe(t, docs, admin, auth, docsRequest(http.MethodGet, "/api/v1/docs/admin-only", alice, ""))
 	if rec.Code != http.StatusForbidden {
 		t.Fatalf("user admin doc status = %d, want 403", rec.Code)
 	}
 
-	// Admin → 200 with rendered HTML.
 	rec = docsServe(t, docs, admin, auth, docsRequest(http.MethodGet, "/api/v1/docs/admin-only", cookie, ""))
 	if rec.Code != http.StatusOK {
 		t.Fatalf("admin doc status = %d: %s", rec.Code, rec.Body.String())
@@ -241,9 +224,6 @@ func TestDocs_GetDoc_AdminAudienceGating(t *testing.T) {
 	}
 }
 
-// TestDocs_GetDoc_DisabledPage_AdminOnly - an admin previews a disabled user
-// doc; everyone else gets 404.
-//
 //nolint:paralleltest // serial: shared database fixture
 func TestDocs_GetDoc_DisabledPage_AdminOnly(t *testing.T) {
 	docs, admin, auth := newDocsHandlers(t)
@@ -269,9 +249,6 @@ func TestDocs_GetDoc_DisabledPage_AdminOnly(t *testing.T) {
 	}
 }
 
-// TestDocs_GetDoc_DropsLeadingTitleHeading - the page chrome owns the only h1,
-// so a body that opens by repeating the title does not render it twice.
-//
 //nolint:paralleltest // serial: shared database fixture
 func TestDocs_GetDoc_DropsLeadingTitleHeading(t *testing.T) {
 	docs, admin, auth := newDocsHandlers(t)
@@ -293,8 +270,6 @@ func TestDocs_GetDoc_DropsLeadingTitleHeading(t *testing.T) {
 	}
 }
 
-// TestDocs_GetDoc_EnFallback - requesting a missing lang falls back to en.
-//
 //nolint:paralleltest // serial: shared database fixture
 func TestDocs_GetDoc_EnFallback(t *testing.T) {
 	docs, admin, auth := newDocsHandlers(t)
@@ -316,9 +291,6 @@ func TestDocs_GetDoc_EnFallback(t *testing.T) {
 	}
 }
 
-// TestAdminDocs_NonAdmin_Returns403 - every admin docs endpoint is 403 for a
-// non-admin identity.
-//
 //nolint:paralleltest // serial: shared database fixture
 func TestAdminDocs_NonAdmin_Returns403(t *testing.T) {
 	docs, admin, auth := newDocsHandlers(t)
@@ -344,9 +316,6 @@ func TestAdminDocs_NonAdmin_Returns403(t *testing.T) {
 	}
 }
 
-// TestAdminDocs_CreateValidation - bad slug/lang/audience/oversized body are
-// rejected with 400.
-//
 //nolint:paralleltest // serial: shared database fixture
 func TestAdminDocs_CreateValidation(t *testing.T) {
 	docs, admin, auth := newDocsHandlers(t)
@@ -372,8 +341,6 @@ func TestAdminDocs_CreateValidation(t *testing.T) {
 	}
 }
 
-// TestAdminDocs_CreateOversizedBody_Returns400.
-//
 //nolint:paralleltest // serial: shared database fixture
 func TestAdminDocs_CreateOversizedBody_Returns400(t *testing.T) {
 	docs, admin, auth := newDocsHandlers(t)
@@ -391,8 +358,6 @@ func TestAdminDocs_CreateOversizedBody_Returns400(t *testing.T) {
 	}
 }
 
-// TestAdminDocs_UpdateOversizedBody_Returns400.
-//
 //nolint:paralleltest // serial: shared database fixture
 func TestAdminDocs_UpdateOversizedBody_Returns400(t *testing.T) {
 	docs, admin, auth := newDocsHandlers(t)
@@ -411,8 +376,6 @@ func TestAdminDocs_UpdateOversizedBody_Returns400(t *testing.T) {
 	}
 }
 
-// TestAdminDocs_CreateDuplicate_Returns409.
-//
 //nolint:paralleltest // serial: shared database fixture
 func TestAdminDocs_CreateDuplicate_Returns409(t *testing.T) {
 	docs, admin, auth := newDocsHandlers(t)
@@ -426,8 +389,6 @@ func TestAdminDocs_CreateDuplicate_Returns409(t *testing.T) {
 	}
 }
 
-// TestAdminDocs_ToggleFlipsEnabled.
-//
 //nolint:paralleltest // serial: shared database fixture
 func TestAdminDocs_ToggleFlipsEnabled(t *testing.T) {
 	docs, admin, auth := newDocsHandlers(t)
@@ -443,8 +404,6 @@ func TestAdminDocs_ToggleFlipsEnabled(t *testing.T) {
 	assertDocNotInPublicList(t, docs, admin, auth, "toggle-me")
 }
 
-// TestAdminDocs_SystemDeleteRefused - a system page cannot be deleted (403).
-//
 //nolint:paralleltest // serial: shared database fixture
 func TestAdminDocs_SystemDeleteRefused(t *testing.T) {
 	docs, admin, auth := newDocsHandlers(t)
@@ -464,9 +423,6 @@ func TestAdminDocs_SystemDeleteRefused(t *testing.T) {
 	}
 }
 
-// TestAdminDocs_ListReturnsAllPages - the admin list returns every page
-// (enabled and disabled), with the full bodyMd field.
-//
 //nolint:paralleltest // serial: shared database fixture
 func TestAdminDocs_ListReturnsAllPages(t *testing.T) {
 	docs, admin, auth := newDocsHandlers(t)
@@ -515,9 +471,6 @@ func TestAdminDocs_ListReturnsAllPages(t *testing.T) {
 	}
 }
 
-// TestAdminDocs_UpdateSucceeds - PUT updates mutable fields (200), rejects
-// invalid input (400), and 404s a missing page.
-//
 //nolint:paralleltest // serial: shared database fixture
 func TestAdminDocs_UpdateSucceeds(t *testing.T) {
 	docs, admin, auth := newDocsHandlers(t)
@@ -540,14 +493,12 @@ func TestAdminDocs_UpdateSucceeds(t *testing.T) {
 		t.Fatalf("updated dto = %+v", updated)
 	}
 
-	// Invalid body (bad audience) → 400.
 	rec = docsServe(t, docs, admin, auth, docsRequest(http.MethodPut, "/api/v1/admin/docs/edit-me/en", cookie,
 		`{"title":"x","lang":"en","bodyMd":"# x","audience":"guest","enabled":true,"sortOrder":0}`))
 	if rec.Code != http.StatusBadRequest {
 		t.Fatalf("invalid update status = %d, want 400: %s", rec.Code, rec.Body.String())
 	}
 
-	// Missing page → 404.
 	rec = docsServe(t, docs, admin, auth, docsRequest(http.MethodPut, "/api/v1/admin/docs/nope/en", cookie,
 		`{"title":"x","lang":"en","bodyMd":"# x","audience":"user","enabled":true,"sortOrder":0}`))
 	if rec.Code != http.StatusNotFound {
@@ -555,9 +506,6 @@ func TestAdminDocs_UpdateSucceeds(t *testing.T) {
 	}
 }
 
-// TestAdminDocs_DeleteSucceeds - DELETE removes a non-system page (200) and the
-// page disappears from the public list.
-//
 //nolint:paralleltest // serial: shared database fixture
 func TestAdminDocs_DeleteSucceeds(t *testing.T) {
 	docs, admin, auth := newDocsHandlers(t)
@@ -573,8 +521,6 @@ func TestAdminDocs_DeleteSucceeds(t *testing.T) {
 	assertDocNotInPublicList(t, docs, admin, auth, "remove-me")
 }
 
-// TestAdminDocs_ToggleInvalidBody - a malformed toggle body is 400.
-//
 //nolint:paralleltest // serial: shared database fixture
 func TestAdminDocs_ToggleInvalidBody(t *testing.T) {
 	docs, admin, auth := newDocsHandlers(t)
@@ -602,7 +548,6 @@ func TestDocs_GetDoc_DisabledReturns404(t *testing.T) {
 		t.Fatalf("toggle status = %d: %s", rec.Code, rec.Body.String())
 	}
 
-	// Public GET → 404.
 	rec = docsServe(t, docs, admin, auth, docsRequest(http.MethodGet, "/api/v1/docs/disable-get", nil, ""))
 	if rec.Code != http.StatusNotFound {
 		t.Fatalf("disabled get status = %d, want 404: %s", rec.Code, rec.Body.String())
@@ -643,11 +588,6 @@ func TestDocs_GetDoc_CacheHit(t *testing.T) {
 	}
 }
 
-// TestDocs_StoreError_Returns500 - once the store is closed, every docs
-// endpoint surfaces a 500 (the internal-error branches the happy-path tests
-// cannot reach). The admin guard still passes because it uses the separate
-// session store, not the docs store.
-//
 //nolint:paralleltest // serial: owns a SQLite fixture that is intentionally closed
 func TestDocs_StoreError_Returns500(t *testing.T) {
 	authHandler := newAuthHandler(t)
@@ -682,21 +622,16 @@ func TestDocs_StoreError_Returns500(t *testing.T) {
 	}
 }
 
-// TestAdminDocs_MalformedJSON - create and update endpoints reject malformed
-// JSON bodies with 400.
-//
 //nolint:paralleltest // serial: shared database fixture
 func TestAdminDocs_MalformedJSON(t *testing.T) {
 	docs, admin, auth := newDocsHandlers(t)
 	cookie := adminCookie(t, auth)
 
-	// Malformed create body → 400.
 	rec := docsServe(t, docs, admin, auth, docsRequest(http.MethodPost, "/api/v1/admin/docs", cookie, "{not json"))
 	if rec.Code != http.StatusBadRequest {
 		t.Fatalf("malformed create status = %d, want 400: %s", rec.Code, rec.Body.String())
 	}
 
-	// Malformed update body → 400.
 	createDocViaAdmin(t, docs, admin, auth, cookie, `{"title":"JSON test","lang":"en","bodyMd":"# x","audience":"user"}`)
 	rec = docsServe(t, docs, admin, auth, docsRequest(http.MethodPut, "/api/v1/admin/docs/json-test/en", cookie, "{not json"))
 	if rec.Code != http.StatusBadRequest {
@@ -704,8 +639,6 @@ func TestAdminDocs_MalformedJSON(t *testing.T) {
 	}
 }
 
-// TestAdminDocs_DeleteSystemPage - deleting a system page returns 403.
-//
 //nolint:paralleltest // serial: shared database fixture
 func TestAdminDocs_DeleteSystemPage(t *testing.T) {
 	authHandler := newAuthHandler(t)
@@ -732,8 +665,6 @@ func TestAdminDocs_DeleteSystemPage(t *testing.T) {
 	}
 }
 
-// TestAdminDocs_ToggleMissingPage - toggling a missing page returns 404.
-//
 //nolint:paralleltest // serial: shared database fixture
 func TestAdminDocs_ToggleMissingPage(t *testing.T) {
 	docs, admin, auth := newDocsHandlers(t)
@@ -745,9 +676,6 @@ func TestAdminDocs_ToggleMissingPage(t *testing.T) {
 	}
 }
 
-// TestAdminDocs_CreateDuplicate - creating a page with an existing slug/lang
-// returns 409 Conflict.
-//
 //nolint:paralleltest // serial: shared database fixture
 func TestAdminDocs_CreateDuplicate(t *testing.T) {
 	docs, admin, auth := newDocsHandlers(t)
@@ -760,9 +688,6 @@ func TestAdminDocs_CreateDuplicate(t *testing.T) {
 	}
 }
 
-// TestAdminDocs_Reorder - the saved order drives the public list, and a bad id
-// list is rejected without changing anything.
-//
 //nolint:paralleltest // serial: shared database fixture; one scenario, many assertions
 func TestAdminDocs_Reorder(t *testing.T) {
 	docs, admin, auth := newDocsHandlers(t)
@@ -818,7 +743,6 @@ func adminDocIDs(t *testing.T, rec *httptest.ResponseRecorder) []string {
 	return ids
 }
 
-// reversedStrings returns a copy of ids in reverse order.
 func reversedStrings(ids []string) []string {
 	rev := make([]string, len(ids))
 	for i, id := range ids {
@@ -827,8 +751,6 @@ func reversedStrings(ids []string) []string {
 	return rev
 }
 
-// assertDocSummariesOrdered decodes the public doc list response and fails
-// when the ids of rev do not appear in that relative order.
 func assertDocSummariesOrdered(t *testing.T, rec *httptest.ResponseRecorder, rev []string) {
 	t.Helper()
 

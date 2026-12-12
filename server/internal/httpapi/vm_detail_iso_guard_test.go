@@ -19,9 +19,6 @@ func approveMountedISO(t *testing.T, st *store.Store) {
 	}
 }
 
-// TestVmAction_StartEjectsDisabledISO - a start on a VM whose ISO is not
-// approved ejects it first and reports it in the response.
-//
 //nolint:paralleltest // serial: shared fake VM and database fixtures
 func TestVmAction_StartEjectsDisabledISO(t *testing.T) {
 	handler, authHandler, _, _ := newVMDetailHandler(t)

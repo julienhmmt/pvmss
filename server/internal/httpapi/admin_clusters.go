@@ -242,7 +242,6 @@ func clusterInventoryNodes(clusterKey, label string, idx *inventory.Index) []nod
 	return nodes
 }
 
-// filterClusterAlerts keeps the alerts of one cluster out of a fleet-wide list.
 func filterClusterAlerts(alerts []dashboardAlertDTO, clusterKey string) []dashboardAlertDTO {
 	out := make([]dashboardAlertDTO, 0, len(alerts))
 	for _, alert := range alerts {
@@ -765,7 +764,6 @@ func optionalValue(value string) *string {
 	return &value
 }
 
-// setClusterLabels stores the admin-edited display name and SSO realm.
 func (handler *AdminClusters) setClusterLabels(ctx context.Context, name, displayName, realm string) error {
 	if err := handler.store.SetClusterDisplayName(ctx, name, displayName); err != nil {
 		return err

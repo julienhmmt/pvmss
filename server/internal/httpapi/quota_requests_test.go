@@ -291,7 +291,6 @@ func formatID(id float64) string {
 	return strconv.FormatInt(int64(id), 10)
 }
 
-// requestID reads the id of a created request body, failing the test if absent.
 func requestID(t *testing.T, body map[string]any) float64 {
 	t.Helper()
 
@@ -303,7 +302,6 @@ func requestID(t *testing.T, body map[string]any) float64 {
 	return id
 }
 
-// requestCount reads the number of rows in an admin list body.
 func requestCount(t *testing.T, body map[string]any) int {
 	t.Helper()
 

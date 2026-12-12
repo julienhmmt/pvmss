@@ -7,9 +7,6 @@ import (
 	"testing"
 )
 
-// TestAdminTemplates_ListCarriesDetails - the list exposes the hardware,
-// metadata and approved-storage fields the admin view renders.
-//
 //nolint:paralleltest // serial: shared fake dataset and database fixture
 func TestAdminTemplates_ListCarriesDetails(t *testing.T) {
 	handler, authHandler, _ := newAdminHandler(t)
@@ -54,9 +51,6 @@ func TestAdminTemplates_ListEmptySlicesNotNull(t *testing.T) {
 	}
 }
 
-// TestAdminTemplates_UpdateDescription - the PUT stores a trimmed pin, the
-// list shows it, and a description over 1000 runes is refused with 400.
-//
 //nolint:paralleltest // serial: shared fake dataset and database fixture
 func TestAdminTemplates_UpdateDescription(t *testing.T) {
 	handler, authHandler, _ := newAdminHandler(t)

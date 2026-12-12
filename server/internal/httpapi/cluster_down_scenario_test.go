@@ -109,7 +109,6 @@ func TestClusterDownScenario(t *testing.T) {
 
 	t.Logf("POST /api/v1/auth/login status=%d body=%s", userLoginResp.Code, userLoginResp.Body.String())
 
-	// --- POST /api/v1/auth/admin-login (local admin can still connect) ---
 	loginResp := serveJSON(authHandler.AdminLogin, "/api/v1/auth/admin-login", `{"password":"pvmss-local-admin"}`)
 	if loginResp.Code != http.StatusOK {
 		t.Fatalf("admin login status=%d body=%s", loginResp.Code, loginResp.Body.String())
@@ -117,7 +116,6 @@ func TestClusterDownScenario(t *testing.T) {
 
 	cookie := loginResp.Result().Cookies()[0]
 
-	// --- GET /api/v1/vms (SPA's first data call) ---
 	vms := httpapi.NewVMsWithRegistry(inventoryRegistry, authHandler, 100, 0, logger, st, nil)
 
 	vmReq := httptest.NewRequest(http.MethodGet, "/api/v1/vms", nil)
@@ -139,7 +137,6 @@ func TestClusterDownScenario(t *testing.T) {
 
 	t.Logf("SYMPTOM 1: vm list code=%q message=%q", vmErr.Code, vmErr.Message)
 
-	// --- GET /health (SPA status banner poll) ---
 	health := httpapi.NewHealth(st, logger, freshness, 60*time.Second)
 
 	healthReq := httptest.NewRequest(http.MethodGet, "/health", nil)
@@ -150,7 +147,6 @@ func TestClusterDownScenario(t *testing.T) {
 
 	t.Logf("GET /health status=%d body=%s", healthResp.Code, healthResp.Body.String())
 
-	// --- POST /api/v1/cluster/refresh (SPA refresh button) ---
 	clusterRefresh := httpapi.NewClusterRefreshWithRegistry(inventoryRegistry, nil, newAuthHandler(t), logger)
 
 	refreshReq := httptest.NewRequest(http.MethodPost, "/api/v1/cluster/refresh", strings.NewReader(""))

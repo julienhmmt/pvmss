@@ -117,9 +117,6 @@ func TestAdminPools_DeleteZeroVmPool(t *testing.T) {
 	}
 }
 
-// TestAdminPools_DeleteRevokesPoolUserSessions verifies that deleting a pool
-// whose user is removed also revokes that user's open PVMSS sessions.
-//
 //nolint:paralleltest // serial: shared fake fixtures
 func TestAdminPools_DeleteRevokesPoolUserSessions(t *testing.T) {
 	handler, authHandler, st := newAdminPoolsHandlerWithStore(t)
@@ -186,9 +183,6 @@ func TestAdminPools_RejectsNonAdminAndInvalidRequests(t *testing.T) {
 	}
 }
 
-// TestAdminPools_DeleteUnmanagedProxmoxPoolIsRejected verifies the API refuses
-// to cascade-delete a Proxmox pool that PVMSS did not provision.
-//
 //nolint:paralleltest // serial: shared fake fixtures
 func TestAdminPools_DeleteUnmanagedProxmoxPoolIsRejected(t *testing.T) {
 	handler, authHandler := newAdminPoolsHandler(t)
@@ -217,9 +211,6 @@ func TestAdminPools_DeleteUnmanagedProxmoxPoolIsRejected(t *testing.T) {
 	t.Fatalf("unmanaged pool was deleted: %+v", remaining)
 }
 
-// TestAdminPools_ListExposesManagedFlag verifies the list payload carries the
-// managed flag and that a freshly created pool is reported as managed.
-//
 //nolint:paralleltest // serial: shared fake fixtures
 func TestAdminPools_ListExposesManagedFlag(t *testing.T) {
 	handler, authHandler := newAdminPoolsHandler(t)
@@ -270,10 +261,6 @@ type adminPoolActivityEntry struct {
 	Detail string `json:"detail"`
 }
 
-// TestAdminPools_DetailManagedPool verifies the detail endpoint aggregates
-// identity, managed marker, quota, members, and the admin-action audit trail
-// for a PVMSS-provisioned pool.
-//
 //nolint:paralleltest // serial: shared fake fixtures
 func TestAdminPools_DetailManagedPool(t *testing.T) {
 	handler, authHandler := newAdminPoolsHandler(t)
@@ -312,9 +299,6 @@ func TestAdminPools_DetailManagedPool(t *testing.T) {
 	}
 }
 
-// TestAdminPools_DetailUnmanagedPool verifies a Proxmox pool PVMSS did not
-// provision is still served, flagged unmanaged, with its members listed.
-//
 //nolint:paralleltest // serial: shared fake fixtures
 func TestAdminPools_DetailUnmanagedPool(t *testing.T) {
 	handler, authHandler := newAdminPoolsHandler(t)
@@ -339,8 +323,6 @@ func TestAdminPools_DetailUnmanagedPool(t *testing.T) {
 	}
 }
 
-// TestAdminPools_DetailNotFound verifies unknown pools return 404.
-//
 //nolint:paralleltest // serial: shared fake fixtures
 func TestAdminPools_DetailNotFound(t *testing.T) {
 	handler, authHandler := newAdminPoolsHandler(t)
@@ -352,10 +334,6 @@ func TestAdminPools_DetailNotFound(t *testing.T) {
 	}
 }
 
-// TestAdminPools_ResetPasswordRotatesPoolUser verifies the managed pool user's
-// password can be rotated to a server-generated or an admin-supplied secret,
-// and that the new password authenticates against the cluster.
-//
 //nolint:paralleltest // serial: shared fake fixtures
 func TestAdminPools_ResetPasswordRotatesPoolUser(t *testing.T) {
 	handler, authHandler := newAdminPoolsHandler(t)
@@ -395,8 +373,7 @@ func TestAdminPools_ResetPasswordRotatesPoolUser(t *testing.T) {
 	}
 }
 
-// TestAdminPools_ResetPasswordEmptyBody verifies a bodyless PUT generates a
-// password, matching the "absent means generate" contract.
+// An absent password requests a generated secret.
 //
 //nolint:paralleltest // serial: shared fake fixtures
 func TestAdminPools_ResetPasswordEmptyBody(t *testing.T) {
@@ -422,9 +399,6 @@ func TestAdminPools_ResetPasswordEmptyBody(t *testing.T) {
 	}
 }
 
-// TestAdminPools_ResetPasswordInternalError verifies a local store fault is
-// reported as internal_error, not as an upstream reset_failed.
-//
 //nolint:paralleltest // serial: shared fake fixtures
 func TestAdminPools_ResetPasswordInternalError(t *testing.T) {
 	handler, authHandler, st := newAdminPoolsHandlerWithStore(t)
@@ -450,9 +424,6 @@ func TestAdminPools_ResetPasswordInternalError(t *testing.T) {
 	}
 }
 
-// TestAdminPools_ResetPasswordGuards verifies the gate cases: non-admin,
-// unmanaged pool, unknown pool, weak supplied password, malformed body.
-//
 //nolint:paralleltest // serial: shared fake fixtures
 func TestAdminPools_ResetPasswordGuards(t *testing.T) {
 	handler, authHandler := newAdminPoolsHandler(t)
@@ -495,9 +466,7 @@ func TestAdminPools_ResetPasswordGuards(t *testing.T) {
 	}
 }
 
-// TestAdminPools_ResetPasswordRecreatesMissingUser verifies reset repairs
-// drift: a pool user deleted directly in Proxmox is recreated and can sign in
-// with the new password.
+// The pool user may have been deleted directly in Proxmox.
 //
 //nolint:paralleltest // serial: shared fake fixtures
 func TestAdminPools_ResetPasswordRecreatesMissingUser(t *testing.T) {
@@ -533,8 +502,7 @@ func TestAdminPools_ResetPasswordRecreatesMissingUser(t *testing.T) {
 	}
 }
 
-// TestAdminPools_ResetPasswordAuditOmitsPassword verifies the admin audit row
-// records the rotation without carrying the new password.
+// The audit row must record the rotation without exposing the new password.
 //
 //nolint:paralleltest // serial: shared fake fixtures
 func TestAdminPools_ResetPasswordAuditOmitsPassword(t *testing.T) {

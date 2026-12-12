@@ -20,7 +20,7 @@ type adminTemplateDTO struct {
 	DiskSizeGB  int    `json:"diskSizeGB"`
 	DiskBus     string `json:"diskBus"`
 	Enabled     bool   `json:"enabled"`
-	// Detail fields decoded from the list and update responses.
+	// Both list and update responses include these details.
 	Missing             bool                       `json:"missing"`
 	DiskStorageApproved bool                       `json:"diskStorageApproved"`
 	Description         string                     `json:"description"`
@@ -36,10 +36,6 @@ type adminTemplateDTO struct {
 	NetworkInterfaces   []cluster.NetworkInterface `json:"networkInterfaces"`
 }
 
-// TestAdminTemplates_ListShowsDiscovered - GET /admin/templates returns the
-// fake template discovery set, all disabled (the schema ships no approval
-// rows; the admin list is the union of discovery + stored state).
-//
 //nolint:paralleltest // serial: shared fake dataset and database fixture
 func TestAdminTemplates_ListShowsDiscovered(t *testing.T) {
 	handler, authHandler, _ := newAdminHandler(t)
@@ -66,9 +62,6 @@ func TestAdminTemplates_ListShowsDiscovered(t *testing.T) {
 	}
 }
 
-// TestAdminTemplates_Toggle - toggle a discovered template on, confirm it
-// sticks in the list.
-//
 //nolint:paralleltest // serial: shared fake dataset and database fixture
 func TestAdminTemplates_Toggle(t *testing.T) {
 	handler, authHandler, _ := newAdminHandler(t)
@@ -106,10 +99,6 @@ func TestAdminTemplates_Toggle(t *testing.T) {
 	}
 }
 
-// TestAdminTemplates_ToggleOffOnFirstApproval - toggling a discovered template
-// to disabled when it has no stored row must insert the row with enabled=false,
-// not the hardcoded enabled=1 the original InsertTemplate used.
-//
 //nolint:paralleltest // serial: shared fake dataset and database fixture
 func TestAdminTemplates_ToggleOffOnFirstApproval(t *testing.T) {
 	handler, authHandler, _ := newAdminHandler(t)
@@ -224,16 +213,11 @@ func assertDiscoveredTemplateValues(t *testing.T, tmpl adminTemplateDTO) {
 	}
 }
 
-// TestAdminTemplates_UpdateOverridesDiscovery - PUT /admin/templates/{cluster}/{vmid}
-// pins the stored field values against discovery-wins write-back.
-// After the PUT, the list shows the overridden values, not the discovered ones.
-//
 //nolint:paralleltest // serial: shared fake dataset and database fixture
 func TestAdminTemplates_UpdateOverridesDiscovery(t *testing.T) {
 	handler, authHandler, _ := newAdminHandler(t)
 	cookie := adminCookie(t, authHandler)
 
-	// Approve template 9000 first so a stored row exists.
 	rec := adminPost(t, handler, authHandler, cookie, "/api/v1/admin/templates/toggle",
 		`{"cluster":"default","vmid":9000,"enabled":true}`)
 	if rec.Code != http.StatusOK {
@@ -263,7 +247,6 @@ func TestAdminTemplates_UpdateOverridesDiscovery(t *testing.T) {
 		t.Fatalf("update response = %+v, want overridden values", resp)
 	}
 
-	// The list must now show the overridden values, not the discovered ones.
 	list := adminGet(t, handler, authHandler, cookie, "/api/v1/admin/templates?cluster=default")
 	if list.Code != http.StatusOK {
 		t.Fatalf("list status = %d", list.Code)
@@ -305,9 +288,6 @@ func assertTemplateOverriddenValues(t *testing.T, templates []adminTemplateDTO, 
 	t.Fatalf("template %d not in list after override", vmid)
 }
 
-// TestAdminTemplates_UpdateUnknownReturns404 - PUT to a vmid with no stored
-// approval row returns 404.
-//
 //nolint:paralleltest // serial: shared fake dataset and database fixture
 func TestAdminTemplates_UpdateUnknownReturns404(t *testing.T) {
 	handler, authHandler, _ := newAdminHandler(t)
@@ -320,9 +300,6 @@ func TestAdminTemplates_UpdateUnknownReturns404(t *testing.T) {
 	}
 }
 
-// TestAdminTemplates_UpdateInvalidBodyReturns400 - missing required fields
-// are a 400.
-//
 //nolint:paralleltest // serial: shared fake dataset and database fixture
 func TestAdminTemplates_UpdateInvalidBodyReturns400(t *testing.T) {
 	handler, authHandler, _ := newAdminHandler(t)
@@ -342,8 +319,6 @@ func TestAdminTemplates_UpdateInvalidBodyReturns400(t *testing.T) {
 	}
 }
 
-// TestAdminTemplates_NonAdminReturns403 - non-admin gets 403.
-//
 //nolint:paralleltest // serial: shared fake dataset and database fixture
 func TestAdminTemplates_NonAdminReturns403(t *testing.T) {
 	handler, authHandler, _ := newAdminHandler(t)
@@ -355,9 +330,6 @@ func TestAdminTemplates_NonAdminReturns403(t *testing.T) {
 	}
 }
 
-// TestAdminTemplates_ToggleUnknownReturns404 - toggling a VMID not in the
-// discovery set returns 404.
-//
 //nolint:paralleltest // serial: shared fake dataset and database fixture
 func TestAdminTemplates_ToggleUnknownReturns404(t *testing.T) {
 	handler, authHandler, _ := newAdminHandler(t)
@@ -370,8 +342,6 @@ func TestAdminTemplates_ToggleUnknownReturns404(t *testing.T) {
 	}
 }
 
-// TestAdminTemplates_ToggleMissingVMIDReturns400 - a zero VMID is a 400.
-//
 //nolint:paralleltest // serial: shared fake dataset and database fixture
 func TestAdminTemplates_ToggleMissingVMIDReturns400(t *testing.T) {
 	handler, authHandler, _ := newAdminHandler(t)
@@ -394,9 +364,6 @@ func (unreachableTemplateClient) ListTemplates(_ context.Context) ([]cluster.Tem
 	return nil, cluster.ErrUnreachable
 }
 
-// TestAdminTemplates_ListClusterUnreachableReturns503 - when the cluster
-// client fails discovery, the list endpoint returns 503 cluster_unavailable.
-//
 //nolint:paralleltest // serial: database-backed handler fixture
 func TestAdminTemplates_ListClusterUnreachableReturns503(t *testing.T) {
 	authHandler := newAuthHandler(t)
@@ -411,18 +378,12 @@ func TestAdminTemplates_ListClusterUnreachableReturns503(t *testing.T) {
 	}
 }
 
-// TestAdminTemplates_DeleteRemovesOrphanApproval - DELETE
-// /admin/templates/{cluster}/{vmid} removes the approval row (204); the row
-// disappears from catalog.Templates; an unknown vmid or cluster is a 404;
-// non-admins get 403.
-//
 //nolint:paralleltest // serial: shared fake dataset and database fixture
 func TestAdminTemplates_DeleteRemovesOrphanApproval(t *testing.T) {
 	handler, authHandler, st := newAdminHandler(t)
 	cookie := adminCookie(t, authHandler)
 	ctx := context.Background()
 
-	// Ship an approval for 9000, then delete it.
 	if err := st.InsertTemplate(ctx, "default", 9000, store.TemplateValues{
 		Node: cluster.FakeNode02, Name: "debian-12-cloud",
 		DiskStorage: "local-lvm", DiskSizeGB: 8, DiskBus: string(cluster.DiskBusSCSI),
@@ -446,19 +407,16 @@ func TestAdminTemplates_DeleteRemovesOrphanApproval(t *testing.T) {
 		}
 	}
 
-	// Unknown vmid → 404.
 	rec = adminDelete(t, handler, authHandler, cookie, "/api/v1/admin/templates/default/99999")
 	if rec.Code != http.StatusNotFound {
 		t.Fatalf("unknown vmid status = %d, want %d", rec.Code, http.StatusNotFound)
 	}
 
-	// Unknown cluster → 404 (no rows to delete there).
 	rec = adminDelete(t, handler, authHandler, cookie, "/api/v1/admin/templates/no-such-cluster/9001")
 	if rec.Code != http.StatusNotFound {
 		t.Fatalf("unknown cluster status = %d, want %d", rec.Code, http.StatusNotFound)
 	}
 
-	// Non-admin → 403.
 	aliceCookie := loginCookie(t, authHandler, `{"username":"alice","password":"pvmss-alice"}`)
 
 	rec = adminDelete(t, handler, authHandler, aliceCookie, "/api/v1/admin/templates/default/9001")
@@ -476,9 +434,6 @@ func (unreadableTemplateHTTPClient) TemplateByVMID(_ context.Context, vmid int) 
 	return cluster.TemplateVM{VMID: vmid, Node: cluster.FakeNode02, Name: "unreadable", DiskUnreadable: true}, nil
 }
 
-// TestAdminTemplates_ToggleUnreadable - approving an unreadable template is a 400 (the row
-// would carry empty disk fields); disabling stays possible.
-//
 //nolint:paralleltest // serial: database-backed handler fixture
 func TestAdminTemplates_ToggleUnreadable(t *testing.T) {
 	authHandler := newAuthHandler(t)

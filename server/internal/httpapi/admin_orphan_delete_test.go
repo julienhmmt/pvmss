@@ -64,9 +64,6 @@ func (r emptyDiscoveryRegistry) Client(_ string) (cluster.Client, error) {
 	return r.client, nil
 }
 
-// TestAdminISOs_DeleteOrphan: DELETE /api/v1/admin/isos/{cluster}/{node}/{storage}/{file}
-// removes a disabled orphan ISO approval.
-//
 //nolint:paralleltest // serial: shared database fixture
 func TestAdminISOs_DeleteOrphan(t *testing.T) {
 	handler, authHandler, st := newAdminHandlerWithEmptyDiscovery(t)
@@ -88,9 +85,6 @@ func TestAdminISOs_DeleteOrphan(t *testing.T) {
 	}
 }
 
-// TestAdminISOs_DisabledOrphanSurfacedAsMissing: GET /admin/isos surfaces a
-// disabled orphan with missing=true.
-//
 //nolint:paralleltest // serial: shared database fixture
 func TestAdminISOs_DisabledOrphanSurfacedAsMissing(t *testing.T) {
 	handler, authHandler, st := newAdminHandlerWithEmptyDiscovery(t)
@@ -128,9 +122,6 @@ func TestAdminISOs_DisabledOrphanSurfacedAsMissing(t *testing.T) {
 	}
 }
 
-// TestAdminISOs_EnabledOrphanAutoRemoved: GET /admin/isos auto-removes an
-// enabled orphan - it does not appear in the list at all.
-//
 //nolint:paralleltest // serial: shared database fixture
 func TestAdminISOs_EnabledOrphanAutoRemoved(t *testing.T) {
 	handler, authHandler, st := newAdminHandlerWithEmptyDiscovery(t)
@@ -158,9 +149,6 @@ func TestAdminISOs_EnabledOrphanAutoRemoved(t *testing.T) {
 	}
 }
 
-// TestAdminNodes_DeleteOrphan: DELETE /api/v1/admin/nodes/{cluster}/{name}
-// removes a disabled orphan node approval.
-//
 //nolint:paralleltest // serial: shared database fixture
 func TestAdminNodes_DeleteOrphan(t *testing.T) {
 	handler, authHandler, st := newAdminHandlerWithEmptyDiscovery(t)
@@ -182,8 +170,6 @@ func TestAdminNodes_DeleteOrphan(t *testing.T) {
 	}
 }
 
-// TestAdminStorages_DeleteOrphan: DELETE removes a disabled orphan storage.
-//
 //nolint:paralleltest // serial: shared database fixture
 func TestAdminStorages_DeleteOrphan(t *testing.T) {
 	handler, authHandler, st := newAdminHandlerWithEmptyDiscovery(t)
@@ -200,8 +186,6 @@ func TestAdminStorages_DeleteOrphan(t *testing.T) {
 	}
 }
 
-// TestAdminBridges_DeleteOrphan: DELETE removes a disabled orphan bridge.
-//
 //nolint:paralleltest // serial: shared database fixture
 func TestAdminBridges_DeleteOrphan(t *testing.T) {
 	handler, authHandler, st := newAdminHandlerWithEmptyDiscovery(t)

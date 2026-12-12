@@ -357,11 +357,7 @@ func offlineSeverityOps(t *testing.T, tt offlineSeverityCase) (*httpapi.AdminOps
 	return ops, authHandler
 }
 
-// TestAdminDashboard_OfflineNodeSeverity pins the scoping rule: an offline
-// node raises a critical alert only when the dashboard lists it (enabled, or
-// hosting PVMSS VMs). An unlisted node raises nothing, n1's CPU alert
-// included, unless the catalog cannot be read: then every node keeps its
-// alerts, because an unknown state must not silence an offline node.
+// Only nodes enabled or hosting PVMSS VMs count toward offline alerts.
 //
 //nolint:paralleltest // serial: shared fake dataset
 func TestAdminDashboard_OfflineNodeSeverity(t *testing.T) {

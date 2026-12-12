@@ -50,13 +50,11 @@ func NewVMStatusBatch(deps VMStatusBatchDeps) *VMStatusBatch {
 	return h
 }
 
-// statusTargetRequest is one element of the POST /vms/status body.
 type statusTargetRequest struct {
 	Cluster string `json:"cluster"`
 	VMID    int    `json:"vmid"`
 }
 
-// statusTargetResponse is one element of the response.
 type statusTargetResponse struct {
 	Cluster string `json:"cluster"`
 	VMID    int    `json:"vmid"`
@@ -192,7 +190,6 @@ func (h *VMStatusBatch) writeJSONStatus(w http.ResponseWriter, status int, value
 	}
 }
 
-// Compile-time interface checks.
 var (
 	_ cluster.VMStatusReader = cluster.Fake{}
 	_ cluster.VMStatusReader = cluster.Proxmox{}

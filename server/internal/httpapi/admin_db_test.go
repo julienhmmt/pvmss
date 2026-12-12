@@ -28,10 +28,6 @@ type importResultDTO struct {
 	Tables []store.TablePreview `json:"tables"`
 }
 
-// TestAdminDBExport_AsAdmin_ReturnsSQLiteFile - GET /admin/db/export
-// as admin returns a downloadable, well-formed SQLite response with the
-// correct headers.
-//
 //nolint:paralleltest // serial: shared database fixture
 func TestAdminDBExport_AsAdmin_ReturnsSQLiteFile(t *testing.T) {
 	ops, auth, _ := newAdminOpsHandler(t)
@@ -58,26 +54,19 @@ func TestAdminDBExport_AsAdmin_ReturnsSQLiteFile(t *testing.T) {
 		t.Errorf("body does not start with SQLite header, got %q", body[:min(16, len(body))])
 	}
 
-	// Write to a temp file and reopen as SQLite to verify it's well-formed.
 	path := filepath.Join(t.TempDir(), "exported.db")
 	if err := os.WriteFile(path, body, 0o600); err != nil {
 		t.Fatalf("write exported: %v", err)
 	}
 
 	_ = path // the store-level tests already verify reopening; here we just
-	// verify the header and headers.
 }
 
-// TestAdminDBImport_WellFormedUpload_ReturnsPreview - POST
-// /admin/db/import with a well-formed upload returns 200 preview with
-// correct tables/ignoredTables.
-//
 //nolint:paralleltest // serial: shared database fixture
 func TestAdminDBImport_WellFormedUpload_ReturnsPreview(t *testing.T) {
 	ops, auth, st := newAdminOpsHandler(t)
 	cookie := adminCookie(t, auth)
 
-	// Export the live DB to get a well-formed upload file.
 	var exportBuf bytes.Buffer
 	if err := st.ExportDatabase(context.Background(), &exportBuf); err != nil {
 		// nil ctx is fine for the store - it uses context.Background() internally
@@ -125,9 +114,6 @@ func TestAdminDBImport_WellFormedUpload_ReturnsPreview(t *testing.T) {
 	}
 }
 
-// TestAdminDBImport_MalformedUpload_Returns400 - POST /admin/db/import
-// with a malformed upload returns 400, nothing staged.
-//
 //nolint:paralleltest // serial: shared database fixture
 func TestAdminDBImport_MalformedUpload_Returns400(t *testing.T) {
 	ops, auth, _ := newAdminOpsHandler(t)
@@ -160,16 +146,11 @@ func TestAdminDBImport_MalformedUpload_Returns400(t *testing.T) {
 	}
 }
 
-// TestAdminDBImportConfirm_ValidToken_ReplacesTables - POST
-// /admin/db/import/confirm with a valid token returns 200 and the live
-// database reflects the replace.
-//
 //nolint:paralleltest // serial: shared database fixture
 func TestAdminDBImportConfirm_ValidToken_ReplacesTables(t *testing.T) {
 	ops, auth, st := newAdminOpsHandler(t)
 	cookie := adminCookie(t, auth)
 
-	// Export, then import to get a staging token.
 	var exportBuf bytes.Buffer
 	if err := st.ExportDatabase(context.Background(), &exportBuf); err != nil {
 		t.Fatalf("ExportDatabase: %v", err)
@@ -209,8 +190,6 @@ func TestAdminDBImportConfirm_ValidToken_ReplacesTables(t *testing.T) {
 	}
 }
 
-// TestAdminDBImportConfirm_UnknownToken_Returns404
-//
 //nolint:paralleltest // serial: shared database fixture
 func TestAdminDBImportConfirm_UnknownToken_Returns404(t *testing.T) {
 	ops, auth, _ := newAdminOpsHandler(t)
@@ -222,8 +201,6 @@ func TestAdminDBImportConfirm_UnknownToken_Returns404(t *testing.T) {
 	}
 }
 
-// TestAdminDBImportConfirm_ExpiredToken_Returns410
-//
 //nolint:paralleltest // serial: shared database fixture
 func TestAdminDBImportConfirm_ExpiredToken_Returns410(t *testing.T) {
 	ops, auth, st := newAdminOpsHandler(t)
@@ -251,7 +228,6 @@ func TestAdminDBImportConfirm_ExpiredToken_Returns410(t *testing.T) {
 
 	_ = json.Unmarshal(rec.Body.Bytes(), &preview)
 
-	// Advance the staging clock past the TTL.
 	st.Staging().AdvanceTime(6 * time.Minute) // 6 minutes - will fix below
 
 	confirmRec := opsPost(t, ops, auth, cookie, "/api/v1/admin/db/import/confirm",
@@ -261,9 +237,6 @@ func TestAdminDBImportConfirm_ExpiredToken_Returns410(t *testing.T) {
 	}
 }
 
-// TestAdminDB_NonAdmin_Returns403 - all three db endpoints as non-admin
-// return 403.
-//
 //nolint:paralleltest // serial: shared database fixture
 func TestAdminDB_NonAdmin_Returns403(t *testing.T) {
 	ops, auth, _ := newAdminOpsHandler(t)

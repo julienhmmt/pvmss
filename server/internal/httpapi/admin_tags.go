@@ -8,8 +8,6 @@ import (
 	"pvmss/server/internal/catalog"
 )
 
-//  - Tag DTOs -
-
 type adminTagDTO struct {
 	Name      string `json:"name"`
 	Color     string `json:"color"`

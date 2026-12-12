@@ -114,8 +114,6 @@ func (f fakeHealthPinger) Ping(_ context.Context) error {
 	return nil
 }
 
-//  - Checks.clusters aggregate + demoMode -
-
 // fakeFreshnessChecker implements httpapi.ClusterFreshnessChecker for tests.
 type fakeFreshnessChecker struct {
 	clusters []httpapi.ClusterFreshness
@@ -202,9 +200,6 @@ func runHealthCase(t *testing.T, c healthCase) {
 	}
 }
 
-// assertDatabaseCheck validates the decoded "database" health check against the
-// expected values, and (for the unhealthy case) confirms no raw error or path
-// detail leaks into the sanitized response body.
 func assertDatabaseCheck(t *testing.T, gotDB httpapi.CheckResult, c healthCase) {
 	t.Helper()
 

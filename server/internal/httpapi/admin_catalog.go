@@ -31,8 +31,6 @@ func NewAdminCatalogWithRegistry(authHandler *Auth, st *store.Store, registry cl
 	return &AdminCatalog{auth: authHandler, store: st, projection: projection, inventory: projection, clusters: registry, clients: registry, log: log}
 }
 
-//  - Nodes -
-
 type adminNodeDTO struct {
 	Name         string  `json:"name"`
 	Status       string  `json:"status"`
@@ -129,5 +127,3 @@ func (h *AdminCatalog) ServeNodeToggle(w http.ResponseWriter, r *http.Request) {
 		[]any{map[string]any{auditKeyCluster: clusterName, auditKeyName: req.Name, auditKeyEnabled: req.Enabled}})
 	writeAdminJSON(w, http.StatusOK, toggleResponse{Name: req.Name, Enabled: req.Enabled})
 }
-
-//  - Storages -

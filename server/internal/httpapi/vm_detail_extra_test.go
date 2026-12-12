@@ -115,17 +115,8 @@ func newVMDetailHandlerWithWriter(t *testing.T, writer cluster.Writer) (*httpapi
 	return handler, authHandler
 }
 
-// =============================================================================
-// handleGet - registry and inventory-not-ready paths
-// =============================================================================
-
-// TestVMDetail_Get_RegistryClusterNotFound - when the handler is wired to a
-// multi-cluster Registry and the path's cluster has no entry, handleGet
-// returns 404 cluster_not_found.
-//
 //nolint:paralleltest // serial: shared fake authentication state
 func TestVMDetail_Get_RegistryClusterNotFound(t *testing.T) {
-	// A registry that knows "secondary" but not "default".
 	secondaryIdx := inventory.BuildIndexForCluster(crossSecondaryCluster, cluster.Snapshot{
 		VMs: []cluster.VM{{VMID: 101, Name: "secondary-web", Node: "secondary-node", Pool: cluster.FakePoolAlice, Tags: []string{extraPvmssTag}}},
 	})
@@ -145,11 +136,7 @@ func TestVMDetail_Get_RegistryClusterNotFound(t *testing.T) {
 	}
 }
 
-// TestVMDetail_Get_InventoryNotReady - a projection that was never populated
-// returns 503 inventory_not_ready rather than panicking.
-//
-// detailNotReadyFixture builds a detail handler over an unpopulated
-// projection - shared by the GET and DELETE inventory_not_ready tests.
+// An unpopulated projection simulates requests arriving before the first refresh.
 func detailNotReadyFixture(t *testing.T) (*httpapi.VMDetail, *http.Cookie) {
 	t.Helper()
 
@@ -174,13 +161,6 @@ func TestVMDetail_Get_InventoryNotReady(t *testing.T) {
 	}
 }
 
-// =============================================================================
-// parsePath - invalid vmid segment
-// =============================================================================
-
-// TestVMDetail_Get_InvalidVMIDPath - a non-numeric or non-positive vmid
-// segment is rejected with 400 invalid_request before any Resolve call.
-//
 //nolint:paralleltest // serial: shared fake VM and database fixtures
 func TestVMDetail_Get_InvalidVMIDPath(t *testing.T) {
 	handler, authHandler, _, _ := newVMDetailHandler(t)
@@ -205,14 +185,6 @@ func TestVMDetail_Get_InvalidVMIDPath(t *testing.T) {
 	}
 }
 
-// =============================================================================
-// ServeHTTP - method not allowed on the base VM path
-// =============================================================================
-
-// TestVMDetail_MethodNotAllowed - a PUT to the base VM path (no disk/cdrom/
-// network/hardware suffix) is rejected with 405 and an Allow header listing
-// the four accepted verbs.
-//
 //nolint:paralleltest // serial: shared fake VM and database fixtures
 func TestVMDetail_MethodNotAllowed(t *testing.T) {
 	handler, authHandler, _, _ := newVMDetailHandler(t)
@@ -232,13 +204,6 @@ func TestVMDetail_MethodNotAllowed(t *testing.T) {
 	}
 }
 
-// =============================================================================
-// handleDelete - inventory not ready
-// =============================================================================
-
-// TestVMDetail_Delete_InventoryNotReady - DELETE against a never-populated
-// projection returns 503 inventory_not_ready.
-//
 //nolint:paralleltest // serial: shared fake authentication state
 func TestVMDetail_Delete_InventoryNotReady(t *testing.T) {
 	handler, cookie := detailNotReadyFixture(t)
@@ -253,13 +218,6 @@ func TestVMDetail_Delete_InventoryNotReady(t *testing.T) {
 	}
 }
 
-// =============================================================================
-// writeActionError - cluster-write error mapping (action + delete share it)
-// =============================================================================
-
-// TestVMDetail_Action_ClusterNotFoundMapped - a cluster.ErrNotFound from the
-// writer after Resolve succeeds maps to 502 cluster_error.
-//
 //nolint:paralleltest // serial: shared fake VM and database fixtures
 func TestVMDetail_Action_ClusterNotFoundMapped(t *testing.T) {
 	handler, authHandler := newVMDetailHandlerWithWriter(t, detailFailingWriter{actionErr: cluster.ErrNotFound})
@@ -275,9 +233,6 @@ func TestVMDetail_Action_ClusterNotFoundMapped(t *testing.T) {
 	}
 }
 
-// TestVMDetail_Action_ClusterUnreachableMapped - a cluster.ErrUnreachable from
-// the writer maps to 502 cluster_unreachable.
-//
 //nolint:paralleltest // serial: shared fake VM and database fixtures
 func TestVMDetail_Action_ClusterUnreachableMapped(t *testing.T) {
 	handler, authHandler := newVMDetailHandlerWithWriter(t, detailFailingWriter{actionErr: cluster.ErrUnreachable})
@@ -293,17 +248,11 @@ func TestVMDetail_Action_ClusterUnreachableMapped(t *testing.T) {
 	}
 }
 
-// TestVMDetail_Action_InvalidStateTransitionMapped - a status-incompatible
-// transition (reboot on a stopped VM) maps to 409 invalid_state_transition.
-// Note: start on a running VM is no longer an error - made start/stop
-// idempotent (a no-op success when the target state already holds).
-//
 //nolint:paralleltest // serial: shared fake VM and database fixtures
 func TestVMDetail_Action_InvalidStateTransitionMapped(t *testing.T) {
 	handler, authHandler, _, _ := newVMDetailHandler(t)
 	cookie := aliceCookie(t, authHandler)
 
-	// VM 101 is stopped; reboot requires a running VM → ErrInvalidStateTransition.
 	rec, env := serveDetailError(handler, detailRequest(http.MethodPost, "/api/v1/vms/default/101/actions", `{"action":"reboot"}`, cookie))
 	if rec.Code != http.StatusConflict {
 		t.Fatalf("status = %d, want %d; body=%s", rec.Code, http.StatusConflict, rec.Body.String())
@@ -314,9 +263,6 @@ func TestVMDetail_Action_InvalidStateTransitionMapped(t *testing.T) {
 	}
 }
 
-// TestVMDetail_Action_DefaultErrorMapped - a non-sentinel writer error maps to 500
-// internal_error (the writeActionError default branch).
-//
 //nolint:paralleltest // serial: shared fake VM and database fixtures
 func TestVMDetail_Action_DefaultErrorMapped(t *testing.T) {
 	handler, authHandler := newVMDetailHandlerWithWriter(t, detailFailingWriter{actionErr: errUnexpected})
@@ -332,9 +278,6 @@ func TestVMDetail_Action_DefaultErrorMapped(t *testing.T) {
 	}
 }
 
-// TestVMDetail_Delete_ClusterNotFoundMapped - DELETE shares writeActionError;
-// a cluster.ErrNotFound from the writer maps to 502 cluster_error.
-//
 //nolint:paralleltest // serial: shared fake VM and database fixtures
 func TestVMDetail_Delete_ClusterNotFoundMapped(t *testing.T) {
 	handler, authHandler := newVMDetailHandlerWithWriter(t, detailFailingWriter{deleteErr: cluster.ErrNotFound})
@@ -350,13 +293,6 @@ func TestVMDetail_Delete_ClusterNotFoundMapped(t *testing.T) {
 	}
 }
 
-// =============================================================================
-// writePatchError - cluster-write and validation error mapping
-// =============================================================================
-
-// TestVMDetail_Patch_DescriptionTooLong - a description over the max length
-// maps to 400 invalid_request (writePatchError's ErrDescriptionTooLong branch).
-//
 //nolint:paralleltest // serial: shared fake VM and database fixtures
 func TestVMDetail_Patch_DescriptionTooLong(t *testing.T) {
 	handler, authHandler, _, _ := newVMDetailHandler(t)
@@ -374,9 +310,6 @@ func TestVMDetail_Patch_DescriptionTooLong(t *testing.T) {
 	}
 }
 
-// TestVMDetail_Patch_InvalidBody - malformed JSON maps to 400 invalid_request
-// (the decodeJSON branch of handlePatch).
-//
 //nolint:paralleltest // serial: shared fake VM and database fixtures
 func TestVMDetail_Patch_InvalidBody(t *testing.T) {
 	handler, authHandler, _, _ := newVMDetailHandler(t)
@@ -392,9 +325,6 @@ func TestVMDetail_Patch_InvalidBody(t *testing.T) {
 	}
 }
 
-// TestVMDetail_Patch_ClusterNotFoundMapped - a cluster.ErrNotFound from the
-// patch writer maps to 502 cluster_error (writePatchError's ErrNotFound branch).
-//
 //nolint:paralleltest // serial: shared fake VM and database fixtures
 func TestVMDetail_Patch_ClusterNotFoundMapped(t *testing.T) {
 	handler, authHandler := newVMDetailHandlerWithWriter(t, detailFailingWriter{patchErr: cluster.ErrNotFound})
@@ -410,9 +340,6 @@ func TestVMDetail_Patch_ClusterNotFoundMapped(t *testing.T) {
 	}
 }
 
-// TestVMDetail_Patch_DefaultErrorMapped - a non-sentinel patch writer error
-// maps to 500 internal_error (the writePatchError default branch).
-//
 //nolint:paralleltest // serial: shared fake VM and database fixtures
 func TestVMDetail_Patch_DefaultErrorMapped(t *testing.T) {
 	handler, authHandler := newVMDetailHandlerWithWriter(t, detailFailingWriter{patchErr: errUnexpected})
@@ -428,10 +355,6 @@ func TestVMDetail_Patch_DefaultErrorMapped(t *testing.T) {
 	}
 }
 
-// TestVMDetail_Patch_RenameOntoSiblingNameIs400 - renaming web-01 onto the
-// name of a sibling VM in the same pool is refused with 400 name_taken
-// (vm.ErrNameTaken, the same code create returns) and writes nothing.
-//
 //nolint:paralleltest // serial: shared fake VM and database fixtures
 func TestVMDetail_Patch_RenameOntoSiblingNameIs400(t *testing.T) {
 	handler, authHandler := newVMDetailHandlerWithWriter(t, cluster.Fake{})

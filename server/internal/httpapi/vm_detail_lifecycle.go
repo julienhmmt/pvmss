@@ -88,7 +88,6 @@ func (h *VMDetail) handleStatus(w http.ResponseWriter, r *http.Request) {
 	})
 }
 
-// vmLiveStatusDTO is the response shape for GET /vms/:cluster/:vmid/status.
 type vmLiveStatusDTO struct {
 	Status string `json:"status"`
 	Lock   string `json:"lock,omitempty"`

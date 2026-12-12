@@ -38,15 +38,10 @@ type consoleTestParams struct {
 	wsPath     func(vmid int) string
 }
 
-// assertTicketBoundToDifferentVMRejected is the shared body of
-// TestVMConsole_WebSocket_TicketBoundToDifferentVMRejected and
-// TestVMSerialConsole_WebSocket_TicketBoundToDifferentVMRejected. It issues a
-// ticket for VM 100, attempts to use it against VM 101, asserts a 400, and
-// verifies the mismatched attempt did NOT consume the ticket.
+// A VM mismatch must leave the single-use ticket valid for its intended VM.
 func assertTicketBoundToDifferentVMRejected(t *testing.T, p consoleTestParams) {
 	t.Helper()
 
-	// Issue a ticket for VM 100 via the HTTP endpoint.
 	ticketRec := httptest.NewRecorder()
 	p.handler.ServeHTTP(ticketRec, p.request(http.MethodPost, p.ticketPath(100), "", p.cookie))
 
@@ -122,11 +117,6 @@ func buildFailingRelayHandler(t *testing.T, port int, dbPath string, newHandler 
 	return buildConsoleTestHandler(t, port, dbPath, newHandler)
 }
 
-// assertClusterUnavailableReturns502 is the shared body of
-// TestVMConsole_PostVNCTicket_ClusterUnavailableReturns502 and
-// TestVMSerialConsole_PostSerialTicket_ClusterUnavailableReturns502. It issues
-// a ticket through a handler whose relay always fails and asserts the response
-// is 502 console_unavailable.
 func assertClusterUnavailableReturns502(t *testing.T, handler http.Handler, request func(method, path, body string, cookie *http.Cookie) *http.Request, ticketPath string, cookie *http.Cookie) {
 	t.Helper()
 
@@ -145,11 +135,7 @@ func assertClusterUnavailableReturns502(t *testing.T, handler http.Handler, requ
 	}
 }
 
-// assertOwnerGetsOpaqueToken is the shared body of
-// TestVMConsole_PostVNCTicket_OwnerGetsOpaqueToken and
-// TestVMSerialConsole_PostSerialTicket_OwnerGetsOpaqueToken. It issues a
-// ticket for VM 100 and asserts the response carries only the opaque token and
-// its TTL - no Proxmox ticket, node, or port leaks.
+// Only the opaque token and TTL may reach the browser. Proxmox credentials stay server-side.
 func assertOwnerGetsOpaqueToken(t *testing.T, handler http.Handler, request func(method, path, body string, cookie *http.Cookie) *http.Request, ticketPath string, cookie *http.Cookie) {
 	t.Helper()
 

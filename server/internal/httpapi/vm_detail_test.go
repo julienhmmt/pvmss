@@ -22,7 +22,6 @@ import (
 	"time"
 )
 
-// vmDetailEntity mirrors the GET /vms/:cluster/:vmid 200 contract.
 type vmDetailEntity struct {
 	VMID          int      `json:"vmid"`
 	Name          string   `json:"name"`
@@ -53,9 +52,6 @@ const (
 	testBridgeVmbr0   = "vmbr0"
 )
 
-// assertAPIError decodes the response body as an apiErrorEnvelope and asserts
-// the error code matches wantCode. Shared by tests across httpapi_test files
-// to avoid duplicated decode-and-check blocks (dupl).
 func assertAPIError(t *testing.T, body []byte, wantCode string) {
 	t.Helper()
 
@@ -135,11 +131,8 @@ func detailRequest(method, path, body string, cookie *http.Cookie) *http.Request
 	return req
 }
 
-// pathDiskKey extracts the disk key segment from a path like
-// "/api/v1/vms/default/100/disks/scsi0". Returns "" when absent.
 func pathDiskKey(path string) string {
 	segments := strings.Split(strings.Trim(path, "/"), "/")
-	// /api/v1/vms/{cluster}/{vmid}/disks/{diskKey}
 	if len(segments) >= 7 && segments[5] == "disks" {
 		return segments[6]
 	}
@@ -147,16 +140,12 @@ func pathDiskKey(path string) string {
 	return ""
 }
 
-// pathVmid extracts the vmid segment from a path like
-// "/api/v1/vms/default/100" or "/api/v1/vms/default/101/actions". A trailing
-// query string (e.g. "?force=true") is stripped first.
 func pathVmid(path string) string {
 	if i := strings.Index(path, "?"); i >= 0 {
 		path = path[:i]
 	}
 
 	segments := strings.Split(strings.Trim(path, "/"), "/")
-	// /api/v1/vms/{cluster}/{vmid}[/actions]
 	if len(segments) >= 5 {
 		return segments[4]
 	}
@@ -207,13 +196,6 @@ func adminCookie(t *testing.T, authHandler *httpapi.Auth) *http.Cookie {
 	return response.Result().Cookies()[0]
 }
 
-// =============================================================================
-// GET /vms/:cluster/:vmid
-// =============================================================================
-
-// TestVMDetail_Get_OwnerSeesFullEntity - the owner gets the full Entity
-// per contracts (identity, status, metrics, uptime).
-//
 //nolint:paralleltest // serial: shared fake VM and database fixtures
 func TestVMDetail_Get_OwnerSeesFullEntity(t *testing.T) {
 	handler, authHandler, _, _ := newVMDetailHandler(t)
@@ -261,9 +243,6 @@ func TestVMDetail_Get_OwnerSeesFullEntity(t *testing.T) {
 	}
 }
 
-// TestVMDetail_Get_NonOwnerTaggedForbidden - a non-owner requesting a
-// tagged VM they don't own gets 403.
-//
 //nolint:paralleltest // serial: shared fake VM and database fixtures
 func TestVMDetail_Get_NonOwnerTaggedForbidden(t *testing.T) {
 	handler, authHandler, _, _ := newVMDetailHandler(t)
@@ -279,15 +258,11 @@ func TestVMDetail_Get_NonOwnerTaggedForbidden(t *testing.T) {
 	}
 }
 
-// TestVMDetail_Get_UntaggedNotFound - an untagged VM returns 404 with
-// the same error shape as the 403 case (byte-identical shape, contracts).
-//
 //nolint:paralleltest // serial: shared fake VM and database fixtures
 func TestVMDetail_Get_UntaggedNotFound(t *testing.T) {
 	handler, authHandler, _, _ := newVMDetailHandler(t)
 	cookie := aliceCookie(t, authHandler)
 
-	// legacy-01 (VMID 109) is in pool-carol, untagged - 404 for any caller.
 	rec, env := serveDetailError(handler, detailRequest(http.MethodGet, "/api/v1/vms/default/109", "", cookie))
 	if rec.Code != http.StatusNotFound {
 		t.Fatalf("status = %d, want %d", rec.Code, http.StatusNotFound)
@@ -298,9 +273,6 @@ func TestVMDetail_Get_UntaggedNotFound(t *testing.T) {
 	}
 }
 
-// TestVMDetail_Get_NonexistentNotFound - a VMID that doesn't exist is also 404,
-// indistinguishable from the untagged case.
-//
 //nolint:paralleltest // serial: shared fake VM and database fixtures
 func TestVMDetail_Get_NonexistentNotFound(t *testing.T) {
 	handler, authHandler, _, _ := newVMDetailHandler(t)
@@ -316,15 +288,11 @@ func TestVMDetail_Get_NonexistentNotFound(t *testing.T) {
 	}
 }
 
-// TestVMDetail_Get_AdminSeesAnyTaggedVM - an admin sees any tagged VM
-// regardless of pool.
-//
 //nolint:paralleltest // serial: shared fake VM and database fixtures
 func TestVMDetail_Get_AdminSeesAnyTaggedVM(t *testing.T) {
 	handler, authHandler, _, _ := newVMDetailHandler(t)
 	cookie := adminCookie(t, authHandler)
 
-	// VM 103 is in pool-bob, tagged pvmss - admin sees it.
 	rec, entity := serveDetail(handler, detailRequest(http.MethodGet, "/api/v1/vms/default/103", "", cookie))
 	if rec.Code != http.StatusOK {
 		t.Fatalf("status = %d, want %d; body=%s", rec.Code, http.StatusOK, rec.Body.String())
@@ -339,8 +307,6 @@ func TestVMDetail_Get_AdminSeesAnyTaggedVM(t *testing.T) {
 	}
 }
 
-// TestVMDetail_Get_UnauthenticatedRejected - no cookie → 401, never the entity.
-//
 //nolint:paralleltest // serial: shared fake VM and database fixtures
 func TestVMDetail_Get_UnauthenticatedRejected(t *testing.T) {
 	handler, _, _, _ := newVMDetailHandler(t)
@@ -351,15 +317,11 @@ func TestVMDetail_Get_UnauthenticatedRejected(t *testing.T) {
 	}
 }
 
-// TestVMDetail_Get_StoppedVmOmitsUptime - uptimeSeconds is absent (omitempty)
-// when the VM is not running.
-//
 //nolint:paralleltest // serial: shared fake VM and database fixtures
 func TestVMDetail_Get_StoppedVmOmitsUptime(t *testing.T) {
 	handler, authHandler, _, _ := newVMDetailHandler(t)
 	cookie := aliceCookie(t, authHandler)
 
-	// web-02 (VMID 101) is stopped.
 	rec := httptest.NewRecorder()
 	req := detailRequest(http.MethodGet, "/api/v1/vms/default/101", "", cookie)
 	handler.ServeHTTP(rec, req)
@@ -373,20 +335,12 @@ func TestVMDetail_Get_StoppedVmOmitsUptime(t *testing.T) {
 	}
 }
 
-// =============================================================================
-// POST /vms/:cluster/:vmid/actions
-// =============================================================================
-
-// TestVmAction_OwnerStartStoppedVM - owner triggers start on a stopped
-// VM → 200, fake client records the call on the Index-resolved node.
-//
 //nolint:paralleltest // serial: shared fake VM and database fixtures
 func TestVmAction_OwnerStartStoppedVM(t *testing.T) {
 	handler, authHandler, _, st := newVMDetailHandler(t)
 	cookie := aliceCookie(t, authHandler)
 	approveMountedISO(t, st)
 
-	// web-02 (VMID 101) is stopped, on pve-node-01, owned by alice.
 	rec, _ := serveDetailError(handler, detailRequest(http.MethodPost, "/api/v1/vms/default/101/actions", `{"action":"start"}`, cookie))
 	if rec.Code != http.StatusOK {
 		t.Fatalf("status = %d, want %d; body=%s", rec.Code, http.StatusOK, rec.Body.String())
@@ -406,10 +360,6 @@ func TestVmAction_OwnerStartStoppedVM(t *testing.T) {
 	}
 }
 
-// TestVmAction_NonOwnerStopRejected - PoC literal - non-owner sends
-// {"action":"stop"} for a VM they don't own → 403, fake client records ZERO
-// calls for that VM.
-//
 //nolint:paralleltest // serial: shared fake VM and database fixtures
 func TestVmAction_NonOwnerStopRejected(t *testing.T) {
 	handler, authHandler, _, _ := newVMDetailHandler(t)
@@ -431,10 +381,6 @@ func TestVmAction_NonOwnerStopRejected(t *testing.T) {
 	}
 }
 
-// TestVmAction_ForgedNodeFieldRejected - a forged/extra "node" field in
-// the request body → 400 (DisallowUnknownFields, strict decoder). The
-// request schema has no node field - there is nothing to forge (root cause).
-//
 //nolint:paralleltest // serial: shared fake VM and database fixtures
 func TestVmAction_ForgedNodeFieldRejected(t *testing.T) {
 	handler, authHandler, _, _ := newVMDetailHandler(t)
@@ -456,14 +402,11 @@ func TestVmAction_ForgedNodeFieldRejected(t *testing.T) {
 	}
 }
 
-// TestVmAction_UntaggedVMNotFound - untagged VM, any caller → 404.
-//
 //nolint:paralleltest // serial: shared fake VM and database fixtures
 func TestVmAction_UntaggedVMNotFound(t *testing.T) {
 	handler, authHandler, _, _ := newVMDetailHandler(t)
 	cookie := aliceCookie(t, authHandler)
 
-	// legacy-01 (109) is untagged.
 	rec, env := serveDetailError(handler, detailRequest(http.MethodPost, "/api/v1/vms/default/109/actions", `{"action":"stop"}`, cookie))
 	if rec.Code != http.StatusNotFound {
 		t.Fatalf("status = %d, want %d", rec.Code, http.StatusNotFound)
@@ -479,14 +422,11 @@ func TestVmAction_UntaggedVMNotFound(t *testing.T) {
 	}
 }
 
-// TestVmAction_AdminActsOnAnyTaggedVM - admin action on any tagged VM → 200.
-//
 //nolint:paralleltest // serial: shared fake VM and database fixtures
 func TestVmAction_AdminActsOnAnyTaggedVM(t *testing.T) {
 	handler, authHandler, _, _ := newVMDetailHandler(t)
 	cookie := adminCookie(t, authHandler)
 
-	// VM 105 is bob's (pool-bob), tagged pvmss.
 	rec, _ := serveDetailError(handler, detailRequest(http.MethodPost, "/api/v1/vms/default/105/actions", `{"action":"stop"}`, cookie))
 	if rec.Code != http.StatusOK {
 		t.Fatalf("status = %d, want %d; body=%s", rec.Code, http.StatusOK, rec.Body.String())
@@ -498,11 +438,6 @@ func TestVmAction_AdminActsOnAnyTaggedVM(t *testing.T) {
 	}
 }
 
-// TestVmAction_AllFiveValidActionsAccepted - all 5 valid actions
-// accepted; any other string → 400. Each action targets a VM in the
-// appropriate state (the fake now rejects status-incompatible transitions - start needs a
-// stopped VM, stop/shutdown/reboot/reset need a running one).
-//
 //nolint:paralleltest // serial: shared fake VM and database fixtures
 func TestVmAction_AllFiveValidActionsAccepted(t *testing.T) {
 	handler, authHandler, _, _ := newVMDetailHandler(t)
@@ -547,9 +482,6 @@ func TestVmAction_AllFiveValidActionsAccepted(t *testing.T) {
 	})
 }
 
-// TestVmAction_AuditRecorded - every successful write is recorded in audit_log
-// with the real actor before the response is sent.
-//
 //nolint:paralleltest // serial: shared fake VM and database fixtures
 func TestVmAction_AuditRecorded(t *testing.T) {
 	handler, authHandler, _, st := newVMDetailHandler(t)
@@ -583,21 +515,16 @@ func TestVmAction_AuditRecorded(t *testing.T) {
 	}
 }
 
-// TestVmAction_IndexInvalidatedAfterWrite - after a successful write,
-// the Index is rebuilt so the next read reflects it.
-//
 //nolint:paralleltest // serial: shared fake VM and database fixtures
 func TestVmAction_IndexInvalidatedAfterWrite(t *testing.T) {
 	handler, authHandler, projection, _ := newVMDetailHandler(t)
 	cookie := aliceCookie(t, authHandler)
 
-	// VM 101 is stopped. Start it.
 	rec, _ := serveDetailError(handler, detailRequest(http.MethodPost, "/api/v1/vms/default/101/actions", `{"action":"start"}`, cookie))
 	if rec.Code != http.StatusOK {
 		t.Fatalf("status = %d, want %d", rec.Code, http.StatusOK)
 	}
 
-	// The projection should now reflect the running status.
 	idx := projection.Load()
 	if idx == nil {
 		t.Fatal("projection is nil after write")
@@ -613,13 +540,6 @@ func TestVmAction_IndexInvalidatedAfterWrite(t *testing.T) {
 	}
 }
 
-// =============================================================================
-// DELETE /vms/:cluster/:vmid
-// =============================================================================
-
-// assertDeleteSucceeded asserts the response is 200 and the fake received
-// exactly one "delete" call for the given VMID. Shared by the owner and admin
-// delete tests to avoid duplicated assertion blocks (dupl).
 func assertDeleteSucceeded(t *testing.T, rec *httptest.ResponseRecorder, vmid int) {
 	t.Helper()
 
@@ -637,9 +557,6 @@ func assertDeleteSucceeded(t *testing.T, rec *httptest.ResponseRecorder, vmid in
 	}
 }
 
-// TestVmDelete_OwnerSucceeds - owner deletes their VM → 200, fake client
-// receives the delete call.
-//
 //nolint:paralleltest // serial: shared fake VM and database fixtures
 func TestVmDelete_OwnerSucceeds(t *testing.T) {
 	handler, authHandler, _, _ := newVMDetailHandler(t)
@@ -649,15 +566,11 @@ func TestVmDelete_OwnerSucceeds(t *testing.T) {
 	assertDeleteSucceeded(t, rec, 114)
 }
 
-// TestVmDelete_NonOwnerRejected - non-owner delete attempt → 403, no
-// delete call (same Resolve() gate - not a parallel check).
-//
 //nolint:paralleltest // serial: shared fake VM and database fixtures
 func TestVmDelete_NonOwnerRejected(t *testing.T) {
 	handler, authHandler, _, _ := newVMDetailHandler(t)
 	cookie := bobCookie(t, authHandler)
 
-	// VM 100 is alice's. Bob tries to delete it.
 	rec, env := serveDetailError(handler, detailRequest(http.MethodDelete, "/api/v1/vms/default/100", "", cookie))
 	if rec.Code != http.StatusForbidden {
 		t.Fatalf("status = %d, want %d", rec.Code, http.StatusForbidden)
@@ -673,27 +586,20 @@ func TestVmDelete_NonOwnerRejected(t *testing.T) {
 	}
 }
 
-// TestVmDelete_AdminDeletesAnyTaggedVM - admin deletes any tagged VM → 200.
-//
 //nolint:paralleltest // serial: shared fake VM and database fixtures
 func TestVmDelete_AdminDeletesAnyTaggedVM(t *testing.T) {
 	handler, authHandler, _, _ := newVMDetailHandler(t)
 	cookie := adminCookie(t, authHandler)
 
-	// VM 106 is bob's (pool-bob), tagged pvmss.
 	rec, _ := serveDetailError(handler, detailRequest(http.MethodDelete, "/api/v1/vms/default/106", "", cookie))
 	assertDeleteSucceeded(t, rec, 106)
 }
 
-// TestVmDelete_RunningVMReturns409 - deleting a running VM without ?force=true
-// returns 409 (code "vm_running") so the UI can prompt for force-stop confirmation.
-//
 //nolint:paralleltest // serial: shared fake VM and database fixtures
 func TestVmDelete_RunningVMReturns409(t *testing.T) {
 	handler, authHandler, _, _ := newVMDetailHandler(t)
 	cookie := aliceCookie(t, authHandler)
 
-	// VM 100 (web-01) is running and owned by alice.
 	rec, env := serveDetailError(handler, detailRequest(http.MethodDelete, "/api/v1/vms/default/100", "", cookie))
 	if rec.Code != http.StatusConflict {
 		t.Fatalf("status = %d, want %d; body=%s", rec.Code, http.StatusConflict, rec.Body.String())
@@ -712,21 +618,16 @@ func TestVmDelete_RunningVMReturns409(t *testing.T) {
 	}
 }
 
-// TestVmDelete_ForceStopsAndDeletesRunningVM - ?force=true on a running VM
-// force-stops it first, then deletes → 200.
-//
 //nolint:paralleltest // serial: shared fake VM and database fixtures
 func TestVmDelete_ForceStopsAndDeletesRunningVM(t *testing.T) {
 	handler, authHandler, _, _ := newVMDetailHandler(t)
 	cookie := aliceCookie(t, authHandler)
 
-	// VM 100 (web-01) is running and owned by alice. ?force=true authorizes the stop.
 	rec, _ := serveDetailError(handler, detailRequest(http.MethodDelete, "/api/v1/vms/default/100?force=true", "", cookie))
 	if rec.Code != http.StatusOK {
 		t.Fatalf("status = %d, want %d; body=%s", rec.Code, http.StatusOK, rec.Body.String())
 	}
 
-	// The fake should have recorded both a stop and a delete for VM 100.
 	calls := cluster.FakeCallsFor(100)
 
 	var hasStop, hasDelete bool
@@ -750,12 +651,6 @@ func TestVmDelete_ForceStopsAndDeletesRunningVM(t *testing.T) {
 	}
 }
 
-// =============================================================================
-// PATCH /vms/:cluster/:vmid
-// =============================================================================
-
-// TestVmPatch_OwnerRenames - owner renames → 200, updated Entity returned.
-//
 //nolint:paralleltest // serial: shared fake VM and database fixtures
 func TestVmPatch_OwnerRenames(t *testing.T) {
 	handler, authHandler, _, _ := newVMDetailHandler(t)
@@ -775,8 +670,6 @@ func TestVmPatch_OwnerRenames(t *testing.T) {
 	}
 }
 
-// TestVmPatch_InvalidHostname - invalid hostname → 400, specific error code.
-//
 //nolint:paralleltest // serial: shared fake VM and database fixtures
 func TestVmPatch_InvalidHostname(t *testing.T) {
 	handler, authHandler, _, _ := newVMDetailHandler(t)
@@ -807,8 +700,6 @@ func TestVmPatch_InvalidHostname(t *testing.T) {
 	}
 }
 
-// TestVmPatch_EmptyBody - empty patch body → 400.
-//
 //nolint:paralleltest // serial: shared fake VM and database fixtures
 func TestVmPatch_EmptyBody(t *testing.T) {
 	handler, authHandler, _, _ := newVMDetailHandler(t)
@@ -824,15 +715,11 @@ func TestVmPatch_EmptyBody(t *testing.T) {
 	}
 }
 
-// TestVmPatch_NonOwnerRejected - non-owner patch attempt → 403 (same
-// Resolve() gate).
-//
 //nolint:paralleltest // serial: shared fake VM and database fixtures
 func TestVmPatch_NonOwnerRejected(t *testing.T) {
 	handler, authHandler, _, _ := newVMDetailHandler(t)
 	cookie := bobCookie(t, authHandler)
 
-	// VM 100 is alice's. Bob tries to rename it.
 	rec, env := serveDetailError(handler, detailRequest(http.MethodPatch, "/api/v1/vms/default/100", `{"name":"hacked"}`, cookie))
 	if rec.Code != http.StatusForbidden {
 		t.Fatalf("status = %d, want %d", rec.Code, http.StatusForbidden)
@@ -848,9 +735,6 @@ func TestVmPatch_NonOwnerRejected(t *testing.T) {
 	}
 }
 
-// TestVmPatch_DescriptionOnly - updating only the description succeeds and
-// returns the updated entity.
-//
 //nolint:paralleltest // serial: shared fake VM and database fixtures
 func TestVmPatch_DescriptionOnly(t *testing.T) {
 	handler, authHandler, _, _ := newVMDetailHandler(t)
@@ -866,8 +750,6 @@ func TestVmPatch_DescriptionOnly(t *testing.T) {
 	}
 }
 
-// TestVmPatch_BothNameAndDescription - updating both fields at once succeeds.
-//
 //nolint:paralleltest // serial: shared fake VM and database fixtures
 func TestVmPatch_BothNameAndDescription(t *testing.T) {
 	handler, authHandler, _, _ := newVMDetailHandler(t)
@@ -887,8 +769,6 @@ func TestVmPatch_BothNameAndDescription(t *testing.T) {
 	}
 }
 
-// TestVmPatch_AuditRecorded - a rename is recorded as "rename" in the audit log.
-//
 //nolint:paralleltest // serial: shared fake VM and database fixtures
 func TestVmPatch_AuditRecorded(t *testing.T) {
 	handler, authHandler, _, st := newVMDetailHandler(t)
@@ -917,19 +797,11 @@ func TestVmPatch_AuditRecorded(t *testing.T) {
 	}
 }
 
-// =============================================================================
-// Error-shape consistency (contracts: 403/404 byte-identical across endpoints)
-// =============================================================================
-
-// TestVMDetail_ErrorShapeIdenticalAcrossEndpoints - 403 and 404 responses are
-// byte-identical in shape across all four endpoints (contracts behavioural rule).
-//
 //nolint:paralleltest // serial: shared fake VM and database fixtures
 func TestVMDetail_ErrorShapeIdenticalAcrossEndpoints(t *testing.T) {
 	handler, authHandler, _, _ := newVMDetailHandler(t)
 	bobCookieVal := bobCookie(t, authHandler)
 
-	// 403: bob on alice's VM 100, across GET / actions / delete / patch.
 	getRec, getEnv := serveDetailError(handler, detailRequest(http.MethodGet, "/api/v1/vms/default/100", "", bobCookieVal))
 	actionRec, actionEnv := serveDetailError(handler, detailRequest(http.MethodPost, "/api/v1/vms/default/100/actions", `{"action":"stop"}`, bobCookieVal))
 	deleteRec, deleteEnv := serveDetailError(handler, detailRequest(http.MethodDelete, "/api/v1/vms/default/100", "", bobCookieVal))
@@ -947,7 +819,6 @@ func TestVMDetail_ErrorShapeIdenticalAcrossEndpoints(t *testing.T) {
 		}
 	}
 
-	// 404: untagged VM 109, across all endpoints.
 	aliceCookieVal := aliceCookie(t, authHandler)
 	get404, get404Env := serveDetailError(handler, detailRequest(http.MethodGet, "/api/v1/vms/default/109", "", aliceCookieVal))
 	action404, _ := serveDetailError(handler, detailRequest(http.MethodPost, "/api/v1/vms/default/109/actions", `{"action":"stop"}`, aliceCookieVal))
@@ -965,10 +836,6 @@ func TestVMDetail_ErrorShapeIdenticalAcrossEndpoints(t *testing.T) {
 	}
 }
 
-// TestVMDetail_DiskResize exercises the PUT /disks/{key} resize endpoint (the
-// handleDiskResize branch of handleDisk), covering the request decode and the
-// resize path even when the fake returns a not-found disk.
-//
 //nolint:paralleltest // serial: shared fake VM and database fixtures
 func TestVMDetail_DiskResize(t *testing.T) {
 	handler, authHandler, _, _ := newVMDetailHandler(t)
@@ -980,10 +847,6 @@ func TestVMDetail_DiskResize(t *testing.T) {
 	}
 }
 
-// TestVMDetail_HardwareOptions exercises GET /hardware-options, covering
-// handleHardwareOptions and the hardwareStorages/hardwareBridges/hardwareISOs
-// helpers that enumerate the approved catalog resources.
-//
 //nolint:paralleltest // serial: shared fake VM and database fixtures
 func TestVMDetail_HardwareOptions(t *testing.T) {
 	handler, authHandler, _, st := newVMDetailHandler(t)
@@ -1028,8 +891,6 @@ func TestVMDetail_HardwareOptions(t *testing.T) {
 	}
 }
 
-// TestVMDetail_CDROM exercises the PATCH /cdrom endpoint, covering handleCDROM.
-//
 //nolint:paralleltest // serial: shared fake VM and database fixtures
 func TestVMDetail_CDROM(t *testing.T) {
 	handler, authHandler, _, _ := newVMDetailHandler(t)
@@ -1041,10 +902,6 @@ func TestVMDetail_CDROM(t *testing.T) {
 	}
 }
 
-// TestVMDetail_ResolveIsTheOnlyOwnershipCheck - the detail handler
-// performs exactly one ownership check, delegated to vm.Resolve. 403 and 404 come
-// from vm.Resolve's errors, not a parallel check.
-//
 //nolint:paralleltest // serial: shared fake VM and database fixtures
 func TestVMDetail_ResolveIsTheOnlyOwnershipCheck(t *testing.T) {
 	// The handler returns vm.ErrForbidden / vm.ErrNotFound from Resolve -
