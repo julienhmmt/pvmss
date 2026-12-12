@@ -1789,6 +1789,7 @@
 	"auth.logout": "Esci",
 	"auth.requiredTitle": "Autenticazione richiesta",
 	"auth.requiredDescription": "Accedi per visualizzare questa pagina.",
+	"auth.sessionUnavailable": "Impossibile verificare la sessione. Controlla la connessione e riprova.",
 	"auth.sessionExpired": "La sessione è scaduta. Accedi di nuovo.",
 	"auth.warningBrandTitle": "Attenzione",
 	"auth.warningBrandDescription": "Questa pagina richiede l'autenticazione.",

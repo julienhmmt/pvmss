@@ -1789,6 +1789,7 @@
 	"auth.logout": "Déconnexion",
 	"auth.requiredTitle": "Authentification requise",
 	"auth.requiredDescription": "Veuillez vous connecter pour accéder à cette page.",
+	"auth.sessionUnavailable": "Impossible de vérifier votre session. Vérifiez votre connexion et réessayez.",
 	"auth.sessionExpired": "Votre session a expiré. Reconnectez-vous.",
 	"auth.warningBrandTitle": "Avertissement",
 	"auth.warningBrandDescription": "Cette page requiert une authentification.",

@@ -1,4 +1,4 @@
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
 import { SessionStore } from './session.svelte';
 
 const principal = {
@@ -36,4 +36,24 @@ describe('SessionStore.expire', () => {
 		expect(session.isAdmin).toBe(true);
 		expect(session.isOwner).toBe(true);
 	});
+});
+
+it('retains the last principal through a connection failure until the server confirms sign-out', async () => {
+	const session = new SessionStore();
+	session.principal = principal;
+	vi.stubGlobal('fetch', vi.fn()
+		.mockRejectedValueOnce(new TypeError('network unavailable'))
+		.mockResolvedValueOnce(Response.json({ code: 'unauthenticated' }, { status: 401 })));
+	try {
+		await session.load();
+		expect(session.principal).toEqual(principal);
+		expect(session.error).toBeTruthy();
+		expect(session.loading).toBe(false);
+
+		await session.load();
+		expect(session.principal).toBeNull();
+		expect(session.error).toBeNull();
+	} finally {
+		vi.unstubAllGlobals();
+	}
 });

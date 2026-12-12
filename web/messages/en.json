@@ -1789,6 +1789,7 @@
 	"auth.logout": "Sign out",
 	"auth.requiredTitle": "Authentication required",
 	"auth.requiredDescription": "Please sign in to access this page.",
+	"auth.sessionUnavailable": "We couldn’t check your session. Check your connection and try again.",
 	"auth.sessionExpired": "Your session expired. Sign in again.",
 	"auth.warningBrandTitle": "Warning",
 	"auth.warningBrandDescription": "This page requires authentication.",

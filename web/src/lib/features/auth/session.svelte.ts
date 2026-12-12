@@ -1,4 +1,5 @@
-import { get, post } from '#lib/shared/api/client.js';
+import { m } from '#lib/paraglide/messages.js';
+import { ApiRequestError, get, post } from '#lib/shared/api/client.js';
 import { setContext, getContext } from 'svelte';
 import type { Principal } from './login.svelte';
 
@@ -17,8 +18,12 @@ export class SessionStore {
 		this.error = null;
 		try {
 			this.principal = await get<Principal>('/api/v1/auth/me');
-		} catch {
-			this.principal = null;
+		} catch (error) {
+			if (error instanceof ApiRequestError && error.status === 401) {
+				this.principal = null;
+			} else {
+				this.error = m['auth.sessionUnavailable']();
+			}
 		} finally {
 			this.loading = false;
 		}

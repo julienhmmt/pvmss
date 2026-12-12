@@ -1789,6 +1789,7 @@
 	"auth.logout": "Abmelden",
 	"auth.requiredTitle": "Authentifizierung erforderlich",
 	"auth.requiredDescription": "Bitte melden Sie sich an, um auf diese Seite zuzugreifen.",
+	"auth.sessionUnavailable": "Deine Sitzung konnte nicht überprüft werden. Prüfe deine Verbindung und versuche es erneut.",
 	"auth.sessionExpired": "Ihre Sitzung ist abgelaufen. Melden Sie sich erneut an.",
 	"auth.warningBrandTitle": "Warnung",
 	"auth.warningBrandDescription": "Diese Seite erfordert eine Authentifizierung.",
