@@ -214,19 +214,6 @@ func (s *Store) DeleteSessionsForLocalUsername(ctx context.Context, username str
 	return nil
 }
 
-// DeleteOtherSessionsByProvider revokes every session of one identity except
-// keep. It extends DeleteOtherSessions to identities whose cluster is empty
-// (local administrators), which would otherwise collide with any other
-// clusterless identity.
-func (s *Store) DeleteOtherSessionsByProvider(ctx context.Context, provider, username string, keep []byte) error {
-	_, err := s.db.ExecContext(ctx, `DELETE FROM sessions WHERE provider = ? AND username = ? AND token_hash != ?`, provider, username, keep)
-	if err != nil {
-		return fmt.Errorf("delete other sessions by provider: %w", err)
-	}
-
-	return nil
-}
-
 func requireLocalAccount(result sql.Result) error {
 	affected, err := result.RowsAffected()
 	if err != nil {
