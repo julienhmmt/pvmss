@@ -185,6 +185,7 @@ func requireAuditClientIP(t *testing.T, st *store.Store, action string) {
 	if err != nil {
 		t.Fatal(err)
 	}
+
 	if len(page.Items) != 1 || page.Items[0].IPAddress.String != "192.0.2.90" {
 		t.Fatalf("%s audit IP mismatch: %+v", action, page.Items)
 	}

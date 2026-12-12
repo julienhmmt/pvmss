@@ -478,8 +478,10 @@ func TestSetupCreateAdmin_AuditsForwardedClient(t *testing.T) {
 	req := httptest.NewRequestWithContext(t.Context(), http.MethodPost, "/api/v1/setup/admin", strings.NewReader(`{"username":"owner","password":"correct horse battery"}`))
 	req.Header.Set("Content-Type", "application/json")
 	req.Header.Set("X-Forwarded-For", "192.0.2.90")
+
 	response := httptest.NewRecorder()
 	router.ServeHTTP(response, req)
+
 	if response.Code != http.StatusCreated {
 		t.Fatalf("status = %d, want 201", response.Code)
 	}
