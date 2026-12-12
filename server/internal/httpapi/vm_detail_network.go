@@ -378,7 +378,7 @@ func (h *VMDetail) writeDiskError(w http.ResponseWriter, err error) {
 		h.writeDetailError(w, http.StatusNotFound, "disk_not_found", err.Error())
 	case errors.Is(err, policy.ErrUnavailable):
 		h.writeDetailError(w, http.StatusServiceUnavailable, "policy_unavailable", msgPolicyUnavailable)
-	case errors.Is(err, cluster.ErrNotFound):
+	case errors.Is(err, cluster.ErrNotFound), errors.Is(err, vm.ErrClusterCreate):
 		h.writeDetailError(w, http.StatusBadGateway, "cluster_error", msgClusterRejected)
 	case errors.Is(err, cluster.ErrClusterRejected):
 		writeClusterRejection(w, err, h.log)
@@ -402,6 +402,10 @@ func (h *VMDetail) writeDiskClientError(w http.ResponseWriter, err error) bool {
 		code = "vm_not_stopped"
 	case errors.Is(err, vm.ErrDiskStorageNotApproved):
 		code = "storage_not_approved"
+	case errors.Is(err, policy.ErrNodeCapacityExceeded):
+		code = "capacity_exceeded"
+	case errors.Is(err, vm.ErrInsufficientDiskSpace):
+		code = "insufficient_disk_space"
 	case errors.Is(err, vm.ErrDiskSizeExceedsLimit):
 		code = "disk_size_exceeds_limit"
 	case errors.Is(err, policy.ErrGabaritExceeded):

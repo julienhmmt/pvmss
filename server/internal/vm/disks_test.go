@@ -8,6 +8,7 @@ import (
 	"pvmss/server/internal/cluster"
 	"pvmss/server/internal/inventory"
 	"pvmss/server/internal/policy"
+	"pvmss/server/internal/store"
 	"pvmss/server/internal/vm"
 	"testing"
 	"time"
@@ -392,6 +393,69 @@ func TestDiskOperations_DiskCountCap(t *testing.T) {
 			_, err := vm.AddDisk(context.Background(), deps, cluster.DiskBusSCSI, testDiskStorage, 10)
 			if !errors.Is(err, test.wantErr) {
 				t.Fatalf("err = %v, want %v", err, test.wantErr)
+			}
+		})
+	}
+}
+
+//nolint:paralleltest // serial: shared fake cluster dataset
+func TestDiskOperations_GrowthLimits(t *testing.T) {
+	cluster.ResetFake()
+	t.Cleanup(cluster.ResetFake)
+	index := diskIndexWithDisks(t, 101, []cluster.Disk{
+		{Key: testBootDiskKey, Bus: cluster.DiskBusSCSI, Storage: testDiskStorage, SizeGB: 30},
+		{Key: "scsi1", Bus: cluster.DiskBusSCSI, BusIndex: 1, Storage: testDiskStorage, SizeGB: 10},
+	})
+	machine := index.ByVMID[101]
+	machine.DiskTotal = 40 << 30
+	sibling := cluster.VM{VMID: 102, Node: machine.Node, Tags: []string{"pvmss"}, DiskTotal: 50 << 30}
+	projected := inventory.BuildIndex(cluster.Snapshot{VMs: []cluster.VM{machine, sibling}})
+	st := bulkTestStore(t)
+
+	service := policyWithStaticProjection(st, inventory.NewProjectionFromIndex(&projected), cluster.Fake{})
+	if err := service.SetPolicy(t.Context(), testClusterName, policy.Gabarit{}, -1); err != nil {
+		t.Fatalf("SetPolicy: %v", err)
+	}
+
+	if err := st.UpsertNodePolicyRow(t.Context(), store.NodePolicyRow{Cluster: testClusterName, Node: machine.Node, MaxDiskGB: 100}); err != nil {
+		t.Fatalf("UpsertNodePolicyRow: %v", err)
+	}
+
+	for _, tc := range []struct {
+		name           string
+		resize         bool
+		sizeGB, freeGB int
+		want           error
+	}{
+		{"add exact fit", false, 10, 10, nil},
+		{"resize exact fit", true, 20, 10, nil},
+		{"add exceeds node", false, 11, 20, policy.ErrNodeCapacityExceeded},
+		{"resize exceeds node", true, 21, 20, policy.ErrNodeCapacityExceeded},
+		{"add exceeds storage", false, 10, 9, vm.ErrInsufficientDiskSpace},
+		{"resize exceeds storage", true, 20, 9, vm.ErrInsufficientDiskSpace},
+		{"add exceeds technical limit", false, vm.MaxDiskGB + 1, 3000, vm.ErrDiskSizeExceedsLimit},
+		{"resize exceeds technical limit", true, vm.MaxDiskGB + 1, 3000, vm.ErrDiskSizeExceedsLimit},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			cluster.ResetFake()
+
+			deps := diskDependencies(&projected, aliceIdentity(), 101)
+			deps.Policy = service
+			deps.FreeSpace = &fixedFreeSpaceChecker{free: int64(tc.freeGB) << 30}
+
+			var err error
+			if tc.resize {
+				err = vm.ResizeDisk(t.Context(), deps, "scsi1", tc.sizeGB)
+			} else {
+				_, err = vm.AddDisk(t.Context(), deps, cluster.DiskBusSCSI, testDiskStorage, tc.sizeGB)
+			}
+
+			if !errors.Is(err, tc.want) {
+				t.Fatalf("error = %v, want %v", err, tc.want)
+			}
+
+			if tc.want != nil && len(cluster.FakeCallsFor(101)) != 0 {
+				t.Fatal("refused disk change reached the writer")
 			}
 		})
 	}

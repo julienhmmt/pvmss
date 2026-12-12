@@ -23,12 +23,14 @@ func (h *VMDetail) handleDisk(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
+	freeSpace, _ := wctx.writer.(vm.FreeSpaceChecker)
 	deps := vm.DiskDependencies{
 		Index:       wctx.index,
 		Actor:       wctx.identity,
 		ClusterName: wctx.clusterName,
 		VMID:        wctx.vmid,
 		Writer:      wctx.writer,
+		FreeSpace:   freeSpace,
 		Resources:   resources,
 		Policy:      h.policy,
 		Audit:       h.store,

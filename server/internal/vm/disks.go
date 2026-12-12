@@ -59,6 +59,7 @@ type DiskDependencies struct {
 	ClusterName string
 	VMID        int
 	Writer      cluster.Writer
+	FreeSpace   FreeSpaceChecker
 	Resources   catalog.Resources
 	Policy      *policy.Policy
 	Gabarit     policy.Gabarit
@@ -85,15 +86,6 @@ func AddDisk(ctx context.Context, deps DiskDependencies, bus cluster.DiskBus, st
 		return cluster.Disk{}, ErrInvalidDiskSize
 	}
 
-	gabarit, err := resolveGabarit(ctx, deps.Policy, deps.Gabarit, deps.ClusterName, func(g policy.Gabarit) bool { return g.MaxDiskPerVMGB > 0 || g.MaxDisksPerVM > 0 })
-	if err != nil {
-		return cluster.Disk{}, err
-	}
-
-	if err := checkDiskGabarit(entity.Disks, gabarit, sizeGB); err != nil {
-		return cluster.Disk{}, err
-	}
-
 	maxSlots, ok := maxDisksForBus[bus]
 	if !ok {
 		return cluster.Disk{}, fmt.Errorf("%w: unknown bus %q", ErrBusFull, bus)
@@ -101,6 +93,10 @@ func AddDisk(ctx context.Context, deps DiskDependencies, bus cluster.DiskBus, st
 
 	if countDisks(entity.Disks, bus) >= maxSlots {
 		return cluster.Disk{}, ErrBusFull
+	}
+
+	if err := checkDiskGrowth(ctx, deps, entity, storage, nil, sizeGB); err != nil {
+		return cluster.Disk{}, err
 	}
 
 	key, err := deps.Writer.AddDisk(ctx, entity.Node, entity.VMID, string(bus), storage, sizeGB)
@@ -114,19 +110,42 @@ func AddDisk(ctx context.Context, deps DiskDependencies, bus cluster.DiskBus, st
 	return cluster.Disk{Key: key, Bus: bus, BusIndex: nextDiskIndex(entity.Disks, bus), Storage: storage, SizeGB: sizeGB}, nil
 }
 
-// checkDiskGabarit applies the VM's disk caps to an additional disk of sizeGB.
-// A zero gabarit field means no cap: the GB cap is the VM's total disk, the
-// count cap its total number of disks (boot disk included).
-func checkDiskGabarit(disks []cluster.Disk, gabarit policy.Gabarit, sizeGB int) error {
-	if total := totalDiskGB(disks) + sizeGB; gabarit.MaxDiskPerVMGB != 0 && total > gabarit.MaxDiskPerVMGB {
+// Node and VM caps apply to the resulting
+// total, while the storage backend only needs room for the increase.
+func checkDiskGrowth(ctx context.Context, deps DiskDependencies, entity Entity, storage string, current *cluster.Disk, sizeGB int) error {
+	if sizeGB > MaxDiskGB {
+		return fmt.Errorf("%w: maximum disk size is %d GB", ErrDiskSizeExceedsLimit, MaxDiskGB)
+	}
+
+	gabarit, err := resolveGabarit(ctx, deps.Policy, deps.Gabarit, deps.ClusterName, func(g policy.Gabarit) bool {
+		return g.MaxDiskPerVMGB > 0 || (current == nil && g.MaxDisksPerVM > 0)
+	})
+	if err != nil {
+		return err
+	}
+
+	growth := sizeGB
+	if current != nil {
+		growth -= current.SizeGB
+	}
+
+	total := totalDiskGB(entity.Disks) + growth
+	if gabarit.MaxDiskPerVMGB != 0 && total > gabarit.MaxDiskPerVMGB {
 		return fmt.Errorf("%w: the VM would total %d GB, the maximum is %d GB", ErrDiskSizeExceedsLimit, total, gabarit.MaxDiskPerVMGB)
 	}
 
-	if gabarit.MaxDisksPerVM != 0 && len(disks) >= gabarit.MaxDisksPerVM {
-		return &policy.GabaritExceededError{Field: "diskCount", Requested: len(disks) + 1, Maximum: gabarit.MaxDisksPerVM}
+	if current == nil && gabarit.MaxDisksPerVM != 0 && len(entity.Disks) >= gabarit.MaxDisksPerVM {
+		return &policy.GabaritExceededError{Field: "diskCount", Requested: len(entity.Disks) + 1, Maximum: gabarit.MaxDisksPerVM}
 	}
 
-	return nil
+	if deps.Policy != nil {
+		delta := policy.CapacityDelta{ExcludeVMID: entity.VMID, DiskGB: total}
+		if err := deps.Policy.CheckNodeCapacity(ctx, deps.ClusterName, entity.Node, delta); err != nil {
+			return err
+		}
+	}
+
+	return checkLiveDiskSpace(ctx, deps.FreeSpace, entity.Node, storage, growth)
 }
 
 // ResizeDisk grows an existing disk; online growth is allowed while the VM runs.
@@ -140,21 +159,8 @@ func ResizeDisk(ctx context.Context, deps DiskDependencies, diskKey string, size
 		return ErrDiskSizeNotGreater
 	}
 
-	gabarit := deps.Gabarit
-	if deps.Policy != nil {
-		gabarit, err = deps.Policy.Gabarit(ctx, deps.ClusterName)
-		if err != nil {
-			return fmt.Errorf("read gabarit: %w", err)
-		}
-	}
-
-	if deps.Policy == nil && gabarit.MaxDiskPerVMGB == 0 {
-		return policy.ErrUnavailable
-	}
-
-	// A zero gabarit field means no cap. The cap is the VM's total disk.
-	if total := totalDiskGB(entity.Disks) - disk.SizeGB + sizeGB; gabarit.MaxDiskPerVMGB != 0 && total > gabarit.MaxDiskPerVMGB {
-		return fmt.Errorf("%w: the VM would total %d GB, the maximum is %d GB", ErrDiskSizeExceedsLimit, total, gabarit.MaxDiskPerVMGB)
+	if err := checkDiskGrowth(ctx, deps, entity, disk.Storage, &disk, sizeGB); err != nil {
+		return err
 	}
 
 	if err := deps.Writer.ResizeDisk(ctx, entity.Node, entity.VMID, diskKey, sizeGB); err != nil {
