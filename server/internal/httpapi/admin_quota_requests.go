@@ -4,6 +4,7 @@ import (
 	"database/sql"
 	"encoding/json"
 	"errors"
+	"io"
 	"net/http"
 	"pvmss/server/internal/logctx"
 	"pvmss/server/internal/policy"
@@ -63,7 +64,7 @@ func (handler *QuotaRequests) ServeApprove(w http.ResponseWriter, r *http.Reques
 	}
 
 	var body quotaApproveRequest
-	if err := decodeJSON(w, r, &body); err != nil {
+	if err := decodeJSON(w, r, &body); err != nil && !errors.Is(err, io.EOF) {
 		writeAdminError(w, http.StatusBadRequest, "invalid_request", "invalid request body")
 		return
 	}

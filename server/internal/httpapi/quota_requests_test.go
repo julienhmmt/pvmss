@@ -426,6 +426,20 @@ func TestQuotaRequest_AdminDecisionValidation(t *testing.T) {
 	}
 }
 
+func TestQuotaRequest_ApproveWithoutBodyUsesRequestedQuota(t *testing.T) {
+	t.Parallel()
+
+	fixture := newQuotaFixture(t)
+	path := pendingAdminPath(t, fixture, aliceCookie(t, fixture.auth))
+
+	recorder, approved := fixture.do(t, http.MethodPost, path+"/approve", "", adminCookie(t, fixture.auth))
+	if recorder.Code != http.StatusOK || approved["status"] != "approved" {
+		t.Fatalf("approve without body = %d %v", recorder.Code, approved)
+	}
+
+	requireApprovedOverride(t, fixture, 10)
+}
+
 func TestQuotaRequest_ApproveBadJSON(t *testing.T) {
 	t.Parallel()
 
