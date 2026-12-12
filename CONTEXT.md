@@ -147,6 +147,31 @@ rule (`catalog.NodeReadiness`) drives the create form's node picker and the
 admin dashboard's node states (ready, incomplete).
 _Avoid_: usable node, valid node
 
+**Disk bus**:
+The Proxmox controller family a disk attaches to: `virtio`, `scsi`, `sata`
+or `ide`. The bus decides which guest driver the disk needs and how many slots
+it offers. Detailed ISO creation lets the user choose it; a Windows ISO pins
+every disk to SATA because Windows Setup has no SCSI or virtio driver.
+_Avoid_: disk type, controller (the SCSI controller model is a separate
+setting)
+
+**Disk slot**:
+One numbered attachment point on a disk bus, forming the Proxmox disk key
+`<bus><index>` (`scsi0`, `sata1`). Capacities are `virtio` 16, `scsi` 31,
+`sata` 6 and `ide` 2; `ide2` stays the CD-ROM and `ide3` the cloud-init
+drive. The boot disk takes index 0 on its bus and each extra disk takes the
+next free index on the bus chosen for it.
+_Avoid_: disk key (the key names an occupied slot; the slot is the capacity
+concept)
+
+**Boot disk**:
+The first row of a creation disk layout and the disk the boot order uses
+first. On an ISO create it is attached at slot 0 of its bus; on a template
+clone it is the template's primary disk, and Proxmox clone cannot move it to
+another bus. Extra disks never become the boot disk.
+_Avoid_: system disk (the guest may install or keep its OS elsewhere), primary
+disk (storage jargon)
+
 **Task (tâche)**:
 An asynchronous Proxmox operation tracked by UPID and polled by the task tray
 (create, snapshot, rollback, snapshot delete). Terminal states are
