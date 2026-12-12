@@ -165,7 +165,7 @@ func (handler *Setup) ServeCreateAdmin(w http.ResponseWriter, r *http.Request) {
 }
 
 func (handler *Setup) status(r *http.Request) (setupStatusDTO, error) {
-	rows, err := handler.store.ListClusters(r.Context())
+	rows, err := handler.store.ListClusterSummaries(r.Context())
 	if err != nil {
 		return setupStatusDTO{}, err
 	}

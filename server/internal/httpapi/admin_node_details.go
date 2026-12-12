@@ -187,15 +187,13 @@ func findInventoryNode(nodes []cluster.Node, name string) (cluster.Node, bool) {
 }
 
 func (h *AdminCatalog) clusterDisplayName(ctx context.Context, clusterKey string) string {
-	rows, err := h.store.ListClusters(ctx)
+	row, err := h.store.GetClusterSummary(ctx, clusterKey)
 	if err != nil {
 		h.log.WarnContext(ctx, "admin node detail cluster lookup failed", "component", "httpapi", "error", err)
 		return clusterKey
 	}
-	for _, row := range rows {
-		if row.Name == clusterKey && row.DisplayName != "" {
-			return row.DisplayName
-		}
+	if row.DisplayName != "" {
+		return row.DisplayName
 	}
 	return clusterKey
 }

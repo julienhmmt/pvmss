@@ -266,7 +266,7 @@ func (h *VMs) clusterDisplayNames(ctx context.Context) map[string]string {
 	if h.clusterStore == nil {
 		return nil
 	}
-	rows, err := h.clusterStore.ListClusters(ctx)
+	rows, err := h.clusterStore.ListClusterSummaries(ctx)
 	if err != nil {
 		h.log.WarnContext(ctx, "list clusters for display names failed", "component", "httpapi", "error", err)
 		return nil

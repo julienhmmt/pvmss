@@ -519,7 +519,7 @@ func (h *AdminOps) buildClusterHealthDTOs() []clusterHealthDTO {
 // with the admin-facing display name when the store has one.
 func (h *AdminOps) freshClusterHealthDTOs() []clusterHealthDTO {
 	displayNames := map[string]string{}
-	if rows, err := h.store.ListClusters(context.Background()); err == nil {
+	if rows, err := h.store.ListClusterSummaries(context.Background()); err == nil {
 		for _, row := range rows {
 			if row.DisplayName != "" {
 				displayNames[row.Name] = row.DisplayName
@@ -561,7 +561,7 @@ func (h *AdminOps) projectionClusterHealthDTOs() []clusterHealthDTO {
 	refreshedAt := idx.RefreshedAt.UTC().Format(time.RFC3339)
 	succeeded := !idx.RefreshedAt.IsZero()
 
-	clusterRows, err := h.store.ListClusters(context.Background())
+	clusterRows, err := h.store.ListClusterSummaries(context.Background())
 	if err != nil || len(clusterRows) == 0 {
 		return []clusterHealthDTO{{
 			Name:                 unknownValue,

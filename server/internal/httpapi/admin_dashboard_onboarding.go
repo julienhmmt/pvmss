@@ -29,7 +29,7 @@ type onboardingDTO struct {
 
 // onboardingCounter returns one cluster's count for a step. A step is done
 // on that cluster when the count is positive.
-type onboardingCounter func(ctx context.Context, st *store.Store, row store.ClusterRow) (int, error)
+type onboardingCounter func(ctx context.Context, st *store.Store, row store.ClusterSummary) (int, error)
 
 type onboardingStepDef struct {
 	key      string
@@ -61,7 +61,7 @@ var onboardingSteps = []onboardingStepDef{
 }
 
 func rowCount(fn func(ctx context.Context, st *store.Store, cluster string) (int, error)) onboardingCounter {
-	return func(ctx context.Context, st *store.Store, row store.ClusterRow) (int, error) {
+	return func(ctx context.Context, st *store.Store, row store.ClusterSummary) (int, error) {
 		return fn(ctx, st, row.Name)
 	}
 }
@@ -80,7 +80,7 @@ func countImages(ctx context.Context, st *store.Store, cluster string) (int, err
 
 // countUsers counts managed pools; SSO on the cluster counts as one, since
 // users then sign in without a provisioned account.
-func countUsers(ctx context.Context, st *store.Store, row store.ClusterRow) (int, error) {
+func countUsers(ctx context.Context, st *store.Store, row store.ClusterSummary) (int, error) {
 	pools, err := st.ManagedPools(ctx, row.Name)
 	if err != nil {
 		return 0, err
@@ -115,7 +115,7 @@ func onboardingSummary(ctx context.Context, st *store.Store, log *slog.Logger) *
 		return nil
 	}
 
-	clusters, err := st.ListClusters(ctx)
+	clusters, err := st.ListClusterSummaries(ctx)
 	if err != nil {
 		logctx.FromOr(ctx, log).WarnContext(ctx, "failed to read clusters for onboarding", "component", "httpapi", "error", err)
 		return nil
@@ -157,7 +157,7 @@ func onboardingSummary(ctx context.Context, st *store.Store, log *slog.Logger) *
 	return &onboardingDTO{Steps: steps}
 }
 
-func evaluateOnboardingStep(ctx context.Context, st *store.Store, log *slog.Logger, def onboardingStepDef, clusters []store.ClusterRow) onboardingStepDTO {
+func evaluateOnboardingStep(ctx context.Context, st *store.Store, log *slog.Logger, def onboardingStepDef, clusters []store.ClusterSummary) onboardingStepDTO {
 	step := onboardingStepDTO{Key: def.key, Required: def.required}
 
 	for _, row := range clusters {

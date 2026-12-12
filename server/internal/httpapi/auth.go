@@ -183,7 +183,7 @@ func (h *Auth) Login(w http.ResponseWriter, r *http.Request) {
 
 	displayName := clusterName
 	if h.clusterStore != nil {
-		if row, err := h.clusterStore.GetCluster(r.Context(), clusterName); err == nil && row.DisplayName != "" {
+		if row, err := h.clusterStore.GetClusterSummary(r.Context(), clusterName); err == nil && row.DisplayName != "" {
 			displayName = row.DisplayName
 		}
 	}
@@ -408,7 +408,7 @@ func (h *Auth) refreshClusterDisplayName(ctx context.Context, identity auth.Iden
 		return identity
 	}
 
-	row, err := h.clusterStore.GetCluster(ctx, identity.Cluster)
+	row, err := h.clusterStore.GetClusterSummary(ctx, identity.Cluster)
 	if err != nil {
 		return identity
 	}
@@ -697,7 +697,7 @@ func (h *Auth) ServeClusters(w http.ResponseWriter, r *http.Request) {
 		writeAuthJSON(w, http.StatusOK, []authClusterDTO{})
 		return
 	}
-	rows, err := h.clusterStore.ListClusters(r.Context())
+	rows, err := h.clusterStore.ListClusterSummaries(r.Context())
 	if err != nil {
 		SetErrorMsg(w, "list login clusters failed", err)
 		writeAuthError(w, http.StatusInternalServerError, "internal_error", msgInternalServerError)

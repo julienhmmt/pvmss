@@ -212,7 +212,7 @@ func (h *AdminOps) ServeDashboard(w http.ResponseWriter, r *http.Request) {
 // clusterLabels maps cluster names to the display names administrators set.
 // A read failure is logged and the raw names are shown instead.
 func (h *AdminOps) clusterLabels(ctx context.Context) map[string]string {
-	rows, err := h.store.ListClusters(ctx)
+	rows, err := h.store.ListClusterSummaries(ctx)
 	if err != nil {
 		h.log.WarnContext(ctx, "dashboard cluster read failed", "component", "httpapi", "error", err)
 		return nil

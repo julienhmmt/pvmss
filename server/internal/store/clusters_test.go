@@ -650,3 +650,39 @@ func TestClusters_OIDCRealmSetReadClear(t *testing.T) {
 		t.Fatal("unknown cluster: want error")
 	}
 }
+
+func TestClusterSummaries_OnlyActiveMetadata(t *testing.T) {
+	t.Parallel()
+	st := openProxmoxStore(t, filepath.Join(t.TempDir(), "summary.db"), "", "", "")
+	ctx := t.Context()
+	for _, name := range []string{"west", "east", "retired"} {
+		createTestCluster(t, st, name)
+	}
+	if err := st.SetClusterDisplayName(ctx, "west", "West Lab"); err != nil {
+		t.Fatal(err)
+	}
+	if err := st.SetClusterOIDCRealm(ctx, "west", "staff"); err != nil {
+		t.Fatal(err)
+	}
+	if err := st.SetClusterVMCreation(ctx, "west", false); err != nil {
+		t.Fatal(err)
+	}
+	if err := st.SoftDeleteCluster(ctx, "retired"); err != nil {
+		t.Fatal(err)
+	}
+	got, err := st.ListClusterSummaries(ctx)
+	if err != nil {
+		t.Fatal(err)
+	}
+	west := store.ClusterSummary{Name: "west", DisplayName: "West Lab", OIDCRealm: "staff"}
+	east := store.ClusterSummary{Name: "east", VMCreationEnabled: true}
+	if len(got) != 2 || got[0] != east || got[1] != west {
+		t.Fatalf("unexpected active summaries: %+v", got)
+	}
+	if row, err := st.GetClusterSummary(ctx, "west"); err != nil || row != west {
+		t.Errorf("west summary = %+v, %v", row, err)
+	}
+	if _, err := st.GetClusterSummary(ctx, "retired"); !errors.Is(err, sql.ErrNoRows) {
+		t.Errorf("retired summary error = %v, want sql.ErrNoRows", err)
+	}
+}

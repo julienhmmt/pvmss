@@ -146,6 +146,50 @@ func (s *Store) CreateCluster(ctx context.Context, row ClusterRow) error {
 	return nil
 }
 
+// ClusterSummary contains the public settings needed to display an active cluster.
+type ClusterSummary struct {
+	Name              string
+	DisplayName       string
+	OIDCRealm         string
+	VMCreationEnabled bool
+}
+
+const clusterSummaryQuery = `SELECT name, COALESCE(display_name, ''), oidc_realm, vm_creation_enabled
+	FROM clusters WHERE removed_at IS NULL`
+
+func scanClusterSummary(scanner clusterScanner) (ClusterSummary, error) {
+	var row ClusterSummary
+	err := scanner.Scan(&row.Name, &row.DisplayName, &row.OIDCRealm, &row.VMCreationEnabled)
+	return row, err
+}
+
+// GetClusterSummary reads one active cluster without loading connection credentials.
+func (s *Store) GetClusterSummary(ctx context.Context, name string) (ClusterSummary, error) {
+	return scanClusterSummary(s.db.QueryRowContext(ctx, clusterSummaryQuery+" AND name = ?", name))
+}
+
+// ListClusterSummaries returns active clusters ordered by name without loading connection credentials.
+func (s *Store) ListClusterSummaries(ctx context.Context) ([]ClusterSummary, error) {
+	rows, err := s.db.QueryContext(ctx, clusterSummaryQuery+" ORDER BY name")
+	if err != nil {
+		return nil, fmt.Errorf("list cluster summaries: %w", err)
+	}
+	defer func() { _ = rows.Close() }()
+
+	result := make([]ClusterSummary, 0)
+	for rows.Next() {
+		row, err := scanClusterSummary(rows)
+		if err != nil {
+			return nil, fmt.Errorf("scan cluster summary: %w", err)
+		}
+		result = append(result, row)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, fmt.Errorf("iterate cluster summaries: %w", err)
+	}
+	return result, nil
+}
+
 // GetCluster returns an active cluster and decrypts its service-account secret.
 func (s *Store) GetCluster(ctx context.Context, name string) (ClusterRow, error) {
 	row := s.db.QueryRowContext(ctx, `SELECT name, display_name, url, tls_insecure_skip_verify, token_id, token_secret_ciphertext, created_at, removed_at, last_test_status, last_test_at, last_test_message, proxmox_version, tls_ca_pem, tls_node_fingerprints, tls_client_cert_pem, tls_client_key_ciphertext, oidc_realm, vm_creation_enabled FROM clusters WHERE name = ? AND removed_at IS NULL`, name)
