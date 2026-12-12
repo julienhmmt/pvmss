@@ -30,11 +30,12 @@ type Registry struct {
 	// handles keeps each cluster's projection and refresher across Remove/Add
 	// (an admin edit is Remove then Add): consumers wired once at boot hold
 	// these pointers and must keep seeing the live cluster, not an orphan.
-	handles    map[string]*registryEntry
-	interval   time.Duration
-	options    []Option
-	log        *slog.Logger
-	hasStarted bool
+	handles           map[string]*registryEntry
+	interval          time.Duration
+	manualMinInterval time.Duration
+	options           []Option
+	log               *slog.Logger
+	hasStarted        bool
 	// ctx is the parent lifecycle context for every worker goroutine. It is
 	// captured at Start time so that Add-after-Start can derive a child context
 	// for the new worker on the same root - late-added clusters share the
@@ -55,7 +56,7 @@ func NewRegistry(provider cluster.ClientProvider, interval time.Duration, log *s
 	if log == nil {
 		log = slog.Default()
 	}
-	registry := &Registry{provider: provider, entries: make(map[string]*registryEntry), handles: make(map[string]*registryEntry), interval: interval, options: append([]Option(nil), options...), log: log}
+	registry := &Registry{provider: provider, entries: make(map[string]*registryEntry), handles: make(map[string]*registryEntry), interval: interval, manualMinInterval: interval, options: append([]Option(nil), options...), log: log}
 	for _, name := range provider.List() {
 		registry.addEntry(name)
 	}
@@ -112,12 +113,13 @@ func (registry *Registry) Start(ctx context.Context) {
 	registry.mu.Unlock()
 }
 
-// SetManualRefreshMinInterval updates the guard for every active cluster.
+// SetManualRefreshMinInterval updates the guard for current and future clusters.
 func (registry *Registry) SetManualRefreshMinInterval(interval time.Duration) {
 	registry.mu.Lock()
+	registry.manualMinInterval = interval
 	for _, entry := range registry.entries {
 		if entry.refresher != nil {
-			entry.refresher.minInterval = interval
+			entry.refresher.minInterval.Store(int64(interval))
 		}
 	}
 	registry.mu.Unlock()
@@ -281,9 +283,10 @@ func (registry *Registry) makeEntry(name string) (*registryEntry, error) {
 	}
 	handle, ok := registry.handles[name]
 	if !ok {
-		handle = &registryEntry{projection: NewProjection(), refresher: &Refresher{minInterval: registry.interval}}
+		handle = &registryEntry{projection: NewProjection(), refresher: &Refresher{}}
 		registry.handles[name] = handle
 	}
+	handle.refresher.minInterval.Store(int64(registry.manualMinInterval))
 	options := append([]Option{WithClusterName(name)}, registry.options...)
 	worker := NewWorker(client, handle.projection, registry.interval, registry.log, options...)
 	handle.refresher.worker.Store(worker)

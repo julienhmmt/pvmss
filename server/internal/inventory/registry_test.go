@@ -228,3 +228,30 @@ func TestRegistry_ReAddKeepsConsumerHandles(t *testing.T) {
 		t.Fatal("boot-time projection not refreshed after re-add")
 	}
 }
+
+//nolint:paralleltest // registry tests share fake client fixture state
+func TestRegistry_RuntimeClusterUsesManualInterval(t *testing.T) {
+	clusters, err := cluster.NewRegistry("fake", nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	registry := inventory.NewRegistry(clusters, time.Minute, slog.Default())
+	if err := clusters.Add(t.Context(), store.ClusterRow{Name: inventoryTestCluster}); err != nil {
+		t.Fatal(err)
+	}
+
+	for _, interval := range []time.Duration{5 * time.Second, 0} {
+		registry.SetManualRefreshMinInterval(interval)
+		if err := registry.Add(inventoryTestCluster); err != nil {
+			t.Fatal(err)
+		}
+		refresher, err := registry.Refresher(inventoryTestCluster)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if got := refresher.MinInterval(); got != interval {
+			t.Errorf("manual refresh interval = %s, want %s", got, interval)
+		}
+		registry.Remove(inventoryTestCluster)
+	}
+}

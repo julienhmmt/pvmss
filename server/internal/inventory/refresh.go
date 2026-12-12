@@ -38,12 +38,13 @@ func (e *TooSoonError) Unwrap() error { return ErrRefreshTooSoon }
 type Refresher struct {
 	// worker is swapped when the cluster is re-added after an admin edit.
 	worker      atomic.Pointer[Worker]
-	minInterval time.Duration
+	minInterval atomic.Int64
 }
 
 // NewRefresher creates a manual refresher with the given guard interval.
 func NewRefresher(worker *Worker, minInterval time.Duration) *Refresher {
-	r := &Refresher{minInterval: minInterval}
+	r := &Refresher{}
+	r.minInterval.Store(int64(minInterval))
 	r.worker.Store(worker)
 
 	return r
@@ -51,7 +52,7 @@ func NewRefresher(worker *Worker, minInterval time.Duration) *Refresher {
 
 // MinInterval returns the configured minimum interval between refreshes.
 func (r *Refresher) MinInterval() time.Duration {
-	return r.minInterval
+	return time.Duration(r.minInterval.Load())
 }
 
 // Refresh rebuilds the projection now. It is the post-write invalidation used
@@ -83,7 +84,7 @@ func (r *Refresher) Refresh(ctx context.Context) (time.Time, error) {
 func (r *Refresher) RefreshAsync(ctx context.Context) error {
 	worker := r.worker.Load()
 	if current := worker.projection.Load(); current != nil {
-		if remaining := r.minInterval - time.Since(current.RefreshedAt); remaining > 0 {
+		if remaining := r.MinInterval() - time.Since(current.RefreshedAt); remaining > 0 {
 			return &TooSoonError{RetryAfter: remaining}
 		}
 	}
