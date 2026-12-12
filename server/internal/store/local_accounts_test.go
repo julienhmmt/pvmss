@@ -350,3 +350,13 @@ func TestDeleteOtherSessionsByProvider(t *testing.T) {
 		}
 	}
 }
+
+func TestLocalAccounts_ExpiredLockStartsNewWindow(t *testing.T) {
+	t.Parallel()
+
+	st := newLocalAccountStore(t)
+	account := seedLocalAccount(t, st, localTestUsername)
+	now := time.Date(2026, 10, 21, 12, 0, 0, 0, time.UTC)
+	lockLocalAccount(t, st, account.ID, now)
+	lockLocalAccount(t, st, account.ID, now.Add(15*time.Minute))
+}

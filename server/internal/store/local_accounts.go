@@ -166,8 +166,15 @@ func (s *Store) DeleteLocalAccount(ctx context.Context, id int64) error {
 func (s *Store) RecordLocalLoginFailure(ctx context.Context, id int64, now time.Time, maxFailures int, lockFor time.Duration) (time.Time, error) {
 	lockedUntil := now.Add(lockFor).UTC().Format(time.RFC3339)
 
-	result, err := s.db.ExecContext(ctx, `UPDATE local_accounts SET failed_attempts = failed_attempts + 1, locked_until = CASE WHEN failed_attempts + 1 >= ? THEN ? ELSE locked_until END, updated_at = ? WHERE id = ?`,
-		maxFailures, lockedUntil, now.UTC().Format(time.RFC3339), id)
+	result, err := s.db.ExecContext(ctx, `UPDATE local_accounts SET
+		failed_attempts = CASE WHEN locked_until != '' AND locked_until <= ?1 THEN 1 ELSE failed_attempts + 1 END,
+		locked_until = CASE
+			WHEN ?2 <= 1 THEN ?3
+			WHEN locked_until != '' AND locked_until <= ?1 THEN ''
+			WHEN failed_attempts + 1 >= ?2 THEN ?3
+			ELSE locked_until END,
+		updated_at = ?1 WHERE id = ?4`,
+		now.UTC().Format(time.RFC3339), maxFailures, lockedUntil, id)
 	if err != nil {
 		return time.Time{}, fmt.Errorf("record local login failure: %w", err)
 	}
