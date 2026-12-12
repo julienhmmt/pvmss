@@ -19,6 +19,34 @@ describe('AdminCatalogStore cluster switch (stale responses)', () => {
 
 	const flush = () => new Promise((done) => setTimeout(done, 0));
 
+	it('clears old templates on switch and ignores a late refresh from the previous cluster', async () => {
+		const slow = deferred<Response>();
+		let initial = true;
+		vi.stubGlobal(
+			'fetch',
+			vi.fn((url: string) => {
+				if (url.endsWith('templates?cluster=a')) return initial ? Promise.resolve(jsonResponse(200, templates)) : slow.promise;
+				return Promise.resolve(jsonResponse(200, []));
+			})
+		);
+		const store = new AdminCatalogStore();
+		store.cluster = 'a';
+		await store.loadTemplates();
+		expect(store.templates).toEqual(templates);
+		initial = false;
+		const first = store.loadTemplates();
+		await flush();
+		expect(store.templates).toEqual(templates);
+		store.cluster = 'b';
+		const second = store.loadTemplates();
+		expect(store.templates).toEqual([]);
+		await second;
+		slow.resolve(jsonResponse(200, templates));
+		await first;
+		expect(store.templates).toEqual([]);
+		expect(store.loading).toBe(false);
+	});
+
 	it('ends with the second cluster rows when the first cluster answers last', async () => {
 		const slowNodesA = deferred<Response>();
 		vi.stubGlobal(

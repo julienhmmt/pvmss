@@ -172,6 +172,7 @@ export class AdminCatalogStore {
 	error = $state.raw<string | null>(null);
 	/** Latest-wins guard for loadAll (see VmCreateStore for the pattern). */
 	#loadRequestId = 0;
+	#templateCluster = '';
 	/** `Date.now()` of the last completed load - `refreshIfStale()` uses it to
 	 * skip reloads fresher than the interval. */
 	lastLoadedAt = 0;
@@ -452,12 +453,16 @@ export class AdminCatalogStore {
 	}
 
 	async loadClusters(): Promise<void> {
+		const requestId = this.#loadRequestId;
 		try {
-			this.clusterOptions = await fetchClusterOptions();
+			const options = await fetchClusterOptions();
+			if (requestId !== this.#loadRequestId) return;
+			this.clusterOptions = options;
 			if (this.clusterOptions.length > 0) {
 				this.cluster = resolveInitialAdminCluster(this.clusterOptions, this.cluster);
 			}
 		} catch (error: unknown) {
+			if (requestId !== this.#loadRequestId) return;
 			this.error = error instanceof ApiRequestError ? error.message : m['admin.catalog.loadClustersError']();
 		}
 	}
@@ -516,16 +521,24 @@ export class AdminCatalogStore {
 	 *  is N+1 against Proxmox, so it must never ride on loadAll() - the nodes/
 	 *  storages/bridges/ISOs pages must not pay for it. */
 	async loadTemplates(): Promise<void> {
+		const requestId = ++this.#loadRequestId;
+		if (this.cluster !== this.#templateCluster) this.templates = [];
 		await this.loadClusters();
+		if (requestId !== this.#loadRequestId) return;
+		if (this.cluster !== this.#templateCluster) this.templates = [];
 		this.loading = true;
 		this.error = null;
 		try {
-			this.templates = await get<AdminTemplate[]>(`/api/v1/admin/templates?cluster=${encodeURIComponent(this.cluster)}`);
+			const templates = await get<AdminTemplate[]>(`/api/v1/admin/templates?cluster=${encodeURIComponent(this.cluster)}`);
+			if (requestId !== this.#loadRequestId) return;
+			this.templates = templates;
+			this.#templateCluster = this.cluster;
 			this.lastLoadedAt = Date.now();
 		} catch (err) {
+			if (requestId !== this.#loadRequestId) return;
 			this.error = err instanceof ApiRequestError ? err.message : m['admin.catalog.loadError']();
 		} finally {
-			this.loading = false;
+			if (requestId === this.#loadRequestId) this.loading = false;
 		}
 	}
 
