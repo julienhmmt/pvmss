@@ -136,8 +136,9 @@ type CreateRequest struct {
 	CPUCores int         `json:"cpuCores,omitempty"`
 	MemoryMB int         `json:"memoryMB,omitempty"`
 	Disk     DiskRequest `json:"disk"`
-	// Disks are the extra disks after the boot disk (detailed ISO creates
-	// only); rejected beside a profile or a template.
+	// Disks are the extra disks after the boot disk (detailed creates);
+	// rejected beside a profile. Template clones write them after the clone
+	// because Proxmox's clone call cannot carry a disk layout.
 	Disks      []DiskRequest  `json:"disks,omitempty"`
 	Network    NetworkRequest `json:"network"`
 	ISO        *ISORequest    `json:"iso,omitempty"`
@@ -185,7 +186,8 @@ type ISORequest struct {
 // HardwareUpdater is the post-clone mutation contract. After the clone task completes, the
 // caller applies hardware
 // overrides (cores/memory/sockets), resizes the disk if enlargement is
-// requested, and starts the VM if StartAfterCreate is set. Delete is included
+// requested, writes extra disks, and starts the VM if StartAfterCreate is
+// set. Delete is included
 // for the rollback path (purge a half-made VM after a failed create/clone task). Defined as a
 // narrow interface so vm.Create depends only
 // on the methods it calls, not the full Writer surface; cluster.Fake and the
@@ -194,6 +196,7 @@ type HardwareUpdater interface {
 	UpdateHardware(ctx context.Context, node string, vmid, sockets, cores, memoryMB int, tags []string) error
 	SetTags(ctx context.Context, node string, vmid int, tags []string) error
 	ResizeDisk(ctx context.Context, node string, vmid int, diskKey string, sizeGB int) error
+	AddDisk(ctx context.Context, node string, vmid int, bus, storage string, sizeGB int) (string, error)
 	Action(ctx context.Context, node string, vmid int, action string) error
 	Delete(ctx context.Context, node string, vmid int) error
 }
@@ -215,6 +218,9 @@ type CreateResult struct {
 	Name    string
 	Node    string
 	UPID    string
+	// Warnings reports partial post-clone configuration failures that did
+	// not roll the VM back (for example, a failed extra disk add).
+	Warnings []string
 }
 
 // CreateDeps groups the collaborators vm.Create needs beyond the per-request

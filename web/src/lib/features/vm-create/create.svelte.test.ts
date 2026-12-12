@@ -32,6 +32,16 @@ describe('VmCreateStore.submit with a template disk minimum (issue 04)', () => {
 		expect((await store.submit())?.expectedStatus).toBe(startAfterCreate ? 'running' : 'stopped');
 	});
 
+	it('forces the expected status to stopped when the accepted creation carries warnings', async () => {
+		vi.stubGlobal('fetch', vi.fn().mockResolvedValue(new Response(JSON.stringify({ upid: 'task', warnings: ['extra disk 2 could not be added; the VM was left stopped'] }), {
+			status: 202, headers: { 'Content-Type': 'application/json' }
+		})));
+		const store: VmCreateStore = new VmCreateStore();
+		store.startAfterCreate = true;
+
+		expect((await store.submit())?.expectedStatus).toBe('stopped');
+	});
+
 	it('sends the request when the disk meets the template minimum', async () => {
 		vi.stubGlobal(
 			'fetch',
@@ -65,7 +75,7 @@ describe('VmCreateStore.buildRequest in simple mode', () => {
 				{ id: 'small', label: 'Small', sockets: 1, cpuCores: 1, memoryMB: 2048, diskGB: 20, bus: 'scsi' }
 			],
 			templates: [
-				{ vmid: 9000, node: 'pve-node-02', name: 'debian-12-cloud', diskSizeGB: 8, diskStorage: 'local-lvm' }
+				{ vmid: 9000, node: 'pve-node-02', name: 'debian-12-cloud', diskSizeGB: 8, diskStorage: 'local-lvm', diskBus: 'scsi', diskCount: 1 }
 			],
 			tags: []
 		};
@@ -200,7 +210,7 @@ describe('VmCreateStore.submit error translation', () => {
 			bridges: [],
 			isos: [],
 			profiles: [],
-			templates: [{ vmid: 9000, node: 'pve-node-01', name: 'tmpl', diskSizeGB: 8, diskStorage: 'local-lvm' }],
+			templates: [{ vmid: 9000, node: 'pve-node-01', name: 'tmpl', diskSizeGB: 8, diskStorage: 'local-lvm', diskBus: 'scsi', diskCount: 1 }],
 			tags: []
 		};
 		await store.submit();
@@ -282,7 +292,7 @@ describe('VmCreateStore OS type selector', () => {
 			bridges: [],
 			isos: [{ storage: 'local', node: 'pve-node-01', file: 'win11.iso' }],
 			profiles: [{ id: 'small', label: 'Small', sockets: 1, cpuCores: 1, memoryMB: 2048, diskGB: 20, bus: 'scsi' }],
-			templates: [{ vmid: 9000, node: 'pve-node-01', name: 'debian-12-cloud', diskSizeGB: 8, diskStorage: 'local-lvm' }],
+			templates: [{ vmid: 9000, node: 'pve-node-01', name: 'debian-12-cloud', diskSizeGB: 8, diskStorage: 'local-lvm', diskBus: 'scsi', diskCount: 1 }],
 			tags: []
 		};
 	}

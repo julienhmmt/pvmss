@@ -19,6 +19,7 @@ const (
 	actionStop     = "stop"
 	actionStart    = "start"
 	actionUpdateHW = "update_hardware"
+	actionAddDisk  = "add_disk"
 )
 
 // failingAuditErr returns a configured error from RecordAction so the

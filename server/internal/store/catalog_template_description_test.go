@@ -94,3 +94,38 @@ func TestMigrationV4_UpgradesV3Database(t *testing.T) {
 		t.Fatalf("upgraded row = name %q description %+v, want legacy with NULL description", name, desc)
 	}
 }
+
+// TestMigrationV6_UpgradesV5Database - existing template approvals gain a
+// one-disk fallback count through schema v6. One is the safe fallback because
+// an approvable template always has at least its primary disk.
+//
+//nolint:paralleltest // serial: shared database fixture
+func TestMigrationV6_UpgradesV5Database(t *testing.T) {
+	db := openTestDB(t)
+	ctx := context.Background()
+
+	if err := store.RunMigrations(ctx, db, store.Migrations[:5]); err != nil {
+		t.Fatalf("RunMigrations v1-v5: %v", err)
+	}
+
+	if _, err := db.ExecContext(ctx,
+		`INSERT INTO catalog_templates (cluster, node, vmid, name) VALUES ('default', 'pve-node-01', 9000, 'legacy')`); err != nil {
+		t.Fatalf("insert v5 row: %v", err)
+	}
+
+	for range 2 {
+		if err := store.RunMigrations(ctx, db, store.Migrations); err != nil {
+			t.Fatalf("RunMigrations to v6: %v", err)
+		}
+	}
+
+	var diskCount int
+	if err := db.QueryRowContext(ctx,
+		`SELECT disk_count FROM catalog_templates WHERE vmid = 9000`).Scan(&diskCount); err != nil {
+		t.Fatalf("select upgraded row: %v", err)
+	}
+
+	if diskCount != 1 {
+		t.Fatalf("disk_count = %d, want the one-disk fallback", diskCount)
+	}
+}

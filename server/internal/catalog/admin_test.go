@@ -679,7 +679,7 @@ func TestAdminListTemplates_DiscoveryWinsOnValues(t *testing.T) {
 	// resized, and given a cloud-init drive.
 	fresh := cluster.TemplateVM{
 		VMID: 9100, Node: node01, Name: "debian-13-cloud",
-		DiskStorage: storageLocalLVM, DiskSizeGB: 40, DiskBus: testProfileBus,
+		DiskStorage: storageLocalLVM, DiskSizeGB: 40, DiskBus: testProfileBus, DiskCount: 3,
 	}
 	client := templateSetClient{Fake: cluster.Fake{}, templates: []cluster.TemplateVM{fresh}}
 
@@ -704,7 +704,7 @@ func TestAdminListTemplates_DiscoveryWinsOnValues(t *testing.T) {
 
 		assertTemplateMatchesDiscovery(t, catalog.TemplateApproval{
 			Node: row.Node, Name: row.Name,
-			DiskStorage: row.DiskStorage, DiskSizeGB: row.DiskSizeGB, DiskBus: row.DiskBus,
+			DiskStorage: row.DiskStorage, DiskSizeGB: row.DiskSizeGB, DiskBus: row.DiskBus, DiskCount: row.DiskCount,
 		}, fresh)
 
 		if !row.Enabled {
@@ -724,7 +724,8 @@ func assertTemplateMatchesDiscovery(t *testing.T, got catalog.TemplateApproval, 
 	t.Helper()
 
 	if got.Node != want.Node || got.Name != want.Name ||
-		got.DiskStorage != want.DiskStorage || got.DiskSizeGB != want.DiskSizeGB || got.DiskBus != want.DiskBus {
+		got.DiskStorage != want.DiskStorage || got.DiskSizeGB != want.DiskSizeGB || got.DiskBus != want.DiskBus ||
+		got.DiskCount != want.DiskCount {
 		t.Errorf("approval = %+v, want discovered values %+v", got, want)
 	}
 }
@@ -740,7 +741,7 @@ func TestAdminListTemplates_SurfacesOrphanApprovals(t *testing.T) {
 
 	orphan := store.TemplateValues{
 		Node: node02, Name: "deleted-template",
-		DiskStorage: storageLocal, DiskSizeGB: 2, DiskBus: testProfileBus,
+		DiskStorage: storageLocal, DiskSizeGB: 2, DiskBus: testProfileBus, DiskCount: 2,
 	}
 	if err := st.InsertTemplate(ctx, "default", 9999, orphan, true); err != nil {
 		t.Fatalf("InsertTemplate: %v", err)
@@ -769,6 +770,10 @@ func TestAdminListTemplates_SurfacesOrphanApprovals(t *testing.T) {
 	if !ghost.Enabled {
 		t.Error("orphan approval keeps its stored enabled state")
 	}
+
+	if ghost.DiskCount != 2 {
+		t.Errorf("orphan approval disk count = %d, want the stored count 2", ghost.DiskCount)
+	}
 }
 
 // unreadableTemplateClient simulates a template whose disk config cannot be
@@ -784,6 +789,55 @@ func (c unreadableTemplateClient) TemplateByVMID(_ context.Context, vmid int) (c
 	}
 
 	return cluster.TemplateVM{}, cluster.ErrNotFound
+}
+
+// staticTemplateClient returns one configured template for TemplateByVMID.
+type staticTemplateClient struct {
+	cluster.Fake
+	template cluster.TemplateVM
+}
+
+func (c staticTemplateClient) TemplateByVMID(_ context.Context, vmid int) (cluster.TemplateVM, error) {
+	if vmid == c.template.VMID {
+		return c.template, nil
+	}
+
+	return cluster.TemplateVM{}, cluster.ErrNotFound
+}
+
+// TestSetTemplateEnabled_StoresDiskCount - a first approval copies the
+// discovered disk count into catalog_templates so the create catalog and the
+// discovery-down clone fallback do not have to guess it.
+//
+//nolint:paralleltest // serial: shared database fixture
+func TestSetTemplateEnabled_StoresDiskCount(t *testing.T) {
+	st := openAdminStore(t)
+	ctx := context.Background()
+	client := staticTemplateClient{template: cluster.TemplateVM{
+		VMID: 9100, Node: node02, Name: "multi-disk-template",
+		DiskStorage: storageLocalLVM, DiskSizeGB: 8, DiskBus: testProfileBus, DiskCount: 3,
+	}}
+
+	if err := catalog.SetTemplateEnabled(ctx, st, client, "default", catalog.TemplateRef{VMID: 9100}, true); err != nil {
+		t.Fatalf("SetTemplateEnabled: %v", err)
+	}
+
+	rows, err := st.CatalogTemplatesEnabled(ctx, "default")
+	if err != nil {
+		t.Fatalf("CatalogTemplatesEnabled: %v", err)
+	}
+
+	for _, row := range rows {
+		if row.VMID == 9100 {
+			if row.DiskCount != 3 {
+				t.Fatalf("stored disk count = %d, want 3", row.DiskCount)
+			}
+
+			return
+		}
+	}
+
+	t.Fatal("template row 9100 not stored")
 }
 
 // TestSetTemplateEnabled_RejectsUnreadableOnApprove - approving a template

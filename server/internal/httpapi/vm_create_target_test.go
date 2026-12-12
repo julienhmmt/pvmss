@@ -44,6 +44,10 @@ func (creatorWriterClient) SetTags(context.Context, string, int, []string) error
 
 func (creatorWriterClient) ResizeDisk(context.Context, string, int, string, int) error { return nil }
 
+func (creatorWriterClient) AddDisk(context.Context, string, int, string, string, int) (string, error) {
+	return "", nil
+}
+
 func (creatorWriterClient) Action(context.Context, string, int, string) error { return nil }
 
 func (creatorWriterClient) Delete(context.Context, string, int) error { return nil }

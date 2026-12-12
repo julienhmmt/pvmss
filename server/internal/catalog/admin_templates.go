@@ -33,6 +33,15 @@ func reconcileTemplateApproval(
 	// The drift write-back below never writes description: it is only read
 	// on pinned rows, and a drift write only happens on unpinned rows.
 
+	// DiskCount is not admin-editable, so even a pinned row follows
+	// discovery. This keeps the create catalog's fallback accurate when the
+	// template gains or loses a disk in Proxmox.
+	if !tmpl.DiskUnreadable && tmpl.DiskCount > 0 && stored.DiskCount != tmpl.DiskCount {
+		if err := st.UpdateTemplateDiskCount(ctx, clusterName, tmpl.VMID, tmpl.DiskCount); err != nil {
+			return TemplateApproval{}, err
+		}
+	}
+
 	// When the admin pinned the row, the stored values
 	// are authoritative - show them instead of the discovered ones
 	// and skip the drift write-back so the pin survives the next
@@ -192,7 +201,7 @@ func SetTemplateEnabled(ctx context.Context, st *store.Store, client cluster.Cli
 	// complete, not just a stub with empty fields. The enabled state is the
 	// caller's (admin toggle), not hardcoded to 1.
 	values := store.TemplateValues{
-		Node: found.Node, Name: found.Name, DiskStorage: found.DiskStorage, DiskSizeGB: found.DiskSizeGB, DiskBus: found.DiskBus,
+		Node: found.Node, Name: found.Name, DiskStorage: found.DiskStorage, DiskSizeGB: found.DiskSizeGB, DiskBus: found.DiskBus, DiskCount: found.DiskCount,
 	}
 
 	return st.InsertTemplate(ctx, clusterName, ref.VMID, values, enabled)

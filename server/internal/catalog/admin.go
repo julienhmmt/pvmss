@@ -412,7 +412,7 @@ func AdminListTemplates(ctx context.Context, st *store.Store, client cluster.Cli
 		}
 
 		approval := newTemplateApproval(cluster.TemplateVM{
-			VMID: row.VMID, Node: row.Node, Name: row.Name, DiskStorage: row.DiskStorage, DiskSizeGB: row.DiskSizeGB, DiskBus: row.DiskBus,
+			VMID: row.VMID, Node: row.Node, Name: row.Name, DiskStorage: row.DiskStorage, DiskSizeGB: row.DiskSizeGB, DiskBus: row.DiskBus, DiskCount: row.DiskCount,
 		})
 		approval.Enabled = row.Enabled
 		approval.Missing = true

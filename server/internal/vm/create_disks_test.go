@@ -100,15 +100,7 @@ func TestCreate_DiskLayout_Refusals(t *testing.T) {
 			wantErr: vm.ErrInvalidRequest,
 		},
 		{
-			name: "template rejects extras",
-			mutate: func(r *vm.CreateRequest) {
-				r.TemplateID = 9000
-				r.Disks = []vm.DiskRequest{{Bus: string(cluster.DiskBusSCSI), Storage: cluster.FakeStorageLocalLVM, SizeGB: 5}}
-			},
-			wantErr: vm.ErrInvalidRequest,
-		},
-		{
-			name: "template rejects boot bus",
+			name: "template rejects a different boot bus",
 			mutate: func(r *vm.CreateRequest) {
 				r.TemplateID = 9000
 				r.Disk.Bus = string(cluster.DiskBusSATA)

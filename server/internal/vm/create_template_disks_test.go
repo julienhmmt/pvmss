@@ -1,0 +1,266 @@
+package vm_test
+
+import (
+	"context"
+	"errors"
+	"log/slog"
+	"pvmss/server/internal/cluster"
+	"pvmss/server/internal/policy"
+	"pvmss/server/internal/vm"
+	"slices"
+	"strings"
+	"testing"
+)
+
+var errInjectedAddDisk = errors.New("injected add disk failure")
+
+// failFirstAddDiskWriter delegates every write to the fake except the first
+// AddDisk, which fails before touching the fake dataset.
+type failFirstAddDiskWriter struct {
+	cluster.Fake
+	failed bool
+}
+
+func (writer *failFirstAddDiskWriter) AddDisk(ctx context.Context, node string, vmid int, bus, storage string, sizeGB int) (string, error) {
+	if !writer.failed {
+		writer.failed = true
+		return "", errInjectedAddDisk
+	}
+
+	return writer.Fake.AddDisk(ctx, node, vmid, bus, storage, sizeGB)
+}
+
+// createTemplateWithWriter runs a template clone with a writer test double
+// while keeping the fake as creator, free-space reader and template reader.
+func createTemplateWithWriter(t *testing.T, fixture createFixture, writer vm.HardwareUpdater, req vm.CreateRequest) (vm.CreateResult, error) {
+	t.Helper()
+
+	return createTemplateWithWriterAndReader(t, fixture, writer, fixture.fake, req)
+}
+
+func createTemplateWithWriterAndReader(t *testing.T, fixture createFixture, writer vm.HardwareUpdater, templates vm.TemplateReader, req vm.CreateRequest) (vm.CreateResult, error) {
+	t.Helper()
+
+	return vm.Create(context.Background(), aliceIdentity(), req.Cluster, req, vm.CreateDeps{
+		Store:     fixture.store,
+		Creator:   fixture.fake,
+		Writer:    writer,
+		FreeSpace: fixture.fake,
+		Audit:     fixture.store,
+		Log:       slog.New(slog.DiscardHandler),
+		Policy:    policy.New(fixture.store, nil),
+		Templates: templates,
+	})
+}
+
+func templateExtraDisksRequest() vm.CreateRequest {
+	req := templateRequest(9000)
+	req.Disk.Bus = string(cluster.DiskBusSCSI)
+	req.Disk.SizeGB = 20
+	req.StartAfterCreate = true
+	req.Disks = []vm.DiskRequest{
+		{Bus: string(cluster.DiskBusSCSI), Storage: testStorageLocal, SizeGB: 5},
+		{Bus: string(cluster.DiskBusSATA), Storage: testStorageLocal, SizeGB: 7},
+	}
+
+	return req
+}
+
+// TestCreate_TemplateClone_ExtraDisksWriteOrder - the clone boot disk keeps
+// its template bus, matching the read-only UI value, and extras are written
+// after hardware/resize but before the requested start.
+//
+//nolint:paralleltest // serial: shared fake VM and database fixtures
+func TestCreate_TemplateClone_ExtraDisksWriteOrder(t *testing.T) {
+	fixture := newCreateFixture(t)
+
+	result, err := fixture.create(t, aliceIdentity(), templateExtraDisksRequest())
+	if err != nil {
+		t.Fatalf("Create: %v", err)
+	}
+
+	if len(result.Warnings) != 0 {
+		t.Fatalf("warnings = %v, want none", result.Warnings)
+	}
+
+	calls := cluster.FakeCallsFor(result.VMID)
+
+	actions := make([]string, 0, len(calls))
+	for _, call := range calls {
+		actions = append(actions, call.Action)
+	}
+
+	want := []string{"clone", actionUpdateHW, "resize_disk", actionAddDisk, actionAddDisk, actionStart}
+	if !slices.Equal(actions, want) {
+		t.Fatalf("actions = %v, want clone/hardware/resize/disk adds/start %v", actions, want)
+	}
+
+	if calls[3].DiskKey != "scsi1" || calls[4].DiskKey != "sata0" {
+		t.Errorf("extra disk keys = %q/%q, want scsi1/sata0", calls[3].DiskKey, calls[4].DiskKey)
+	}
+}
+
+// TestCreate_TemplateClone_ExtraDiskFailureKeepsStopped - the first failed
+// extra disk is a partial success: the clone stays, later disks and the start
+// are skipped, and the accepted result explains why the VM is stopped.
+//
+//nolint:paralleltest // serial: shared fake VM and database fixtures
+func TestCreate_TemplateClone_ExtraDiskFailureKeepsStopped(t *testing.T) {
+	fixture := newCreateFixture(t)
+	writer := &failFirstAddDiskWriter{Fake: fixture.fake}
+
+	result, err := createTemplateWithWriter(t, fixture, writer, templateExtraDisksRequest())
+	if err != nil {
+		t.Fatalf("Create: %v", err)
+	}
+
+	if len(result.Warnings) != 1 || !strings.Contains(result.Warnings[0], "extra disk 2") {
+		t.Fatalf("warnings = %v, want one warning naming extra disk 2", result.Warnings)
+	}
+
+	calls := cluster.FakeCallsFor(result.VMID)
+	for _, call := range calls {
+		if call.Action == actionAddDisk || call.Action == actionStart {
+			t.Fatalf("call %q reached the cluster after the first add failed: %+v", call.Action, calls)
+		}
+	}
+
+	snap, err := fixture.fake.Snapshot(context.Background())
+	if err != nil {
+		t.Fatalf("Snapshot: %v", err)
+	}
+
+	for _, machine := range snap.VMs {
+		if machine.VMID == result.VMID {
+			if machine.Status != cluster.VMStopped {
+				t.Fatalf("clone status = %q, want stopped", machine.Status)
+			}
+
+			return
+		}
+	}
+
+	t.Fatalf("clone %d missing after partial disk failure", result.VMID)
+}
+
+// TestCreate_TemplateClone_ExtraDiskWarningCountsInheritedDisks - the warning
+// ordinal matches the wizard label: with three inherited disks, the first
+// extra is disk four, not disk two.
+//
+//nolint:paralleltest // serial: shared fake VM and database fixtures
+func TestCreate_TemplateClone_ExtraDiskWarningCountsInheritedDisks(t *testing.T) {
+	fixture := newCreateFixture(t)
+	writer := &failFirstAddDiskWriter{Fake: fixture.fake}
+	req := templateRequest(9000)
+	req.Disks = []vm.DiskRequest{{Bus: string(cluster.DiskBusSATA), Storage: testStorageLocal, SizeGB: 5}}
+
+	result, err := createTemplateWithWriterAndReader(t, fixture, writer, multiDiskTemplateClient{}, req)
+	if err != nil {
+		t.Fatalf("Create: %v", err)
+	}
+
+	if len(result.Warnings) != 1 || !strings.Contains(result.Warnings[0], "extra disk 4") {
+		t.Fatalf("warnings = %v, want one warning naming extra disk 4", result.Warnings)
+	}
+}
+
+// TestCreate_TemplateClone_ExtraDisksCountTowardDiskCap - a template at the
+// disk-count cap may still be cloned, but even one requested extra crosses it.
+//
+//nolint:paralleltest // serial: shared fake VM and database fixtures
+func TestCreate_TemplateClone_ExtraDisksCountTowardDiskCap(t *testing.T) {
+	tests := []struct {
+		name    string
+		extras  int
+		wantErr error
+	}{
+		{name: "template exactly at cap allowed", extras: 0},
+		{name: "one extra over cap refused", extras: 1, wantErr: policy.ErrGabaritExceeded},
+	}
+
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			fixture := newCreateFixture(t)
+
+			gabarit := policy.DefaultGabarit()
+			gabarit.MaxDisksPerVM = 3
+
+			if err := policy.New(fixture.store, nil).SetPolicy(context.Background(), testClusterName, gabarit, -1); err != nil {
+				t.Fatalf("SetPolicy: %v", err)
+			}
+
+			req := templateRequest(9000)
+			for range tt.extras {
+				req.Disks = append(req.Disks, vm.DiskRequest{Bus: string(cluster.DiskBusSATA), Storage: testStorageLocal, SizeGB: 5})
+			}
+
+			_, err := createWithTemplates(t, fixture, multiDiskTemplateClient{}, req)
+			if !errors.Is(err, tt.wantErr) {
+				t.Fatalf("err = %v, want %v", err, tt.wantErr)
+			}
+		})
+	}
+}
+
+// TestCreate_TemplateClone_TotalDiskGBIncludesInheritedDisks - the total-size
+// cap counts the template's secondary disks as well as the requested boot
+// enlargement and extras.
+//
+//nolint:paralleltest // serial: shared fake VM and database fixtures
+func TestCreate_TemplateClone_TotalDiskGBIncludesInheritedDisks(t *testing.T) {
+	fixture := newCreateFixture(t)
+
+	gabarit := policy.DefaultGabarit()
+	gabarit.MaxDiskPerVMGB = 30
+
+	if err := policy.New(fixture.store, nil).SetPolicy(context.Background(), testClusterName, gabarit, -1); err != nil {
+		t.Fatalf("SetPolicy: %v", err)
+	}
+
+	req := templateRequest(9000)
+	req.Disk.SizeGB = 20
+	req.Disks = []vm.DiskRequest{{Bus: string(cluster.DiskBusSATA), Storage: testStorageLocal, SizeGB: 5}}
+
+	_, err := createWithTemplates(t, fixture, multiDiskTemplateClient{}, req)
+	if !errors.Is(err, policy.ErrGabaritExceeded) {
+		t.Fatalf("err = %v, want ErrGabaritExceeded", err)
+	}
+}
+
+// unavailableTemplateReader simulates discovery being down while the stored
+// approval remains usable.
+type unavailableTemplateReader struct {
+	cluster.Fake
+}
+
+func (unavailableTemplateReader) TemplateByVMID(context.Context, int) (cluster.TemplateVM, error) {
+	return cluster.TemplateVM{}, cluster.ErrUnreachable
+}
+
+// TestCreate_TemplateClone_DiskCountStoredFallback - when live discovery is
+// unavailable, the approval row's disk_count still enforces maxDisksPerVM.
+//
+//nolint:paralleltest // serial: shared fake VM and database fixtures
+func TestCreate_TemplateClone_DiskCountStoredFallback(t *testing.T) {
+	fixture := newCreateFixture(t)
+
+	if err := fixture.store.UpdateTemplateDiskCount(context.Background(), testClusterName, 9000, 3); err != nil {
+		t.Fatalf("UpdateTemplateDiskCount: %v", err)
+	}
+
+	gabarit := policy.DefaultGabarit()
+	gabarit.MaxDisksPerVM = 2
+
+	if err := policy.New(fixture.store, nil).SetPolicy(context.Background(), testClusterName, gabarit, -1); err != nil {
+		t.Fatalf("SetPolicy: %v", err)
+	}
+
+	_, err := createWithTemplates(t, fixture, unavailableTemplateReader{}, templateRequest(9000))
+	if !errors.Is(err, policy.ErrGabaritExceeded) {
+		t.Fatalf("err = %v, want ErrGabaritExceeded", err)
+	}
+
+	if calls := cluster.FakeCalls(); len(calls) != 0 {
+		t.Fatalf("refused clone reached the cluster: %+v", calls)
+	}
+}

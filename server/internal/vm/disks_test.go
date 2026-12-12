@@ -30,7 +30,7 @@ func TestDiskOperations_GuardsAndWrites(t *testing.T) {
 				_, err := vm.AddDisk(context.Background(), deps, cluster.DiskBusSCSI, "local-lvm", 10)
 				return err
 			},
-			wantAction: "add_disk",
+			wantAction: actionAddDisk,
 			vmid:       101,
 			status:     cluster.VMStopped,
 			calls:      1,

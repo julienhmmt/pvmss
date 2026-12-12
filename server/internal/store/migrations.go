@@ -320,6 +320,7 @@ var Migrations = []Migration{
 	{Version: 3, DDL: schemaV3MaxDisksPerVM},
 	{Version: 4, DDL: schemaV4TemplateDescription},
 	{Version: 5, DDL: schemaV5DisabledUsers},
+	{Version: 6, DDL: schemaV6TemplateDiskCount},
 }
 
 // schemaV5DisabledUsers is the PVMSS-side block list: a row means the cluster
@@ -365,4 +366,11 @@ ALTER TABLE vm_limits ADD COLUMN max_disks_per_vm INTEGER NOT NULL DEFAULT 0;
 // row (override_discovery) shows this column.
 const schemaV4TemplateDescription = `
 ALTER TABLE catalog_templates ADD COLUMN description TEXT;
+`
+
+// schemaV6TemplateDiskCount stores how many disks a clone inherits. Existing
+// rows fall back to one: an approvable template always has its primary disk,
+// and one is safer than pretending the count is unknown.
+const schemaV6TemplateDiskCount = `
+ALTER TABLE catalog_templates ADD COLUMN disk_count INTEGER NOT NULL DEFAULT 1;
 `

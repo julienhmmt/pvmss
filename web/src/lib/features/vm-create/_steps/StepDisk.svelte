@@ -12,14 +12,15 @@
 
 	let { showErrors = false }: Props = $props();
 
-	// Disk step: the boot disk plus extra rows (detailed ISO creates). A
-	// Windows ISO pins every bus to SATA; a bus with no free slot (the
-	// catalog's busSlots minus the other rows on it) is disabled. Template
-	// clones keep the template's layout, so the step stays storage + size.
+	// Disk step: the boot disk plus extra rows. A Windows ISO pins every bus
+	// to SATA; a bus with no free slot (the catalog's busSlots minus the rows
+	// on it) is disabled. A template clone keeps its boot bus read-only because
+	// Proxmox clone cannot move the inherited disk to another bus.
 	const form = getVmCreateContext();
 	let storageTouched = $state(false);
 
 	const isISO = $derived(form.sourceType === 'iso');
+	const isTemplate = $derived(form.sourceType === 'template');
 	const windowsPin = $derived(isISO && form.isWindowsInstall());
 
 	const storagesOnNode = $derived(
@@ -46,11 +47,8 @@
 	// full copy - minutes and real space - is coming instead of a linked
 	// clone. A target storage differing from the template's disk storage
 	// forces a full copy.
-	const selectedTemplate = $derived(
-		form.sourceType === 'template'
-			? (form.catalog?.templates ?? []).find((tmpl) => tmpl.vmid === form.templateId)
-			: undefined
-	);
+	const selectedTemplate = $derived(isTemplate ? form.selectedTemplate() : undefined);
+	const templateBootBus = $derived(selectedTemplate?.diskBus || 'scsi');
 	const fullCloneHint = $derived(
 		selectedTemplate !== undefined && form.diskStorage !== '' && form.diskStorage !== selectedTemplate.diskStorage
 			? m['vms.create.fullCloneHintStorage']()
@@ -93,6 +91,33 @@
 		</FormField>
 	{/if}
 
+	{#if selectedTemplate !== undefined}
+		<section class="grid gap-3 rounded-lg border border-border bg-muted/40 p-4" data-testid="template-boot-disk" aria-label={m['vms.create.bootDisk']()}>
+			<div>
+				<h3 class="text-sm font-medium text-foreground">{m['vms.create.bootDisk']()}</h3>
+				<p class="mt-1 text-xs text-muted-foreground">{m['vms.create.diskBusTemplateHint']()}</p>
+			</div>
+			<dl class="grid gap-3 text-sm sm:grid-cols-4">
+				<div>
+					<dt class="text-xs text-muted-foreground">{m['vms.create.diskBus']()}</dt>
+					<dd class="mt-0.5 font-medium text-foreground" data-testid="template-boot-bus">{templateBootBus}</dd>
+				</div>
+				<div>
+					<dt class="text-xs text-muted-foreground">{m['vms.create.storage']()}</dt>
+					<dd class="mt-0.5 font-medium text-foreground">{selectedTemplate.diskStorage}</dd>
+				</div>
+				<div>
+					<dt class="text-xs text-muted-foreground">{m['vms.create.templateMinimumSize']()}</dt>
+					<dd class="mt-0.5 font-medium text-foreground">{selectedTemplate.diskSizeGB} GB</dd>
+				</div>
+				<div>
+					<dt class="text-xs text-muted-foreground">{m['vms.create.fieldLabel.diskCount']()}</dt>
+					<dd class="mt-0.5 font-medium text-foreground">{selectedTemplate.diskCount}</dd>
+				</div>
+			</dl>
+		</section>
+	{/if}
+
 	<FormField label={m['vms.create.storage']()} required error={storageError}>
 		{#snippet children({ id, describedBy, invalid })}
 			<Select
@@ -117,61 +142,59 @@
 		<p class="text-sm text-muted-foreground" data-testid="full-clone-hint">{fullCloneHint}</p>
 	{/if}
 
-	{#if isISO}
-		{#each form.extraDisks as extra, index (index)}
-			<div class="grid gap-4 rounded-lg border border-border p-4" data-testid="extra-disk-row">
-				<div class="flex items-center justify-between">
-					<span class="text-sm font-medium text-foreground">{m['vms.create.diskLabel']({ index: index + 2 })}</span>
-					<Button variant="outline" size="sm" class="text-destructive" onclick={() => form.removeDisk(index)}>
-						<svg viewBox="0 0 24 24" class="h-4 w-4" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
-							<path d="M3 6h18M8 6V4h8v2M19 6l-1 14H6L5 6" />
-						</svg>
-						{m['vms.create.removeNic']()}
-					</Button>
-				</div>
-
-				<FormField label={m['vms.create.diskBus']()}>
-					{#snippet children({ id, describedBy, invalid })}
-						{#if windowsPin}
-							<Select {id} {describedBy} {invalid} value="sata" disabled options={['sata']} />
-						{:else}
-							<Select {id} {describedBy} {invalid} bind:value={extra.bus} options={busOptions(index)} />
-						{/if}
-					{/snippet}
-				</FormField>
-
-				<FormField
-					label={m['vms.create.storage']()}
-					required
-					error={showErrors && extra.storage === '' ? m['vms.create.errorStorageRequired']() : null}
-				>
-					{#snippet children({ id, describedBy, invalid })}
-						<Select {id} {describedBy} {invalid} bind:value={extra.storage} placeholder={m['vms.create.chooseStorage']()} options={storageOptions} />
-					{/snippet}
-				</FormField>
-
-				<FormField label={m['vms.create.size']()} required error={showErrors ? extraSizeError(extra.sizeGB) : null}>
-					{#snippet children({ id, describedBy, invalid })}
-						<TextField {id} {describedBy} {invalid} type="number" min={1} max={maxDiskGB} bind:value={extra.sizeGB} required />
-					{/snippet}
-				</FormField>
+	{#each form.extraDisks as extra, index (index)}
+		<div class="grid gap-4 rounded-lg border border-border p-4" data-testid="extra-disk-row">
+			<div class="flex items-center justify-between">
+				<span class="text-sm font-medium text-foreground">{m['vms.create.diskLabel']({ index: form.inheritedDiskCount() + index + 1 })}</span>
+				<Button variant="outline" size="sm" class="text-destructive" onclick={() => form.removeDisk(index)}>
+					<svg viewBox="0 0 24 24" class="h-4 w-4" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+						<path d="M3 6h18M8 6V4h8v2M19 6l-1 14H6L5 6" />
+					</svg>
+					{m['vms.create.removeNic']()}
+				</Button>
 			</div>
-		{/each}
 
-		{#if form.extraDisks.length > 0}
-			<p class="text-sm text-muted-foreground" data-testid="disk-total">
-				{m['vms.create.diskTotal']({ count: form.extraDisks.length + 1, used: form.totalDiskGB(), max: maxDiskGB })}
-			</p>
-		{/if}
+			<FormField label={m['vms.create.diskBus']()}>
+				{#snippet children({ id, describedBy, invalid })}
+					{#if windowsPin}
+						<Select {id} {describedBy} {invalid} value="sata" disabled options={['sata']} />
+					{:else}
+						<Select {id} {describedBy} {invalid} bind:value={extra.bus} options={busOptions(index)} />
+					{/if}
+				{/snippet}
+			</FormField>
 
-		{#if form.canAddDisk()}
-			<Button variant="secondary" size="sm" class="justify-self-start" onclick={() => form.addDisk()}>
-				<svg viewBox="0 0 24 24" class="h-4 w-4" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
-					<line x1="12" y1="5" x2="12" y2="19" />
-					<line x1="5" y1="12" x2="19" y2="12" />
-				</svg>
-				{m['vms.create.addDisk']()}
-			</Button>
-		{/if}
+			<FormField
+				label={m['vms.create.storage']()}
+				required
+				error={showErrors && extra.storage === '' ? m['vms.create.errorStorageRequired']() : null}
+			>
+				{#snippet children({ id, describedBy, invalid })}
+					<Select {id} {describedBy} {invalid} bind:value={extra.storage} placeholder={m['vms.create.chooseStorage']()} options={storageOptions} />
+				{/snippet}
+			</FormField>
+
+			<FormField label={m['vms.create.size']()} required error={showErrors ? extraSizeError(extra.sizeGB) : null}>
+				{#snippet children({ id, describedBy, invalid })}
+					<TextField {id} {describedBy} {invalid} type="number" min={1} max={maxDiskGB} bind:value={extra.sizeGB} required />
+				{/snippet}
+			</FormField>
+		</div>
+	{/each}
+
+	{#if form.extraDisks.length > 0}
+		<p class="text-sm text-muted-foreground" data-testid="disk-total">
+			{m['vms.create.diskTotal']({ count: form.totalDiskCount(), used: form.totalDiskGB(), max: maxDiskGB })}
+		</p>
+	{/if}
+
+	{#if form.canAddDisk()}
+		<Button variant="secondary" size="sm" class="justify-self-start" onclick={() => form.addDisk()}>
+			<svg viewBox="0 0 24 24" class="h-4 w-4" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+				<line x1="12" y1="5" x2="12" y2="19" />
+				<line x1="5" y1="12" x2="19" y2="12" />
+			</svg>
+			{m['vms.create.addDisk']()}
+		</Button>
 	{/if}
 </div>

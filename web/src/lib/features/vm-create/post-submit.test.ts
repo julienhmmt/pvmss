@@ -5,6 +5,7 @@ import { TaskOutcomeLedger } from '#lib/features/tasks/task-outcome-ledger.svelt
 import { ToastRegion } from '#lib/shared/ui/toast.svelte.js';
 import type { VmCreateAccepted } from './create.svelte';
 import { isRecentlyDeletedVm, markVmDeleted } from '#lib/features/vms/recently-deleted.js';
+import { m } from '#lib/paraglide/messages.js';
 
 
 function accepted(): VmCreateAccepted {
@@ -34,6 +35,16 @@ describe('handleAccepted', () => {
 
 		expect(trackSpy).toHaveBeenCalledTimes(1);
 		expect(infoSpy).toHaveBeenCalled();
+	});
+
+	it('toasts post-clone warnings as warnings', async () => {
+		const d = deps();
+		const warningSpy = vi.spyOn(d.toast, 'warning');
+
+		await handleAccepted({ ...accepted(), warnings: ['extra disk 2 could not be added; the VM was left stopped'] }, d);
+
+		expect(warningSpy).toHaveBeenCalledWith(m['toast.vmCreateExtraDiskWarning']({ name: 'web-01', index: 2 }));
+		expect(d.toast.items.some((item) => item.variant === 'warning')).toBe(true);
 	});
 
 	it('un-hides a reused VMID that this tab just deleted', async () => {

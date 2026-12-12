@@ -215,6 +215,10 @@ func assertDiscoveredTemplateValues(t *testing.T, tmpl adminTemplateDTO) {
 		t.Errorf("template 9000 diskBus = %q, want %s (discovered value)", tmpl.DiskBus, cluster.DiskBusSCSI)
 	}
 
+	if tmpl.DiskCount != 1 {
+		t.Errorf("template 9000 diskCount = %d, want 1 (discovered value)", tmpl.DiskCount)
+	}
+
 	if !tmpl.Enabled {
 		t.Error("template 9000 enabled must come from the stored row (true)")
 	}

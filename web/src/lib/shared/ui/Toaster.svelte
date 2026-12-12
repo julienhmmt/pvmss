@@ -16,17 +16,20 @@
 	const variantStyles: Record<ToastVariant, string> = {
 		success: 'border-success-soft-border bg-success-soft text-success-soft-foreground',
 		error: 'border-destructive-soft-border bg-destructive-soft text-destructive-soft-foreground',
-		info: 'border-info-soft-border bg-info-soft text-info-soft-foreground'
+		info: 'border-info-soft-border bg-info-soft text-info-soft-foreground',
+		warning: 'border-warning-soft-border bg-warning-soft text-warning-soft-foreground'
 	};
 
 	const variantIcon: Record<ToastVariant, string> = {
 		success: '✓',
 		error: '✗',
-		info: 'i'
+		info: 'i',
+		warning: '!'
 	};
 
 	const variantRole: Record<ToastVariant, 'alert' | 'status'> = {
 		error: 'alert',
+		warning: 'alert',
 		success: 'status',
 		info: 'status'
 	};

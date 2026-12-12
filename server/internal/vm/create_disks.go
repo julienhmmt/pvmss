@@ -15,14 +15,33 @@ type diskPlan struct {
 	sizeGB  int
 }
 
+// checkProfileDiskLayout rejects client disk fields beside a profile: the
+// profile already resolves the whole layout, so merging would be ambiguous.
+func checkProfileDiskLayout(req CreateRequest) error {
+	if req.ProfileID == "" {
+		return nil
+	}
+
+	if len(req.Disks) > 0 {
+		return fmt.Errorf("%w: extra disks are not allowed with a profile", ErrInvalidRequest)
+	}
+
+	if req.TemplateID == 0 && req.Disk.Bus != "" {
+		return fmt.Errorf("%w: disk bus is not allowed with a profile", ErrInvalidRequest)
+	}
+
+	return nil
+}
+
 // resolveDiskLayout returns the boot disk bus and the extra disks of a create
-// request. A profile or a template already resolves the disk, so a request
-// bus or extra disks beside either is rejected rather than silently merged.
-// A Windows install moves every disk to SATA (installDiskBus).
-func resolveDiskLayout(req CreateRequest, bus string) (string, []diskPlan, error) {
-	resolved := req.ProfileID != "" || req.TemplateID != 0
-	if resolved && (req.Disk.Bus != "" || len(req.Disks) > 0) {
-		return "", nil, fmt.Errorf("%w: disk bus and extra disks are not allowed with a profile or template", ErrInvalidRequest)
+// request. A profile already resolves the whole disk layout, so request disks
+// beside it are rejected. A template clone accepts extras but its boot bus is
+// fixed by the template (createFromTemplate validates and fills it before
+// this function runs). A Windows install moves every disk to SATA
+// (installDiskBus).
+func resolveDiskLayout(req CreateRequest, bus string, inheritedCount int) (string, []diskPlan, error) {
+	if err := checkProfileDiskLayout(req); err != nil {
+		return "", nil, err
 	}
 
 	if req.Disk.Bus != "" {
@@ -34,7 +53,10 @@ func resolveDiskLayout(req CreateRequest, bus string) (string, []diskPlan, error
 	}
 
 	bus = installDiskBus(req, bus)
-	used := map[string]int{bus: 1}
+	// inheritedCount is conservative for a multi-disk template: the catalog
+	// stores the count but not the per-bus distribution, so every inherited
+	// disk is charged to the boot bus. Proxmox remains the final arbiter.
+	used := map[string]int{bus: max(inheritedCount, 1)}
 	extras := make([]diskPlan, 0, len(req.Disks))
 
 	for _, disk := range req.Disks {

@@ -248,22 +248,46 @@ type postCloneConfig struct {
 	HardwareOverride bool
 }
 
-// applyPostCloneConfig runs the post-clone configuration sequence (in the order ProxMate uses):
-// hardware overrides → disk resize → cloud-init
-// → start. Each step is best-effort: a failure is logged and recorded on
-// result.CloudInitPushError but does not abort the remaining steps - the clone
-// is already real and the VM exists.
+// applyPostCloneConfig runs hardware overrides, the boot resize, extra disk
+// writes, then the optional start. Hardware and resize failures stay
+// best-effort, but an extra disk failure is partial success: the clone is
+// kept, later disks and the start are skipped so the user can inspect it.
 func applyPostCloneConfig(ctx context.Context, cfg postCloneConfig, result *CreateResult) {
 	applyCloneHardware(ctx, cfg, result)
 	applyCloneDiskResize(ctx, cfg, result)
 
-	// 4. Start the VM if requested (after cloud-init attachment so the first boot sees the
-	// snippet).
+	if !applyCloneExtraDisks(ctx, cfg, result) {
+		return
+	}
+
 	if cfg.StartAfterCreate && cfg.Deps.Writer != nil {
 		if err := cfg.Deps.Writer.Action(ctx, cfg.Node, cfg.VMID, "start"); err != nil {
 			cfg.Deps.Log.ErrorContext(ctx, "post-clone start failed", "component", "vm", "cluster", cfg.ClusterName, "vmid", cfg.VMID, "error", err)
 		}
 	}
+}
+
+// applyCloneExtraDisks writes detailed-template extra disks after the clone
+// has materialized. The warning ordinal counts the disks inherited from the
+// template so it matches the disk labels in the wizard.
+func applyCloneExtraDisks(ctx context.Context, cfg postCloneConfig, result *CreateResult) bool {
+	if cfg.Deps.Writer == nil || len(cfg.Plan.extraDisks) == 0 {
+		return true
+	}
+
+	inheritedDisks := max(cfg.Template.DiskCount, 1)
+	for index, extra := range cfg.Plan.extraDisks {
+		if _, err := cfg.Deps.Writer.AddDisk(ctx, cfg.Node, cfg.VMID, extra.bus, extra.storage, extra.sizeGB); err != nil {
+			warning := fmt.Sprintf("extra disk %d could not be added; the VM was left stopped", inheritedDisks+index+1)
+			result.Warnings = append(result.Warnings, warning)
+
+			cfg.Deps.Log.WarnContext(ctx, "post-clone extra disk add failed", "component", "vm", "cluster", cfg.ClusterName, "vmid", cfg.VMID, "bus", extra.bus, "storage", extra.storage, "sizeGb", extra.sizeGB, "error", err)
+
+			return false
+		}
+	}
+
+	return true
 }
 
 // applyCloneHardware applies hardware overrides when the caller explicitly

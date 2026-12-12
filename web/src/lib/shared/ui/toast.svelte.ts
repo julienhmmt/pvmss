@@ -3,9 +3,10 @@ import { SvelteMap } from 'svelte/reactivity';
 
 /**
  * ToastVariant maps to the Layer B soft-surface tokens. `error` uses the
- * destructive ramp, `success` the success ramp, `info` the info ramp.
+ * destructive ramp, `success` the success ramp, `info` the info ramp,
+ * `warning` the warning ramp.
  */
-export type ToastVariant = 'success' | 'error' | 'info';
+export type ToastVariant = 'success' | 'error' | 'info' | 'warning';
 
 export interface ToastEntry {
 	/** Stable id so Svelte can keyed-each and animations can run on exit. */
@@ -75,7 +76,7 @@ export class ToastRegion {
 		if (entry && !this.#timers.has(id)) this.#schedule(entry);
 	}
 
-	/** Convenience wrappers for the three variants. */
+	/** Convenience wrappers for the variants. */
 	success(message: string, duration?: number): number {
 		return this.push({ variant: 'success', message, ...(duration !== undefined ? { duration } : {}) });
 	}
@@ -84,6 +85,9 @@ export class ToastRegion {
 	}
 	info(message: string, duration?: number): number {
 		return this.push({ variant: 'info', message, ...(duration !== undefined ? { duration } : {}) });
+	}
+	warning(message: string, duration?: number): number {
+		return this.push({ variant: 'warning', message, ...(duration !== undefined ? { duration } : {}) });
 	}
 
 	/** Removes a toast by id, clearing its auto-dismiss timer. */

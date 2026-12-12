@@ -262,6 +262,8 @@ func catalogTemplateView(tmpl catalog.Template) catalogTemplateDTO {
 		Name:        tmpl.Name,
 		DiskSizeGB:  tmpl.DiskSizeGB,
 		DiskStorage: tmpl.DiskStorage,
+		DiskBus:     tmpl.DiskBus,
+		DiskCount:   tmpl.DiskCount,
 	}
 }
 

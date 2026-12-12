@@ -122,11 +122,12 @@ func (h *VMCreate) SetTrustedProxyHops(n int) {
 }
 
 type createResultDTO struct {
-	Cluster string `json:"cluster"`
-	VMID    int    `json:"vmid"`
-	Name    string `json:"name"`
-	Node    string `json:"node"`
-	UPID    string `json:"upid"`
+	Cluster  string   `json:"cluster"`
+	VMID     int      `json:"vmid"`
+	Name     string   `json:"name"`
+	Node     string   `json:"node"`
+	UPID     string   `json:"upid"`
+	Warnings []string `json:"warnings,omitempty"`
 }
 
 type catalogStorageDTO struct {
@@ -176,6 +177,8 @@ type catalogTemplateDTO struct {
 	CloudInitCapable bool   `json:"cloudInitCapable"`
 	DiskSizeGB       int    `json:"diskSizeGB"`
 	DiskStorage      string `json:"diskStorage"`
+	DiskBus          string `json:"diskBus"`
+	DiskCount        int    `json:"diskCount"`
 }
 
 type catalogTagDTO struct {
@@ -302,10 +305,11 @@ func (h *VMCreate) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	h.bindLeaseAfterCreate(r.Context(), target, result)
 
 	h.writeCreateJSON(w, http.StatusAccepted, createResultDTO{
-		Cluster: result.Cluster,
-		VMID:    result.VMID,
-		Name:    result.Name,
-		Node:    result.Node,
-		UPID:    result.UPID,
+		Cluster:  result.Cluster,
+		VMID:     result.VMID,
+		Name:     result.Name,
+		Node:     result.Node,
+		UPID:     result.UPID,
+		Warnings: result.Warnings,
 	})
 }

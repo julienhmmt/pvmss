@@ -12,6 +12,23 @@ import (
 	"strings"
 )
 
+// inheritedDiskLayout is the disk footprint a clone brings before the
+// request's boot resize and extras. count includes the template's primary
+// disk; additionalGB is the size of its other disks only, because the boot
+// disk size is already represented by the request's diskGB.
+type inheritedDiskLayout struct {
+	count        int
+	additionalGB int
+}
+
+func (layout inheritedDiskLayout) countOrFallback() int {
+	if layout.count < 1 {
+		return 1
+	}
+
+	return layout.count
+}
+
 // createPlan holds the resolved and validated values for a VM creation request.
 type createPlan struct {
 	node             string
@@ -96,7 +113,7 @@ func installNICModel(req CreateRequest) string {
 // planCreate runs the pre-allocation validation that follows the quota and
 // name reservation (reserveCreate): catalog, hardware ranges, gabarit,
 // resource resolution, node capacity, and live disk-space check.
-func planCreate(ctx context.Context, policyService *policy.Policy, deps CreateDeps, clusterName string, req CreateRequest) (createPlan, error) {
+func planCreate(ctx context.Context, policyService *policy.Policy, deps CreateDeps, clusterName string, req CreateRequest, inherited inheritedDiskLayout) (createPlan, error) {
 	// TPM 2.0 requires UEFI - reject the impossible
 	// combination early, before any VMID or catalog work.
 	if err := checkUEFICompat(req); err != nil {
@@ -121,12 +138,12 @@ func planCreate(ctx context.Context, policyService *policy.Policy, deps CreateDe
 		return createPlan{}, err
 	}
 
-	bus, extras, err := resolveDiskLayout(req, bus)
+	bus, extras, err := resolveDiskLayout(req, bus, inherited.countOrFallback())
 	if err != nil {
 		return createPlan{}, err
 	}
 
-	totalGB := totalDiskSize(diskGB, extras)
+	totalGB := totalDiskSize(diskGB, extras) + inherited.additionalGB
 
 	// Fetch node capacities for placement scoring and storage
 	// free space from the projection for best-storage selection, then resolve
@@ -140,12 +157,13 @@ func planCreate(ctx context.Context, policyService *policy.Policy, deps CreateDe
 		return createPlan{}, err
 	}
 
-	// Template disks are counted in checkInheritedTemplate; a template
-	// request carries no extras, so its own count here is its boot disk.
+	// A template clone inherits every template disk before the extras are
+	// written, so the count and size ceilings compare against that complete
+	// footprint rather than the boot disk alone.
 	if err := checkGabaritAndCapacity(ctx, policyService, gabaritRequest{
 		clusterName: clusterName, node: node,
 		sockets: sockets, cpuCores: cpuCores, memoryMB: memoryMB, diskGB: totalGB,
-		diskCount: 1 + len(extras), nicCount: len(nics),
+		diskCount: inherited.countOrFallback() + len(extras), nicCount: len(nics),
 	}); err != nil {
 		return createPlan{}, err
 	}

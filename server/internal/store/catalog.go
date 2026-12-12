@@ -58,6 +58,7 @@ type CatalogTemplate struct {
 	DiskStorage string
 	DiskSizeGB  int
 	DiskBus     string
+	DiskCount   int
 }
 
 // queryCatalog runs a parameterised catalog query and collects the rows into a
@@ -154,15 +155,17 @@ func (s *Store) CatalogProfiles(ctx context.Context, cluster string) ([]CatalogP
 // admin curates which templates discovered via template=1 are offered.
 func (s *Store) CatalogTemplates(ctx context.Context, cluster string) ([]CatalogTemplate, error) {
 	return queryCatalog(ctx, s.db, "catalog templates",
-		`SELECT cluster, node, vmid, name, disk_storage, disk_size_gb, disk_bus
+		`SELECT cluster, node, vmid, name, disk_storage, disk_size_gb, disk_bus, disk_count
 		 FROM catalog_templates WHERE cluster = ? AND enabled = 1 ORDER BY vmid`,
 		[]any{cluster},
 		func(rows *sql.Rows) (CatalogTemplate, error) {
 			var t CatalogTemplate
 
-			if err := rows.Scan(&t.Cluster, &t.Node, &t.VMID, &t.Name, &t.DiskStorage, &t.DiskSizeGB, &t.DiskBus); err != nil {
+			if err := rows.Scan(&t.Cluster, &t.Node, &t.VMID, &t.Name, &t.DiskStorage, &t.DiskSizeGB, &t.DiskBus, &t.DiskCount); err != nil {
 				return t, err
 			}
+
+			t.DiskCount = templateDiskCountOrFallback(t.DiskCount)
 
 			return t, nil
 		},

@@ -716,6 +716,7 @@ func TestInsertTemplate_AndList(t *testing.T) {
 		DiskStorage:       catalogTestStorageName,
 		DiskSizeGB:        8,
 		DiskBus:           catalogTestStorageBus,
+		DiskCount:         3,
 		OverrideDiscovery: true,
 	}
 	if err := st.InsertTemplate(ctx, catalogTestCluster, 9001, values, true); err != nil {
@@ -740,8 +741,8 @@ func TestInsertTemplate_AndList(t *testing.T) {
 		t.Errorf("flags = override:%v enabled:%v, want all true", tmpl.OverrideDiscovery, tmpl.Enabled)
 	}
 
-	if tmpl.DiskStorage != catalogTestStorageName || tmpl.DiskSizeGB != 8 || tmpl.DiskBus != catalogTestStorageBus {
-		t.Errorf("disk = (%q, %d, %q)", tmpl.DiskStorage, tmpl.DiskSizeGB, tmpl.DiskBus)
+	if tmpl.DiskStorage != catalogTestStorageName || tmpl.DiskSizeGB != 8 || tmpl.DiskBus != catalogTestStorageBus || tmpl.DiskCount != 3 {
+		t.Errorf("disk = (%q, %d, %q, count %d)", tmpl.DiskStorage, tmpl.DiskSizeGB, tmpl.DiskBus, tmpl.DiskCount)
 	}
 }
 
@@ -932,6 +933,10 @@ func TestCatalogEnabledFilters_ProfilesAndTemplates(t *testing.T) {
 	templates, err := st.CatalogTemplates(ctx, catalogTestCluster)
 	if err != nil || len(templates) != 1 || templates[0].Name != "debian-13" {
 		t.Fatalf("CatalogTemplates = %+v, %v", templates, err)
+	}
+
+	if templates[0].DiskCount != 1 {
+		t.Errorf("CatalogTemplates disk count = %d, want the one-disk fallback", templates[0].DiskCount)
 	}
 }
 

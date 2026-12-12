@@ -15,13 +15,21 @@ export interface PostSubmitDeps {
 	outcomeLedger: TaskOutcomeLedger;
 }
 
+/** Translates the one structured post-clone warning the server emits today.
+ *  The fallback stays generic rather than echoing raw English server text. */
+function createWarningMessage(warning: string, name: string): string {
+	const match = warning.match(/^extra disk (\d+) could not be added; the VM was left stopped$/);
+	if (match !== null) return m['toast.vmCreateExtraDiskWarning']({ name, index: Number(match[1] ?? '0') });
+	return m['toast.vmCreatePartialWarning']({ name });
+}
+
 /**
  * Shared post-submit handling for both creation wizards (SimpleWizard and
  * DetailedWizard → StepReview). Called after `form.submit()` returns a
  * non-null `VmCreateAccepted`.
  *
  * - Registers the task with the tray (polling → terminal toast).
- * - Surfaces the queued toast.
+ * - Surfaces the queued toast and any post-clone warnings.
  * - Navigates back to the machine list.
  *
  * Extracting this prevents the two wizards from drifting - a previous
@@ -39,5 +47,8 @@ export async function handleAccepted(accepted: VmCreateAccepted, deps: PostSubmi
 		...(accepted.expectedStatus !== undefined && { expectedStatus: accepted.expectedStatus })
 	});
 	deps.toast.info(m['toast.vmCreateQueued']({ name: accepted.name }));
+	for (const warning of accepted.warnings ?? []) {
+		deps.toast.warning(createWarningMessage(warning, accepted.name));
+	}
 	await goto(resolve('/vms'));
 }

@@ -42,7 +42,7 @@ function baseCatalog(): VmCreateCatalog {
 		bridges: [{ name: 'vmbr0', node: 'pve-node-01' }],
 		isos: [],
 		profiles: [{ id: 'small', label: 'Small', sockets: 1, cpuCores: 2, memoryMB: 2048, diskGB: 20, bus: 'scsi' }],
-		templates: [{ vmid: 9000, node: 'pve-node-01', name: 'debian-12-tpl', diskSizeGB: 8, diskStorage: 'local-lvm' }],
+		templates: [{ vmid: 9000, node: 'pve-node-01', name: 'debian-12-tpl', diskSizeGB: 8, diskStorage: 'local-lvm', diskBus: 'scsi', diskCount: 1 }],
 		tags: []
 	};
 }

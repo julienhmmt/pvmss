@@ -81,9 +81,14 @@
 				const minDiskGB = Math.max(1, form.templateMinDiskGB);
 				if (!Number.isInteger(form.diskSizeGB) || form.diskSizeGB < minDiskGB || form.diskSizeGB > maxDiskGB) return false;
 				const maxDisks = cat.gabarit?.maxDisksPerVM ?? 0;
-				if (maxDisks !== 0 && form.extraDisks.length + 1 > maxDisks) return false;
+				if (maxDisks !== 0 && form.totalDiskCount() > maxDisks) return false;
 				const extrasValid = form.extraDisks.every(
-					(extra) => extra.bus !== '' && extra.storage !== '' && Number.isInteger(extra.sizeGB) && extra.sizeGB >= 1
+					(extra, index) =>
+						extra.bus !== '' &&
+						extra.storage !== '' &&
+						Number.isInteger(extra.sizeGB) &&
+						extra.sizeGB >= 1 &&
+						form.slotsRemaining(form.effectiveDiskBus(extra.bus), index) > 0
 				);
 				return extrasValid && form.totalDiskGB() <= maxDiskGB;
 			}

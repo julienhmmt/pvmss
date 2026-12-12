@@ -62,6 +62,7 @@ type CatalogTemplateEnabled struct {
 	DiskStorage string
 	DiskSizeGB  int
 	DiskBus     string
+	DiskCount   int
 	Enabled     bool
 	// OverrideDiscovery is true when an admin pinned the editable fields;
 	// the catalog admin list then skips the discovery-wins write-back for
@@ -260,17 +261,18 @@ func (s *Store) SetProfileEnabled(ctx context.Context, cluster, id string, enabl
 // disabled) with their enabled state, ordered by vmid.
 func (s *Store) CatalogTemplatesEnabled(ctx context.Context, cluster string) ([]CatalogTemplateEnabled, error) {
 	return queryCatalog(ctx, s.db, "catalog templates enabled",
-		`SELECT vmid, node, name, disk_storage, disk_size_gb, disk_bus, enabled, override_discovery, COALESCE(description, '')
+		`SELECT vmid, node, name, disk_storage, disk_size_gb, disk_bus, disk_count, enabled, override_discovery, COALESCE(description, '')
 		 FROM catalog_templates WHERE cluster = ? ORDER BY vmid`,
 		[]any{cluster},
 		func(rows *sql.Rows) (CatalogTemplateEnabled, error) {
 			var t CatalogTemplateEnabled
 
 			var override int
-			if err := rows.Scan(&t.VMID, &t.Node, &t.Name, &t.DiskStorage, &t.DiskSizeGB, &t.DiskBus, &t.Enabled, &override, &t.Description); err != nil {
+			if err := rows.Scan(&t.VMID, &t.Node, &t.Name, &t.DiskStorage, &t.DiskSizeGB, &t.DiskBus, &t.DiskCount, &t.Enabled, &override, &t.Description); err != nil {
 				return t, err
 			}
 
+			t.DiskCount = templateDiskCountOrFallback(t.DiskCount)
 			t.OverrideDiscovery = override == 1
 
 			return t, nil
@@ -286,31 +288,53 @@ type TemplateValues struct {
 	DiskStorage       string
 	DiskSizeGB        int
 	DiskBus           string
+	DiskCount         int
 	OverrideDiscovery bool
 	// Description is stored as NULL when empty (no pin).
 	Description string
+}
+
+// templateDiskCountOrFallback normalizes an unknown count to one. A template
+// without even its primary disk cannot be cloned meaningfully, so one is the
+// safe fallback used by legacy rows and sparse test fixtures.
+func templateDiskCountOrFallback(count int) int {
+	if count < 1 {
+		return 1
+	}
+
+	return count
 }
 
 // InsertTemplate inserts a new template row with the given enabled state.
 // Returns ErrDuplicate if the vmid already exists for the cluster.
 func (s *Store) InsertTemplate(ctx context.Context, cluster string, vmid int, values TemplateValues, enabled bool) error {
 	return execInsertOne(ctx, s.db,
-		`INSERT INTO catalog_templates (cluster, node, vmid, name, disk_storage, disk_size_gb, disk_bus, enabled, override_discovery)
-		 VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)
+		`INSERT INTO catalog_templates (cluster, node, vmid, name, disk_storage, disk_size_gb, disk_bus, disk_count, enabled, override_discovery)
+		 VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
 		 ON CONFLICT(cluster, vmid) DO NOTHING`,
-		[]any{cluster, values.Node, vmid, values.Name, values.DiskStorage, values.DiskSizeGB, values.DiskBus, enabled, values.OverrideDiscovery},
+		[]any{cluster, values.Node, vmid, values.Name, values.DiskStorage, values.DiskSizeGB, values.DiskBus, templateDiskCountOrFallback(values.DiskCount), enabled, values.OverrideDiscovery},
 	)
 }
 
-// UpdateTemplate updates an existing template's values, including the
-// override_discovery flag. Returns sql.ErrNoRows if the template does not
-// exist. Setting OverrideDiscovery=true pins the row so the
-// catalog admin list stops overwriting these fields with discovery values.
+// UpdateTemplate updates an existing template's admin-editable values,
+// including the override_discovery flag. Returns sql.ErrNoRows if the
+// template does not exist. DiskCount is deliberately not editable here:
+// discovery reconciliation owns it through UpdateTemplateDiskCount.
 func (s *Store) UpdateTemplate(ctx context.Context, cluster string, vmid int, values TemplateValues) error {
 	return execUpdateOne(ctx, s.db,
 		`UPDATE catalog_templates SET node = ?, name = ?, disk_storage = ?, disk_size_gb = ?, disk_bus = ?, override_discovery = ?, description = NULLIF(?, '')
 		 WHERE cluster = ? AND vmid = ?`,
 		[]any{values.Node, values.Name, values.DiskStorage, values.DiskSizeGB, values.DiskBus, values.OverrideDiscovery, values.Description, cluster, vmid},
+	)
+}
+
+// UpdateTemplateDiskCount reconciles the discovered inherited-disk count.
+// Unlike the editable fields, this count is refreshed even when the admin
+// pinned the row: no admin input owns it, so a pin must not freeze it.
+func (s *Store) UpdateTemplateDiskCount(ctx context.Context, cluster string, vmid, diskCount int) error {
+	return execUpdateOne(ctx, s.db,
+		`UPDATE catalog_templates SET disk_count = ? WHERE cluster = ? AND vmid = ?`,
+		[]any{templateDiskCountOrFallback(diskCount), cluster, vmid},
 	)
 }
 

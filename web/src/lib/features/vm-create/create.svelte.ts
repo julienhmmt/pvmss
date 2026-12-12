@@ -48,6 +48,10 @@ export interface CatalogTemplate {
 	name: string;
 	diskSizeGB: number;
 	diskStorage: string;
+	/** Boot disk bus inherited by every clone (Proxmox clone cannot move it). */
+	diskBus: string;
+	/** Total disks the clone inherits, boot disk included. */
+	diskCount: number;
 }
 
 export interface CatalogTag {
@@ -151,8 +155,8 @@ export interface DiskRow {
 }
 
 /** One disk of the creation request: `disk` is the boot disk, `disks`
- *  the extras (ISO creates only - the server rejects them beside a
- *  profile or template). */
+ *  the extras. The server rejects extras beside a profile; template clones
+ *  write them after the clone because the clone call cannot carry them. */
 export interface DiskRequest {
 	bus?: string;
 	storage?: string;
@@ -189,6 +193,8 @@ export interface VmCreateAccepted {
 	name: string;
 	node: string;
 	upid: string;
+	/** Partial post-clone configuration failures (the VM still exists). */
+	warnings?: string[];
 	expectedStatus?: 'running' | 'stopped';
 }
 
@@ -424,8 +430,8 @@ export class VmCreateStore {
 	diskStorage = $state('');
 	/** Boot disk bus (detailed ISO creates). 'scsi' is the server default. */
 	diskBus = $state<DiskBus>('scsi');
-	/** Extra disks after the boot disk (detailed ISO creates only - the
-	 *  server rejects them beside a profile or template). */
+	/** Extra disks after the boot disk (detailed creates). Template clones
+	 *  write them after the clone; profiles still resolve the whole layout. */
 	extraDisks = $state<DiskRow[]>([]);
 	/** Multi-NIC rows (US2/D3a). Simple mode uses nics[0] only; detailed
 	 *  mode allows add/remove up to gabarit.maxNetworkCards. */
@@ -603,10 +609,47 @@ export class VmCreateStore {
 		return this.isWindowsInstall() ? 'sata' : bus;
 	}
 
+	/** The selected template, when the detailed or simple source is a clone. */
+	selectedTemplate(): CatalogTemplate | undefined {
+		return this.templateId !== 0 ? this.catalog?.templates.find((tmpl) => tmpl.vmid === this.templateId) : undefined;
+	}
+
+	/** Whether the current mode is cloning a template. */
+	isTemplateSource(): boolean {
+		return this.mode === 'simple' ? this.simpleSource === 'template' : this.sourceType === 'template';
+	}
+
+	/** The boot disk bus the clone really inherits. */
+	bootDiskBus(): string {
+		const template = this.isTemplateSource() ? this.selectedTemplate() : undefined;
+		return template?.diskBus || this.effectiveDiskBus(this.diskBus);
+	}
+
+	/** Disks a clone inherits before the wizard adds anything. */
+	inheritedDiskCount(): number {
+		if (!this.isTemplateSource()) return 1;
+		return Math.max(1, this.selectedTemplate()?.diskCount ?? 1);
+	}
+
+	/** Total disks after the requested extras are written. */
+	totalDiskCount(): number {
+		return this.inheritedDiskCount() + this.extraDisks.length;
+	}
+
 	/** Disk rows on a bus besides the row being edited (rowIndex -1 is the
-	 *  boot disk, otherwise an index into extraDisks). */
+	 *  boot disk, otherwise an index into extraDisks). A template's secondary
+	 *  disks are counted on the boot bus because the catalog exposes their
+	 *  count, not their distribution: conservative, and the server re-checks
+	 *  the real slots after the clone. */
 	disksOnBus(bus: string, rowIndex: number): number {
-		let used = rowIndex !== -1 && this.effectiveDiskBus(this.diskBus) === bus ? 1 : 0;
+		let used = 0;
+		if (this.isTemplateSource()) {
+			if (this.bootDiskBus() === bus) {
+				used = rowIndex === -1 ? this.inheritedDiskCount() - 1 : this.inheritedDiskCount();
+			}
+		} else if (rowIndex !== -1 && this.bootDiskBus() === bus) {
+			used = 1;
+		}
 		this.extraDisks.forEach((extra, index) => {
 			if (index !== rowIndex && this.effectiveDiskBus(extra.bus) === bus) used++;
 		});
@@ -625,11 +668,11 @@ export class VmCreateStore {
 	 *  with a free slot left on some bus. */
 	canAddDisk(): boolean {
 		const cap = this.catalog?.gabarit?.maxDisksPerVM ?? 0;
-		if (cap !== 0 && this.extraDisks.length + 1 >= cap) return false;
+		if (cap !== 0 && this.totalDiskCount() >= cap) return false;
 		return DISK_BUSES.some((bus) => this.slotsRemaining(bus, -2) > 0);
 	}
 
-	/** Adds an extra disk row (detailed ISO creates). */
+	/** Adds an extra disk row in detailed mode. */
 	addDisk(): void {
 		if (!this.canAddDisk()) return;
 		this.extraDisks.push({ bus: 'scsi', storage: '', sizeGB: 20 });
@@ -760,16 +803,17 @@ export class VmCreateStore {
 		request.network = this.nics.map((nic) => ({ bridge: nic.bridge, model: nic.model }));
 
 		if (this.sourceType === 'iso') {
-			// Bus and extras are ISO-only: a clone keeps the template's disk
-			// layout and the server rejects both fields beside a templateId.
+			// Only an ISO boot disk may choose its bus. A clone inherits the
+			// template's bus server-side, so sending it here would only add a
+			// stale-client mismatch failure mode.
 			request.disk.bus = this.effectiveDiskBus(this.diskBus);
-			if (this.extraDisks.length > 0) {
-				request.disks = this.extraDisks.map((extra) => ({
-					bus: this.effectiveDiskBus(extra.bus),
-					storage: extra.storage,
-					sizeGB: extra.sizeGB
-				}));
-			}
+		}
+		if (this.extraDisks.length > 0) {
+			request.disks = this.extraDisks.map((extra) => ({
+				bus: this.effectiveDiskBus(extra.bus),
+				storage: extra.storage,
+				sizeGB: extra.sizeGB
+			}));
 		}
 
 		if (this.sourceType === 'template' && this.templateId !== 0) {
@@ -809,7 +853,8 @@ export class VmCreateStore {
 		try {
 			const request: VMCreateRequest = this.buildRequest();
 			const accepted: VmCreateAccepted = await post<VmCreateAccepted>('/api/v1/vms', request);
-			return { ...accepted, expectedStatus: request.startAfterCreate ? 'running' : 'stopped' };
+			const stoppedByWarning = (accepted.warnings?.length ?? 0) > 0;
+			return { ...accepted, expectedStatus: stoppedByWarning || !request.startAfterCreate ? 'stopped' : 'running' };
 		} catch (error: unknown) {
 			this.submitError = translateSubmitError(error, this.mode);
 			return null;

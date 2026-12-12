@@ -64,6 +64,7 @@ type Template struct {
 	DiskStorage string
 	DiskSizeGB  int
 	DiskBus     string
+	DiskCount   int
 }
 
 // Resources is the approved-resource catalog for one cluster.
@@ -237,6 +238,7 @@ func Templates(ctx context.Context, st *store.Store, cluster string) ([]Template
 			DiskStorage: row.DiskStorage,
 			DiskSizeGB:  row.DiskSizeGB,
 			DiskBus:     row.DiskBus,
+			DiskCount:   row.DiskCount,
 		})
 	}
 

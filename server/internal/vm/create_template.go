@@ -39,6 +39,10 @@ func createFromTemplate(ctx context.Context, policyService *policy.Policy, deps 
 		req.Disk.SizeGB = tmpl.DiskSizeGB
 	}
 
+	if err := resolveTemplateBootBus(&req, tmpl); err != nil {
+		return CreateResult{}, err
+	}
+
 	// Simple-mode template requests omit cpuCores/memoryMB - the clone
 	// inherits the template's hardware. Default the zeros to the minimums
 	// so checkTechnicalRange passes, and track that no override was
@@ -46,7 +50,7 @@ func createFromTemplate(ctx context.Context, policyService *policy.Policy, deps 
 	// otherwise shrink the clone to 1 vCPU / 128 MB).
 	hardwareOverride := defaultTemplateHardware(&req)
 
-	plan, err := planCreate(ctx, policyService, deps, clusterName, req)
+	plan, err := planCreate(ctx, policyService, deps, clusterName, req, templateInheritedDiskLayout(tmpl, live))
 	if err != nil {
 		return CreateResult{}, err
 	}
@@ -150,8 +154,56 @@ func refreshTemplateFromDiscovery(ctx context.Context, deps CreateDeps, clusterN
 		tmpl.DiskSizeGB = live.DiskSizeGB
 		tmpl.DiskBus = live.DiskBus
 
+		if live.DiskCount > 0 {
+			tmpl.DiskCount = live.DiskCount
+		}
+
 		return tmpl, live, nil
 	}
+}
+
+// resolveTemplateBootBus pins the request's boot bus to the template's.
+// Proxmox clone has no bus parameter, so accepting a different value would
+// falsely imply the server could honor it. The matching value is filled in so
+// bus-slot validation counts the boot disk on the right bus.
+func resolveTemplateBootBus(req *CreateRequest, tmpl catalog.Template) error {
+	bus := tmpl.DiskBus
+	if bus == "" {
+		bus = defaultDiskBus
+	}
+
+	if req.Disk.Bus != "" && req.Disk.Bus != bus {
+		return fmt.Errorf("%w: template boot disk bus is %q, not %q", ErrInvalidRequest, bus, req.Disk.Bus)
+	}
+
+	req.Disk.Bus = bus
+
+	return nil
+}
+
+// templateInheritedDiskLayout converts the best available template facts into
+// the disk footprint planCreate must add to the requested extras. Live
+// discovery is authoritative; the approval row's disk_count is the fallback.
+func templateInheritedDiskLayout(tmpl catalog.Template, live cluster.TemplateVM) inheritedDiskLayout {
+	count := tmpl.DiskCount
+	if templateLiveKnown(live) && live.DiskCount > 0 {
+		count = live.DiskCount
+	}
+
+	layout := inheritedDiskLayout{count: count}
+	if !templateLiveKnown(live) {
+		// shortcut: catalog_templates stores no total bytes, so a discovery-down
+		// size check sees only the primary disk; add disk_total_gb if that
+		// fallback must become exact.
+		return layout
+	}
+
+	totalGB := int((live.DiskTotal + bytesPerGB - 1) / bytesPerGB)
+	if totalGB > tmpl.DiskSizeGB {
+		layout.additionalGB = totalGB - tmpl.DiskSizeGB
+	}
+
+	return layout
 }
 
 // checkInheritedTemplate runs the template gates when discovery returned the
@@ -160,9 +212,6 @@ func refreshTemplateFromDiscovery(ctx context.Context, deps CreateDeps, clusterN
 // node-capacity gates apply only when the clone inherits the template's
 // hardware (no override); an overridden request is checked by planCreate.
 func checkInheritedTemplate(ctx context.Context, policyService *policy.Policy, clusterName string, hardwareOverride bool, live cluster.TemplateVM) error {
-	// shortcut: with discovery down the template's disk count is unknown, so
-	// maxDisksPerVM is not enforced here; upgrade with the stored
-	// catalog_templates.disk_count fallback (ticket 06).
 	if !templateLiveKnown(live) {
 		return nil
 	}
@@ -183,13 +232,6 @@ func checkInheritedTemplate(ctx context.Context, policyService *policy.Policy, c
 
 	if err := checkCloneVLAN(gabarit.IsolationVLANTag, source); err != nil {
 		return err
-	}
-
-	// The clone always inherits every template disk - a hardware override
-	// changes CPU/RAM/NICs, never the disks - so the count cap applies whether
-	// or not the rest of the gabarit is checked here or by planCreate.
-	if gabarit.MaxDisksPerVM != 0 && live.DiskCount > gabarit.MaxDisksPerVM {
-		return &policy.GabaritExceededError{Field: "diskCount", Requested: live.DiskCount, Maximum: gabarit.MaxDisksPerVM}
 	}
 
 	if hardwareOverride {

@@ -42,7 +42,7 @@ describe('StepBase source selector', () => {
 	it('offers both sources when at least one template is approved', () => {
 		storeInstance = new VmCreateStore();
 		storeInstance.catalog = catalogWith([
-			{ vmid: 9000, node: 'pve-node-02', name: 'debian-12-cloud', diskSizeGB: 8, diskStorage: 'local-lvm' }
+			{ vmid: 9000, node: 'pve-node-02', name: 'debian-12-cloud', diskSizeGB: 8, diskStorage: 'local-lvm', diskBus: 'scsi', diskCount: 1 }
 		]);
 		mount(StepBase, { target: document.body });
 		expect(sourceOptions()).toEqual(['iso', 'template']);
@@ -60,7 +60,7 @@ describe('StepBase source selector', () => {
 	it('hides the no-template hint once a template is approved', () => {
 		storeInstance = new VmCreateStore();
 		storeInstance.catalog = catalogWith([
-			{ vmid: 9000, node: 'pve-node-02', name: 'debian-12-cloud', diskSizeGB: 8, diskStorage: 'local-lvm' }
+			{ vmid: 9000, node: 'pve-node-02', name: 'debian-12-cloud', diskSizeGB: 8, diskStorage: 'local-lvm', diskBus: 'scsi', diskCount: 1 }
 		]);
 		mount(StepBase, { target: document.body });
 		expect(document.querySelector('[data-testid="no-templates-hint"]')).toBeNull();
@@ -87,7 +87,7 @@ describe('StepBase template disk minimum (issue 04)', () => {
 
 	it('raises the disk size to the template minimum on selection', () => {
 		const store = mountWithTemplate(
-			{ vmid: 9000, node: 'pve-node-02', name: 'big', diskSizeGB: 32, diskStorage: 'local-lvm' },
+			{ vmid: 9000, node: 'pve-node-02', name: 'big', diskSizeGB: 32, diskStorage: 'local-lvm', diskBus: 'scsi', diskCount: 1 },
 			20
 		);
 		const select = templateSelect();
@@ -100,7 +100,7 @@ describe('StepBase template disk minimum (issue 04)', () => {
 
 	it('never auto-shrinks a larger user-set size', () => {
 		const store = mountWithTemplate(
-			{ vmid: 9001, node: 'pve-node-02', name: 'small', diskSizeGB: 8, diskStorage: 'local' },
+			{ vmid: 9001, node: 'pve-node-02', name: 'small', diskSizeGB: 8, diskStorage: 'local', diskBus: 'scsi', diskCount: 1 },
 			40
 		);
 		const select = templateSelect();
@@ -113,7 +113,7 @@ describe('StepBase template disk minimum (issue 04)', () => {
 
 	it('clears the minimum when the source switches back to ISO', () => {
 		const store = mountWithTemplate(
-			{ vmid: 9000, node: 'pve-node-02', name: 'big', diskSizeGB: 32, diskStorage: 'local-lvm' },
+			{ vmid: 9000, node: 'pve-node-02', name: 'big', diskSizeGB: 32, diskStorage: 'local-lvm', diskBus: 'scsi', diskCount: 1 },
 			20
 		);
 		store.templateMinDiskGB = 32;
@@ -128,9 +128,9 @@ describe('StepBase template picker grouping (issue 04)', () => {
 	it('groups template options by node and carries size in the label', () => {
 		storeInstance = new VmCreateStore();
 		storeInstance.catalog = catalogWith([
-			{ vmid: 9000, node: 'pve-node-02', name: 'debian-12-cloud', diskSizeGB: 8, diskStorage: 'local-lvm' },
-			{ vmid: 9001, node: 'pve-node-01', name: 'alpine', diskSizeGB: 2, diskStorage: 'local' },
-			{ vmid: 9002, node: 'pve-node-02', name: 'rocky', diskSizeGB: 4, diskStorage: 'local' }
+			{ vmid: 9000, node: 'pve-node-02', name: 'debian-12-cloud', diskSizeGB: 8, diskStorage: 'local-lvm', diskBus: 'scsi', diskCount: 1 },
+			{ vmid: 9001, node: 'pve-node-01', name: 'alpine', diskSizeGB: 2, diskStorage: 'local', diskBus: 'scsi', diskCount: 1 },
+			{ vmid: 9002, node: 'pve-node-02', name: 'rocky', diskSizeGB: 4, diskStorage: 'local', diskBus: 'scsi', diskCount: 1 }
 		]);
 		storeInstance.sourceType = 'template';
 		mount(StepBase, { target: document.body });
