@@ -80,9 +80,6 @@ func TestProxmox_GetMetricsCurrent(t *testing.T) {
 	checkMetricsSample(t, "current", sample, MetricsSample{CPUPercent: 35, MemoryUsed: 1073741824, MemoryMax: 2147483648, DiskReadBps: 4000, DiskWriteBps: 2000, NetInBps: 2000, NetOutBps: 1000})
 }
 
-// checkMetricsSample compares the numeric fields of got against want,
-// ignoring Timestamp. Extracted from TestProxmox_GetMetricsHistory to keep
-// its cyclomatic complexity under the golangci-lint gocyclo threshold.
 func checkMetricsSample(t *testing.T, label string, got, want MetricsSample) {
 	t.Helper()
 

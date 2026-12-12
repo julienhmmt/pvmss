@@ -25,7 +25,6 @@ func TestFakeListBridges_ReturnsSupersetOfApproved(t *testing.T) {
 		}
 	}
 
-	// At least one bridge beyond the approved set - the demo target.
 	var hasUnapproved bool
 
 	for _, b := range bridges {
@@ -65,7 +64,6 @@ func TestFakeListISOs_ReturnsSupersetOfApproved(t *testing.T) {
 		}
 	}
 
-	// At least one ISO beyond the approved set - the demo target.
 	var hasUnapproved bool
 
 	for _, i := range isos {

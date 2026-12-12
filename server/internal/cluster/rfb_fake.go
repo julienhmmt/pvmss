@@ -1,18 +1,4 @@
-// Package cluster - fake RFB 3.8 server.
-//
-// This is the most scrutinized piece of the fake: it is what makes the
-// "genuinely functional, not a stub" gate true rather than merely asserted.
-// A real noVNC client connects to this
-// server, completes a real RFB 3.8 handshake, and decodes a real
-// FramebufferUpdate - not a canned HTTP response, not a stub that closes after
-// the upgrade.
-//
-// The scope is deliberately minimal: exactly the
-// message set a noVNC client needs to handshake, render one static checkerboard
-// framebuffer, and exercise the clipboard + input round-trips. No multiple
-// encodings, no resizing, no animating framebuffer - there is no OS underneath
-// to animate, and each of those would be a stub pretending to be a feature,
-// which is worse than not having it.
+// Package cluster provides a minimal RFB 3.8 server for offline noVNC sessions.
 package cluster
 
 import (
@@ -25,17 +11,17 @@ import (
 const (
 	rfbProtocolVersion = "RFB 003.008\n"
 	rfbSecurityNone    = 1
-	// Message types - server-to-client.
+	// RFB reuses message IDs across directions. These travel to the client.
 	rfbMsgFramebufferUpdate = 0
 	rfbMsgServerCutText     = 3
-	// Message types - client-to-server.
+	// Client-to-server IDs start at zero again.
 	rfbMsgSetPixelFormat           = 0
 	rfbMsgSetEncodings             = 2
 	rfbMsgFramebufferUpdateRequest = 3
 	rfbMsgKeyEvent                 = 4
 	rfbMsgPointerEvent             = 5
 	rfbMsgClientCutText            = 6
-	// Encodings.
+
 	rfbEncodingRaw = 0
 )
 

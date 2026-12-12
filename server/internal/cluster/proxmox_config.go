@@ -10,10 +10,7 @@ import (
 	"time"
 )
 
-// proxmoxVMConfig is a decoded /nodes/{node}/qemu/{vmid}/config response.
-// Proxmox mixes types across keys - cores/sockets/memory are numbers, disk
-// and network entries are strings - so it is decoded loosely and read through
-// the str/int helpers below rather than a fixed struct.
+// proxmoxVMConfig is a loosely decoded VM config because Proxmox mixes numeric and string value types.
 type proxmoxVMConfig map[string]any
 
 func (c proxmoxVMConfig) str(key string) string {
@@ -61,11 +58,8 @@ func fetchVMConfig(ctx context.Context, rest proxmoxRESTClient, node string, vmi
 	return cfg, nil
 }
 
-// proxmoxBusRange is the real hardware slot range per bus (virtio 0-15, scsi
-// 0-30, sata 0-5, ide 0-3), mirroring the usable-slot counts vm/disks.go
-// enforces on write (maxDisksForBus) - kept as a separate table because
-// package vm already imports package cluster, so the reverse import is not
-// available here. Keep the two in sync if Proxmox's own limits ever change.
+// proxmoxBusRange mirrors the write-side slot limits in vm/disks.go.
+// The tables cannot share code without an import cycle; keep them in sync with Proxmox limits.
 var proxmoxBusRange = map[DiskBus]int{
 	DiskBusVirtio: 15,
 	DiskBusSCSI:   30,
@@ -80,33 +74,20 @@ const cdromDiskKey = "ide2"
 // diskKeySCSI0 is the first SCSI disk slot, used in fixtures and assertions.
 const diskKeySCSI0 = "scsi0"
 
-// scsiController is the SCSI controller PVMSS sets when the primary disk uses
-// the scsi bus. Deliberately virtio-scsi-single, not virtio-scsi-pci: only
-// single gives each disk its own controller with a dedicated iothread, so the
-// iothread=1 PVMSS emits on SCSI disks is honored. With virtio-scsi-pci
-// Proxmox logs "iothread is only valid with virtio disk or virtio-scsi-single
-// controller, ignoring" and silently drops the option.
+// scsiController must be virtio-scsi-single: Proxmox ignores iothread with virtio-scsi-pci,
+// while single gives each disk its own controller and dedicated iothread.
 const scsiController = "virtio-scsi-single"
 
-// cdromMountedValue is the Proxmox netN/ideN value form for a mounted ISO,
-// used in fixtures and assertions across config and writer tests.
 const cdromMountedValue = "local:iso/debian-12.iso,media=cdrom"
 
-// cloudInitDiskKey is the fixed slot PVMSS always uses for the cloud-init
-// drive (see EnsureCloudInitDrive in proxmox_cloudinit.go). Deliberately not
-// ide2: that slot is reserved for the CD-ROM feature above, and the two would
-// otherwise silently overwrite each other on the same VM. vm/disks.go's
-// maxDisksForBus[IDE] is 2, not the hardware's 3 non-cdrom slots, to keep the
-// regular-disk allocator (nextProxmoxDiskKey below) from ever offering this
-// slot to a caller.
+// cloudInitDiskKey is fixed at ide3 so cloud-init never overwrites the ide2 CD-ROM slot.
+// The IDE disk allocator stays below this slot to keep it reserved.
 const cloudInitDiskKey = "ide3"
 
-// proxmoxEmptyVolume is the sentinel Proxmox writes in a drive slot that
-// holds no volume (an ejected CD-ROM, a detached disk).
+// proxmoxEmptyVolume is Proxmox's sentinel for an empty or detached drive slot.
 const proxmoxEmptyVolume = "none"
 
-// cfgHasSerial reports whether the VM config carries a serial port (serial0,
-// serial1, …). The PVMSS Text/serial console needs at least one.
+// cfgHasSerial reports whether any serialN entry exists.
 func cfgHasSerial(cfg proxmoxVMConfig) bool {
 	for index := range 4 {
 		if _, ok := cfg[fmt.Sprintf("serial%d", index)].(string); ok {
@@ -117,9 +98,7 @@ func cfgHasSerial(cfg proxmoxVMConfig) bool {
 	return false
 }
 
-// parseDisks reads every attached data disk from cfg in a deterministic
-// order (bus, then index) - map iteration order is random and callers (the
-// disk tab, the create wizard) expect a stable listing.
+// parseDisks reads data disks in bus/index order because callers expect a stable listing.
 func parseDisks(cfg proxmoxVMConfig) ([]Disk, int64) {
 	var disks []Disk
 
@@ -150,9 +129,7 @@ func parseDisks(cfg proxmoxVMConfig) ([]Disk, int64) {
 	return disks, total
 }
 
-// parseDiskValue splits a Proxmox disk config value ("local-lvm:vm-101-disk-0,size=32G"
-// or "local:vm-101-disk-0.qcow2,size=32G") into its storage, size in whole GB,
-// and image format.
+// parseDiskValue splits a Proxmox disk value into storage, whole-GB size, and image format.
 func parseDiskValue(value string) (storage string, sizeGB int, format string) {
 	volume, options, _ := strings.Cut(value, ",")
 
@@ -182,10 +159,7 @@ func parseDiskValue(value string) (storage string, sizeGB int, format string) {
 	return storage, sizeGB, format
 }
 
-// parseDiskFormatFromVolume derives a disk's format from its volume filename
-// when no explicit format= option was given. PVE appends the format to the
-// volume name on file-based storages ("local:vm-100-disk-0.qcow2"); block
-// storages carry a bare name and return "" - the plugin decides there.
+// parseDiskFormatFromVolume infers format from file-backed volume suffixes; block volumes leave it empty.
 func parseDiskFormatFromVolume(volume string) string {
 	_, filePart, ok := strings.Cut(volume, ":")
 	if !ok {
@@ -200,8 +174,7 @@ func parseDiskFormatFromVolume(volume string) string {
 	return filePart[dot+1:]
 }
 
-// parseProxmoxSizeGB converts a Proxmox size value (a trailing-unit string
-// like "32G"/"512M", or a bare byte count) to whole GB.
+// parseProxmoxSizeGB converts unit-suffixed or bare-byte Proxmox sizes to whole GB.
 func parseProxmoxSizeGB(raw string) int {
 	raw = strings.TrimSpace(raw)
 	if raw == "" {
@@ -239,8 +212,7 @@ func parseProxmoxSizeGB(raw string) int {
 	return int(n * multiplier)
 }
 
-// occupiedByNonISO reports whether the CD-ROM slot holds a real volume that is
-// not an ISO (Proxmox's default cloud-init drive lands there).
+// occupiedByNonISO reports a non-ISO volume in the CD-ROM slot, usually a cloned cloud-init drive.
 func occupiedByNonISO(cfg proxmoxVMConfig) bool {
 	value, _ := cfg[cdromDiskKey].(string)
 	volume, _, _ := strings.Cut(value, ",")
@@ -275,11 +247,8 @@ var proxmoxNICModels = map[string]bool{
 	string(DiskBusVirtio): true, "e1000": true, "e1000e": true, "rtl8139": true, "vmxnet3": true,
 }
 
-// parseNetworkInterfaces reads every attached NIC from cfg (net0..net31 -
-// Proxmox's own hardware limit). IPAddresses is deliberately left empty:
-// populating it needs a live QEMU guest agent call correlated by MAC against
-// each NIC, a per-VM extra round trip this reader does not make - the VM
-// detail endpoint fills it lazily through GuestNetworkReader instead.
+// parseNetworkInterfaces reads Proxmox's net0..net31 entries.
+// IPAddresses stay empty because live agent reads are deferred to GuestNetworkReader.
 func parseNetworkInterfaces(cfg proxmoxVMConfig) []NetworkInterface {
 	var nics []NetworkInterface
 
@@ -333,10 +302,7 @@ func parseNetValue(index int, value string) NetworkInterface {
 	return nic
 }
 
-// parseBootOrder reads the modern "order=scsi0;ide2;net0" boot form. Older
-// Proxmox installs may still carry the legacy "bootdisk"/flag-string form;
-// this reader does not translate it, matching the fake's own scope (no boot
-// order fixture beyond the order list itself).
+// parseBootOrder reads only the modern order= form; legacy bootdisk syntax is outside the supported scope.
 func parseBootOrder(cfg proxmoxVMConfig) []string {
 	raw := cfg.str("boot")
 
@@ -373,11 +339,7 @@ func splitProxmoxTags(raw string) []string {
 	return result
 }
 
-// hydrateVM fills in the config-level fields Snapshot's /cluster/resources
-// call cannot provide (Sockets, Cores, Disks, CDROM, NetworkInterfaces,
-// BootOrder, Description). Uptime comes from the resources row itself.
-//
-// Called by hydrateVMs, at most hydrateConcurrency VMs at a time.
+// hydrateVM fills config-level fields missing from /cluster/resources; hydrateVMs bounds its concurrency.
 func hydrateVM(ctx context.Context, rest proxmoxRESTClient, vm *VM) error {
 	cfg, err := fetchVMConfig(ctx, rest, vm.Node, vm.VMID)
 	if err != nil {
@@ -411,13 +373,9 @@ func hydrateVM(ctx context.Context, rest proxmoxRESTClient, vm *VM) error {
 // bytesPerMiBConfig converts the MiB unit of the config "memory" key to bytes.
 const bytesPerMiBConfig int64 = 1024 * 1024
 
-// applyConfigSummary makes the VM config authoritative for the fields a write
-// changes. /cluster/resources (the summary used to build the VM) lags a config
-// write by seconds, so name, vCPU count, memory and tags must come from the
-// config read in the same snapshot. Name and memory keep the summary value
-// when the config omits them (Proxmox leaves unset keys out of the config).
-// ponytail: tags always follow the config, since Proxmox omits the key when
-// no tag is set; a real empty result must not fall back to a stale summary.
+// applyConfigSummary makes config authoritative for fields whose resource-row values lag writes.
+// Name and memory keep the summary value when config omits them.
+// ponytail: tags always follow config because Proxmox omits the key when no tag is set.
 func applyConfigSummary(vm *VM, cfg proxmoxVMConfig) {
 	if name := cfg.str("name"); name != "" {
 		vm.Name = name
@@ -432,9 +390,7 @@ func applyConfigSummary(vm *VM, cfg proxmoxVMConfig) {
 	vm.Tags = splitProxmoxTags(cfg.str("tags"))
 }
 
-// VMStatus implements VMStatusReader via GET /nodes/{node}/qemu/{vmid}/status/current.
-// It reads the live power state, lock, and uptime in a single call, the
-// domain-level live-status read (ADR 0001).
+// VMStatus reads live power state, lock, and uptime in one status/current call (ADR 0001).
 func (p Proxmox) VMStatus(ctx context.Context, node string, vmid int) (VMLiveStatus, error) {
 	raw, err := p.rest().do(ctx, http.MethodGet,
 		fmt.Sprintf("/nodes/%s/qemu/%d/status/current", url.PathEscape(node), vmid), nil)
@@ -459,11 +415,8 @@ func (p Proxmox) VMStatus(ctx context.Context, node string, vmid int) (VMLiveSta
 	}, nil
 }
 
-// parseVMStatus maps Proxmox's status to the VMStatus enum. A paused guest is
-// reported as status "running" with qmpstatus "paused" (or "suspended" for a
-// hibernated guest), so qmpstatus wins when it says the guest is not running.
-// Any other value defaults to stopped rather than failing the read, matching
-// the best-effort posture of the snapshot path.
+// parseVMStatus lets qmpstatus win because paused guests still report status=running.
+// Unknown values degrade to stopped, matching the snapshot path's best-effort posture.
 func parseVMStatus(s, qmpStatus string) VMStatus {
 	if s == string(VMRunning) && (qmpStatus == "paused" || qmpStatus == "suspended") {
 		return VMPaused
@@ -501,9 +454,7 @@ func encodeNetValue(iface NetworkInterface) string {
 		parts = append(parts, fmt.Sprintf("rate=%d", *iface.RateMbps))
 	}
 
-	// The Proxmox per-VM firewall is armed on every
-	// PVMSS-created NIC - the base isolation brick for a multi-tenant
-	// portal, imposed not user-exposed.
+	// The per-VM firewall is always armed as the base isolation layer.
 	parts = append(parts, "firewall=1")
 
 	if iface.MTU > 0 {

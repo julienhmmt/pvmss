@@ -85,7 +85,6 @@ func TestFake_SetBootOrder(t *testing.T) {
 		}
 	}
 
-	// An empty order clears the explicit boot config.
 	if err := fake.SetBootOrder(ctx, FakeNode01, 100, nil); err != nil {
 		t.Fatalf("SetBootOrder(empty): %v", err)
 	}

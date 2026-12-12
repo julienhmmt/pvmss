@@ -7,8 +7,6 @@ import (
 	"testing"
 )
 
-// UEFI/TPM test fixtures - repeated Proxmox form values
-// centralized for goconst and readability.
 const (
 	testBIOSOVMF     = "ovmf"
 	testMachineQ35   = "q35"
@@ -92,9 +90,6 @@ func TestProxmox_CreateVM(t *testing.T) {
 	assertCreateVMForm(t, gotForm)
 }
 
-// assertCreateVMForm asserts every form field captured by the
-// TestProxmox_CreateVM fixture. Extracted from TestProxmox_CreateVM to satisfy
-// the cognitive-complexity ceiling (go:S3776); assertion logic is unchanged.
 func assertCreateVMForm(t *testing.T, form url.Values) {
 	t.Helper()
 
@@ -129,8 +124,6 @@ func assertCreateVMForm(t *testing.T, form url.Values) {
 	}
 }
 
-// assertCPUForm checks the sockets/cores/memory form fields. Extracted from
-// assertCreateVMForm to keep its cyclomatic complexity under the gocyclo limit.
 func assertCPUForm(t *testing.T, form url.Values) {
 	t.Helper()
 
@@ -187,10 +180,6 @@ func TestProxmox_TaskStatus(t *testing.T) {
 	}
 }
 
-// assertTaskStatus checks the TaskStatus state, warnings, and exit-message
-// invariants (Warnings present only on TaskOK, ExitMessage only on TaskError).
-// Extracted from TestProxmox_TaskStatus to keep its cognitive complexity
-// under SonarQube's go:S3776 limit.
 func assertTaskStatus(t *testing.T, got TaskStatus, want TaskState, wantWarnings, exitStatus string) {
 	t.Helper()
 
@@ -345,9 +334,6 @@ func captureDiskDefaultsForm(t *testing.T, bus string) url.Values {
 	return gotForm
 }
 
-// assertDiskDefaultsForm checks the disk and scsihw form fields. Extracted
-// from TestProxmox_CreateVM_DiskDefaults to keep its cognitive complexity
-// under go:S3776's ceiling.
 func assertDiskDefaultsForm(t *testing.T, form url.Values, bus, wantDisk, wantSCSIHW string) {
 	t.Helper()
 
@@ -459,9 +445,6 @@ func captureUEFIForm(t *testing.T, bios, machine string, tpm bool) url.Values {
 	return gotForm
 }
 
-// assertUEFIForm checks the bios/machine/efidisk0/tpmstate0 form fields.
-// Extracted from TestProxmox_CreateVM_UEFI to keep its cognitive complexity
-// under go:S3776's ceiling.
 func assertUEFIForm(t *testing.T, form url.Values, wantMachine, wantEFI, wantTPM string) {
 	t.Helper()
 
@@ -571,9 +554,6 @@ func TestProxmox_CreateVM_AgentOSTypeBoot(t *testing.T) {
 	}
 }
 
-// assertAgentOSTypeBootForm checks the form keys (agent=1,
-// ostype=l26, boot=order=...). Extracted from TestProxmox_CreateVM_AgentOSTypeBoot
-// to keep its cognitive complexity under go:S3776's ceiling.
 func assertAgentOSTypeBootForm(t *testing.T, form url.Values, wantBoot string) {
 	t.Helper()
 

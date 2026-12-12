@@ -18,18 +18,9 @@ const (
 	actionResume   = "resume"
 )
 
-// Fake is the built-in cluster substitute. It requires no
-// external service and serves a stable, hand-authored dataset. Neither this
-// type nor Proxmox reports which one it is - callers cannot tell them apart.
-//
-// Writes (Action/Delete/Patch) mutate the instance's in-memory dataset under
-// a mutex and append to a call log so tests can assert exactly which calls
-// reached the "cluster" (proof of concept, inverted: zero calls for a forbidden request).
-//
-// Prefer NewFake(name) so each cluster (and each test) owns its state.
-// A zero-value Fake{} still works: it shares a process-wide default dataset.
-// Tests that mutate that default MUST defer ResetFake so later tests in the
-// same binary see the full 25-VM fixture.
+// Fake is the built-in cluster substitute, serving a stable in-memory dataset.
+// Writes mutate the dataset under a mutex and are recorded for assertions.
+// Prefer NewFake for isolated state; tests that mutate the shared zero-value Fake must defer ResetFake.
 type Fake struct {
 	ClusterName string
 	state       *fakeState
@@ -75,11 +66,7 @@ type fakeCloudInitKey struct {
 	vmid int
 }
 
-// Snapshot implements Client. It returns the dataset (3 nodes, 25
-// VMs, 4 pools, 5 storages) reshaped into one call - the same content
-// ListNodes used to surface, plus the VMs and storages later work needs.
-// Writes mutate the live dataset, so a Snapshot taken after a delete reflects
-// it (write-then-invalidate).
+// Snapshot returns a defensive copy of the fake dataset after applying prior writes.
 func (fake Fake) Snapshot(_ context.Context) (Snapshot, error) {
 	state := fake.stateOrDefault()
 	if fake.unavailable() {
@@ -104,9 +91,7 @@ func (fake Fake) Snapshot(_ context.Context) (Snapshot, error) {
 	return Snapshot{Nodes: nodesCopy, VMs: vms, Storages: slices.Clone(storages), ProxmoxVersion: version}, nil
 }
 
-// DisplayName implements Client. The fake reports a deterministic display
-// name derived from its logical name so multi-cluster tests can distinguish
-// clusters without a real /cluster/status endpoint.
+// DisplayName returns the fake cluster's deterministic logical name.
 func (fake Fake) DisplayName(_ context.Context) (string, error) {
 	if fake.unavailable() {
 		return "", ErrUnreachable
@@ -134,9 +119,7 @@ func (fake Fake) Authenticate(_ context.Context, username, password string) (Ide
 	return Identity{Username: username, Pool: identity.pool, IsAdmin: identity.isAdmin}, nil
 }
 
-// ChangePassword implements Client against the same in-memory demo table
-// Authenticate reads - the fake's own storage, analogous to a real cluster's
-// user database; the fake must demonstrate every feature.
+// ChangePassword updates the fake in-memory identity table after checking the old password.
 func (fake Fake) ChangePassword(_ context.Context, username, oldPassword, newPassword string) error {
 	state := fake.stateOrDefault()
 	if fake.unavailable() {
@@ -155,40 +138,22 @@ func (fake Fake) ChangePassword(_ context.Context, username, oldPassword, newPas
 	return nil
 }
 
-// GetVNCTicket implements ConsoleRelay with a fixed fabricated ticket and port
-// - no network call, no state beyond what the fixture already tracks for the
-// VM. The browser never sees either value; only the opaque ConsoleTicketStore
-// token does. The fake must demonstrate the feature,
-// so the ticket is real enough for the relay to echo back, just not from
-// Proxmox.
+// GetVNCTicket returns a fabricated ticket; only the opaque store token may reach the browser.
 func (Fake) GetVNCTicket(_ context.Context, _ string, _ int, _ string) (VNCProxyTicket, error) {
 	return VNCProxyTicket{Ticket: "fake-vnc-ticket", Port: 5901}, nil
 }
 
-// RelayConsole implements ConsoleRelay by speaking the minimal RFB 3.8
-// handshake directly against peer - there is no second, separately-dialed
-// connection in the fake path; the "relay" IS the fake server.
-// Blocks until peer closes or the context is cancelled.
+// RelayConsole serves the fake RFB handshake directly on peer until close or cancellation.
 func (Fake) RelayConsole(ctx context.Context, _ string, _ int, _ VNCProxyTicket, peer io.ReadWriteCloser) error {
 	return rfbFakeServe(ctx, peer)
 }
 
-// GetTermProxy implements TerminalRelay with a fixed fabricated ticket and port
-// - no network call, no state beyond what the fixture already tracks for the
-// VM. The browser never sees either value; only the opaque ConsoleTicketStore
-// token does. Mirrors GetVNCTicket's fake so the serial feature is genuinely
-// functional offline.
+// GetTermProxy returns a fabricated serial ticket; only the opaque store token may reach the browser.
 func (Fake) GetTermProxy(_ context.Context, _ string, _ int, _ string) (TermProxyTicket, error) {
 	return TermProxyTicket{Ticket: "fake-term-ticket", Port: 5902}, nil
 }
 
-// RelaySerial implements TerminalRelay as a minimal echo/byte-pipe against
-// peer - there is no second, separately-dialed connection in the fake path.
-// It reads bytes the browser writes and echoes them back prefixed with a "0:len:" data frame so
-// an xterm.js client sees its own keystrokes render,
-// which is enough to demonstrate the serial feature offline without pretending
-// to be a real OS. Blocks until peer closes or the context
-// is cancelled.
+// RelaySerial echoes browser bytes as Proxmox-style serial frames until close or cancellation.
 func (Fake) RelaySerial(ctx context.Context, _ string, _ int, _ TermProxyTicket, peer io.ReadWriteCloser) error {
 	return serialFakeServe(ctx, peer)
 }
@@ -211,8 +176,7 @@ func (fake Fake) GetCloudInitConfig(_ context.Context, node string, vmid int) (C
 	return cloneCloudInitConfig(config), nil
 }
 
-// fakeUsage is a deterministic live load per VMID for running VMs, so the
-// dashboard's busiest-VM lists have something to rank in dev and tests.
+// fakeUsage returns deterministic per-VM load so dashboard ranking has stable demo data.
 func fakeUsage(vm VM) (float64, int64) {
 	if vm.Status != VMRunning {
 		return 0, 0

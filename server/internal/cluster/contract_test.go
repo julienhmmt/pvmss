@@ -143,10 +143,6 @@ func TestContract_ChangePassword(t *testing.T) {
 	}
 }
 
-// runChangePasswordCase checks ChangePassword against the contract: it
-// changes the password and the new one authenticates. Extracted from
-// TestContract_ChangePassword to keep its Cognitive Complexity under the
-// SonarQube go:S3776 threshold.
 func runChangePasswordCase(t *testing.T, impl cluster.Client) {
 	t.Helper()
 
@@ -237,9 +233,6 @@ func TestContract_ListBridges(t *testing.T) {
 	}
 }
 
-// runListBridgesCase checks ListBridges returns at least one bridge with a
-// non-empty name. Extracted from TestContract_ListBridges to keep its
-// Cognitive Complexity under the SonarQube go:S3776 threshold.
 func runListBridgesCase(t *testing.T, impl cluster.Client) {
 	t.Helper()
 
@@ -272,9 +265,6 @@ func TestContract_ListISOs(t *testing.T) {
 	}
 }
 
-// runListISOsCase checks ListISOs returns at least one ISO with non-empty
-// storage and file. Extracted from TestContract_ListISOs to keep its
-// Cognitive Complexity under the SonarQube go:S3776 threshold.
 func runListISOsCase(t *testing.T, impl cluster.Client) {
 	t.Helper()
 
@@ -307,10 +297,6 @@ func TestContract_ListTemplates(t *testing.T) {
 	}
 }
 
-// runListTemplatesCase checks ListTemplates returns at least one template
-// with a non-empty node and positive VMID. Extracted from
-// TestContract_ListTemplates to keep its Cognitive Complexity under the
-// SonarQube go:S3776 threshold.
 func runListTemplatesCase(t *testing.T, impl cluster.Client) {
 	t.Helper()
 
@@ -385,7 +371,6 @@ func TestContract_VMStatus(t *testing.T) {
 
 			switch live.Status {
 			case cluster.VMRunning, cluster.VMStopped, cluster.VMPaused:
-				// valid
 			default:
 				t.Errorf("status = %q, want a valid VMStatus", live.Status)
 			}

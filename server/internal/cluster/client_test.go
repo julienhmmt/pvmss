@@ -21,8 +21,6 @@ import (
 	"time"
 )
 
-// Fixture constants shared across the vncproxy tests. Centralised to satisfy
-// goconst (min-occurrences 4) and keep the fixtures readable.
 const (
 	testNodeName  = "node01"
 	testVMID      = 101

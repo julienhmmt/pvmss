@@ -2,44 +2,24 @@ package cluster
 
 import "context"
 
-// Creator is the contract for allocating and tracking a new VM. It is
-// deliberately separate from Client (reads) and Writer (mutations of existing
-// VMs) - creation is the only operation that produces an asynchronous task a
-// caller must then poll.
+// Creator allocates VMs and tracks the asynchronous tasks that materialize them.
 type Creator interface {
-	// NextVMID allocates the next free VMID. It is the single allocation
-	// point, delegated to Proxmox's GET /cluster/nextid. That
-	// endpoint returns the smallest free ID at call time without reserving
-	// it, so two concurrent creations can receive the same integer - the
-	// caller must handle ErrVMIDTaken by retrying with a fresh VMID
-	// (max 3 attempts).
+	// NextVMID delegates allocation to GET /cluster/nextid.
+	// Proxmox does not reserve the id, so concurrent creations can collide and callers must retry ErrVMIDTaken.
 	NextVMID(ctx context.Context) (int, error)
-	// CreateVM dispatches creation of spec and returns the task's UPID.
-	// The VM materializes as the task progresses; a successful return means
-	// accepted, not finished.
+	// CreateVM dispatches creation and returns its task UPID; success means accepted, not finished.
 	CreateVM(ctx context.Context, spec VMSpec) (upid string, err error)
-	// HostCPUFlags returns the cpuinfo flags of each online node, one list per
-	// node. An error means the flags are unknown, not that the cluster is down.
+	// HostCPUFlags returns one cpuinfo flag list per online node; an error means the flags are unknown.
 	HostCPUFlags(ctx context.Context) ([][]string, error)
-	// CloneVM dispatches a clone of an existing template VM and returns the
-	// task's UPID. The clone is asynchronous like CreateVM;
-	// the caller polls TaskStatus until completion before post-clone config.
+	// CloneVM dispatches an asynchronous template clone; callers poll TaskStatus before post-clone config.
 	CloneVM(ctx context.Context, spec CloneSpec) (upid string, err error)
-	// TaskStatus reads a task's current state live. Returns
-	// ErrNotFound for an unknown or expired UPID.
+	// TaskStatus reads a task live and returns ErrNotFound for an unknown or expired UPID.
 	TaskStatus(ctx context.Context, upid string) (TaskStatus, error)
 }
 
-// CloneSpec is the fully-resolved specification of a clone operation.
-// SourceVMID is the Proxmox VMID of the template; SourceNode
-// is the node the template lives on. NewVMID is the allocated VMID for the
-// clone. Full selects full vs linked clone. Storage is the target storage for
-// a full clone (empty = same as source). Pool is the tenancy anchor that owns
-// the cloned VM (always the actor's own, never client-supplied).
-// SourceDisks is the source VM or template's data-disk layout. Proxmox reads
-// that layout itself, but the fake cluster uses it to materialize faithful
-// clones in tests and demo mode. TargetNode is reserved for future cross-node
-// clone support (currently always empty, clone stays on SourceNode).
+// CloneSpec is the validated specification of a clone operation.
+// Pool is always the actor's own tenancy anchor, never client-supplied.
+// SourceDisks lets the fake materialize faithful clones; TargetNode is reserved for future cross-node support.
 type CloneSpec struct {
 	SourceVMID  int
 	SourceNode  string
@@ -53,21 +33,12 @@ type CloneSpec struct {
 	TargetNode  string
 }
 
-// biosOVMF is the Proxmox bios value selecting UEFI firmware. Shared between the real create
-// path and the fake dataset so both
-// recognize the same trigger value.
+// biosOVMF is the Proxmox bios value selecting UEFI firmware.
 const biosOVMF = "ovmf"
 
-// VMSpec is the fully-resolved specification of a VM to create. Every field is already
-// validated and resolved server-side
-// the pool is the actor's own, never client-supplied.
-//
-// BIOS, Machine, and TPM carry the UEFI/TPM 2.0 options.
-// BIOS defaults to "seabios"; Machine defaults to "i440fx". When BIOS is
-// "ovmf", the create path forces Machine to "q35" (pegaprox rule: UEFI
-// requires q35) and emits efidisk0 (+ tpmstate0 when TPM is set).
-// Secure Boot is deliberately not a field: see setUEFIFormKeys for why the
-// EFI disk is always provisioned with an empty key store.
+// VMSpec is the validated specification of a VM to create; Pool is always actor-owned.
+// OVMF forces q35 and emits efidisk0 plus tpmstate0 when TPM is set.
+// Secure Boot is deliberately not a field: see setUEFIFormKeys for why the EFI key store stays empty.
 type VMSpec struct {
 	VMID     int
 	Node     string
@@ -77,15 +48,11 @@ type VMSpec struct {
 	Sockets  int
 	CPUCores int
 	MemoryMB int
-	// Disks is the VM's disk layout, boot disk first. The vm layer assigns
-	// each disk its bus and per-bus index; a spec with an empty list creates
-	// a diskless VM (a template clone's spec carries no disks at all - the
-	// clone copies the template's).
+	// Disks is the boot-first disk layout; an empty list creates a diskless VM or clone.
 	Disks   []DiskSpec
 	Network NetworkSpec
 	ISO     *ISOSpec
-	// OSType is the Proxmox kernel family ("l26", "win10", "win11"). Empty
-	// means l26 at the form layer.
+	// OSType is the Proxmox kernel family; empty means l26.
 	OSType string
 	// CPUType is the Proxmox cpu model. Empty means CPUTypeV2AES at the form layer.
 	CPUType          string
@@ -102,11 +69,8 @@ type DiskSpec struct {
 	Bus     string
 }
 
-// NICSpec is one network interface card to attach at creation. VLAN is the
-// imposed isolation tag (per-cluster, admin-configured - never client-chosen). Firewall is
-// always true on PVMSS-created VMs (the Proxmox per-VM firewall is armed by default, not
-// user-exposed). MAC and
-// RateMbps pass through to the encoder when set.
+// NICSpec is one network interface at creation.
+// VLAN is admin-imposed isolation, and Firewall is always armed rather than user-exposed.
 type NICSpec struct {
 	Bridge   string
 	Model    string
@@ -116,9 +80,7 @@ type NICSpec struct {
 	RateMbps *int
 }
 
-// NetworkSpec is the VM's initial set of NICs (multi-NIC). A
-// NetworkSpec with zero entries produces no netN keys - the caller ensures at
-// least one NIC before dispatch.
+// NetworkSpec is the VM's initial NIC set; empty produces no netN keys.
 type NetworkSpec []NICSpec
 
 // ISOSpec is an optional installation ISO attached at creation.
@@ -145,9 +107,6 @@ type TaskStatus struct {
 	Log []string
 	// ExitMessage is present only when State == TaskError.
 	ExitMessage string
-	// Warnings carries the task's exitstatus when it succeeded with non-fatal
-	// warnings (Proxmox "WARNINGS: N" - a success, not a failure). Present
-	// only when State == TaskOK; empty otherwise. The tray surfaces it so a
-	// success-with-warnings is distinguishable from a plain success.
+	// Warnings carries Proxmox's non-fatal "WARNINGS: N" exit status for a successful task.
 	Warnings string
 }

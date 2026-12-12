@@ -7,7 +7,6 @@ import (
 	"testing"
 )
 
-// Shared snapshot test fixtures - goconst keeps repeated literals in one place.
 const (
 	testSnapshotName    = "before-upgrade"
 	testDiskFormatQCow2 = "qcow2"
@@ -198,9 +197,6 @@ func TestProxmox_SnapshotConfig(t *testing.T) {
 	}
 }
 
-// recordPath stores the request URL (path + optional query) into dst. Shared
-// by the snapshot-config test handlers to keep TestProxmox_SnapshotConfig
-// under SonarQube's go:S3776 cognitive-complexity limit.
 func recordPath(dst *string, r *http.Request) {
 	*dst = r.URL.Path
 	if r.URL.RawQuery != "" {
@@ -216,9 +212,6 @@ type snapshotMutationCase struct {
 	call       func(p Proxmox, ctx context.Context) error
 }
 
-// runSnapshotMutationTest exercises a snapshot mutation (rollback or delete)
-// against a single-shot Proxmox test server. Extracted from
-// TestProxmox_RollbackSnapshot and TestProxmox_DeleteSnapshot to satisfy dupl.
 func runSnapshotMutationTest(t *testing.T, tc snapshotMutationCase) {
 	t.Helper()
 

@@ -189,11 +189,6 @@ func TestProxmox_Snapshot_SkipsVMDeletedMidRefresh(t *testing.T) {
 	}
 }
 
-// assertProxmoxSnapshot asserts every field of a snapshot produced by the
-// TestProxmox_Snapshot fixture. Extracted from TestProxmox_Snapshot to satisfy
-// the cognitive-complexity ceiling (go:S3776); assertion logic is unchanged.
-// It delegates the nodes/storages and VM field assertions to sub-helpers so
-// each function stays under the cognitive-complexity ceiling.
 func assertProxmoxSnapshot(t *testing.T, snap Snapshot) {
 	t.Helper()
 
@@ -209,10 +204,6 @@ func assertProxmoxSnapshot(t *testing.T, snap Snapshot) {
 	assertSnapshotVM(t, snap.VMs[0])
 }
 
-// assertSnapshotNodesStorages asserts the nodes and storages fields of a
-// snapshot produced by the TestProxmox_Snapshot fixture. Extracted from
-// assertProxmoxSnapshot to satisfy the cognitive-complexity ceiling
-// (go:S3776); assertion logic is unchanged.
 func assertSnapshotNodesStorages(t *testing.T, snap Snapshot) {
 	t.Helper()
 
@@ -230,11 +221,6 @@ func assertSnapshotNodesStorages(t *testing.T, snap Snapshot) {
 	}
 }
 
-// assertSnapshotVM asserts every field of the single VM produced by the
-// TestProxmox_Snapshot fixture. Extracted from assertProxmoxSnapshot to
-// satisfy the cognitive-complexity ceiling (go:S3776); assertion logic is
-// unchanged. It delegates the identity and hardware field assertions to
-// sub-helpers so each function stays under the cognitive-complexity ceiling.
 func assertSnapshotVM(t *testing.T, vm VM) {
 	t.Helper()
 
@@ -242,10 +228,6 @@ func assertSnapshotVM(t *testing.T, vm VM) {
 	assertSnapshotVMHardware(t, vm)
 }
 
-// assertSnapshotVMIdentity asserts the identity fields (vmid/status/pool,
-// tags, sockets/cores) of the single VM produced by the TestProxmox_Snapshot
-// fixture. Extracted from assertProxmoxSnapshot to satisfy the
-// cognitive-complexity ceiling (go:S3776); assertion logic is unchanged.
 func assertSnapshotVMIdentity(t *testing.T, vm VM) {
 	t.Helper()
 
@@ -262,11 +244,6 @@ func assertSnapshotVMIdentity(t *testing.T, vm VM) {
 	}
 }
 
-// assertSnapshotVMHardware asserts the hardware fields (disks, network
-// interfaces, description, uptime) of the single VM produced by the
-// TestProxmox_Snapshot fixture. Extracted from assertProxmoxSnapshot to
-// satisfy the cognitive-complexity ceiling (go:S3776); assertion logic is
-// unchanged.
 func assertSnapshotVMHardware(t *testing.T, vm VM) {
 	t.Helper()
 

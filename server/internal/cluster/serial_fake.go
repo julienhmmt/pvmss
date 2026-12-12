@@ -1,10 +1,4 @@
-// Package cluster - fake serial terminal relay (TerminalRelay implementation).
-//
-// The fake serial relay is a minimal byte-pipe that echoes the browser's
-// keystrokes back as Proxmox-style "0:len:data" frames so an xterm.js client
-// sees its own input render. There is no OS underneath, so
-// this is genuinely functional for the offline demo without pretending to be a
-// real shell - it proves the ticket-store + relay + framing path end to end.
+// Package cluster echoes fake serial input in Proxmox frames for offline xterm.js sessions.
 package cluster
 
 import (

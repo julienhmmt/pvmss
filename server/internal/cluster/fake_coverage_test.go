@@ -1148,10 +1148,6 @@ func TestFake_CreateVM_WithISO(t *testing.T) {
 	}
 }
 
-// assertISOCreatedVM checks the fields a real Proxmox create with an ISO
-// would leave: stopped (no StartAfterCreate), CD-ROM mounted with the ISO
-// volume ID, and CD-first boot order. Extracted from TestFake_CreateVM_WithISO
-// to keep its cognitive complexity under go:S3776's ceiling.
 func assertISOCreatedVM(t *testing.T, vm cluster.VM) {
 	t.Helper()
 

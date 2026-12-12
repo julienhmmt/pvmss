@@ -55,10 +55,6 @@ func TestFake_NextVMID_DistinctMonotonicConcurrent(t *testing.T) {
 	assertNextVMIDMonotonicAfterBurst(t, client, ids)
 }
 
-// assertNextVMIDsDistinctAndAboveExisting checks that every allocated ID is
-// distinct and strictly above the highest existing VMID in the default
-// dataset. Extracted from TestFake_NextVMID_DistinctMonotonicConcurrent to
-// keep its Cognitive Complexity under the SonarQube go:S3776 threshold.
 func assertNextVMIDsDistinctAndAboveExisting(t *testing.T, ids []int) {
 	t.Helper()
 
@@ -83,11 +79,6 @@ func assertNextVMIDsDistinctAndAboveExisting(t *testing.T, ids []int) {
 	}
 }
 
-// assertNextVMIDMonotonicAfterBurst checks that a sequential NextVMID call
-// after the concurrent burst returns a value strictly greater than every
-// previously allocated ID. Extracted from
-// TestFake_NextVMID_DistinctMonotonicConcurrent to keep its Cognitive
-// Complexity under the SonarQube go:S3776 threshold.
 func assertNextVMIDMonotonicAfterBurst(t *testing.T, client Fake, ids []int) {
 	t.Helper()
 
@@ -150,10 +141,6 @@ func TestFake_CreateVM_RecordsVMInDataset(t *testing.T) {
 	assertCreatedVM(t, snap, spec, vmid)
 }
 
-// assertCreatedVM checks that the VM created from spec is present in snap with
-// the expected identity fields, pvmss tag, running status, and a recorded
-// create call. Extracted from TestFake_CreateVM_RecordsVMInDataset to keep
-// its Cognitive Complexity under the SonarQube go:S3776 threshold.
 func assertCreatedVM(t *testing.T, snap Snapshot, spec VMSpec, vmid int) {
 	t.Helper()
 
@@ -402,7 +389,6 @@ func TestFake_CloneVM_VirtioBus(t *testing.T) {
 		t.Fatalf("CloneVM: %v", err)
 	}
 
-	// Fast-forward to completion.
 	for range 3 {
 		if _, err := client.TaskStatus(ctx, upid); err != nil {
 			t.Fatalf("TaskStatus: %v", err)

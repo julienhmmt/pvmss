@@ -10,35 +10,23 @@ import (
 	"time"
 )
 
-// shutdownTimeout is the ACPI timeout Proxmox sends to the guest during
-// shutdown. Without it Proxmox waits on the guest's ACPI handler forever,
-// leaving the task open with no recourse in the UI. A var so tests can
-// shorten it; not configurable by env until an operator asks.
+// shutdownTimeout bounds ACPI shutdown so the task cannot wait on the guest forever.
+// It is a var only so tests can shorten it.
 var shutdownTimeout = 60 * time.Second
 
-// proxmoxValidActions mirrors fake.go's validActions - the exhaustive set of
-// power transitions accepts. vm.IsValidAction already gates this
-// upstream; checked again here defensively, before any HTTP call, matching
-// the fake's own defense-in-depth.
+// proxmoxValidActions defensively gates actions before any HTTP call, as the fake does.
 var proxmoxValidActions = map[string]bool{
 	actionStart: true, actionStop: true, actionShutdown: true,
 	actionReboot: true, actionReset: true,
 	actionPause: true, actionResume: true,
 }
 
-// vmConfigPath builds the PUT /nodes/{node}/qemu/{vmid}/config endpoint used
-// by every Writer method that mutates a VM's config.
 func vmConfigPath(node string, vmid int) string {
 	return fmt.Sprintf("/nodes/%s/qemu/%d/config", url.PathEscape(node), vmid)
 }
 
-// actionForm returns the parameters Proxmox accepts for a given action.
-// shutdown is the only one that needs a bound: without a timeout Proxmox
-// waits on the guest's ACPI handler forever. stop sends overrule-shutdown=1
-// so a pending reboot/shutdown task (e.g. a guest without ACPI) does not
-// turn the forced stop into a silent no-op (Proxmox >= 8.1). Other actions
-// send no parameters. skiplock is never sent - PVMSS authenticates by API
-// token, and Proxmox rejects skiplock under token even for root@pam.
+// actionForm bounds shutdown, and stop uses overrule-shutdown=1 so a pending shutdown cannot make stop a no-op.
+// skiplock is never sent because Proxmox rejects it under API-token authentication.
 func actionForm(action string) url.Values {
 	switch action {
 	case actionShutdown:
@@ -50,17 +38,14 @@ func actionForm(action string) url.Values {
 	return nil
 }
 
-// Action implements Writer. The synchronous contract discards the task UPID;
-// callers that must observe the task outcome use ActionTask.
+// Action discards the task UPID; callers needing the outcome use ActionTask.
 func (p Proxmox) Action(ctx context.Context, node string, vmid int, action string) error {
 	_, err := p.ActionTask(ctx, node, vmid, action)
 
 	return err
 }
 
-// ActionTask implements ActionTasker via POST /nodes/{node}/qemu/{vmid}/status/{action}.
-// Proxmox answers with the UPID of the task it started; the task itself may
-// still fail (e.g. "VM is locked"), which only TaskStatus reveals.
+// ActionTask returns the started task UPID; task failure is visible only through TaskStatus.
 func (p Proxmox) ActionTask(ctx context.Context, node string, vmid int, action string) (string, error) {
 	if !proxmoxValidActions[action] {
 		return "", ErrInvalidAction
@@ -86,13 +71,8 @@ func (p Proxmox) ActionTask(ctx context.Context, node string, vmid int, action s
 	return upid, nil
 }
 
-// Delete implements Writer via DELETE /nodes/{node}/qemu/{vmid}. purge=1 also
-// removes references from backup jobs and pools - matching the product's own
-// "irreversible, no soft-delete, no undo" contract (client.go: VM.Description
-// doc). Proxmox rejects deleting a running VM with HTTP 500 ("VM X is
-// running - destroy failed"); that is mapped to ErrVMRunning so callers can
-// distinguish it from a genuine cluster fault and decide whether to force-stop
-// first (see vm.Delete's Force flag) rather than papering over it here.
+// Delete purges backup and pool references with the VM.
+// Proxmox's running-VM HTTP 500 is mapped to ErrVMRunning so callers can choose force-stop first.
 func (p Proxmox) Delete(ctx context.Context, node string, vmid int) error {
 	_, err := p.rest().do(ctx, http.MethodDelete,
 		fmt.Sprintf("/nodes/%s/qemu/%d", url.PathEscape(node), vmid), url.Values{"purge": {"1"}})
@@ -103,8 +83,7 @@ func (p Proxmox) Delete(ctx context.Context, node string, vmid int) error {
 	return err
 }
 
-// Patch implements Writer. Empty arguments are ignored, matching the fake's
-// contract - the caller (vm.Patch) decides which fields to send.
+// Patch writes only non-empty name and description values.
 func (p Proxmox) Patch(ctx context.Context, node string, vmid int, name, description string) error {
 	form := url.Values{}
 	if name != "" {
@@ -131,10 +110,7 @@ func (p Proxmox) ClearDescription(ctx context.Context, node string, vmid int) er
 	return err
 }
 
-// AddDisk implements Writer: finds the next free slot on bus from the VM's
-// live config (not the caller's cached view - vm.AddDisk already checked slot
-// availability against its own cache before calling this, so a live re-check
-// only helps, never conflicts) and allocates a new disk there.
+// AddDisk allocates the next free bus slot from the live config, not the caller's cached view.
 func (p Proxmox) AddDisk(ctx context.Context, node string, vmid int, bus, storage string, sizeGB int) (string, error) {
 	rest := p.rest()
 
@@ -178,9 +154,7 @@ func nextProxmoxDiskKey(cfg proxmoxVMConfig, bus DiskBus) (string, error) {
 	return "", fmt.Errorf("no free %s disk slot", bus)
 }
 
-// ResizeDisk implements Writer via the dedicated resize endpoint. sizeGB is
-// the new absolute size (matching the fake's contract); Proxmox rejects a
-// size smaller than the disk's current size.
+// ResizeDisk sets an absolute new size; Proxmox rejects shrinking.
 func (p Proxmox) ResizeDisk(ctx context.Context, node string, vmid int, diskKey string, sizeGB int) error {
 	raw, err := p.rest().do(ctx, http.MethodPut, fmt.Sprintf("/nodes/%s/qemu/%d/resize", url.PathEscape(node), vmid), url.Values{
 		"disk": {diskKey},
@@ -237,8 +211,7 @@ func (p Proxmox) waitTask(ctx context.Context, upid string, timeout time.Duratio
 	}
 }
 
-// DeleteDisk implements Writer via /unlink with force=1, which also purges
-// the underlying volume rather than leaving it as an "unused" entry.
+// DeleteDisk uses force=1 so the backing volume is purged instead of left unused.
 func (p Proxmox) DeleteDisk(ctx context.Context, node string, vmid int, diskKey string) error {
 	_, err := p.rest().do(ctx, http.MethodPut, fmt.Sprintf("/nodes/%s/qemu/%d/unlink", url.PathEscape(node), vmid), url.Values{
 		"idlist": {diskKey},
@@ -278,8 +251,7 @@ func (p Proxmox) SetCDROM(ctx context.Context, node string, vmid int, cdrom CDRO
 	return err
 }
 
-// SetBootOrder implements Writer: writes the persistent boot=order=... key.
-// An empty order deletes the key, restoring Proxmox's default boot behavior.
+// SetBootOrder writes boot=order; empty deletes the key and restores Proxmox defaults.
 func (p Proxmox) SetBootOrder(ctx context.Context, node string, vmid int, order []string) error {
 	form := url.Values{}
 	if len(order) == 0 {
@@ -293,10 +265,7 @@ func (p Proxmox) SetBootOrder(ctx context.Context, node string, vmid int, order 
 	return err
 }
 
-// UpdateNetwork implements Writer with full-replace semantics (matching the
-// fake's "replaces the fake VM's network interfaces" contract): every netN
-// index present in the live config but absent from interfaces is deleted in
-// the same call that writes the new set.
+// UpdateNetwork replaces the NIC set and deletes live netN entries absent from the desired set.
 func (p Proxmox) UpdateNetwork(ctx context.Context, node string, vmid int, interfaces []NetworkInterface) error {
 	rest := p.rest()
 
@@ -344,9 +313,7 @@ func (p Proxmox) UpdateNetwork(ctx context.Context, node string, vmid int, inter
 	return err
 }
 
-// UpdateHardware implements Writer. tags is always written, even when empty -
-// matching the fake's unconditional overwrite (`Tags = append(nil, tags...)`)
-// rather than treating a nil/empty slice as "leave tags unchanged".
+// UpdateHardware always writes tags, even empty, rather than treating empty as unchanged.
 func (p Proxmox) UpdateHardware(ctx context.Context, node string, vmid, sockets, cores, memoryMB int, tags []string) error {
 	form := url.Values{
 		"sockets": {strconv.Itoa(sockets)},
@@ -360,9 +327,7 @@ func (p Proxmox) UpdateHardware(ctx context.Context, node string, vmid, sockets,
 	return err
 }
 
-// SetTags implements Writer: writes only the tags key, leaving hardware
-// untouched. Used by the clone path when no hardware override was requested
-// but the mandatory pvmss tag still needs to be stamped.
+// SetTags writes only the tags key, leaving hardware untouched.
 func (p Proxmox) SetTags(ctx context.Context, node string, vmid int, tags []string) error {
 	form := url.Values{
 		"tags": {strings.Join(tags, ";")},
@@ -373,10 +338,7 @@ func (p Proxmox) SetTags(ctx context.Context, node string, vmid int, tags []stri
 	return err
 }
 
-// EnableSerial implements Writer: provisions a socket-backed serial port
-// (serial0) on an existing VM so the PVMSS Text/serial console works for VMs
-// created before serial0 was added at create time. A socket-backed port needs
-// no host device and is safe to add to any VM unconditionally.
+// EnableSerial provisions socket-backed serial0, which needs no host device and is safe to add.
 func (p Proxmox) EnableSerial(ctx context.Context, node string, vmid int) error {
 	_, err := p.rest().do(ctx, http.MethodPut, vmConfigPath(node, vmid), url.Values{
 		"serial0": {"socket"},
@@ -385,10 +347,7 @@ func (p Proxmox) EnableSerial(ctx context.Context, node string, vmid int) error 
 	return err
 }
 
-// ReadFirmwareConfig reads the live firmware-related config of a VM via
-// GET /nodes/{node}/qemu/{vmid}/config. The projection does not
-// hydrate these fields, so the SeaBIOS retrofit reads them live to decide
-// whether a VM can be safely switched (TPM state or Secure Boot refuse).
+// ReadFirmwareConfig reads live firmware state because the projection does not hydrate it.
 func (p Proxmox) ReadFirmwareConfig(ctx context.Context, node string, vmid int) (FirmwareConfig, error) {
 	cfg, err := fetchVMConfig(ctx, p.rest(), node, vmid)
 	if err != nil {
@@ -410,10 +369,7 @@ func (p Proxmox) ReadFirmwareConfig(ctx context.Context, node string, vmid int) 
 	return fw, nil
 }
 
-// RetrofitToSeaBIOS removes the UEFI firmware keys from a VM's config by
-// deleting bios, machine, efidisk0, and tpmstate0 in a single PUT.
-// The caller must have already refused VMs with TPM state or Secure Boot and
-// stopped the VM. Proxmox accepts a comma-joined delete list in one call.
+// RetrofitToSeaBIOS deletes UEFI keys in one PUT after the caller validates and stops the VM.
 func (p Proxmox) RetrofitToSeaBIOS(ctx context.Context, node string, vmid int) error {
 	_, err := p.rest().do(ctx, http.MethodPut, vmConfigPath(node, vmid), url.Values{
 		actionDelete: {"bios,machine,efidisk0,tpmstate0"},

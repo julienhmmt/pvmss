@@ -12,18 +12,8 @@ import (
 	"time"
 )
 
-// Proxmox is the real cluster implementation, talking to the Proxmox VE REST
-// API (https://pve.proxmox.com/pve-docs/api-viewer/). BaseURL, APITokenName
-// and APITokenValue are configured per cluster (server/internal/store's
-// ClusterRow, wired in registry.go) or from PROXMOX_URL/PROXMOX_API_TOKEN_NAME/
-// PROXMOX_API_TOKEN_VALUE in single-cluster setups.
-//
-// Every write here uses the service account's API token - it never needs the
-// CSRF prevention token tickets require, which is exactly why Proxmox
-// recommends tokens for service accounts (proxmox-permissions.md). The two
-// exceptions are Authenticate and ChangePassword: both must act with the
-// specific end user's own privileges, so they mint a short-lived ticket for
-// that user internally (see proxmoxTicketAuth) instead of using the token.
+// Proxmox is the real Proxmox VE REST implementation (https://pve.proxmox.com/pve-docs/api-viewer/).
+// Writes use the service API token, which is CSRF-exempt; Authenticate and ChangePassword mint end-user tickets instead.
 type Proxmox struct {
 	BaseURL               string
 	APITokenName          string
@@ -31,13 +21,9 @@ type Proxmox struct {
 	TLSInsecureSkipVerify bool
 	// TLS is the per-cluster CA / pin / client-certificate material.
 	TLS store.ClusterTLS
-	// httpClient is the cached *http.Client reused across every REST call so
-	// the underlying Transport's keep-alive connection pool is shared. Set at construction in
-	// registry.go; rest() lazily initializes it
-	// when nil so a zero-value Proxmox (tests) never panics.
+	// httpClient reuses one Transport connection pool; rest lazily initializes it for zero-value test clients.
 	httpClient *http.Client
-	// log and name feed the REST client's per-call Debug line; set by the
-	// registry factory, zero in tests.
+	// log and name feed the REST client's per-call Debug line.
 	log  *slog.Logger
 	name string
 }
@@ -45,9 +31,7 @@ type Proxmox struct {
 // LogValue keeps the API token out of logs when a Proxmox value is logged.
 func (Proxmox) LogValue() slog.Value { return slog.StringValue("[redacted]") }
 
-// proxmoxResourceRow is one row of /cluster/resources?type=... - Proxmox's
-// single call for nodes, VMs, and storages together, matching what Snapshot
-// promises ("one call returns everything").
+// proxmoxResourceRow is one row of Proxmox's combined /cluster/resources response.
 type proxmoxResourceRow struct {
 	Type       string  `json:"type"` // "node", "qemu", "storage", ...
 	Node       string  `json:"node"`
@@ -70,15 +54,8 @@ type proxmoxResourceRow struct {
 	Uptime     int64   `json:"uptime"`   // seconds, for node and qemu rows
 }
 
-// StorageSnapshotCapability reports whether a (storage plugin, disk format)
-// pair supports snapshots and RAM-state snapshots. The plugin
-// alone decides for block-backed storages (zfspool, lvmthin, rbd, btrfs);
-// file-backed storages (dir, nfs, cifs, cephfs) need qcow2 disks. Plain lvm
-// (non-thin), iscsi and raw-on-file cannot snapshot at all.
-//
-// ponytail: the file-backed rows mirror PVE's documented per-plugin snapshot
-// support but were not validated line-by-line against the PVE sources -
-// Flags exactly this; revisit if a real cluster surprises us.
+// StorageSnapshotCapability reports snapshot support for a storage plugin and disk format.
+// Block-backed plugins snapshot natively; file-backed plugins need qcow2.
 func StorageSnapshotCapability(pluginType, format string) (canSnapshot, canVMState bool) {
 	switch pluginType {
 	case "zfspool", "lvmthin", "rbd", "btrfs":
@@ -90,10 +67,7 @@ func StorageSnapshotCapability(pluginType, format string) (canSnapshot, canVMSta
 	}
 }
 
-// pluginSupportsVMState is the plugin-level view behind Storage.SupportsVMState
-// (a storage can hold RAM state when its plugin snapshots natively). The
-// per-disk decision also depends on the disk format - see
-// StorageSnapshotCapability.
+// pluginSupportsVMState reports plugins that snapshot RAM state natively; disk format is decided separately.
 func pluginSupportsVMState(pluginType string) bool {
 	switch pluginType {
 	case "zfspool", "lvmthin", "rbd", "btrfs":
@@ -107,30 +81,19 @@ func pluginSupportsVMState(pluginType string) bool {
 // Snapshot, ListStorages and ListTemplates.
 const proxmoxClusterResourcesPath = "/cluster/resources"
 
-// proxmoxResourceTypeParam is the "type" query parameter that filters
-//
-//	/cluster/resources results ("vm", "storage", ...).
+// proxmoxResourceTypeParam filters /cluster/resources by row type.
 const proxmoxResourceTypeParam = "type"
 
 // proxmoxStorageType is the /cluster/resources type of a storage row.
 const proxmoxStorageType = "storage"
 
-// Snapshot implements Client: one /cluster/resources call for the node,
-// VM, and storage summary (uptime included), then one /qemu/{vmid}/config
-// call per VM to hydrate what the summary omits (see hydrateVM).
+// Snapshot reads cluster resources, then hydrates each VM config omitted by the summary.
 func (p Proxmox) Snapshot(ctx context.Context) (Snapshot, error) {
 	return p.SnapshotFrom(ctx, Snapshot{})
 }
 
-// SnapshotFrom implements IncrementalSnapshotter. A VM whose resources row is
-// unchanged since prev (same ResourceDigest: node, status, name, tags, pool,
-// CPU, memory, disk, template) keeps prev's config hydration and takes only
-// its uptime from the new row; every other VM is hydrated. prev's
-// ProxmoxVersion is reused when set. An empty prev is a full Snapshot.
-//
-// Config edits invisible in the row (NICs, CD-ROM, description, boot order,
-// agent flag) made outside PVMSS are picked up by the caller's next full
-// Snapshot; PVMSS's own writes always trigger one.
+// SnapshotFrom reuses prior VM hydration for unchanged resource rows and refreshes only changed VMs.
+// External config edits invisible in the resource row wait for the next full Snapshot; PVMSS writes trigger one.
 func (p Proxmox) SnapshotFrom(ctx context.Context, prev Snapshot) (Snapshot, error) {
 	rest := p.rest()
 
@@ -156,9 +119,7 @@ func (p Proxmox) SnapshotFrom(ctx context.Context, prev Snapshot) (Snapshot, err
 	return snap, nil
 }
 
-// hydrateChangedVMs hydrates the VMs whose digest differs from prev and
-// reuses prev's hydration (with the new row's uptime) for the rest, keeping
-// the order of vms. A VM gone before its config read is dropped.
+// hydrateChangedVMs reuses unchanged hydration, preserves order, and drops VMs gone before their config read.
 func hydrateChangedVMs(ctx context.Context, rest proxmoxRESTClient, vms, prev []VM) ([]VM, error) {
 	prevByID := make(map[int]VM, len(prev))
 	for _, vm := range prev {
@@ -204,8 +165,7 @@ func hydrateChangedVMs(ctx context.Context, rest proxmoxRESTClient, vms, prev []
 	return out, nil
 }
 
-// Topology implements TopologyReader: the single /cluster/resources call of
-// Snapshot, without VM hydration or the version read.
+// Topology reads cluster resources without VM hydration or the version read.
 func (p Proxmox) Topology(ctx context.Context) (Snapshot, error) {
 	return proxmoxResources(ctx, p.rest())
 }
@@ -241,9 +201,7 @@ func proxmoxResources(ctx context.Context, rest proxmoxRESTClient) (Snapshot, er
 // hydrateConcurrency bounds the in-flight config/status reads of one snapshot.
 const hydrateConcurrency = 8
 
-// hydrateVMs runs hydrateVM for every VM with at most hydrateConcurrency reads
-// in flight. A VM that vanished before its config read (ErrNotFound) is dropped
-// and the rest are kept in order; any other failure aborts the snapshot.
+// hydrateVMs bounds concurrent config reads, drops VMs that vanish, preserves order, and aborts on other failures.
 func hydrateVMs(ctx context.Context, rest proxmoxRESTClient, vms []VM) ([]VM, error) {
 	ctx, cancel := context.WithCancel(ctx)
 	defer cancel()
@@ -301,9 +259,7 @@ func hydrateVMs(ctx context.Context, rest proxmoxRESTClient, vms []VM) ([]VM, er
 	return kept, nil
 }
 
-// DisplayName implements Client. It calls /cluster/status and returns the name
-// of the entry whose type is "cluster"; for a standalone node (no cluster
-// configured) it falls back to the first node's hostname.
+// DisplayName returns the cluster name, falling back to the first node hostname on standalone nodes.
 func (p Proxmox) DisplayName(ctx context.Context) (string, error) {
 	rest := p.rest()
 

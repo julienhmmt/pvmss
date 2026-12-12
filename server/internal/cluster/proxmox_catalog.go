@@ -46,11 +46,8 @@ func (p Proxmox) cacheKey() string {
 	return p.BaseURL + "|" + p.APITokenName
 }
 
-// proxmoxListNodeBridges fetches and decodes one node's network interfaces,
-// returning only the bridge-typed rows. A node that is temporarily
-// unavailable (RejectionError 595) is skipped - the caller keeps the other
-// nodes' bridges. Extracted from ListBridges to keep its cognitive
-// complexity under the go:S3776 limit.
+// A temporarily unavailable node (Proxmox 595) is skipped so one offline node
+// does not blank the cluster-wide bridge listing.
 func proxmoxListNodeBridges(ctx context.Context, rest proxmoxRESTClient, node string) ([]Bridge, error) {
 	raw, err := rest.do(ctx, http.MethodGet, fmt.Sprintf("/nodes/%s/network", url.PathEscape(node)), nil)
 	if err != nil {

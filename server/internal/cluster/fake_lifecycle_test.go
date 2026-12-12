@@ -79,7 +79,6 @@ func TestFake_UserLifecycle(t *testing.T) {
 		t.Fatalf("DeleteUser: %v", err)
 	}
 
-	// Force a deterministic deletion failure on the zero-value default fake.
 	cluster.SetFakeDeleteUserError(context.Canceled)
 	defer cluster.SetFakeDeleteUserError(nil)
 
@@ -145,7 +144,6 @@ func TestFake_VMStatus(t *testing.T) {
 	fake := cluster.NewFake("test-vmstatus")
 	ctx := context.Background()
 
-	// VM 100 is running in the default fake dataset.
 	live, err := fake.VMStatus(ctx, cluster.FakeNode01, 100)
 	if err != nil {
 		t.Fatalf("VMStatus: %v", err)
@@ -159,7 +157,6 @@ func TestFake_VMStatus(t *testing.T) {
 		t.Errorf("lock = %q, want empty", live.Lock)
 	}
 
-	// Inject a lock and verify it is reported.
 	fake.SetVMLock(100, "backup")
 
 	live, err = fake.VMStatus(ctx, cluster.FakeNode01, 100)
@@ -171,7 +168,6 @@ func TestFake_VMStatus(t *testing.T) {
 		t.Errorf("lock = %q, want %q", live.Lock, "backup")
 	}
 
-	// Clear the lock.
 	fake.SetVMLock(100, "")
 
 	live, _ = fake.VMStatus(ctx, cluster.FakeNode01, 100)

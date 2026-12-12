@@ -7,15 +7,8 @@ import (
 	"slices"
 )
 
-// Action implements Writer - a power transition on the Index-resolved node.
-// It mutates the VM's Status so a subsequent Snapshot reflects it (the fake
-// demonstrates the feature), and records the call.
-//
-// status-incompatible transitions are rejected - start on an
-// already-running VM, stop/shutdown on an already-stopped one, reboot/reset on
-// a stopped one. This mirrors what real Proxmox rejects natively; never
-// built it because no single-VM caller needed it, but the bulk
-// 2 is the first caller that does.
+// Action applies a power transition and records it in the fake call log.
+// Status-incompatible transitions are rejected the way real Proxmox rejects them.
 func (fake Fake) Action(_ context.Context, node string, vmid int, action string) error {
 	state := fake.stateOrDefault()
 	state.vmMu.Lock()
@@ -49,9 +42,7 @@ func (fake Fake) Action(_ context.Context, node string, vmid int, action string)
 	return nil
 }
 
-// VMStatus implements VMStatusReader. The fake's in-memory state already tracks
-// each VM's status and uptime; the lock comes from the injectable vmLocks map
-// (empty by default = unlocked, matching Proxmox's /status/current).
+// VMStatus returns the fake VM state, including any injected Proxmox lock.
 func (fake Fake) VMStatus(_ context.Context, node string, vmid int) (VMLiveStatus, error) {
 	state := fake.stateOrDefault()
 	state.vmMu.RLock()
@@ -82,10 +73,7 @@ func (fake Fake) SetVMLock(vmid int, lockName string) {
 	}
 }
 
-// validateTransition rejects a power action that makes no sense for the VM's
-// current status. Real Proxmox rejects these natively; the fake mirrors that
-// so the bulk scenarios produce the same per-target error entries a real
-// cluster would.
+// validateTransition mirrors Proxmox's refusal of status-incompatible power actions.
 func validateTransition(action string, status VMStatus) error {
 	switch action {
 	case actionStart:
@@ -113,10 +101,7 @@ func validateTransition(action string, status VMStatus) error {
 	return nil
 }
 
-// Delete implements Writer - the VM and its disks are removed from the
-// dataset. Irreversible: no soft-delete, no undo. A running VM is
-// rejected with ErrVMRunning, mirroring real Proxmox (which returns HTTP 500
-// "VM X is running - destroy failed"); callers must stop it first.
+// Delete removes a stopped fake VM irreversibly; a running VM returns ErrVMRunning, mirroring Proxmox.
 func (fake Fake) Delete(_ context.Context, node string, vmid int) error {
 	state := fake.stateOrDefault()
 	state.vmMu.Lock()
@@ -138,7 +123,7 @@ func (fake Fake) Delete(_ context.Context, node string, vmid int) error {
 	return nil
 }
 
-// ClearDescription implements Writer for the fake source.
+// ClearDescription clears the fake VM description and records the write.
 func (fake Fake) ClearDescription(_ context.Context, node string, vmid int) error {
 	state := fake.stateOrDefault()
 	state.vmMu.Lock()
@@ -155,8 +140,7 @@ func (fake Fake) ClearDescription(_ context.Context, node string, vmid int) erro
 	return nil
 }
 
-// Patch implements Writer - name and/or description update. Empty arguments
-// are ignored; the caller (vm.Patch) decides which fields to send.
+// Patch updates non-empty name and description fields in the fake dataset.
 func (fake Fake) Patch(_ context.Context, node string, vmid int, name, description string) error {
 	state := fake.stateOrDefault()
 	state.vmMu.Lock()
@@ -180,7 +164,7 @@ func (fake Fake) Patch(_ context.Context, node string, vmid int, name, descripti
 	return nil
 }
 
-// AddDisk implements Writer and appends a disk to the requested VM.
+// AddDisk appends a disk at the next free bus index and records the write.
 func (fake Fake) AddDisk(_ context.Context, node string, vmid int, bus, storage string, sizeGB int) (string, error) {
 	state := fake.stateOrDefault()
 	state.vmMu.Lock()
@@ -200,7 +184,7 @@ func (fake Fake) AddDisk(_ context.Context, node string, vmid int, bus, storage 
 	return key, nil
 }
 
-// ResizeDisk implements Writer and grows an existing disk in the fake dataset.
+// ResizeDisk updates a fake disk size and its VM total.
 func (fake Fake) ResizeDisk(_ context.Context, node string, vmid int, diskKey string, sizeGB int) error {
 	state := fake.stateOrDefault()
 	state.vmMu.Lock()
@@ -227,7 +211,7 @@ func (fake Fake) ResizeDisk(_ context.Context, node string, vmid int, diskKey st
 	return ErrNotFound
 }
 
-// DeleteDisk implements Writer and removes a disk from the fake dataset.
+// DeleteDisk removes a fake disk and updates its VM total.
 func (fake Fake) DeleteDisk(_ context.Context, node string, vmid int, diskKey string) error {
 	state := fake.stateOrDefault()
 	state.vmMu.Lock()
@@ -254,7 +238,7 @@ func (fake Fake) DeleteDisk(_ context.Context, node string, vmid int, diskKey st
 	return ErrNotFound
 }
 
-// SetCDROM implements Writer and changes the fake VM's CD-ROM state.
+// SetCDROM replaces the fake VM CD-ROM state.
 func (fake Fake) SetCDROM(_ context.Context, node string, vmid int, cdrom CDROMState) error {
 	state := fake.stateOrDefault()
 	state.vmMu.Lock()
@@ -272,8 +256,7 @@ func (fake Fake) SetCDROM(_ context.Context, node string, vmid int, cdrom CDROMS
 	return nil
 }
 
-// SetBootOrder implements Writer and replaces the fake VM's boot order.
-// An empty order clears the explicit boot config (Proxmox default behavior).
+// SetBootOrder replaces the fake boot order; an empty order restores Proxmox defaults.
 func (fake Fake) SetBootOrder(_ context.Context, node string, vmid int, order []string) error {
 	state := fake.stateOrDefault()
 	state.vmMu.Lock()
@@ -291,7 +274,7 @@ func (fake Fake) SetBootOrder(_ context.Context, node string, vmid int, order []
 	return nil
 }
 
-// UpdateNetwork implements Writer and replaces the fake VM's network interfaces.
+// UpdateNetwork replaces the fake VM network interfaces.
 func (fake Fake) UpdateNetwork(_ context.Context, node string, vmid int, interfaces []NetworkInterface) error {
 	state := fake.stateOrDefault()
 	state.vmMu.Lock()
@@ -309,7 +292,7 @@ func (fake Fake) UpdateNetwork(_ context.Context, node string, vmid int, interfa
 	return nil
 }
 
-// UpdateHardware implements Writer and updates the fake VM's CPU, memory, and tags.
+// UpdateHardware replaces the fake CPU, memory, and tag fields.
 func (fake Fake) UpdateHardware(_ context.Context, node string, vmid, sockets, cores, memoryMB int, tags []string) error {
 	state := fake.stateOrDefault()
 	state.vmMu.Lock()
@@ -332,9 +315,7 @@ func (fake Fake) UpdateHardware(_ context.Context, node string, vmid, sockets, c
 	return nil
 }
 
-// SetTags implements Writer and updates only the fake VM's tags, leaving
-// hardware untouched. Used by the clone path when no hardware override was
-// requested but the mandatory pvmss tag still needs to be stamped.
+// SetTags replaces only the fake VM tags, leaving hardware untouched.
 func (fake Fake) SetTags(_ context.Context, node string, vmid int, tags []string) error {
 	state := fake.stateOrDefault()
 	state.vmMu.Lock()
@@ -352,7 +333,7 @@ func (fake Fake) SetTags(_ context.Context, node string, vmid int, tags []string
 	return nil
 }
 
-// EnableSerial implements Writer and flips the fake VM's HasSerial flag on.
+// EnableSerial marks the fake VM as having a serial port.
 func (fake Fake) EnableSerial(_ context.Context, node string, vmid int) error {
 	state := fake.stateOrDefault()
 	state.vmMu.Lock()
@@ -370,9 +351,7 @@ func (fake Fake) EnableSerial(_ context.Context, node string, vmid int) error {
 	return nil
 }
 
-// ReadFirmwareConfig returns the live firmware config of a fake VM. The fake
-// stores BIOS/Machine/EFIDisk/TPMState/SecureBoot on the VM struct at create
-// time, so this just reads them back.
+// ReadFirmwareConfig returns the firmware state stored on the fake VM.
 func (fake Fake) ReadFirmwareConfig(_ context.Context, node string, vmid int) (FirmwareConfig, error) {
 	state := fake.stateOrDefault()
 	state.vmMu.RLock()
@@ -393,10 +372,7 @@ func (fake Fake) ReadFirmwareConfig(_ context.Context, node string, vmid int) (F
 	}, nil
 }
 
-// SetFakeSecureBoot marks one fake VM as carrying Secure Boot (efidisk0 with
-// pre-enrolled-keys=1). PVMSS never creates such a VM any more, but ones made
-// before Secure Boot was dropped - or by hand in Proxmox - still exist, so
-// the SeaBIOS retrofit's refusal path keeps its coverage.
+// SetFakeSecureBoot marks a fake VM as Secure Boot enabled so retrofit refusal paths stay covered.
 func SetFakeSecureBoot(vmid int) {
 	state := defaultState()
 	state.vmMu.Lock()
@@ -411,10 +387,7 @@ func SetFakeSecureBoot(vmid int) {
 	}
 }
 
-// RetrofitToSeaBIOS removes the UEFI firmware keys from a fake VM: clears
-// BIOS, Machine, EFIDisk, TPMState, and SecureBoot. The caller
-// must have already refused VMs with TPM state or Secure Boot and stopped
-// the VM.
+// RetrofitToSeaBIOS clears the fake UEFI and TPM firmware state after caller validation.
 func (fake Fake) RetrofitToSeaBIOS(_ context.Context, node string, vmid int) error {
 	state := fake.stateOrDefault()
 	state.vmMu.Lock()
@@ -448,15 +421,11 @@ func nextBusIndex(disks []Disk, bus DiskBus) int {
 }
 
 // FakeCalls returns a copy of the recorded write calls since the last reset.
-// Tests assert on this to prove a forbidden request reached the cluster zero
-// times.
 func FakeCalls() []FakeCall {
 	return defaultState().calls()
 }
 
-// ClearFakeCalls empties the default fake's call log without touching its
-// dataset: fixtures that set state up (a published document) start the test
-// with a clean log.
+// ClearFakeCalls empties the default fake call log without touching its dataset.
 func ClearFakeCalls() {
 	state := defaultState()
 	state.callMu.Lock()

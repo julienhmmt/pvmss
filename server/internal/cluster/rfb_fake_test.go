@@ -21,7 +21,6 @@ func TestRFBFakeHandshake_VersionAndSecurity(t *testing.T) {
 
 	done := serveFake(t, server)
 
-	// Step 1: server sends ProtocolVersion.
 	gotVersion := make([]byte, len(rfbProtocolVersion))
 	if _, err := io.ReadFull(client, gotVersion); err != nil {
 		t.Fatalf("read ProtocolVersion: %v", err)
@@ -31,12 +30,10 @@ func TestRFBFakeHandshake_VersionAndSecurity(t *testing.T) {
 		t.Fatalf("ProtocolVersion = %q, want %q", gotVersion, rfbProtocolVersion)
 	}
 
-	// Step 2: client sends its ProtocolVersion (we echo 3.8 back).
 	if _, err := client.Write([]byte(rfbProtocolVersion)); err != nil {
 		t.Fatalf("write client ProtocolVersion: %v", err)
 	}
 
-	// Step 3: server sends SecurityTypes - [count, types...].
 	count := make([]byte, 1)
 	if _, err := io.ReadFull(client, count); err != nil {
 		t.Fatalf("read SecurityTypes count: %v", err)
@@ -55,12 +52,10 @@ func TestRFBFakeHandshake_VersionAndSecurity(t *testing.T) {
 		t.Fatalf("security type = %d, want %d (None)", types[0], rfbSecurityNone)
 	}
 
-	// Step 4: client picks the only offered type.
 	if _, err := client.Write([]byte{rfbSecurityNone}); err != nil {
 		t.Fatalf("write security choice: %v", err)
 	}
 
-	// Step 5: server sends SecurityResult (4 bytes, 0 = OK).
 	result := make([]byte, 4)
 	if _, err := io.ReadFull(client, result); err != nil {
 		t.Fatalf("read SecurityResult: %v", err)
@@ -70,12 +65,10 @@ func TestRFBFakeHandshake_VersionAndSecurity(t *testing.T) {
 		t.Fatalf("SecurityResult = %d, want 0 (OK)", binary.BigEndian.Uint32(result))
 	}
 
-	// Step 6: client sends ClientInit (shared-flag byte = 0).
 	if _, err := client.Write([]byte{0}); err != nil {
 		t.Fatalf("write ClientInit: %v", err)
 	}
 
-	// Step 7: server sends ServerInit.
 	var init rfbServerInit
 	if err := binary.Read(client, binary.BigEndian, &init); err != nil {
 		t.Fatalf("read ServerInit: %v", err)
@@ -86,10 +79,6 @@ func TestRFBFakeHandshake_VersionAndSecurity(t *testing.T) {
 	_ = done // allow server goroutine to finish on close
 }
 
-// assertRFBServerInit validates the ServerInit message fields (resolution,
-// pixel format, name) read from the fake RFB server. Extracted from
-// TestRFBFakeHandshake_VersionAndSecurity to keep its Cognitive Complexity
-// under the SonarQube go:S3776 threshold.
 func assertRFBServerInit(t *testing.T, client io.Reader, init rfbServerInit) {
 	t.Helper()
 
@@ -127,7 +116,6 @@ func assertRFBServerInit(t *testing.T, client io.Reader, init rfbServerInit) {
 func TestRFBFakeHandshake_ServerCutTextAfterInit(t *testing.T) {
 	client := connectAndCompleteHandshake(t)
 
-	// The first message after ServerInit is ServerCutText (msg-type 3).
 	header := make([]byte, 1)
 	if _, err := io.ReadFull(client, header); err != nil {
 		t.Fatalf("read msg-type: %v", err)
@@ -172,7 +160,6 @@ func TestRFBFakeHandshake_FramebufferUpdateIsCheckerboard(t *testing.T) {
 	client := connectAndCompleteHandshake(t)
 	skipServerCutText(t, client)
 
-	// Client sends SetPixelFormat (msg-type 0): 1 byte type + 3 padding + 16 bytes format.
 	pixelFormat := make([]byte, 20)
 
 	pixelFormat[0] = rfbMsgSetPixelFormat
@@ -180,7 +167,6 @@ func TestRFBFakeHandshake_FramebufferUpdateIsCheckerboard(t *testing.T) {
 		t.Fatalf("write SetPixelFormat: %v", err)
 	}
 
-	// Client sends SetEncodings (msg-type 2): 1 type + 2 padding + 2 count(=0) = 5 bytes.
 	encodings := make([]byte, 5)
 
 	encodings[0] = rfbMsgSetEncodings
@@ -188,7 +174,6 @@ func TestRFBFakeHandshake_FramebufferUpdateIsCheckerboard(t *testing.T) {
 		t.Fatalf("write SetEncodings: %v", err)
 	}
 
-	// Client sends FramebufferUpdateRequest (msg-type 3): type + 1 incremental + 8 rect.
 	fbur := make([]byte, 10)
 
 	fbur[0] = rfbMsgFramebufferUpdateRequest
@@ -196,7 +181,6 @@ func TestRFBFakeHandshake_FramebufferUpdateIsCheckerboard(t *testing.T) {
 		t.Fatalf("write FramebufferUpdateRequest: %v", err)
 	}
 
-	// Server responds with FramebufferUpdate (msg-type 0).
 	header := make([]byte, 1)
 	if _, err := io.ReadFull(client, header); err != nil {
 		t.Fatalf("read FramebufferUpdate type: %v", err)
@@ -304,8 +288,6 @@ func TestRFBFakeHandshake_AcceptsInputMessages(t *testing.T) {
 	}
 }
 
-//  - helpers -
-
 // netPipe returns a synchronous, in-memory, full-duplex byte pipe. The fake
 // RFB server reads and writes raw bytes - it does not need real WebSocket
 // framing, so a plain net.Pipe is the most faithful test double for the
@@ -343,7 +325,6 @@ func connectAndCompleteHandshake(t *testing.T) io.ReadWriteCloser {
 	t.Cleanup(func() { _ = client.Close(); _ = server.Close() })
 	done := serveFake(t, server)
 
-	// Read and echo the version string.
 	gotVersion := make([]byte, len(rfbProtocolVersion))
 	if _, err := io.ReadFull(client, gotVersion); err != nil {
 		t.Fatalf("read ProtocolVersion: %v", err)
@@ -353,7 +334,6 @@ func connectAndCompleteHandshake(t *testing.T) io.ReadWriteCloser {
 		t.Fatalf("write ProtocolVersion: %v", err)
 	}
 
-	// Read SecurityTypes, pick None.
 	count := make([]byte, 1)
 	if _, err := io.ReadFull(client, count); err != nil {
 		t.Fatalf("read SecurityTypes count: %v", err)
@@ -368,18 +348,15 @@ func connectAndCompleteHandshake(t *testing.T) io.ReadWriteCloser {
 		t.Fatalf("write security choice: %v", err)
 	}
 
-	// Read SecurityResult.
 	result := make([]byte, 4)
 	if _, err := io.ReadFull(client, result); err != nil {
 		t.Fatalf("read SecurityResult: %v", err)
 	}
 
-	// Send ClientInit.
 	if _, err := client.Write([]byte{0}); err != nil {
 		t.Fatalf("write ClientInit: %v", err)
 	}
 
-	// Read ServerInit (struct) + name.
 	var init rfbServerInit
 	if err := binary.Read(client, binary.BigEndian, &init); err != nil {
 		t.Fatalf("read ServerInit: %v", err)

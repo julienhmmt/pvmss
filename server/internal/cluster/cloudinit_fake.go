@@ -1,7 +1,5 @@
 package cluster
 
-// Demo cloud-init fixture constants, defined once to avoid repeating the
-// literals across the fake's seeded configs (go:S1192).
 const (
 	// A syntactically valid key: the form sends existing keys back on save, and
 	// the server rejects anything ssh.ParseAuthorizedKey cannot read.

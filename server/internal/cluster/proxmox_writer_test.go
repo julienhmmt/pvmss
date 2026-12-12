@@ -142,10 +142,6 @@ func captureActionForm(t *testing.T, action string) url.Values {
 	return gotForm
 }
 
-// assertActionForm checks the action form matches the expected encoding or
-// is empty (wantNoForm), and that skiplock is never sent. Extracted from
-// TestProxmox_Action_ShutdownSendsTimeout to keep its cognitive complexity
-// under go:S3776's ceiling.
 func assertActionForm(t *testing.T, form url.Values, wantForm string, wantNoForm bool) {
 	t.Helper()
 
@@ -521,7 +517,6 @@ func TestProxmox_UpdateNetwork_DeletesRemovedIndices(t *testing.T) {
 
 	p := Proxmox{BaseURL: srv.URL, APITokenName: testTokenName, APITokenValue: testTokenVal}
 
-	// Only net0 survives in the new set - net1 must be deleted.
 	err := p.UpdateNetwork(context.Background(), testNodeName, testVMID, []NetworkInterface{
 		{Index: 0, Model: string(DiskBusVirtio), MAC: "AA:BB", Bridge: FakeBridgeVMbr0},
 	})

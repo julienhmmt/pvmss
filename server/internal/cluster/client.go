@@ -1,5 +1,4 @@
-// Package cluster defines the contract for reading cluster data and its two
-// production implementations: a real Proxmox client and a fake substitute.
+// Package cluster defines the cluster contract and its Proxmox and fake implementations.
 package cluster
 
 import (
@@ -27,35 +26,22 @@ const (
 // Sentinel errors so callers can distinguish failure modes without string matching.
 var (
 	ErrUnreachable = errors.New("cluster unreachable")
-	// ErrTLSVerify is returned when the TLS handshake fails on certificate
-	// verification - typically a self-signed Proxmox certificate without the
-	// per-cluster "skip TLS verification" option. It is kept distinct from
-	// ErrUnreachable because the host is reachable; the fix is configuration,
-	// not connectivity.
+	// ErrTLSVerify reports certificate verification failure on a reachable host,
+	// distinguishing a configuration problem from connectivity failure.
 	ErrTLSVerify              = errors.New("cluster tls certificate verification failed")
 	ErrNotFound               = errors.New("not found")
 	ErrNotImplemented         = errors.New("not implemented")
 	ErrInvalidAction          = errors.New("invalid action")
 	ErrInvalidStateTransition = errors.New("invalid state transition")
-	// ErrClusterRejected is wrapped by ClusterRejectedError for any 4xx/5xx
-	// Proxmox response (except 404, which stays ErrNotFound). The wrapped
-	// message is Proxmox's own - see ClusterRejectedError.
+	// ErrClusterRejected wraps any non-404 4xx/5xx Proxmox response with Proxmox's own message.
 	ErrClusterRejected = errors.New("cluster rejected the request")
-	// ErrVMRunning is returned by Delete when the target VM is running. Real
-	// Proxmox rejects a destroy on a running VM with HTTP 500 ("VM X is running
-	// - destroy failed"); the fake mirrors this so the force-stop-then-delete
-	// path is testable without a live cluster. Callers that want to delete a
-	// running VM must stop it first (see vm.Delete's Force flag).
+	// ErrVMRunning reports Proxmox's refusal to destroy a running VM; callers must stop it first.
 	ErrVMRunning = errors.New("vm is running")
-	// ErrVMIDTaken is returned by CreateVM/CloneVM when Proxmox rejects the
-	// VMID because it already exists. GET /cluster/nextid
-	// returns the smallest free ID at call time without reserving it, so two
-	// concurrent creations can collide; the caller retries with a fresh VMID.
+	// ErrVMIDTaken reports a VMID collision; nextid is not reserved, so callers retry with a fresh id.
 	ErrVMIDTaken = errors.New("vmid already taken")
 )
 
-// Client is the single contract for reading cluster data. Every implementation
-// must behave identically from a caller's perspective.
+// Client is the contract for reading cluster data, with identical behavior across implementations.
 type Client interface {
 	Snapshot(ctx context.Context) (Snapshot, error)
 	DisplayName(ctx context.Context) (string, error)
@@ -64,10 +50,8 @@ type Client interface {
 	ListBridges(ctx context.Context) ([]Bridge, error)
 	ListISOs(ctx context.Context) ([]ISOImage, error)
 	ListTemplates(ctx context.Context) ([]TemplateVM, error)
-	// TemplateByVMID looks up one template: one /cluster/resources
-	// call plus one config read, instead of re-hydrating the whole list per
-	// toggle or clone. Returns ErrNotFound when discovery does not report the
-	// VMID; a config read failure degrades to a DiskUnreadable row.
+	// TemplateByVMID looks up one template without re-hydrating the whole list.
+	// Unknown VMIDs return ErrNotFound; unreadable configs degrade to DiskUnreadable rows.
 	TemplateByVMID(ctx context.Context, vmid int) (TemplateVM, error)
 	ListPools(ctx context.Context) ([]Pool, error)
 	EnsurePoolRole(ctx context.Context) error
@@ -77,15 +61,11 @@ type Client interface {
 	DeletePool(ctx context.Context, poolID string) error
 	// UpdatePoolComment replaces a pool's comment. ErrNotFound on an unknown pool.
 	UpdatePoolComment(ctx context.Context, poolID, comment string) error
-	// SetUserPassword rotates a PVE user's password with the service
-	// credential, no old secret required - unlike ChangePassword, which
-	// re-authenticates as the user for self-service changes. On Proxmox it
-	// recreates the user, dropping its ACLs: callers must re-grant them.
+	// SetUserPassword rotates a password with the service credential.
+	// On Proxmox it recreates the user and drops ACLs, so callers must re-grant them.
 	SetUserPassword(ctx context.Context, username, password string) error
 	DeleteUser(ctx context.Context, username string) error
-	// StorageFreeSpace returns the available bytes on a storage backend on a
-	// node. Used by the create path's live disk-space
-	// check before VMID allocation.
+	// StorageFreeSpace returns available bytes for the create path's pre-allocation disk-space check.
 	StorageFreeSpace(ctx context.Context, node, storage string) (int64, error)
 }
 
@@ -114,26 +94,17 @@ type CloudInitConfig struct {
 	Gateway      string
 	DNSServer    string
 	SearchDomain string
-	// Agent mirrors the VM config's agent= flag (first comma token == "1").
-	// It is not a cloud-init key, but it rides along because the password
-	// path needs to know whether the QEMU guest agent is enabled before it
-	// probes the guest (pre-flight), and the config read is
-	// already in hand. Never exposed through the API DTO.
+	// Agent mirrors the VM config's agent flag for the password pre-flight; it is not exposed in the API DTO.
 	Agent bool
 }
 
-// ActionTasker is an optional Writer capability: a power action that also
-// returns the Proxmox task UPID, so the caller can observe whether the task
-// the POST started actually succeeded (the POST alone only means "queued").
+// ActionTasker returns the power-action task UPID so callers can observe success beyond queueing.
 type ActionTasker interface {
 	ActionTask(ctx context.Context, node string, vmid int, action string) (string, error)
 }
 
-// Writer is the contract for mutating a single VM. It is deliberately separate
-// from Client (reads and writes are separated) - a handler
-// that writes never reads the cluster directly, it reads the inventory
-// projection and writes through this interface. The node is always
-// server-resolved by Resolve(); callers cannot supply it.
+// Writer mutates one VM identified by a server-resolved node.
+// It is separate from Client so write paths use the inventory projection for reads.
 type Writer interface {
 	Action(ctx context.Context, node string, vmid int, action string) error
 	Delete(ctx context.Context, node string, vmid int) error
@@ -144,37 +115,22 @@ type Writer interface {
 	ResizeDisk(ctx context.Context, node string, vmid int, diskKey string, sizeGB int) error
 	DeleteDisk(ctx context.Context, node string, vmid int, diskKey string) error
 	SetCDROM(ctx context.Context, node string, vmid int, state CDROMState) error
-	// SetBootOrder writes the VM's persistent boot=order=... key. An empty
-	// order deletes the key, restoring Proxmox's default boot behavior. Used
-	// by the one-time boot-from-CDROM flow: set CD-first, start, then restore.
+	// SetBootOrder writes the persistent boot order; empty restores Proxmox's default behavior.
 	SetBootOrder(ctx context.Context, node string, vmid int, order []string) error
 	UpdateNetwork(ctx context.Context, node string, vmid int, interfaces []NetworkInterface) error
 	UpdateHardware(ctx context.Context, node string, vmid, sockets, cores, memoryMB int, tags []string) error
-	// SetTags writes only the VM's tags without touching hardware. Used by
-	// the clone path when no hardware override was requested but the
-	// mandatory pvmss tag still needs to be stamped.
+	// SetTags writes only tags, for clone paths that must stamp the mandatory pvmss tag.
 	SetTags(ctx context.Context, node string, vmid int, tags []string) error
-	// EnableSerial provisions a socket-backed serial port (serial0) on an
-	// existing VM so the PVMSS Text/serial console works for VMs created
-	// before serial0 was added at create time.
+	// EnableSerial provisions socket-backed serial0 for VMs created before serial was standard.
 	EnableSerial(ctx context.Context, node string, vmid int) error
-	// ReadFirmwareConfig reads the live firmware-related config of a VM
-	// (bios, machine, efidisk, tpm, secure boot). Used by the SeaBIOS
-	// retrofit to refuse VMs whose boot
-	// depends on UEFI before changing anything. The projection does not
-	// hydrate these fields from Proxmox, so the retrofit reads them live.
+	// ReadFirmwareConfig reads live firmware state for the SeaBIOS retrofit.
+	// The projection does not hydrate these fields, so the retrofit must read them before changing anything.
 	ReadFirmwareConfig(ctx context.Context, node string, vmid int) (FirmwareConfig, error)
-	// RetrofitToSeaBIOS switches an existing VM from UEFI to SeaBIOS by
-	// deleting bios, machine, and efidisk0 from the VM config.
-	// The caller must have already refused VMs with TPM state or Secure
-	// Boot, and must stop the VM before calling this. A failed call leaves
-	// the VM in whatever state Proxmox reached - the caller reports it.
+	// RetrofitToSeaBIOS deletes UEFI firmware keys after the caller refuses TPM or Secure Boot and stops the VM.
 	RetrofitToSeaBIOS(ctx context.Context, node string, vmid int) error
 }
 
-// Snapshot is the complete result of one cluster read - all nodes, VMs, and
-// storages at that instant. It mirrors /cluster/resources' real
-// shape: one call returns everything, instead of one call per entity type.
+// Snapshot is one cluster-wide read of nodes, VMs, storages, and version.
 type Snapshot struct {
 	Nodes          []Node
 	VMs            []VM
@@ -185,8 +141,7 @@ type Snapshot struct {
 // Identity is the principal verified by the configured cluster identity provider.
 type Identity struct {
 	Username string
-	// Pool is the tenancy anchor owning this user's VMs (one pool per
-	// user). Empty for a cluster administrator with no personal pool.
+	// Pool is the user's tenancy anchor, empty for an administrator without a personal pool.
 	Pool    string
 	IsAdmin bool
 }
@@ -242,10 +197,7 @@ type Disk struct {
 	Storage  string  `json:"storage"`
 	SizeGB   int     `json:"sizeGB"`
 	IsBoot   bool    `json:"isBoot"`
-	//  Format is the disk image format ("qcow2", "raw", ...) parsed from the
-	// Proxmox config volume ID or the explicit format= option. Empty on
-	// block-backed storages (lvmthin, zfspool, rbd) where the plugin - not
-	// the format - decides snapshot support.
+	// Format is the image format when one is explicit or inferable; empty means the storage plugin decides snapshot support.
 	Format string `json:"format,omitempty"`
 }
 
@@ -278,8 +230,7 @@ type NetworkInterface struct {
 	IPAddresses []string `json:"ipAddresses"`
 }
 
-// MarshalJSON ensures IPAddresses always encodes as [] rather than null when
-// unset, matching the frontend's non-nullable string[] contract.
+// MarshalJSON encodes unset IPAddresses as [] to match the frontend contract.
 func (n NetworkInterface) MarshalJSON() ([]byte, error) {
 	type alias NetworkInterface
 
@@ -292,9 +243,7 @@ func (n NetworkInterface) MarshalJSON() ([]byte, error) {
 	return json.Marshal(dto)
 }
 
-// VM is a guest belonging to a node. Carried by the fake dataset so
-// later work has data to work with, but not surfaced by any endpoint
-// until.
+// VM is a guest belonging to a node.
 type VM struct {
 	Cluster string
 	VMID    int
@@ -303,9 +252,7 @@ type VM struct {
 	Status  VMStatus
 	Pool    string
 	Tags    []string
-	// OSType is Proxmox's kernel family for the guest ("l26", "win11", ...),
-	// read from the VM config. It is not a distribution: l26 covers every
-	// Linux 2.6+ guest. Empty when the config did not report one.
+	// OSType is Proxmox's kernel family, not a distribution; empty means the config omitted it.
 	OSType            string
 	CPUCores          int
 	Sockets           int
@@ -317,49 +264,29 @@ type VM struct {
 	NetworkInterfaces []NetworkInterface
 	// DiskTotal is the guest's total disk size in bytes, shown on the detail stat card.
 	DiskTotal int64
-	//  Uptime is how long the guest has been running. Zero when Status!= running
-	// (uptimeSeconds absent when not running).
+	// Uptime is zero unless the guest is running.
 	Uptime time.Duration
-	// CPUUsage is the live CPU load as a fraction (0..1) of the VM's cores, and
-	// MemoryUsed the live RAM use in bytes, both from /cluster/resources. They
-	// are left out of ResourceDigest: a load change must not force rehydration.
+	// CPUUsage and MemoryUsed are live load values omitted from ResourceDigest so load changes do not force rehydration.
 	CPUUsage   float64
 	MemoryUsed int64
-	// ResourceDigest fingerprints the /cluster/resources row the VM was built
-	// from (Proxmox only). SnapshotFrom reuses the previous config hydration
-	// while it is unchanged.
+	// ResourceDigest fingerprints the resources row so SnapshotFrom can reuse unchanged hydration.
 	ResourceDigest string `json:"-"`
-	// Description is the free-text note editable via PATCH. Empty by
-	// default in the fake dataset.
+	// Description is the free-text note editable via PATCH.
 	Description string
-	// HasSerial is true when the VM carries a serial port (serial0). Set by
-	// hydrateVM for the real client; the fake dataset sets it on creation
-	// (new VMs) and via EnableSerial (retrofit).
+	// HasSerial reports whether the VM carries serial0.
 	HasSerial bool
-	// Agent mirrors the VM config's agent= flag (first comma token == "1"):
-	// whether the QEMU guest agent channel is enabled. The detail endpoint
-	// reads it to explain absent live IPs without probing a channel Proxmox
-	// already knows is off.
+	// Agent reports whether the QEMU guest agent channel is enabled.
 	Agent bool
-	// BIOS is the firmware type ("ovmf" for UEFI, empty for legacy SeaBIOS).
-	// Machine and EFIDisk are set alongside it, TPMState alongside a
-	// requested TPM. Set by the fake dataset on creation;
-	// not hydrated by the real client - nothing currently reads these back
-	// from Proxmox.
+	// BIOS, Machine, EFIDisk, and TPMState describe firmware state stored by the fake or read live for retrofit.
 	BIOS     string
 	Machine  string
 	EFIDisk  bool
 	TPMState bool
-	// SecureBoot is true when efidisk0 carries pre-enrolled-keys=1 (set by
-	// the fake on creation; not hydrated by the real client - the retrofit
-	// reads it live via Writer.ReadFirmwareConfig).
+	// SecureBoot reports pre-enrolled-keys=1 on efidisk0.
 	SecureBoot bool
 }
 
-// FirmwareConfig is the live firmware-related config of a VM, read by the
-// SeaBIOS retrofit to decide whether a VM can be safely switched
-// to SeaBIOS. The projection does not hydrate these from Proxmox, so the
-// retrofit reads them live via Writer.ReadFirmwareConfig.
+// FirmwareConfig is live firmware state read by the SeaBIOS retrofit before switching a VM.
 type FirmwareConfig struct {
 	BIOS       string // "ovmf" for UEFI, "" or "seabios" for SeaBIOS
 	Machine    string // "q35" under UEFI, "" or "i440fx" otherwise
@@ -378,10 +305,7 @@ type Storage struct {
 	Total           int64
 	Used            int64
 	SupportsVMState bool
-	// Shared is the storage.cfg `shared` flag as Proxmox reports it: every
-	// node of the cluster sees the same datastore (any plugin, not only the
-	// inherently-shared ones). Sources that cannot read the flag leave it
-	// false; the inherently-shared plugin types still dedupe elsewhere.
+	// Shared is Proxmox's storage.cfg shared flag; sources that cannot read it leave it false.
 	Shared bool
 }
 
@@ -423,9 +347,7 @@ type Bridge struct {
 	Comment string
 }
 
-// ISOImage is one ISO file discovered on a storage backend on a node. Approval
-// (catalog_isos) is keyed by (Node, Storage, File) so the same file on the same
-// storage name across multiple nodes can be toggled independently.
+// ISOImage is one discovered ISO; approval is keyed by node, storage, and file.
 type ISOImage struct {
 	Storage   string
 	Node      string
@@ -433,14 +355,8 @@ type ISOImage struct {
 	SizeBytes int64
 }
 
-// TemplateVM is one template VM discovered in the cluster.
-// Proxmox marks templates with template=1 in /cluster/resources. The admin
-// approves which discovered templates are offered in the create wizard.
-// DiskStorage, DiskSizeGB, and DiskBus describe the template's primary disk
-// so the clone path can decide linked vs full and target the correct resize
-// key. DiskUnreadable is true when the config read failed: the
-// row is kept with the fields it has, approval is refused, and the clone
-// path falls back to the stored approval-time fields.
+// TemplateVM is one template discovered through Proxmox's template=1 resource rows.
+// Disk fields describe the primary disk for clone planning; DiskUnreadable means the config read failed.
 type TemplateVM struct {
 	VMID             int
 	Node             string
@@ -450,24 +366,17 @@ type TemplateVM struct {
 	DiskSizeGB       int
 	DiskBus          string
 	DiskUnreadable   bool
-	// Hardware and NICs mirror the VM fields of the same name, read from the
-	// template's config so the clone path can run the gabarit, capacity and
-	// isolation VLAN gates. Zero when the config is unreadable
-	// (DiskUnreadable is then true).
+	// Hardware and NICs come from the template config so clone validation can enforce capacity and isolation.
 	Sockets     int
 	Cores       int
 	MemoryTotal int64
 	DiskTotal   int64
-	// DiskCount is the template's total disk count (all buses), so a clone's
-	// disk cap can count what the copy inherits, not just the primary disk.
+	// DiskCount counts every inherited disk for clone disk-cap validation.
 	DiskCount int
-	// Disks is the parsed data-disk layout behind DiskCount. The clone
-	// validator uses its per-bus distribution; cd-rom and cloud-init drives
-	// are excluded like they are elsewhere in the inventory.
+	// Disks is the parsed data-disk layout, excluding CD-ROM and cloud-init drives.
 	Disks             []Disk
 	NetworkInterfaces []NetworkInterface
-	// Description, OSType, Tags and Agent are read from the same config so the
-	// admin template view can show them without another Proxmox call.
+	// Description, OSType, Tags, and Agent come from the same config read.
 	Description string
 	OSType      string
 	Tags        []string
@@ -482,36 +391,25 @@ type VMSnapshot struct {
 	VMState     bool
 }
 
-// VMStatusReader reads one VM's live power state. Distinct from Client
-// (whole-cluster snapshot) because a lifecycle transition needs the state
-// now, not the projection's up-to-30s-old view. See ADR 0001.
+// VMStatusReader reads current power state live because lifecycle transitions cannot use the stale projection. See ADR 0001.
 type VMStatusReader interface {
 	VMStatus(ctx context.Context, node string, vmid int) (VMLiveStatus, error)
 }
 
-// VMLiveStatus is a live read of /nodes/{node}/qemu/{vmid}/status/current.
-// Lock carries Proxmox's own lock name ("backup", "migrate", "snapshot-delete", "create", ...)
-// or "" when the VM is unlocked.
+// VMLiveStatus is a live status read; Lock carries Proxmox's lock name or is empty.
 type VMLiveStatus struct {
 	Status VMStatus
 	Lock   string
 	Uptime time.Duration
 }
 
-// GuestNetworkReader reads a running VM's NIC→IP mapping from the QEMU
-// guest agent (agent/network-get-interfaces). It is live data the inventory
-// projection cannot carry - the config reader deliberately skips the per-VM
-// agent round trip (parseNetworkInterfaces), so the VM detail endpoint asks
-// for it on demand. Any error (VM stopped, agent absent) means "no live
-// addresses", not a failed read.
+// GuestNetworkReader reads live guest-agent NIC addresses on demand.
+// Any error means no live addresses, because stopped or agentless guests cannot answer.
 type GuestNetworkReader interface {
 	GuestNetworkInterfaces(ctx context.Context, node string, vmid int) ([]GuestInterface, error)
 }
 
-// GuestInterface is one guest-side network interface reported by the QEMU
-// guest agent: the MAC the guest knows it by plus the IP addresses currently
-// bound to it. The caller correlates it to a configured netN by MAC
-// (case-insensitive - the agent reports lowercase, the config uppercase).
+// GuestInterface is one agent-reported interface, correlated to netN by case-insensitive MAC.
 type GuestInterface struct {
 	MAC         string
 	IPAddresses []string
@@ -553,58 +451,36 @@ type MigrateSpec struct {
 	WithLocalDisks bool
 }
 
-// SnapshotConfigReader reads one snapshot's stored config as a flat key→value
-// map. "current" maps to the live config - the pre-rollback diff
-// needs both sides.
+// SnapshotConfigReader reads a snapshot config; "current" maps to the live config.
 type SnapshotConfigReader interface {
 	SnapshotConfig(ctx context.Context, node string, vmid int, name string) (map[string]string, error)
 }
 
-// VNCProxyTicket is the Proxmox-side VNC ticket, port, and node returned by
-// GetVNCTicket. The real client populates all three from Proxmox's vncproxy
-// response; the fake client returns a fixed fabricated pair. Neither value
-// ever reaches the browser - only the opaque ConsoleTicketStore token does.
-// The relay reads them back from the ticket at upgrade time.
+// VNCProxyTicket carries the Proxmox-side VNC connection material.
+// It never reaches the browser; only the opaque ConsoleTicketStore token does.
 type VNCProxyTicket struct {
 	Ticket string
 	Port   int
 	Node   string
 }
 
-// ConsoleRelay is the contract for relaying an already-upgraded WebSocket
-// connection to a VM's VNC server. It blocks for the lifetime of the
-// console session, copying bytes both ways between the browser-side peer and
-// whatever the implementation connects to (Proxmox's own VNC WebSocket for the
-// real client, an in-process RFB 3.8 handshake for the fake client). It
-// returns when either side closes.
-//
-// Kept separate from Client (reads and writes are separated)
-// - a console relay is neither a read nor a write in the Index sense, it is a
-// long-lived byte stream, and giving it its own interface keeps the Client
-// surface focused. Both Fake and Proxmox satisfy it.
+// ConsoleRelay relays an upgraded browser WebSocket to a VM VNC server until either side closes.
+// It is separate from Client because a console session is a long-lived byte stream, not a cluster read or write.
 type ConsoleRelay interface {
 	GetVNCTicket(ctx context.Context, clusterName string, vmid int, node string) (VNCProxyTicket, error)
 	RelayConsole(ctx context.Context, clusterName string, vmid int, proxy VNCProxyTicket, peer io.ReadWriteCloser) error
 }
 
-// TermProxyTicket is the Proxmox-side serial terminal ticket, port, and node
-// returned by GetTermProxy. Proxmox's termproxy endpoint mirrors vncproxy's
-// shape: data.{ticket, port, user}. As with VNCProxyTicket, none of these
-// values ever reach the browser - only the opaque ConsoleTicketStore token
-// does. The relay reads them back from the ticket at upgrade time.
+// TermProxyTicket carries the Proxmox-side serial connection material.
+// It never reaches the browser; only the opaque ConsoleTicketStore token does.
 type TermProxyTicket struct {
 	Ticket string
 	Port   int
 	Node   string
 }
 
-// TerminalRelay is the contract for relaying an already-upgraded WebSocket
-// connection to a VM's serial terminal. Unlike ConsoleRelay (VNC), there is no
-// RFB handshake - Proxmox's vncwebsocket endpoint carries the serial tunnel as
-// a raw, already-framed byte stream, so RelaySerial is a dumb bidirectional
-// io.Copy pipe. The browser-side xterm.js layer encodes/decodes the "type:payload" framing
-// itself; PVMSS never inspects or terminates it.
-// Kept parallel to ConsoleRelay for the same reason.
+// TerminalRelay relays an upgraded browser WebSocket to a VM serial terminal.
+// Proxmox frames the serial tunnel itself; PVMSS copies bytes without inspecting the xterm.js framing.
 type TerminalRelay interface {
 	GetTermProxy(ctx context.Context, clusterName string, vmid int, node string) (TermProxyTicket, error)
 	RelaySerial(ctx context.Context, clusterName string, vmid int, proxy TermProxyTicket, peer io.ReadWriteCloser) error
@@ -637,8 +513,7 @@ var sharedPluginTypes = map[string]struct{}{
 	"iscsi": {}, "iscsidirect": {}, "pbs": {},
 }
 
-// IsSharedStorage reports whether s is one datastore visible on every node:
-// the Proxmox `shared` flag, or an inherently shared plugin type.
+// IsSharedStorage reports whether storage is visible as one datastore on every node.
 func IsSharedStorage(s Storage) bool {
 	if s.Shared {
 		return true

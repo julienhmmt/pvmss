@@ -1,18 +1,3 @@
-// Package cluster - real Proxmox VNC relay (ConsoleRelay implementation).
-//
-// This is the real cluster.Client's ConsoleRelay: GetVNCTicket dials Proxmox's
-// vncproxy endpoint for (node, vmid) to obtain a Proxmox-side VNC ticket and
-// port; RelayConsole dials Proxmox's own vncwebsocket endpoint and relays
-// frames bidirectionally between the browser WebSocket and Proxmox until either
-// side closes. The idea is reused from the legacy's (GetVNCProxyResty,
-// buildVNCWebSocketURL, forwardVNCMessages) - the code is not (no
-// copy-paste from v0.3).
-//
-// The real Proxmox client is not fully wired in v0.4 yet (left Proxmox as a stub for every
-// read/write method). This file implements the console surface
-// against a minimal REST + WebSocket client so that a reachable Proxmox server
-// would actually work, but it is exercised only by integration tests against a
-// live endpoint - the demo and unit tests run against the fake.
 package cluster
 
 import (
@@ -35,20 +20,14 @@ import (
 	"github.com/coder/websocket"
 )
 
-// RFB protocol constants (RFC 6143) used only for the handshake this file
-// intercepts - version negotiation and the two security types Proxmox's
-// vncwebsocket endpoint can offer. Everything past SecurityResult (ClientInit
-// onward) is opaque framebuffer protocol PVMSS never needs to parse.
+// RFB constants cover only the handshake; later framebuffer protocol is relayed opaque (RFC 6143).
 const (
 	rfbClientVersion  = "RFB 003.008\n"
 	rfbSecTypeNone    = 1
 	rfbSecTypeVNCAuth = 2
 )
 
-// proxmoxVNCProxyResponse is the JSON envelope Proxmox returns from
-// POST /nodes/{node}/qemu/{vmid}/vncproxy. The fields PVMSS uses are Ticket
-// (the VNC ticket, carried in the WebSocket URL) and Port (the VNC port,
-// also carried in the WebSocket URL).
+// proxmoxVNCProxyResponse is Proxmox's vncproxy ticket and port envelope.
 type proxmoxVNCProxyResponse struct {
 	Data struct {
 		Ticket string `json:"ticket"`
@@ -56,11 +35,7 @@ type proxmoxVNCProxyResponse struct {
 	} `json:"data"`
 }
 
-// proxmoxTermProxyResponse is the JSON envelope Proxmox returns from
-// POST /nodes/{node}/qemu/{vmid}/termproxy. It mirrors vncproxy's shape:
-// data.{ticket, port, user}. PVMSS uses Ticket and Port (carried in the
-// serial vncwebsocket URL); User is unused - for an API token it is the
-// token id, which the relay already holds (apiTokenName).
+// proxmoxTermProxyResponse is Proxmox's termproxy ticket and port envelope.
 type proxmoxTermProxyResponse struct {
 	Data struct {
 		Ticket string `json:"ticket"`
@@ -68,12 +43,7 @@ type proxmoxTermProxyResponse struct {
 	} `json:"data"`
 }
 
-// proxmoxVNCClient is the minimal REST surface GetVNCTicket and RelayConsole
-// need. Constructed per-call from cluster.Proxmox's own BaseURL/APITokenName/
-// APITokenValue fields (set in main.go from PROXMOX_URL/PROXMOX_API_TOKEN_NAME/
-// PROXMOX_API_TOKEN_VALUE). Proxmox itself still returns ErrNotImplemented for
-// every read/write method beyond ConsoleRelay (stub) - this is only the
-// console surface, not the full client.
+// proxmoxVNCClient is the minimal REST and WebSocket client configuration used by console relays.
 type proxmoxVNCClient struct {
 	baseURL      string
 	apiTokenName string
@@ -81,62 +51,30 @@ type proxmoxVNCClient struct {
 	httpClient   *http.Client
 }
 
-// GetVNCTicket implements ConsoleRelay for the real Proxmox client. It calls
-// Proxmox's vncproxy endpoint for (node, vmid) and returns the Proxmox-side
-// ticket and port. The node is always Resolve()'s server-resolved value - the
-// caller never supplies one.
-//
-// Proxmox is not reachable in the demo or unit tests; this
-// method is exercised only by integration tests against a live endpoint.
+// GetVNCTicket requests a Proxmox-side VNC ticket for the server-resolved node.
 func (p Proxmox) GetVNCTicket(ctx context.Context, _ string, vmid int, node string) (VNCProxyTicket, error) {
 	c := p.vncClient()
 	return proxmoxGetVNCTicket(ctx, c, node, vmid)
 }
 
-// RelayConsole implements ConsoleRelay for the real Proxmox client. It dials
-// Proxmox's own vncwebsocket endpoint and relays frames bidirectionally
-// between the browser WebSocket (peer) and Proxmox until either side closes.
-//
-// Proxmox is not reachable in the demo or unit tests; this
-// method is exercised only by integration tests against a live endpoint.
+// RelayConsole relays browser VNC WebSocket bytes through Proxmox's vncwebsocket endpoint.
 func (p Proxmox) RelayConsole(ctx context.Context, _ string, vmid int, proxy VNCProxyTicket, peer io.ReadWriteCloser) error {
 	c := p.vncClient()
 	return proxmoxRelayConsole(ctx, c, proxy.Node, vmid, proxy, peer)
 }
 
-// GetTermProxy implements TerminalRelay for the real Proxmox client. It calls
-// Proxmox's termproxy endpoint for (node, vmid) and returns the Proxmox-side
-// ticket and port. The node is always Resolve()'s server-resolved value - the
-// caller never supplies one. Same auth-header pattern as
-// proxmoxGetVNCTicket.
-//
-// Proxmox is not reachable in the demo or unit tests; this
-// method is exercised only by integration tests against a live endpoint.
+// GetTermProxy requests a Proxmox-side serial ticket for the server-resolved node.
 func (p Proxmox) GetTermProxy(ctx context.Context, _ string, vmid int, node string) (TermProxyTicket, error) {
 	c := p.vncClient()
 	return proxmoxGetTermProxy(ctx, c, node, vmid)
 }
 
-// RelaySerial implements TerminalRelay for the real Proxmox client. It dials
-// Proxmox's vncwebsocket endpoint (the SAME endpoint VNC uses - Proxmox
-// multiplexes serial tunnels through it via the termproxy ticket) and relays
-// raw bytes bidirectionally between the browser WebSocket (peer) and Proxmox
-// until either side closes. There is NO RFB handshake and NO DES auth for
-// serial - the vncwebsocket endpoint carries the serial tunnel as an
-// already-framed byte stream; PVMSS is a dumb byte pipe and the browser-side
-// xterm.js layer owns the "type:payload" framing.
-//
-// Proxmox is not reachable in the demo or unit tests; this
-// method is exercised only by integration tests against a live endpoint.
+// RelaySerial relays browser serial bytes through Proxmox's vncwebsocket endpoint.
+// Serial has no RFB handshake or DES authentication; Proxmox owns the terminal framing.
 func (p Proxmox) RelaySerial(ctx context.Context, _ string, vmid int, proxy TermProxyTicket, peer io.ReadWriteCloser) error {
 	c := p.vncClient()
 	return proxmoxRelaySerial(ctx, c, proxy.Node, vmid, proxy, peer)
 }
-
-//  - The real flow, called directly from GetVNCTicket and RelayConsole above.
-// Kept as free functions taking proxmoxVNCClient rather than methods on
-// Proxmox so the "idea reused " stays a small, reviewable unit,
-//  separate from the ConsoleRelay interface's method shape. -
 
 // proxmoxGetVNCTicket dials the vncproxy endpoint and returns the ticket+port.
 func proxmoxGetVNCTicket(ctx context.Context, c proxmoxVNCClient, node string, vmid int) (VNCProxyTicket, error) {
@@ -175,16 +113,12 @@ func proxmoxGetVNCTicket(ctx context.Context, c proxmoxVNCClient, node string, v
 	return VNCProxyTicket{Ticket: envelope.Data.Ticket, Port: port, Node: node}, nil
 }
 
-// proxmoxRelayConsole dials Proxmox's vncwebsocket endpoint and copies frames
-// both ways between the browser peer and Proxmox until either side closes.
+// proxmoxRelayConsole copies frames both ways until either side closes.
 func proxmoxRelayConsole(ctx context.Context, c proxmoxVNCClient, node string, vmid int, proxy VNCProxyTicket, peer io.ReadWriteCloser) error {
 	wsURL := buildProxmoxVNCWebSocketURL(c.baseURL, node, vmid, proxy.Port, proxy.Ticket)
 
-	// A long-lived WebSocket must never dial through an *http.Client with
-	// Timeout set - that timer bounds the whole connection lifetime, not
-	// just the handshake, and silently kills the relay ~Timeout after open
-	// (coder/websocket's own dial docs warn against this). Reuse the same
-	// transport (TLS config) but with no Timeout; ctx is what bounds this dial.
+	// Never dial a long-lived WebSocket with Client.Timeout: it bounds the whole connection,
+	// not just the handshake. Reuse the TLS transport without Timeout; ctx bounds this dial.
 	dialClient := &http.Client{Transport: c.httpClient.Transport}
 
 	dialCtx, cancel := context.WithTimeout(ctx, 10*time.Second)
@@ -204,14 +138,9 @@ func proxmoxRelayConsole(ctx context.Context, c proxmoxVNCClient, node string, v
 	proxmoxNetConn := websocket.NetConn(ctx, proxmoxConn, websocket.MessageBinary)
 	defer func() { _ = proxmoxNetConn.Close() }()
 
-	// Proxmox's websocket=1 vncproxy mode always demands RFB "VNC
-	// Authentication" (security type 2) using the ticket itself as the DES
-	// password (RFC 6143) - the URL vncticket only authorizes the
-	// WebSocket upgrade, not the RFB session riding on top of it. PVMSS
-	// deliberately never sends that ticket to the browser (opaque token
-	// only), so we complete this handshake ourselves here, then present the
-	// browser a "security type: None" facade - it never sees Proxmox's auth
-	// requirement, or the ticket, at all.
+	// Proxmox demands RFB VNC Authentication with the ticket as DES password; the URL ticket
+	// only authorizes the WebSocket upgrade. Complete it server-side and show the browser
+	// a no-auth facade so the ticket never reaches it.
 	if err := completeProxmoxVNCAuth(proxmoxNetConn, proxy.Ticket); err != nil {
 		return fmt.Errorf("proxmox vnc authentication: %w", err)
 	}
@@ -232,10 +161,7 @@ func proxmoxRelayConsole(ctx context.Context, c proxmoxVNCClient, node string, v
 	return err
 }
 
-// proxmoxGetTermProxy dials the termproxy endpoint and returns the ticket+port.
-// It mirrors proxmoxGetVNCTicket but POSTs to .../termproxy and decodes a
-// proxmoxTermProxyResponse. The termproxy endpoint does not take a "websocket=1" form field
-// (vncproxy does); it returns the port directly.
+// proxmoxGetTermProxy mirrors vncproxy but sends no websocket=1 form field.
 func proxmoxGetTermProxy(ctx context.Context, c proxmoxVNCClient, node string, vmid int) (TermProxyTicket, error) {
 	endpoint := fmt.Sprintf("%s/nodes/%s/qemu/%d/termproxy", apiBase(c.baseURL), url.PathEscape(node), vmid)
 
@@ -270,20 +196,12 @@ func proxmoxGetTermProxy(ctx context.Context, c proxmoxVNCClient, node string, v
 	return TermProxyTicket{Ticket: envelope.Data.Ticket, Port: port, Node: node}, nil
 }
 
-// proxmoxRelaySerial dials Proxmox's vncwebsocket endpoint (the same endpoint
-// VNC uses - Proxmox multiplexes serial tunnels through it via the termproxy
-// ticket) and copies raw bytes both ways between the browser peer and Proxmox
-// until either side closes. There is NO RFB handshake and NO DES auth for
-// serial - the vncwebsocket endpoint carries the serial tunnel as an
-// already-framed byte stream; PVMSS is a dumb byte pipe and the browser-side
-// xterm.js layer owns the "type:payload" framing.
+// proxmoxRelaySerial copies serial bytes both ways through the vncwebsocket endpoint.
+// There is no RFB handshake; the browser-side xterm.js layer owns the framing.
 func proxmoxRelaySerial(ctx context.Context, c proxmoxVNCClient, node string, vmid int, proxy TermProxyTicket, peer io.ReadWriteCloser) error {
 	wsURL := buildProxmoxVNCWebSocketURL(c.baseURL, node, vmid, proxy.Port, proxy.Ticket)
 
-	// Same long-lived-WebSocket dial constraint as proxmoxRelayConsole: never
-	// dial through an *http.Client with Timeout set - that timer bounds the
-	// whole connection lifetime, not just the handshake. Reuse the transport
-	// (TLS config) but with no Timeout; ctx bounds this dial.
+	// As in the VNC relay, reuse the TLS transport without Client.Timeout; ctx bounds this dial.
 	dialClient := &http.Client{Transport: c.httpClient.Transport}
 
 	dialCtx, cancel := context.WithTimeout(ctx, 10*time.Second)
@@ -300,26 +218,17 @@ func proxmoxRelaySerial(ctx context.Context, c proxmoxVNCClient, node string, vm
 	}
 	defer func() { _ = proxmoxConn.CloseNow() }()
 
-	// Serial/termproxy tunnels speak TEXT frames (the "type:payload" protocol
-	// Proxmox uses for serial: "0:len:data", "1:cols:rows:", "2" keepalive).
-	// VNC uses binary (RFB); serial MUST use MessageText on both ends, or the
-	// relay dies on the first read with "unexpected frame type read (expected
-	// MessageBinary): MessageText". The browser peer is opened as text in the
-	// handler for the same reason.
+	// Serial tunnels speak text frames, unlike binary RFB; using MessageBinary makes the first read fail.
 	proxmoxNetConn := websocket.NetConn(ctx, proxmoxConn, websocket.MessageText)
 	defer func() { _ = proxmoxNetConn.Close() }()
 
-	// termproxy authenticates the tunnel with "<user>:<ticket>\n" as the very
-	// first frame (what PVE's own xterm.js client sends) and closes it after
-	// 10 s otherwise. The ticket was issued to the API token, so <user> is the
-	// token id. Sent server-side: the ticket never reaches the browser.
+	// termproxy requires "<user>:<ticket>\n" as the first frame and closes the tunnel otherwise.
+	// Send it server-side so the ticket never reaches the browser.
 	if _, err := io.WriteString(proxmoxNetConn, c.apiTokenName+":"+proxy.Ticket+"\n"); err != nil {
 		return fmt.Errorf("authenticate serial tunnel: %w", err)
 	}
 
-	// Then a plain bidirectional byte pipe - no RFB handshake. The
-	// browser-side xterm.js layer encodes keystrokes as "0:len:data" and
-	// decodes "0:len:output"; PVMSS never inspects or terminates the framing.
+	// After authentication the tunnel is a plain byte pipe; PVMSS never inspects the framing.
 	errCh := make(chan error, 2)
 
 	go func() { _, err := io.Copy(proxmoxNetConn, peer); errCh <- err }()
@@ -332,10 +241,7 @@ func proxmoxRelaySerial(ctx context.Context, c proxmoxVNCClient, node string, vm
 	return err
 }
 
-// completeProxmoxVNCAuth performs the RFB version + security handshake with
-// Proxmox on PVMSS's own behalf, leaving proxmoxNetConn positioned right
-// after SecurityResult (ready for ClientInit/ServerInit - pure byte relay
-// from there on).
+// completeProxmoxVNCAuth finishes the RFB handshake, leaving the connection ready for byte relay.
 func completeProxmoxVNCAuth(conn io.ReadWriter, ticket string) error {
 	if err := rfbClientVersionHandshake(conn); err != nil {
 		return fmt.Errorf("version handshake: %w", err)
@@ -359,11 +265,8 @@ func completeProxmoxVNCAuth(conn io.ReadWriter, ticket string) error {
 	return rfbReadSecurityResult(conn)
 }
 
-// presentNoAuthToPeer plays the RFB *server* role toward the browser: sends
-// the version banner, reads the browser's reply, offers exactly one security
-// type (None), reads the browser's (mandatory, even for one option)
-// selection echo, and sends an OK SecurityResult. The browser proceeds
-// straight to ClientInit believing no authentication was ever required.
+// presentNoAuthToPeer plays the RFB server role with a security-None facade,
+// hiding Proxmox's ticket authentication from the browser.
 func presentNoAuthToPeer(peer io.ReadWriter) error {
 	if err := rfbServerVersionHandshake(peer); err != nil {
 		return fmt.Errorf("version handshake: %w", err)
@@ -389,8 +292,7 @@ func presentNoAuthToPeer(peer io.ReadWriter) error {
 	return nil
 }
 
-// rfbClientVersionHandshake plays the RFB *client* role: the peer (Proxmox)
-// speaks first, so this reads its version banner before replying.
+// rfbClientVersionHandshake reads Proxmox's banner before replying because the server speaks first.
 func rfbClientVersionHandshake(conn io.ReadWriter) error {
 	banner := make([]byte, 12)
 	if _, err := io.ReadFull(conn, banner); err != nil {
@@ -408,10 +310,7 @@ func rfbClientVersionHandshake(conn io.ReadWriter) error {
 	return nil
 }
 
-// rfbServerVersionHandshake plays the RFB *server* role: PVMSS speaks first
-// to the browser, so this writes the version banner before reading the
-// browser's reply. Getting this order backwards deadlocks both sides -
-// each waiting to read a banner the other is also waiting to read first.
+// rfbServerVersionHandshake writes before reading; reversing that order deadlocks both sides.
 func rfbServerVersionHandshake(conn io.ReadWriter) error {
 	if _, err := conn.Write([]byte(rfbClientVersion)); err != nil {
 		return fmt.Errorf("write version banner: %w", err)
@@ -429,9 +328,7 @@ func rfbServerVersionHandshake(conn io.ReadWriter) error {
 	return nil
 }
 
-// rfbChooseSecurityType reads Proxmox's offered security-type list and picks
-// VNC Authentication if offered (Proxmox's websocket=1 mode always offers
-// it), falling back to None if that's all Proxmox offers.
+// rfbChooseSecurityType prefers VNC Authentication and falls back to None.
 func rfbChooseSecurityType(conn io.ReadWriter) (byte, error) {
 	var count [1]byte
 	if _, err := io.ReadFull(conn, count[:]); err != nil {
@@ -459,11 +356,7 @@ func rfbChooseSecurityType(conn io.ReadWriter) (byte, error) {
 	return 0, fmt.Errorf("no supported security type in %v", types)
 }
 
-// rfbAnswerVNCAuthChallenge reads Proxmox's 16-byte DES challenge and
-// answers it using the ticket string as the VNC password (RFC 6143: the password is
-// DES-encrypted, in two independent 8-byte ECB blocks, using a key derived from the password's
-// first 8 bytes with each byte's bits reversed - a quirk of the original VNC protocol, not
-// modern DES usage).
+// rfbAnswerVNCAuthChallenge answers the DES challenge required by the legacy RFB security type.
 func rfbAnswerVNCAuthChallenge(conn io.ReadWriter, password string) error {
 	challenge := make([]byte, 16)
 	if _, err := io.ReadFull(conn, challenge); err != nil {
@@ -502,9 +395,7 @@ func rfbReadSecurityResult(conn io.ReadWriter) error {
 	return nil
 }
 
-// rfbReadReasonString reads an RFB-3.8-style [u32 length][bytes] failure
-// reason. Errors are ignored by callers - this only enriches an already-
-// failing error path, never the sole failure signal.
+// rfbReadReasonString enriches an already-failing authentication path with the server reason.
 func rfbReadReasonString(conn io.ReadWriter) (string, error) {
 	var lenBuf [4]byte
 	if _, err := io.ReadFull(conn, lenBuf[:]); err != nil {
@@ -526,9 +417,7 @@ func rfbReadReasonString(conn io.ReadWriter) (string, error) {
 	return string(reason), nil
 }
 
-// vncDESKey derives the 8-byte DES key from a VNC password: the first 8
-// bytes (null-padded if shorter), each with its bits reversed - VNC's
-// historical quirk (RFC 6143), not a general DES convention.
+// vncDESKey uses the first 8 password bytes with bits reversed, an RFB-specific DES quirk.
 func vncDESKey(password string) []byte {
 	key := make([]byte, 8)
 	pw := []byte(password)
@@ -552,8 +441,7 @@ func reverseByte(b byte) byte {
 	return r
 }
 
-// buildProxmoxVNCWebSocketURL converts a Proxmox HTTP(S) base URL to the
-// vncwebsocket URL - the idea behind legacy's buildVNCWebSocketURL, reused.
+// buildProxmoxVNCWebSocketURL converts a Proxmox HTTP(S) base URL to the vncwebsocket URL.
 func buildProxmoxVNCWebSocketURL(baseURL, node string, vmid, port int, vncticket string) string {
 	base := strings.TrimSpace(baseURL)
 	if !strings.HasPrefix(base, "http://") && !strings.HasPrefix(base, "https://") {
@@ -580,10 +468,7 @@ func buildProxmoxVNCWebSocketURL(baseURL, node string, vmid, port int, vncticket
 	return parsed.String()
 }
 
-// newProxmoxVNCClient constructs the minimal REST client from configuration.
-// The TLS config enforces a minimum of TLS 1.2 and propagates the cluster's
-// certificate verification policy (InsecureSkipVerify is only true when the
-// operator explicitly disabled verification for that cluster).
+// newProxmoxVNCClient constructs a client honoring the cluster certificate verification policy.
 func newProxmoxVNCClient(baseURL, tokenName, tokenValue string, insecureSkipVerify bool) proxmoxVNCClient {
 	cfg, _ := BuildTLSConfig(store.ClusterTLS{}, insecureSkipVerify)
 
@@ -601,10 +486,8 @@ func (p Proxmox) vncClient() proxmoxVNCClient {
 }
 
 func newProxmoxVNCClientTLS(baseURL, tokenName, tokenValue string, cfg *tls.Config) proxmoxVNCClient {
-	// Force HTTP/1.1: Go's transport auto-negotiates h2 via ALPN once
-	// NextProtos is left empty, and Proxmox's api daemon doesn't speak
-	// the RFC 8441 extended-CONNECT upgrade h2 would require for the
-	// WebSocket handshake - it just hangs forever instead of erroring.
+	// Force HTTP/1.1 because Proxmox does not speak the h2 extended-CONNECT upgrade;
+	// negotiated h2 makes the WebSocket handshake hang instead of erroring.
 	cfg = cfg.Clone()
 	cfg.NextProtos = []string{"http/1.1"}
 	transport := &http.Transport{TLSClientConfig: cfg}

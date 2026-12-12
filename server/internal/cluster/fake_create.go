@@ -6,13 +6,6 @@ import (
 	"strconv"
 )
 
-// Fake implementation of Creator. Task completion is poll-count-based,
-// not wall-clock: a task reports running for its
-// first two TaskStatus queries and ok from the third, so go test -race stays
-// instant and deterministic while the browser demo still shows a visible
-// in-progress state (the frontend's poll interval paces observation).
-
-// fakeTask tracks one in-flight creation's poll count.
 type fakeTask struct {
 	upid       string
 	polls      int
@@ -21,9 +14,7 @@ type fakeTask struct {
 	log        []string
 }
 
-// NextVMID implements Creator. The counter starts above the dataset's highest
-// VMID and only ever increases, so concurrent creations get distinct ids even
-// before their CreateVM calls land (edge case: two tabs submitting at once).
+// NextVMID allocates monotonically increasing ids so concurrent creations stay distinct.
 func (fake Fake) NextVMID(_ context.Context) (int, error) {
 	state := fake.stateOrDefault()
 	state.createMu.Lock()
@@ -45,14 +36,10 @@ func (fake Fake) NextVMID(_ context.Context) (int, error) {
 	return vmid, nil
 }
 
-// CreateVM implements Creator: the VM enters the fake's mutable dataset
-// immediately (running when StartAfterCreate is set - folds the start into this same task) and
-// a poll-counted task is registered under the
-// returned UPID.
+// CreateVM records the VM immediately and returns a poll-counted creation task.
 func (fake Fake) CreateVM(_ context.Context, spec VMSpec) (string, error) {
 	state := fake.stateOrDefault()
 
-	// Inject a CreateVM error when configured by the test.
 	state.createMu.Lock()
 	if state.createErr != nil {
 		err := state.createErr
@@ -75,8 +62,7 @@ func (fake Fake) CreateVM(_ context.Context, spec VMSpec) (string, error) {
 		status = VMRunning
 	}
 
-	// The real create path materializes every spec disk, so the fake mirrors
-	// it - otherwise post-create steps like ResizeDisk find no disk to grow.
+	// Mirror real creation so post-create operations have the spec disks to act on.
 	var (
 		diskTotal int64
 		disks     []Disk
@@ -105,8 +91,7 @@ func (fake Fake) CreateVM(_ context.Context, spec VMSpec) (string, error) {
 		})
 	}
 
-	// Mirrors setUEFIFormKeys (proxmox_create.go) so fake-created VMs are
-	// observable the same way a real create would be.
+	// Mirror the real UEFI form handling for observable parity.
 	isUEFI := spec.BIOS == biosOVMF
 
 	var machine string
@@ -143,10 +128,7 @@ func (fake Fake) CreateVM(_ context.Context, spec VMSpec) (string, error) {
 		Agent:             true,
 	})
 
-	// The real create path always sends agent=1 (proxmox_create.go), so a
-	// fake-created VM carries an enabled guest agent even before any
-	// cloud-init config is written - the password pre-flight reads it from
-	// the config.
+	// The real create path enables the guest agent, so the fake cloud-init state does too.
 	if state.cloudInitConfigs == nil {
 		state.cloudInitConfigs = make(map[fakeCloudInitKey]CloudInitConfig)
 	}
@@ -170,10 +152,7 @@ func (fake Fake) CreateVM(_ context.Context, spec VMSpec) (string, error) {
 	return upid, nil
 }
 
-// TaskStatus implements Creator. Poll-count-based: running for a UPID's first
-// two queries, ok from the third onward (deterministic, no sleeps).
-// When SetFakeTaskError was called, the next registered task
-// reports TaskError on its first poll instead of running.
+// TaskStatus reports running for the first two polls and ok from the third, with no wall-clock dependency.
 func (fake Fake) TaskStatus(_ context.Context, upid string) (TaskStatus, error) {
 	state := fake.stateOrDefault()
 	state.createMu.Lock()
@@ -184,7 +163,6 @@ func (fake Fake) TaskStatus(_ context.Context, upid string) (TaskStatus, error) 
 		return TaskStatus{}, ErrNotFound
 	}
 
-	// Inject a task error on the first poll when configured.
 	if state.taskErr != "" && task.polls == 0 {
 		task.polls++
 
@@ -226,13 +204,8 @@ func (fake Fake) TaskStatus(_ context.Context, upid string) (TaskStatus, error) 
 	return TaskStatus{UPID: upid, State: TaskOK, Log: log}, nil
 }
 
-// CloneVM implements Creator: registers a poll-counted clone task under the
-// returned UPID. The cloned VM enters the fake's mutable dataset
-// on the third poll (TaskOK), via the task's onComplete callback - mirroring
-// how a real Proxmox clone materializes the VM only after the task finishes.
-// The fake VM inherits a template-sized disk so post-clone ResizeDisk can find
-// it; the caller applies the actual resize via Writer.ResizeDisk after
-// waitCreateTask returns.
+// CloneVM registers a task and materializes the clone only when the task completes, matching Proxmox.
+// The inherited template disk lets the caller resize it after task completion.
 func (fake Fake) CloneVM(_ context.Context, spec CloneSpec) (string, error) {
 	state := fake.stateOrDefault()
 
@@ -272,10 +245,7 @@ func (fake Fake) CloneVM(_ context.Context, spec CloneSpec) (string, error) {
 	return upid, nil
 }
 
-// fakeCloneDisks returns the cloned disk layout. Full clones moving storage
-// land every copied disk on the target; linked clones keep their source
-// placement. Callers that predate SourceDisks keep the historical one-disk
-// fallback.
+// fakeCloneDisks moves every copied disk only for a full clone with a target storage.
 func fakeCloneDisks(spec CloneSpec) ([]Disk, int64) {
 	if len(spec.SourceDisks) == 0 {
 		disk := fallbackCloneDisk(spec)
@@ -300,9 +270,7 @@ func fakeCloneDisks(spec CloneSpec) ([]Disk, int64) {
 	return disks, total
 }
 
-// fallbackCloneDisk preserves the original fake behavior for direct CloneVM
-// callers that do not know the source layout: one small boot disk the caller
-// can resize after the clone task completes.
+// fallbackCloneDisk provides one small resizable boot disk when the source layout is unknown.
 func fallbackCloneDisk(spec CloneSpec) Disk {
 	diskStorage := spec.Storage
 	if diskStorage == "" {
@@ -317,8 +285,7 @@ func fallbackCloneDisk(spec CloneSpec) Disk {
 	return Disk{Key: string(diskBus) + "0", Bus: diskBus, BusIndex: 0, Storage: diskStorage, SizeGB: 8}
 }
 
-// cdromFromSpec builds the CD-ROM state a real Proxmox create would leave:
-// mounted with the ISO volume ID when an ISO is provided, absent otherwise.
+// cdromFromSpec returns the CD-ROM state a real create would leave.
 func cdromFromSpec(spec VMSpec) CDROMState {
 	if spec.ISO == nil {
 		return CDROMState{State: CDROMAbsent}

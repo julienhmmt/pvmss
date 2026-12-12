@@ -9,11 +9,7 @@ import (
 	"strings"
 )
 
-// NextVMID implements Creator via GET /cluster/nextid - the single
-// allocation point, delegated to Proxmox's own cluster-wide counter
-// rather than reimplemented client-side. The endpoint returns the smallest
-// free ID at call time without reserving it, so two concurrent creations can
-// collide; the caller handles ErrVMIDTaken by retrying.
+// NextVMID delegates allocation to GET /cluster/nextid; collisions are retried because ids are not reserved.
 func (p Proxmox) NextVMID(ctx context.Context) (int, error) {
 	raw, err := p.rest().do(ctx, http.MethodGet, "/cluster/nextid", nil)
 	if err != nil {
@@ -40,12 +36,8 @@ func (p Proxmox) NextVMID(ctx context.Context) (int, error) {
 	}
 }
 
-// CreateVM implements Creator via POST /nodes/{node}/qemu. spec's Sockets
-// and CPUCores values become the Proxmox form's sockets and cores keys -
-// matching how VM.CPUCores is itself derived elsewhere (fake.go's
-// UpdateHardware: CPUCores = sockets * cores). Proxmox's own start=1 param
-// folds the initial boot into the same task rather than a separate Action
-// call, exactly.
+// CreateVM dispatches creation through POST /nodes/{node}/qemu and returns its task UPID.
+// Proxmox start=1 folds the initial boot into this same task.
 func (p Proxmox) CreateVM(ctx context.Context, spec VMSpec) (string, error) {
 	form := url.Values{
 		"vmid":    {strconv.Itoa(spec.VMID)},
@@ -77,14 +69,10 @@ func (p Proxmox) CreateVM(ctx context.Context, spec VMSpec) (string, error) {
 
 	setDiskFormKeys(form, spec)
 
-	// Enable the QEMU guest agent. Without agent=1 in the config, every
-	// /agent/* endpoint returns an error - which silently disables
-	// guest network discovery on every VM PVMSS creates - and
-	// shutdown/reboot fall back to ACPI alone.
+	// Enable the guest agent: without agent=1, /agent/* calls fail and shutdown falls back to ACPI alone.
 	form.Set("agent", "1")
 
-	// ostype tunes Proxmox's own defaults (clock source, default drivers).
-	// Empty falls back to Linux.
+	// ostype tunes Proxmox's clock and driver defaults; empty means Linux.
 	ostype := spec.OSType
 	if ostype == "" {
 		ostype = linuxOSType
@@ -92,9 +80,6 @@ func (p Proxmox) CreateVM(ctx context.Context, spec VMSpec) (string, error) {
 
 	form.Set("ostype", ostype)
 
-	// Explicit boot order built only from the devices this spec actually
-	// created - a hardcoded order naming a device that is absent makes the
-	// VM unbootable.
 	setBootOrderForm(form, spec)
 
 	for i, nic := range spec.Network {
@@ -102,27 +87,20 @@ func (p Proxmox) CreateVM(ctx context.Context, spec VMSpec) (string, error) {
 			continue
 		}
 
-		// Pass VLAN, Firewall, MAC, and RateMbps through to
-		// the encoder. Firewall is always true (imposed, not exposed).
-		// VLAN is the admin-imposed isolation tag.
 		form.Set(fmt.Sprintf("net%d", i), encodeNetValue(NetworkInterface{
 			Model: nic.Model, Bridge: nic.Bridge, VLAN: nic.VLAN,
 			Firewall: true, MAC: nic.MAC, RateMbps: nic.RateMbps,
 		}))
 	}
 
-	// Always provision a serial port (serial0) backed by a socket. This makes
-	// the PVMSS Text/serial console work out of the box for every VM - without
-	// it, Proxmox opens the termproxy tunnel and immediately closes it (EOF),
-	// which surfaces as a black screen in the serial console. A socket-backed
-	// serial port needs no host device and is safe to add unconditionally.
+	// Always provision socket-backed serial0: without it Proxmox closes termproxy immediately,
+	// which surfaces as a black serial console; the socket needs no host device.
 	form.Set("serial0", "socket")
 
 	if spec.ISO != nil {
 		form.Set(cdromDiskKey, fmt.Sprintf("%s:iso/%s,media=cdrom", spec.ISO.Storage, spec.ISO.File))
 	}
 
-	// UEFI (bios=ovmf) and TPM 2.0.
 	setUEFIFormKeys(form, spec)
 
 	if spec.StartAfterCreate {
@@ -142,10 +120,6 @@ func (p Proxmox) CreateVM(ctx context.Context, spec VMSpec) (string, error) {
 	return upid, nil
 }
 
-// setDiskFormKeys emits one disk form key per spec disk, named by its bus and
-// its position on that bus (<bus><index>). Disks with no storage are skipped.
-// Extracted from CreateVM to keep its cyclomatic complexity under gocyclo's
-// ceiling.
 func setDiskFormKeys(form url.Values, spec VMSpec) {
 	busIndex := make(map[string]int, len(spec.Disks))
 
@@ -154,18 +128,9 @@ func setDiskFormKeys(form url.Values, spec VMSpec) {
 			continue
 		}
 
-		// import-from requires Proxmox's special <storage>:0 target syntax -
-		// a non-zero size is rejected outright by check_drive_param
-		// ("'import-from' requires special syntax"). The import lands at the
-		// source image's size; the vm layer grows the disk to the requested
-		// size after the create task completes (createFromImage).
 		diskValue := fmt.Sprintf("%s:%d,discard=on", disk.Storage, disk.SizeGB)
 
-		// Iothread is gated on SCSI - it is not supported
-		// on virtio/IDE/SATA and Proxmox silently ignores the option there,
-		// but emitting it only where it works keeps the form clean. The
-		// controller must be virtio-scsi-single for iothread to be honored;
-		// virtio-scsi-pci makes Proxmox drop it with a warning.
+		// Iothread only works on SCSI with virtio-scsi-single; other buses or controllers make Proxmox ignore it.
 		if disk.Bus == string(DiskBusSCSI) {
 			diskValue += ",iothread=1"
 		}
@@ -175,13 +140,8 @@ func setDiskFormKeys(form url.Values, spec VMSpec) {
 	}
 }
 
-// setBootOrderForm emits boot=order=<devices> built only from the devices the
-// spec actually created. A hardcoded order naming an absent device
-// makes the VM unbootable, so the disk bus key is added only when storage is
-// set and the cdrom key only when an ISO is mounted. The disk goes first: an
-// empty disk falls through to the installer, and once the OS is installed the
-// VM boots from the disk even with the ISO still mounted, so a reboot never
-// restarts the install.
+// setBootOrderForm emits only devices that exist; naming an absent device makes the VM unbootable.
+// Disk precedes CD-ROM so an installed VM does not reboot into the installer.
 func setBootOrderForm(form url.Values, spec VMSpec) {
 	var bootOrder []string
 
@@ -198,9 +158,7 @@ func setBootOrderForm(form url.Values, spec VMSpec) {
 	}
 }
 
-// resolveUEFIMachine forces q35 (UEFI requires q35 - pegaprox rule) unless
-// the caller already specified a non-i440fx/pc machine type. Shared with the
-// fake dataset so it mirrors the real create path exactly.
+// resolveUEFIMachine forces q35 for UEFI unless the caller selected another explicit machine type.
 func resolveUEFIMachine(machine string) string {
 	if machine == "" || machine == "i440fx" || machine == "pc" {
 		return "q35"
@@ -209,26 +167,12 @@ func resolveUEFIMachine(machine string) string {
 	return machine
 }
 
-// setUEFIFormKeys emits the UEFI/TPM form keys when BIOS is ovmf: machine is
-// forced to q35 (pegaprox rule), efidisk0 is provisioned on the disk's
-// storage, and tpmstate0 is added when TPM is set - never omitted silently
-// (the pegaprox preset bug where tpm_version was set without tpm_storage).
-// Extracted from CreateVM to keep its cyclomatic complexity under gocyclo's
-// ceiling.
+// setUEFIFormKeys forces q35 for OVMF and never silently omits TPM state.
 //
-// Secure Boot is never enabled, hence the hardcoded pre-enrolled-keys=0.
-// That option is what copies Microsoft's keys into the EFI vars, which turns
-// signature verification on. PVMSS creates VMs from an arbitrary
-// administrator-approved ISO, and most Linux install media is unsigned -
-// Arch's official image states outright that it does not support Secure Boot.
-// An unsigned ISO then never reaches its installer: OVMF refuses the
-// bootloader and drops to the UEFI shell, with no way to recover from inside
-// the guest. Only media signed with Microsoft's CA (Windows, and the big
-// enterprise distros) boots, and PVMSS cannot know which of its approved ISOs
-// those are. With an empty key store the firmware stays in Setup Mode, so
-// UEFI still works (GPT, EFI vars, q35) and any EFI bootloader runs. An
-// operator who genuinely needs Secure Boot for a Windows guest sets it in
-// Proxmox itself, where the ISO's signing can be verified by hand.
+// Secure Boot stays off because PVMSS cannot know whether an approved ISO is
+// signed; an empty EFI key store keeps unsigned Linux installers bootable in
+// Setup Mode. Operators who need Secure Boot can enable it in Proxmox after
+// verifying the installation media.
 func setUEFIFormKeys(form url.Values, spec VMSpec) {
 	if spec.BIOS != biosOVMF {
 		return
@@ -253,12 +197,8 @@ func setUEFIFormKeys(form url.Values, spec VMSpec) {
 	}
 }
 
-// wrapVMIDCollision inspects a Proxmox error for a VMID-already-exists
-// rejection and wraps it with ErrVMIDTaken so the caller can retry with a
-// fresh VMID. Proxmox returns HTTP 500 with a body like
-// {"errors":{"vmid":"VMID '100' already exists"}}; the low-level client
-// flattens that into a single error string, so a substring match is the
-// only detection available without re-parsing the raw body.
+// wrapVMIDCollision maps Proxmox's flattened HTTP 500 "already exists" message to ErrVMIDTaken;
+// substring matching is the only signal available without the raw response body.
 func wrapVMIDCollision(err error) error {
 	if err == nil {
 		return nil
@@ -271,9 +211,7 @@ func wrapVMIDCollision(err error) error {
 	return err
 }
 
-// TaskStatus implements Creator. The node a task ran on is embedded in its
-// own UPID ("UPID:<node>:..."), which is how the Proxmox API itself expects
-// task status to be looked up - there is no node-independent endpoint.
+// TaskStatus reads the node embedded in the UPID because Proxmox has no node-independent task endpoint.
 func (p Proxmox) TaskStatus(ctx context.Context, upid string) (TaskStatus, error) {
 	node, err := proxmoxUPIDNode(upid)
 	if err != nil {
@@ -348,8 +286,7 @@ func proxmoxTaskLog(ctx context.Context, rest proxmoxRESTClient, node, upid stri
 	return lines, nil
 }
 
-// UsedVMIDs lists every qemu and lxc id the cluster reports, whoever created
-// it (GET /cluster/resources?type=vm).
+// UsedVMIDs lists every qemu and lxc id reported by the cluster.
 func (p Proxmox) UsedVMIDs(ctx context.Context) ([]int, error) {
 	raw, err := p.rest().do(ctx, http.MethodGet, proxmoxClusterResourcesPath, url.Values{proxmoxResourceTypeParam: {"vm"}})
 	if err != nil {

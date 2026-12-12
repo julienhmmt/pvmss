@@ -253,8 +253,6 @@ func TestProxmoxRESTClient_Authenticate_UsesTicketWhenSet(t *testing.T) {
 	}
 }
 
-//  - GET-only retry tests -
-
 // retryTestServer builds an httptest.Server whose handler consults a
 // per-request response plan. Each call increments the shared counter so tests
 // can assert exact attempt counts. The plan is a slice of status codes; the
