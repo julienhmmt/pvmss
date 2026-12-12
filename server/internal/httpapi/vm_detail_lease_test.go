@@ -49,6 +49,7 @@ func doLease(t *testing.T, handler *httpapi.VMDetail, method, vmidPath, body str
 	}
 
 	req := httptest.NewRequest(method, "/api/v1/vms/default/"+vmidPath+"/lease", reader)
+	req.Header.Set("X-Forwarded-For", "192.0.2.90")
 	req.SetPathValue("cluster", "default")
 	req.SetPathValue("vmid", vmidPath)
 
@@ -65,6 +66,7 @@ func doLease(t *testing.T, handler *httpapi.VMDetail, method, vmidPath, body str
 //nolint:paralleltest // serial: shared fake fixtures
 func TestLeaseExtend_Success(t *testing.T) {
 	handler, authHandler, st := newLeaseDetail(t)
+	authHandler.SetTrustedProxyHops(1)
 	seedLeasePolicy(t, st, 30)
 	seedVMLease(t, st, 101)
 
@@ -72,6 +74,8 @@ func TestLeaseExtend_Success(t *testing.T) {
 	if response.Code != http.StatusOK {
 		t.Fatalf("status = %d body = %s, want 200", response.Code, response.Body.String())
 	}
+
+	requireAuditClientIP(t, st, "vm.lease_extended")
 }
 
 //nolint:paralleltest // serial: shared fake fixtures
@@ -114,6 +118,7 @@ func TestLeaseExtend_LeasesDisabled(t *testing.T) {
 //nolint:paralleltest // serial: shared fake fixtures
 func TestLeaseRemove_GuardsAndSuccess(t *testing.T) {
 	handler, authHandler, st := newLeaseDetail(t)
+	authHandler.SetTrustedProxyHops(1)
 	seedLeasePolicy(t, st, 30)
 
 	admin := adminCookie(t, authHandler)
@@ -140,6 +145,8 @@ func TestLeaseRemove_GuardsAndSuccess(t *testing.T) {
 	if got := doLease(t, handler, http.MethodDelete, "101", "", admin).Code; got != http.StatusOK {
 		t.Fatalf("remove = %d, want 200", got)
 	}
+
+	requireAuditClientIP(t, st, "vm.lease_removed")
 }
 
 //nolint:paralleltest // serial: shared fake fixtures
@@ -168,5 +175,17 @@ func seedLeasePolicy(t *testing.T, st *store.Store, days int) {
 	row := store.PolicyRow{Cluster: auditTestCluster, MaxSockets: 4, MaxCores: 8, MaxMemoryMB: 16384, MaxDiskPerVMGB: 500, MaxNetworkCards: 4, MaxSnapshots: 5, MaxVMPerUser: -1, LeaseDays: days}
 	if err := st.UpsertPolicyRow(context.Background(), row); err != nil {
 		t.Fatalf("UpsertPolicyRow: %v", err)
+	}
+}
+
+func requireAuditClientIP(t *testing.T, st *store.Store, action string) {
+	t.Helper()
+
+	page, err := st.ListAuditLog(t.Context(), store.AuditFilter{Action: action, Page: 1, PageSize: 10})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(page.Items) != 1 || page.Items[0].IPAddress.String != "192.0.2.90" {
+		t.Fatalf("%s audit IP mismatch: %+v", action, page.Items)
 	}
 }
