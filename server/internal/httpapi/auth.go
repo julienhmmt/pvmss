@@ -242,11 +242,7 @@ func (h *Auth) AdminLogin(w http.ResponseWriter, r *http.Request) {
 	}
 
 	username := strings.TrimSpace(request.Username)
-	if username == "" {
-		username = bootstrapUsername
-	}
-
-	if username == bootstrapUsername {
+	if username == "" || strings.EqualFold(username, bootstrapUsername) {
 		h.bootstrapLogin(w, r, request.Password)
 		return
 	}

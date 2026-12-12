@@ -63,6 +63,25 @@ func TestAuth_AdminLogin_StoresAdminSession(t *testing.T) {
 }
 
 //nolint:paralleltest // serial: shared fake auth and session fixtures
+func TestAuth_AdminLogin_MixedCaseBootstrapName(t *testing.T) {
+	handler := newAuthHandler(t)
+
+	response := serveJSON(handler.AdminLogin, "/api/v1/auth/admin-login", `{"username":" Admin ","password":"pvmss-local-admin"}`)
+	if response.Code != http.StatusOK {
+		t.Fatalf("status = %d, want %d", response.Code, http.StatusOK)
+	}
+
+	var got auth.Identity
+	if err := json.Unmarshal(response.Body.Bytes(), &got); err != nil {
+		t.Fatal(err)
+	}
+
+	if got.Username != testBootstrapUsername || got.Provider != auth.ProviderBootstrap {
+		t.Errorf("unexpected administrator identity: %q, %q", got.Username, got.Provider)
+	}
+}
+
+//nolint:paralleltest // serial: shared fake auth and session fixtures
 func TestAuth_Me_RefreshesClusterDisplayName(t *testing.T) {
 	handler, st := newAuthHandlerWithStore(t)
 
