@@ -7,6 +7,7 @@ import (
 	"errors"
 	"fmt"
 	"pvmss/server/internal/store"
+	"slices"
 	"testing"
 )
 
@@ -20,6 +21,8 @@ const (
 
 // clusterScopedSeeds omits vm_limits because CreateCluster seeds it.
 var clusterScopedSeeds = map[string]string{
+	"disabled_users":        `INSERT INTO disabled_users (cluster, username, disabled_by, disabled_at) VALUES (?, 'alice@pve', 'admin', '2026-01-01T00:00:00Z')`,
+	"recovery_dismissals":   `INSERT INTO recovery_dismissals (cluster, kind, item, dismissed_by, dismissed_at) VALUES (?, 'pool', 'team-a', 'admin', '2026-01-01T00:00:00Z')`,
 	"sessions":              `INSERT INTO sessions (token_hash, username, is_admin, expires_at, created_at, cluster) VALUES (x'01', 'alice@pve', 0, '2030-01-01T00:00:00Z', '2026-01-01T00:00:00Z', ?)`,
 	"audit_log":             `INSERT INTO audit_log (actor, cluster, action, timestamp) VALUES ('alice@pve', ?, 'vm.start', '2026-01-01T00:00:00Z')`,
 	"catalog_nodes":         `INSERT INTO catalog_nodes (cluster, name) VALUES (?, 'node-a')`,
@@ -86,6 +89,33 @@ func assertClusterRowsMoved(t *testing.T, st *store.Store, oldName, newName stri
 				t.Errorf("%s: rows under %q = %d, want 1", table, newName, got)
 			}
 		})
+	}
+}
+
+//nolint:paralleltest // serial: shared database fixture
+func TestRenameCluster_CoversClusterColumns(t *testing.T) {
+	st := openClusterStore(t)
+	rows, err := st.DB().QueryContext(t.Context(), `
+		SELECT m.name FROM sqlite_master AS m
+		JOIN pragma_table_info(m.name) AS c
+		WHERE m.type = 'table' AND c.name = 'cluster'`)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer func() { _ = rows.Close() }()
+
+	tables := store.ClusterScopedTables()
+	for rows.Next() {
+		var table string
+		if err := rows.Scan(&table); err != nil {
+			t.Fatal(err)
+		}
+		if !slices.Contains(tables, table) {
+			t.Errorf("RenameCluster omits table %s", table)
+		}
+	}
+	if err := rows.Err(); err != nil {
+		t.Fatal(err)
 	}
 }
 
