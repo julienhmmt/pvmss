@@ -404,3 +404,35 @@ func TestVNCDESKey(t *testing.T) {
 		t.Errorf("vncDESKey(\"\") length = %d, want 8", got)
 	}
 }
+
+func TestConsoleTicketsCloseOneShotConnections(t *testing.T) {
+	t.Parallel()
+	closed := make(chan struct{}, 2)
+	server := httptest.NewUnstartedServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
+		_, _ = io.WriteString(w, `{"data":{"ticket":"`+testTicket+`","port":"5903"}}`)
+	}))
+	server.Config.ConnState = func(_ net.Conn, state http.ConnState) {
+		if state == http.StateClosed {
+			closed <- struct{}{}
+		}
+	}
+	server.Start()
+	t.Cleanup(server.Close)
+
+	p := Proxmox{BaseURL: server.URL}
+	if _, err := p.GetVNCTicket(t.Context(), "cluster-a", testVMID, testNodeName); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := p.GetTermProxy(t.Context(), "cluster-a", testVMID, testNodeName); err != nil {
+		t.Fatal(err)
+	}
+
+	timeout := time.After(2 * time.Second)
+	for range 2 {
+		select {
+		case <-closed:
+		case <-timeout:
+			t.Fatal("one-shot console connection stayed idle after its ticket response")
+		}
+	}
+}

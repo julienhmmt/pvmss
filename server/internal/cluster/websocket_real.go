@@ -490,7 +490,8 @@ func newProxmoxVNCClientTLS(baseURL, tokenName, tokenValue string, cfg *tls.Conf
 	// negotiated h2 makes the WebSocket handshake hang instead of erroring.
 	cfg = cfg.Clone()
 	cfg.NextProtos = []string{"http/1.1"}
-	transport := &http.Transport{TLSClientConfig: cfg}
+	// Each ticket or relay gets its own transport, so no later call can reuse an idle socket.
+	transport := &http.Transport{TLSClientConfig: cfg, DisableKeepAlives: true}
 
 	return proxmoxVNCClient{
 		baseURL:      baseURL,
