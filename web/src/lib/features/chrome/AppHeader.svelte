@@ -27,9 +27,8 @@
 	const session = getSessionContext();
 
 	// Pool users only: admins see pending work through the sidebar chips.
-	const notifications = $derived(
-		session.principal && !session.isAdmin ? new NotificationsState(session.principal.username) : null
-	);
+	const notificationUser = $derived(session.isAdmin ? null : session.principal?.username ?? null);
+	const notifications = $derived(notificationUser === null ? null : new NotificationsState(notificationUser));
 	async function checkQuotaDecision(): Promise<void> {
 		if (notifications === null) return;
 		try {
