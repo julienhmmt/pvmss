@@ -370,8 +370,8 @@ func TestStore_NoEncryptionKeyFailsClosed(t *testing.T) {
 	db := openTestDB(t)
 	ctx := context.Background()
 
-	if err := store.RunMigrations(ctx, db, store.Migrations); err != nil {
-		t.Fatalf("RunMigrations: %v", err)
+	if err := store.InitializeSchema(ctx, db); err != nil {
+		t.Fatalf("InitializeSchema: %v", err)
 	}
 
 	keyless := store.NewFromDB(db)

@@ -47,7 +47,7 @@ func loadConfig(stderr *slog.Logger) (config.Configuration, *slog.Logger, *slog.
 	return cfg, logger, logLevel, logCloser, nil
 }
 
-// openStore opens the SQLite database, runs migrations, and seeds built-in
+// openStore opens the SQLite database, initializes the schema, and seeds built-in
 // documentation pages (idempotent: only inserts missing rows).
 func openStore(cfg config.Configuration, logger *slog.Logger) (*store.Store, error) {
 	st, err := store.Open(cfg)
@@ -59,7 +59,7 @@ func openStore(cfg config.Configuration, logger *slog.Logger) (*store.Store, err
 		return nil, err
 	}
 	st.SetLogger(logger)
-	logger.Debug("database opened", "component", "main", "migrationsDefined", len(store.Migrations))
+	logger.Debug("database opened", "component", "main")
 
 	if err := seed.SeedDocumentationPages(context.Background(), st); err != nil {
 		logger.Error("failed to seed documentation pages", "component", "main", "error", err)

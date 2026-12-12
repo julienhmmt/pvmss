@@ -3,6 +3,10 @@
 Environment variables only, validated at startup by
 `server/internal/config/load.go` (fails fast).
 
+For 1.0.0, use one replica and a fresh SQLite file. The server initializes
+the complete schema on first start. See [installation and recovery](upgrade.md)
+before switching an existing deployment.
+
 **Required:**
 
 | Variable               | Notes                                                       |

@@ -1,18 +1,60 @@
-// Package store provides SQLite-backed persistence and schema migrations.
+// Package store provides SQLite-backed persistence.
 package store
 
-// schemaV1 is the v0.4 baseline: the full schema in its final form. The
-// incremental chain accumulated during development (37 versions before the
-// first tag, 16 more after) was collapsed because no v0.4 database exists in
-// the field to upgrade. Databases created by development builds carry
-// schema_migrations versions that are absent from this list; RunMigrations
-// rejects them with a clear error instead of silently skipping the baseline.
-//
-// Only the structural audit_config singleton is seeded here. Everything else
-// is runtime-seeded: vm_limits by CreateCluster, the pvmss tag lazily by
-// catalog.ListTags, documentation_pages by docs/seed at startup, and the demo
-// catalog by SeedDemoCatalog when the cluster source is "fake".
-const schemaV1 = `
+import (
+	"context"
+	"database/sql"
+	"errors"
+	"fmt"
+)
+
+// ErrIncompatibleSchema identifies a file that cannot be opened as a PVMSS 1.0 database.
+var ErrIncompatibleSchema = errors.New("incompatible database schema")
+
+// InitializeSchema creates the complete schema atomically on an empty database.
+// Earlier development builds used overlapping migration numbers, so only a
+// database stamped by this initializer can be reopened.
+func InitializeSchema(ctx context.Context, db *sql.DB) error {
+	tx, err := db.BeginTx(ctx, nil)
+	if err != nil {
+		return fmt.Errorf("begin schema initialization: %w", err)
+	}
+	defer func() { _ = tx.Rollback() }()
+
+	var id int
+	if err := tx.QueryRowContext(ctx, "PRAGMA application_id").Scan(&id); err != nil {
+		return fmt.Errorf("read application ID: %w", err)
+	}
+
+	if id == applicationID {
+		return nil
+	}
+
+	var populated bool
+	if err := tx.QueryRowContext(ctx, "SELECT EXISTS(SELECT 1 FROM sqlite_schema)").Scan(&populated); err != nil {
+		return fmt.Errorf("inspect schema: %w", err)
+	}
+
+	if id != 0 || populated {
+		return fmt.Errorf("%w: use a fresh database for PVMSS 1.0", ErrIncompatibleSchema)
+	}
+
+	if _, err := tx.ExecContext(ctx, schema); err != nil {
+		return fmt.Errorf("create schema: %w", err)
+	}
+
+	if err := tx.Commit(); err != nil {
+		return fmt.Errorf("commit schema: %w", err)
+	}
+
+	return nil
+}
+
+const applicationID = 0x50564D31 // PVM1
+
+const schema = `
+PRAGMA application_id = 0x50564D31;
+
 CREATE TABLE sessions (
 	token_hash BLOB PRIMARY KEY,
 	username   TEXT NOT NULL,
@@ -114,6 +156,8 @@ CREATE TABLE catalog_templates (
 	disk_bus           TEXT NOT NULL DEFAULT 'scsi',
 	enabled            BOOLEAN NOT NULL DEFAULT 1,
 	override_discovery BOOLEAN NOT NULL DEFAULT 0,
+	description        TEXT,
+	disk_count         INTEGER NOT NULL DEFAULT 1,
 	PRIMARY KEY (cluster, vmid)
 );
 
@@ -185,7 +229,8 @@ CREATE TABLE vm_limits (
 	isolation_vlan_tag INTEGER NOT NULL DEFAULT 0,
 	vmid_min           INTEGER NOT NULL DEFAULT 0,
 	vmid_max           INTEGER NOT NULL DEFAULT 0,
-	lease_days         INTEGER NOT NULL DEFAULT 0
+	lease_days         INTEGER NOT NULL DEFAULT 0,
+	max_disks_per_vm   INTEGER NOT NULL DEFAULT 0
 );
 
 CREATE TABLE node_limits (
@@ -304,28 +349,7 @@ CREATE TABLE recovery_dismissals (
 CREATE INDEX audit_log_time ON audit_log (timestamp DESC, id DESC);
 CREATE INDEX audit_log_vm ON audit_log (cluster, vmid, action, id);
 CREATE INDEX audit_log_target ON audit_log (target_type, target_id);
-`
 
-// Migration is a single schema version and its forward-only DDL.
-type Migration struct {
-	Version int
-	DDL     string
-}
-
-// Migrations is the ordered list of schema migrations.
-// Versions must be consecutive integers starting at 1.
-var Migrations = []Migration{
-	{Version: 1, DDL: schemaV1},
-	{Version: 2, DDL: schemaV2ClusterTestResults},
-	{Version: 3, DDL: schemaV3MaxDisksPerVM},
-	{Version: 4, DDL: schemaV4TemplateDescription},
-	{Version: 5, DDL: schemaV5DisabledUsers},
-	{Version: 6, DDL: schemaV6TemplateDiskCount},
-}
-
-// schemaV5DisabledUsers is the PVMSS-side block list: a row means the cluster
-// user may not open a session, whatever Proxmox says about the account.
-const schemaV5DisabledUsers = `
 CREATE TABLE disabled_users (
 	cluster     TEXT NOT NULL,
 	username    TEXT NOT NULL,
@@ -333,12 +357,7 @@ CREATE TABLE disabled_users (
 	disabled_at TEXT NOT NULL,
 	PRIMARY KEY (cluster, username)
 );
-`
 
-// schemaV2ClusterTestResults keeps the history of explicit connection tests
-// (newest 100 per cluster, pruned by RecordClusterTest) and backfills one row
-// per cluster from the last_test_* columns.
-const schemaV2ClusterTestResults = `
 CREATE TABLE cluster_test_results (
 	id          INTEGER PRIMARY KEY AUTOINCREMENT,
 	cluster     TEXT NOT NULL,
@@ -350,27 +369,4 @@ CREATE TABLE cluster_test_results (
 	duration_ms INTEGER
 );
 CREATE INDEX cluster_test_results_cluster ON cluster_test_results (cluster, tested_at DESC, id DESC);
-INSERT INTO cluster_test_results (cluster, tested_at, status, message, version)
-	SELECT name, last_test_at, last_test_status, last_test_message, proxmox_version
-	FROM clusters WHERE last_test_at IS NOT NULL AND last_test_status IS NOT NULL;
-`
-
-// schemaV3MaxDisksPerVM adds the per-VM disk count cap (0 = no cap, the
-// shipped default) alongside the existing size cap.
-const schemaV3MaxDisksPerVM = `
-ALTER TABLE vm_limits ADD COLUMN max_disks_per_vm INTEGER NOT NULL DEFAULT 0;
-`
-
-// schemaV4TemplateDescription adds the admin-pinned template description.
-// NULL means no pin: the list shows the Proxmox description, and a pinned
-// row (override_discovery) shows this column.
-const schemaV4TemplateDescription = `
-ALTER TABLE catalog_templates ADD COLUMN description TEXT;
-`
-
-// schemaV6TemplateDiskCount stores how many disks a clone inherits. Existing
-// rows fall back to one: an approvable template always has its primary disk,
-// and one is safer than pretending the count is unknown.
-const schemaV6TemplateDiskCount = `
-ALTER TABLE catalog_templates ADD COLUMN disk_count INTEGER NOT NULL DEFAULT 1;
 `

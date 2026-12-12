@@ -65,8 +65,7 @@ color since old colors died with the old DB). Adopting only writes local
 rows; VM tags on the cluster are never rewritten. The report is cached per
 cluster (5 min, pinned once nothing is adoptable) so the page does not scan
 Proxmox on every visit; `POST /api/v1/admin/recovery/scan` forces a rescan.
-_Avoid_: migration (the `server/internal/recovery` tool imports an old
-database file - adoption reads the live cluster instead), re-import
+_Avoid_: database migration, re-import. Adoption reads the live cluster.
 
 **Realm**:
 The Proxmox authentication backend after the `@` in a username (`user@pve`,

@@ -2,7 +2,18 @@
 // Read-only smoke test against the real Proxmox endpoint configured in ../.env.
 // Run with `make web-e2e-pve`: the server uses a throwaway SQLite database,
 // never the dev database.
+import { readFileSync } from 'node:fs';
+import { parseEnv } from 'node:util';
 import { defineConfig, devices } from '@playwright/test';
+
+// Read literal values without shell expansion and undo Compose's bcrypt escaping.
+const env: Record<string, string> = {};
+for (const [key, value] of Object.entries(parseEnv(readFileSync('../.env', 'utf8')))) {
+	if (value !== undefined) env[key] = value;
+}
+if (env.ADMIN_PASSWORD_HASH?.startsWith('$$2')) {
+	env.ADMIN_PASSWORD_HASH = env.ADMIN_PASSWORD_HASH.replaceAll('$$', '$');
+}
 
 export default defineConfig({
 	testDir: './e2e-pve',
@@ -24,11 +35,11 @@ export default defineConfig({
 	},
 	projects: [{ name: 'chromium', use: { ...devices['Desktop Chrome'] } }],
 	webServer: {
+		env,
 		command: [
 			'mkdir -p ../tmp',
 			'rm -f ../tmp/e2e-pve.db ../tmp/e2e-pve.db-wal ../tmp/e2e-pve.db-shm',
 			'set -a',
-			'. ../.env',
 			'test -n "$PROXMOX_URL"',
 			'test -n "$PROXMOX_API_TOKEN_NAME"',
 			'test -n "$PROXMOX_API_TOKEN_VALUE"',

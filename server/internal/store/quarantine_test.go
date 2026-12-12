@@ -8,31 +8,9 @@ import (
 	"path/filepath"
 	"pvmss/server/internal/config"
 	"pvmss/server/internal/store"
-	"strings"
 	"testing"
 	"time"
 )
-
-func TestRunMigrations_UnknownVersions_ReturnsSortedSentinelError(t *testing.T) {
-	t.Parallel()
-
-	db := openTestDB(t)
-	ctx := context.Background()
-
-	if _, err := db.ExecContext(ctx, `CREATE TABLE schema_migrations (version INTEGER PRIMARY KEY, applied_at TEXT NOT NULL);
-		INSERT INTO schema_migrations VALUES (37, 'x'), (2, 'x'), (1, 'x')`); err != nil {
-		t.Fatalf("seed: %v", err)
-	}
-
-	err := store.RunMigrations(ctx, db, []store.Migration{{Version: 1, DDL: testMigrationDDL}})
-	if !errors.Is(err, store.ErrIncompatibleSchema) {
-		t.Fatalf("want ErrIncompatibleSchema, got %v", err)
-	}
-
-	if !strings.Contains(err.Error(), "[2 37]") {
-		t.Fatalf("want sorted unknown versions [2 37] in %q", err)
-	}
-}
 
 func TestQuarantineDatabase_MovesFilesAndKeepsContent(t *testing.T) {
 	t.Parallel()
@@ -79,7 +57,7 @@ func TestQuarantineDatabase_Errors(t *testing.T) {
 
 // A stale pre-squash database must be rejected by Open, then recoverable.
 //
-//nolint:paralleltest // serial: other tests swap the global store.Migrations
+//nolint:paralleltest // serial: shared database fixture
 func TestOpen_StaleDatabase_RejectedThenRecoveredAfterQuarantine(t *testing.T) {
 	cfg := config.Configuration{
 		Port:      50001,

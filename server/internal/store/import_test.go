@@ -369,7 +369,7 @@ func TestImportAllowlist_Sc005_ExcludesAuthSystemHistoryTables(t *testing.T) {
 
 	livePath := liveDBPath(ctx, t, st)
 	beforeRows := snapshotAllTables(t, livePath, []string{
-		tblSessions, tblSchemaMigrations, tblAuditLog, tblCatalogTags,
+		tblSessions, tblAuditLog, tblCatalogTags,
 	})
 
 	craftedPath := filepath.Join(t.TempDir(), "sc005.db")
@@ -420,10 +420,10 @@ func TestImportAllowlist_Sc005_ExcludesAuthSystemHistoryTables(t *testing.T) {
 	}
 
 	afterRows := snapshotAllTables(t, livePath, []string{
-		tblSessions, tblSchemaMigrations, tblAuditLog, tblCatalogTags,
+		tblSessions, tblAuditLog, tblCatalogTags,
 	})
 
-	for _, table := range []string{tblSessions, tblSchemaMigrations, tblAuditLog} {
+	for _, table := range []string{tblSessions, tblAuditLog} {
 		if !equalStringSlices(beforeRows[table], afterRows[table]) {
 			t.Errorf("excluded table %s changed: before=%v after=%v", table, beforeRows[table], afterRows[table])
 		}

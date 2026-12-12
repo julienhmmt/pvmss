@@ -1,6 +1,6 @@
 # Proxmox VM Self-Service (PVMSS)
 
-[![Lint](https://github.com/julienhmmt/pvmss/actions/workflows/lint.yml/badge.svg?branch=main&event=push)](https://github.com/julienhmmt/pvmss/actions/workflows/lint.yml) [![CI](https://github.com/julienhmmt/pvmss/actions/workflows/v0.4.yml/badge.svg?branch=main&event=push)](https://github.com/julienhmmt/pvmss/actions/workflows/v0.4.yml)
+[![Lint](https://github.com/julienhmmt/pvmss/actions/workflows/lint.yml/badge.svg?branch=main&event=push)](https://github.com/julienhmmt/pvmss/actions/workflows/lint.yml) [![CI](https://github.com/julienhmmt/pvmss/actions/workflows/ci.yml/badge.svg?branch=main&event=push)](https://github.com/julienhmmt/pvmss/actions/workflows/ci.yml)
 
 > Un portail libre-service léger pour Proxmox VE : les utilisateurs créent, exploitent et dépannent leurs machines virtuelles sans accès à l'interface Proxmox.
 
@@ -58,7 +58,7 @@ Prérequis : Docker, un cluster Proxmox VE 9.x et un jeton d'API (voir [Prépare
    ```yaml
    services:
      pvmss:
-       image: jhmmt/pvmss:0.4.0
+       image: jhmmt/pvmss:1.0.0
        container_name: pvmss
        restart: unless-stopped
        ports:
@@ -158,13 +158,16 @@ Les installations depuis une ISO ne sont pas concernées : l'utilisateur crée s
 | Chaque fonctionnalité, route par route                            | [docs/FEATURES.md](docs/FEATURES.md)           |
 | Stack de développement, tests, contribuer                         | [CONTRIBUTING.md](CONTRIBUTING.md)             |
 
-**Mises à jour en v0.4.x** : tirez le nouveau tag d'image et redémarrez ; la configuration reste dans la base. Les pages de documentation intégrée sont créées une fois et jamais écrasées : vos modifications survivent aux mises à jour.
+**PVMSS 1.0.0 (non publiée)** prend en charge une seule réplique. Toute
+rupture de compatibilité de `/api/v1/*` ou des [variables d’environnement](docs/configuration.md)
+exige une nouvelle version majeure. Utilisez une nouvelle base SQLite.
+Consultez le [guide d’installation](docs/upgrade.md) et le [journal des modifications](CHANGELOG.md).
 
 **Derrière un reverse proxy** : les consoles de VM sont des WebSockets. Chaque saut doit relayer l'upgrade WebSocket et garder les connexions inactives ouvertes pendant toute une session console. Une console noire ou une erreur `1006` signifie que le WebSocket n'a jamais atteint PVMSS ; des recettes HAProxy, nginx, Caddy, Traefik et Kubernetes sont dans [docs/tls.md](docs/tls.md).
 
 ## Venir de la v0.3
 
-Il n'y a pas de migration : la v0.4 est une réécriture et n'importe rien de la v0.3. Déployez-la comme une nouvelle installation sur une nouvelle base, puis reconfigurez-la depuis l'interface Admin. Vos VM restent dans Proxmox.
+Il n'y a pas de migration : la v1.0 est une réécriture et n'importe rien de la v0.3. Déployez-la comme une nouvelle installation sur une nouvelle base, puis reconfigurez-la depuis l'interface Admin. Vos VM restent dans Proxmox.
 
 - Nouvelles variables obligatoires : `PVMSS_PORT`, `PVMSS_CLUSTER_SOURCE`, `LOG_LEVEL` (minuscules uniquement), `LOG_FORMAT`, `LOG_OUTPUT`.
 - `PROXMOX_URL` et `PROXMOX_API_TOKEN_*` ne créent que le premier cluster ; ensuite **Admin > Clusters** les gère.

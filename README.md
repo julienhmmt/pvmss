@@ -1,6 +1,6 @@
 # Proxmox VM Self-Service (PVMSS)
 
-[![Lint](https://github.com/julienhmmt/pvmss/actions/workflows/lint.yml/badge.svg?branch=main&event=push)](https://github.com/julienhmmt/pvmss/actions/workflows/lint.yml) [![CI](https://github.com/julienhmmt/pvmss/actions/workflows/v0.4.yml/badge.svg?branch=main&event=push)](https://github.com/julienhmmt/pvmss/actions/workflows/v0.4.yml)
+[![Lint](https://github.com/julienhmmt/pvmss/actions/workflows/lint.yml/badge.svg?branch=main&event=push)](https://github.com/julienhmmt/pvmss/actions/workflows/lint.yml) [![CI](https://github.com/julienhmmt/pvmss/actions/workflows/ci.yml/badge.svg?branch=main&event=push)](https://github.com/julienhmmt/pvmss/actions/workflows/ci.yml)
 
 > A lightweight, self-service portal for Proxmox VE that lets users create, operate, and troubleshoot virtual machines without exposing the Proxmox UI.
 
@@ -63,7 +63,7 @@ Requirements: Docker, a Proxmox VE 9.x cluster and an API token (see [Proxmox se
    ```yaml
    services:
      pvmss:
-       image: jhmmt/pvmss:0.4.0
+       image: jhmmt/pvmss:1.0.0
        container_name: pvmss
        restart: unless-stopped
        ports:
@@ -164,13 +164,16 @@ ISO installs are unaffected: users create their own account during installation,
 | SSO through a Proxmox OpenID realm                           | [docs/oidc.md](docs/oidc.md)                   |
 | Development stack, tests, contributing                       | [CONTRIBUTING.md](CONTRIBUTING.md)             |
 
-**Upgrades within v0.4.x**: pull the new image tag and restart; configuration stays in the database. The in-app documentation pages are seeded once and never overwritten, so your edits survive upgrades.
+**PVMSS 1.0.0 (unreleased)** supports one replica. Breaking changes to
+`/api/v1/*` or the [documented environment variables](docs/configuration.md)
+require a new major version. Start with a fresh SQLite database.
+See [installation and recovery](docs/upgrade.md) and the [changelog](CHANGELOG.md).
 
 **Behind a reverse proxy**: the VM consoles are WebSockets. Each hop must forward the WebSocket upgrade and keep idle connections open for a whole console session. A black console or a `1006` error means the WebSocket never reached PVMSS; recipes for HAProxy, nginx, Caddy, Traefik and Kubernetes are in [docs/tls.md](docs/tls.md).
 
 ## Coming from v0.3
 
-There is no migration: v0.4 is a rewrite and imports nothing from v0.3. Deploy it as a new installation on a new database, then configure it again from the Admin UI. Your VMs stay in Proxmox.
+There is no migration: v1.0 is a rewrite and imports nothing from v0.3. Deploy it as a new installation on a new database, then configure it again from the Admin UI. Your VMs stay in Proxmox.
 
 - New required variables: `PVMSS_PORT`, `PVMSS_CLUSTER_SOURCE`, `LOG_LEVEL` (lowercase only), `LOG_FORMAT`, `LOG_OUTPUT`.
 - `PROXMOX_URL` and `PROXMOX_API_TOKEN_*` only seed the first cluster; afterwards **Admin > Clusters** owns them.

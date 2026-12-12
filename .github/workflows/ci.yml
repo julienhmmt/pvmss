@@ -1,4 +1,4 @@
-name: v0.4
+name: CI
 
 permissions:
   contents: read

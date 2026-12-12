@@ -17,7 +17,6 @@ const (
 	testStoreLogFormat = "json"
 	testStoreLogOutput = "stdout"
 	testStoreCluster   = "default"
-	testMigrationDDL   = `CREATE TABLE t1 (id INTEGER PRIMARY KEY)`
 	testAuditActor     = "alice@pve"
 	testAuditAction    = "start"
 )

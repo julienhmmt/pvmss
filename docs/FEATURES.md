@@ -1,6 +1,6 @@
 # PVMSS feature inventory
 
-Every user-facing capability of PVMSS v0.4, grouped by audience. Each line
+Every user-facing capability of PVMSS 1.0.0, grouped by audience. Each line
 names the SPA route and the API it relies on so the list can be checked
 against `server/internal/httpapi/router.go` / `router_admin.go`.
 
@@ -174,7 +174,7 @@ Clusters have two names. The **id** (`clusters.name`, e.g. `default` for the env
 | ---------------------------------------------------------------------------------------------------------------------------------------------- | ----------------------------------------------------------------------------- | ------ |
 | Single static binary + SPA, distroless non-root image, port 50000                                                                              | `Dockerfile`                                                                  | ✅     |
 | Env-only configuration validated at boot (fail fast)                                                                                           | `server/internal/config`                                                      | ✅     |
-| SQLite (pure Go, CGO-free) with migrations; one file to back up                                                                                | `PVMSS_DB_PATH`                                                               | ✅     |
+| SQLite (pure Go, CGO-free) with single-pass schema creation; one file to back up                                                                                | `PVMSS_DB_PATH`                                                               | ✅     |
 | Structured `slog` logging, console or JSON, stdout/stderr/file                                                                                 | `LOG_*`                                                                       | ✅     |
 | SIEM syslog sink (RFC 5424 over TLS, RFC 5425 framing), optional                                                                               | `PVMSS_SYSLOG_*`, `make up-siem`, see [observability.md](observability.md)    | ✅     |
 | Health endpoint                                                                                                                                | `GET /health`                                                                 | ✅     |
@@ -185,7 +185,6 @@ Clusters have two names. The **id** (`clusters.name`, e.g. `default` for the env
 | Security headers (CSP, HSTS, frame/content-type options), CSRF, rate limiting, trusted proxy hops for client IP                                | `security_headers.go`, `csrf.go`, `ratelimit.go`, `PVMSS_TRUSTED_PROXY_HOPS`  | ✅     |
 | `fake` cluster source for demos/tests (no Proxmox needed)                                                                                      | `PVMSS_CLUSTER_SOURCE=fake`                                                   | ✅     |
 | Docker, Docker Compose, Kubernetes manifest, Helm chart                                                                                        | repo root, `helm/`                                                            | ✅     |
-| `pvmss-recover` one-shot v0.3 → v0.4 DB migration CLI                                                                                          | `server/cmd/pvmss-recover`                                                    | ✅     |
 | Command palette (Cmd/Ctrl+K or the header button): jump to a permitted page, a machine by name or a documentation article, recent destinations | `chrome/CommandPalette.svelte`, `GET /api/v1/vms?search=`, `GET /api/v1/docs` | ✅     |
 | i18n EN + FR + DE + IT, WCAG 2.1 AA target, keyboard-first, reduced-motion                                                                     | `web/messages`                                                                | ✅     |
 

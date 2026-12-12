@@ -136,7 +136,7 @@ the certificates are issued.
 ```yaml
 services:
   pvmss:
-    image: jhmmt/pvmss:0.4
+    image: jhmmt/pvmss:1.0.0
     env_file: .env
     environment:
       PVMSS_TLS_CERT_FILE: /tls/pvmss.crt

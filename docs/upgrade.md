@@ -1,0 +1,20 @@
+# Installing PVMSS 1.0.0 alongside an earlier installation
+
+1. Stop the old instance. Back up the SQLite file first, including any
+   remaining WAL and SHM files. Save the previous image reference, settings
+   and secrets separately for rollback.
+2. Choose a new volume or an unused `PVMSS_DB_PATH`. Leave
+   `PVMSS_DB_RESET_ON_INCOMPATIBLE=false`. PVMSS creates the full schema
+   in one transaction. It refuses older databases. Development Compose
+   enables automatic quarantine and can move an incompatible file aside.
+3. Configure [the environment](configuration.md) and start one replica.
+   Set `PVMSS_CLUSTER_SOURCE=proxmox` for a real cluster. Seed the first
+   cluster with the three Proxmox variables or complete `/setup`.
+4. Recreate policies, catalog approvals and accounts. Review existing pools
+   and tags in `/admin/recovery` before adopting them. This reads Proxmox.
+   It cannot restore local settings, documentation edits or audit history.
+5. Check cluster connectivity and VM visibility as an administrator and a
+   pool user. Restart with the same volume and verify the settings persist.
+
+To roll back, stop 1.0 and start the previous image with its own database
+and settings. Restoring SQLite does not undo changes made in Proxmox.

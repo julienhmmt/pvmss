@@ -30,7 +30,7 @@ test.describe('Calm workspace', () => {
 		await signInAlice(page.request);
 		await page.goto('/vms/create');
 		const nav = page.getByTestId('app-sidebar').first().getByRole('navigation').first();
-		await expect(nav.getByRole('link')).toHaveText([/My machines/, /Activity/, /Help & guides/]);
+		await expect(nav.locator('a:not(#sidebar-machines-drawer a)')).toHaveText([/My machines/, /Activity/, /Help & guides/]);
 		// Create is a state of My machines, not an item of its own.
 		await expect(nav.getByRole('link', { name: /My machines/ })).toHaveAttribute('aria-current', 'page');
 

@@ -2,7 +2,7 @@
 
 PVMSS (Proxmox VM Self-Service) est un portail permettant à un utilisateur de gérer ses
 machines virtuelles Proxmox sans accès à l'interface Proxmox. Cette constitution encadre
-la réécriture intégrale **v0.4** (backend Go, frontend SvelteKit / Svelte 5 runes /
+la réécriture intégrale livrée avec **1.0.0** (backend Go, frontend SvelteKit / Svelte 5 runes /
 TypeScript).
 
 Elle encode des décisions **déjà arbitrées** : aucune tranche ne les rediscute sans
@@ -184,7 +184,7 @@ réelles justifient pleinement l'interface au regard du principe VIII._
 | Toute fonction | 50 lignes                                                              |
 | Imbrication    | 4 niveaux                                                              |
 
-**Structure** - le code v0.4 vit dans `server/` (Go) et `web/` (SvelteKit). Le legacy
+**Structure** - le code de la version 1.0 vit dans `server/` (Go) et `web/` (SvelteKit). Le legacy
 v0.3 (`backend/`, `frontend/`) a été supprimé à la bascule T16 (commit `a7a26f7a`) ;
 il ne subsiste que comme référence historique dans les _rationale_ ci-dessous.
 

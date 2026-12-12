@@ -13,7 +13,7 @@ import (
 	_ "modernc.org/sqlite" // pure-Go SQLite driver, registers "sqlite"
 )
 
-// Open opens the SQLite database, enables WAL mode, and applies pending migrations.
+// Open opens the SQLite database, enables WAL mode, and initializes a fresh database.
 func Open(cfg config.Configuration) (*Store, error) {
 	if cfg.DBPath == "" {
 		return nil, errors.New("DBPath is required")
@@ -47,9 +47,9 @@ func Open(cfg config.Configuration) (*Store, error) {
 		return nil, fmt.Errorf("set wal mode: %w", err)
 	}
 
-	if err := RunMigrations(ctx, db, Migrations); err != nil {
+	if err := InitializeSchema(ctx, db); err != nil {
 		_ = db.Close()
-		return nil, fmt.Errorf("run migrations: %w", err)
+		return nil, fmt.Errorf("initialize schema: %w", err)
 	}
 
 	st := &Store{db: db, staging: NewImportStaging()}

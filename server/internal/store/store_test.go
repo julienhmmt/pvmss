@@ -13,30 +13,6 @@ import (
 )
 
 //nolint:paralleltest // serial: shared database fixture
-func TestOpen_MigrationsValidationFailed(t *testing.T) {
-	original := store.Migrations
-	defer func() { store.Migrations = original }()
-
-	store.Migrations = []store.Migration{
-		{Version: 1, DDL: testMigrationDDL},
-		{Version: 3, DDL: `CREATE TABLE t3 (id INTEGER PRIMARY KEY)`},
-	}
-
-	dir := t.TempDir()
-	cfg := config.Configuration{
-		Port:      50001,
-		DBPath:    filepath.Join(dir, "pvmss.db"),
-		LogLevel:  testStoreLogLevel,
-		LogFormat: testStoreLogFormat,
-		LogOutput: testStoreLogOutput,
-	}
-
-	if _, err := store.Open(cfg); err == nil {
-		t.Fatalf("expected error for invalid migrations, got nil")
-	}
-}
-
-//nolint:paralleltest // serial: shared database fixture
 func TestOpen_MkdirAllFailed(t *testing.T) {
 	dir := t.TempDir()
 
@@ -67,7 +43,7 @@ type openCase struct {
 }
 
 // runOpenCase executes one TestOpen table row: open the store and assert the
-// error path or the migrated-database invariants. Extracted from the table loop
+// error path or the initialized database invariants. Extracted from the table loop
 // to keep TestOpen's Cognitive Complexity under the go:S3776 threshold.
 func runOpenCase(t *testing.T, c openCase) {
 	t.Helper()
@@ -116,16 +92,8 @@ func runOpenCase(t *testing.T, c openCase) {
 	}
 	defer func() { _ = db.Close() }()
 
-	var version int
-	if err := db.QueryRowContext(
-		context.Background(),
-		`SELECT version FROM schema_migrations ORDER BY version DESC LIMIT 1`,
-	).Scan(&version); err != nil {
-		t.Fatalf("query schema_migrations: %v", err)
-	}
-
-	if version != len(store.Migrations) {
-		t.Fatalf("expected migration version %d, got %d", len(store.Migrations), version)
+	if err := store.InitializeSchema(t.Context(), db); err != nil {
+		t.Fatalf("reopen initialized schema: %v", err)
 	}
 }
 

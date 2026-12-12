@@ -26,7 +26,7 @@ func (s *Store) log() *slog.Logger {
 	return s.logger
 }
 
-// NewFromDB wraps an already-open database for tests that control migrations themselves; production code uses Open.
+// NewFromDB wraps an already-open database for tests that initialize the schema themselves; production code uses Open.
 func NewFromDB(db *sql.DB) *Store {
 	return &Store{db: db, staging: NewImportStaging()}
 }

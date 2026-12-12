@@ -49,12 +49,12 @@ test.describe('T04 VM list', () => {
 		// By tag - "db" also name-matches the sandbox VMs; the union is 3 rows.
 		await search.fill('db');
 		await expect(vmRows(page)).toHaveCount(3);
-		await expect(page.getByText('db-01')).toBeVisible();
+		await expect(vmRows(page).getByText('db-01')).toBeVisible();
 
 		// By numeric ID.
 		await search.fill('114');
 		await expect(vmRows(page)).toHaveCount(1);
-		await expect(page.getByText('sandbox-01')).toBeVisible();
+		await expect(vmRows(page).getByText('sandbox-01')).toBeVisible();
 
 		// No match → distinct "no match" state, not the "no VMs at all" one.
 		await search.fill('does-not-exist');

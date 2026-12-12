@@ -12,8 +12,7 @@ SvelteKit SPA (`web/`, Svelte 5 runes, `adapter-static`). Deploy via
 Docker/Kubernetes/Helm.
 
 The legacy v0.3 stack (`backend/` + `frontend/`) is gone. Any reference to
-those paths is stale (some comments in `server/internal/recovery/` keep them
-for context only).
+those paths is stale.
 
 ## Repository Layout
 
@@ -117,8 +116,7 @@ Go REST API over the Proxmox API + SQLite. Module `pvmss/server`, Go 1.27.
 Stdlib `net/http` + `log/slog`; deps in `server/go.mod`. Do not add another
 logging or metrics library.
 
-Binaries under `server/cmd/`: `pvmss` (the HTTP server), `pvmss-recover`
-(recovery CLI), `pvmss-checklist` (checklist CLI).
+Binaries under `server/cmd/`: `pvmss` (the HTTP server) and `pvmss-checklist` (checklist CLI).
 
 Packages under `server/internal/`:
 
@@ -132,7 +130,6 @@ Packages under `server/internal/`:
 | `catalog/`     | Approved nodes/ISOs/storages/bridges, templates, profiles, tags |
 | `policy/`      | Limits, quotas, authorization policy                            |
 | `pools/`       | Proxmox pool handling                                           |
-| `recovery/`    | `pvmss-recover` runs and v0.3 import fixtures                   |
 | `adoption/`    | `/admin/recovery` assistant: scan + adopt leftover pools/tags   |
 | `checklist/`   | Operational checklist walkthroughs                              |
 | `auth/`        | Sessions, password hashing, admin auth                          |

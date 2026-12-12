@@ -2,8 +2,8 @@ apiVersion: v2
 name: pvmss
 description: Helm chart for Proxmox VM Self-Service (PVMSS)
 type: application
-version: 0.6.0
-appVersion: "0.4.0"
+version: 1.0.0
+appVersion: "1.0.0"
 icon: https://raw.githubusercontent.com/julienhmmt/pvmss/main/web/static/favicon-192x192.png
 home: https://github.com/julienhmmt/pvmss
 sources:

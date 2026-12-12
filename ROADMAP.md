@@ -1,14 +1,6 @@
 # Roadmap
 
-What has actually happened to PVMSS, from the first commit to the current
-`v0.4` rewrite, and what is left before it is done. History below is built
-from `git log` and tags, not from memory - re-run the commands in each
-section to check it against a later HEAD.
-
-Current state at time of writing: `v0.3.0` was the last tagged release
-(shipped on the original stack); the `v0.4` rewrite is now the only codebase
-on `main` but still untagged - at `HEAD 493cc71b` (2026-11-04), `main` carries
-the Go API + SvelteKit stack end to end.
+PVMSS 1.0.0 is in preparation. The last published tag is `0.3.0`.
 
 ## History
 
@@ -68,18 +60,16 @@ findings cleaned up.
 
 ## Current state
 
-- Version strings: `appVersion = "0.4.0"` (`server/cmd/pvmss/main.go`),
-  `"version": "0.4.0"` (`web/package.json`).
-- No `v0.4.0` tag yet - see "Now" below.
-- Full technical detail: `docs/FEATURES.md`, `WORKFLOWS.md`, `DESIGN.md`,
-  `CONTEXT.md`, `AGENTS.md`.
+The Go API, SvelteKit portal and Helm chart target 1.0.0. The v0.4
+development series had no release tag. Version 1.0 starts with a fresh
+SQLite schema and supports one replica. See [the changelog](CHANGELOG.md)
+and [installation guide](docs/upgrade.md).
 
-## Now / next (technical only)
+## Now / next
 
-Things structurally implied by the current codebase, not a feature backlog:
-
-- **Tag `v0.4.0`.** The rewrite has been the only codebase since the T16
-  cutover (2026-08-12) and now lives on `main`; it has not been tagged.
+- Complete the remaining quality checks and fresh-install smoke tests
+  before publishing the image, chart or GitHub release.
+- Keep multi-replica support out of 1.0. See [technical debt](TECH_DEBT.md).
 
 ## How this file gets updated
 

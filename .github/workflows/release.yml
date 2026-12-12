@@ -1,6 +1,6 @@
 name: release
 
-# Runs only for tags such as v0.4.0. Create and push tags from the maintainer's
+# Runs only for tags such as v1.0.0. Create and push tags from the maintainer's
 # machine; this workflow never creates a tag itself.
 on:
   push:
@@ -40,7 +40,7 @@ jobs:
           exit "$status"
 
   test:
-    uses: ./.github/workflows/v0.4.yml
+    uses: ./.github/workflows/ci.yml
 
   image:
     needs: [verify, test]
