@@ -6,6 +6,7 @@ import (
 	"fmt"
 	"net/http"
 	"pvmss/server/internal/catalog"
+	"pvmss/server/internal/inventory"
 )
 
 type adminTagDTO struct {
@@ -36,7 +37,7 @@ func (h *AdminCatalog) ServeTags(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	tags, err := catalog.ListTags(r.Context(), h.store, h.projection, clusterName)
+	tags, err := catalog.ListTags(r.Context(), h.store, h.tagProjection(clusterName), clusterName)
 	if err != nil {
 		SetErrorMsg(w, "admin list tags failed", err)
 		writeAdminError(w, http.StatusInternalServerError, "internal_error", msgInternalServerError)
@@ -91,7 +92,7 @@ func (h *AdminCatalog) ServeTagCreate(w http.ResponseWriter, r *http.Request) {
 		fmt.Sprintf("created tag %s on cluster %s", tag.Name, clusterName),
 		[]any{map[string]any{auditKeyCluster: clusterName, auditKeyName: tag.Name, "color": tag.Color, "protected": tag.Protected}})
 	writeAdminJSON(w, http.StatusCreated, adminTagDTO{
-		Name: tag.Name, Color: tag.Color, VMCount: h.tagVMCount(tag.Name), Protected: tag.Protected,
+		Name: tag.Name, Color: tag.Color, VMCount: h.tagVMCount(clusterName, tag.Name), Protected: tag.Protected,
 	})
 }
 
@@ -143,7 +144,7 @@ func (h *AdminCatalog) ServeTagColor(w http.ResponseWriter, r *http.Request) {
 		fmt.Sprintf("updated tag %s color to %s on cluster %s", name, tag.Color, clusterName),
 		[]any{map[string]any{auditKeyCluster: clusterName, auditKeyName: tag.Name, "color": tag.Color, "protected": tag.Protected}})
 	writeAdminJSON(w, http.StatusOK, adminTagDTO{
-		Name: tag.Name, Color: tag.Color, VMCount: h.tagVMCount(tag.Name), Protected: tag.Protected,
+		Name: tag.Name, Color: tag.Color, VMCount: h.tagVMCount(clusterName, tag.Name), Protected: tag.Protected,
 	})
 }
 
@@ -188,15 +189,25 @@ func (h *AdminCatalog) ServeTagDelete(w http.ResponseWriter, r *http.Request) {
 	writeAdminJSON(w, http.StatusOK, statusResponse{Status: statusDeleted})
 }
 
-// tagVMCount returns the live count of VMs tagged with name, computed from the
-// inventory projection (never stored). Returns 0 when the projection
-// is nil (tests that don't exercise tags).
-func (h *AdminCatalog) tagVMCount(name string) int {
-	if h.projection == nil {
+// A missing registry entry has no counts. Never substitute another cluster's projection.
+func (h *AdminCatalog) tagProjection(clusterName string) *inventory.Projection {
+	if registry, ok := h.inventory.(*inventory.Registry); ok {
+		projection, err := registry.Projection(clusterName)
+		if err != nil {
+			return nil
+		}
+		return projection
+	}
+	return h.projection
+}
+
+func (h *AdminCatalog) tagVMCount(clusterName, name string) int {
+	projection := h.tagProjection(clusterName)
+	if projection == nil {
 		return 0
 	}
 
-	idx := h.projection.Load()
+	idx := projection.Load()
 	if idx == nil {
 		return 0
 	}

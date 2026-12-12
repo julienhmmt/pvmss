@@ -346,3 +346,66 @@ func TestAdminTags_ColorUpdateNonExistentCluster_ReturnsTags(t *testing.T) {
 		t.Errorf("tag.Color = %q, want #aabbcc", tag.Color)
 	}
 }
+
+//nolint:paralleltest // serial: shared fake VM and database fixtures
+func TestAdminTags_CountsUseSelectedCluster(t *testing.T) {
+	authHandler := newAuthHandler(t)
+	cookie := adminCookie(t, authHandler)
+	st := newAdminStore(t)
+	log := testLogger(t)
+	primary := inventory.NewProjectionFromIndex(&inventory.Index{})
+	secondary := inventory.NewProjectionFromIndex(&inventory.Index{ByVMID: map[int]cluster.VM{
+		100: {Tags: []string{"multitag"}},
+		101: {Tags: []string{"multitag"}},
+	}})
+	registry := fakeClusterListerProvider{names: []string{auditTestCluster, crossSecondaryCluster}}
+	handler := httpapi.NewAdminCatalogWithRegistry(authHandler, st, registry, primary, log)
+	ops := httpapi.NewAdminOps(authHandler, st, primary, "test", log)
+	ops.SetInventorySource(inventory.NewRegistryFromProjections(map[string]*inventory.Projection{
+		auditTestCluster: primary, crossSecondaryCluster: secondary,
+	}), 0)
+	router := httpapi.NewRouter(httpapi.RouterConfig{
+		Auth: authHandler, Store: st, AdminCatalog: handler, AdminOps: ops, Health: http.NotFoundHandler(), Log: log,
+	})
+
+	checkCount := func(rec *httptest.ResponseRecorder, status int) {
+		t.Helper()
+
+		if rec.Code != status {
+			t.Fatalf("status = %d, want %d: %s", rec.Code, status, rec.Body.String())
+		}
+
+		var tag adminTagDTO
+
+		if err := json.Unmarshal(rec.Body.Bytes(), &tag); err != nil {
+			t.Fatal(err)
+		}
+
+		if tag.VMCount != 2 {
+			t.Errorf("mutation returned %d VMs, want 2", tag.VMCount)
+		}
+	}
+
+	checkCount(adminPost(t, handler, authHandler, cookie, "/api/v1/admin/tags", `{"cluster":"secondary","name":"multitag","color":"#00ff00"}`), http.StatusCreated)
+	checkCount(adminPut(t, handler, authHandler, cookie, "/api/v1/admin/tags/multitag/color", `{"cluster":"secondary","color":"#0000ff"}`), http.StatusOK)
+	req, rec := tagsRequest(http.MethodGet, "/api/v1/admin/tags?cluster=secondary", "", cookie)
+	router.ServeHTTP(rec, req)
+
+	if rec.Code != http.StatusOK {
+		t.Fatalf("list status = %d: %s", rec.Code, rec.Body.String())
+	}
+
+	var tags []adminTagDTO
+
+	if err := json.Unmarshal(rec.Body.Bytes(), &tags); err != nil {
+		t.Fatal(err)
+	}
+
+	for _, tag := range tags {
+		if tag.Name == "multitag" && tag.VMCount == 2 {
+			return
+		}
+	}
+
+	t.Errorf("missing multitag with 2 VMs in %v", tags)
+}
