@@ -1265,7 +1265,7 @@
 	"admin.pools.deletePool": "Elimina utente",
 	"admin.pools.loadError": "Impossibile caricare gli utenti PVMSS.",
 	"admin.pools.created": "Utente PVMSS {name} creato",
-	"admin.pools.deleted": "Utente PVMSS {name} eliminato",
+	"admin.pools.deleted": "Pool {name} eliminato",
 	"admin.pools.deletedUserFailed": "Le VM e il pool {name} sono stati eliminati, ma PVMSS non è riuscito a eliminare l'account Proxmox {name}@pve. Eliminalo manualmente in Proxmox (Datacenter > Permessi > Utenti), altrimenti potrà ancora accedere.",
 	"admin.pools.createError": "Impossibile creare un utente PVMSS.",
 	"admin.pools.deleteError": "Impossibile eliminare l'utente PVMSS.",

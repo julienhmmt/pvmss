@@ -69,6 +69,16 @@ describe('PoolsStore', () => {
 		expect(store.announce).toBe(m['admin.pools.deleted']({ name: 'pvmss-carol' }));
 	});
 
+	it('does not warn about intentionally retained SSO accounts', async () => {
+		stubFetch(jsonResponse(200, { status: 'deleted', userDeleted: false, userRetained: true }));
+		const store = new PoolsStore();
+		store.cluster = 'musclegrid';
+
+		await store.remove('pvmss-carol');
+		expect(store.userDeleteWarning).toBeNull();
+		expect(store.announce).toBe(m['admin.pools.deleted']({ name: 'pvmss-carol' }));
+	});
+
 	it('keeps a visible warning when the Proxmox account survives the delete', async () => {
 		stubFetch(jsonResponse(200, { status: 'deleted', userDeleted: false }));
 		const store = new PoolsStore();

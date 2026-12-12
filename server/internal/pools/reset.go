@@ -20,7 +20,7 @@ func ResetManagedPassword(ctx context.Context, actor auth.Identity, client clust
 	if err := ensurePoolExists(ctx, client, name); err != nil {
 		return GeneratedCredentials{}, err
 	}
-	if err := requireManaged(ctx, registry, clusterName, name); err != nil {
+	if _, err := requireManaged(ctx, registry, clusterName, name); err != nil {
 		return GeneratedCredentials{}, err
 	}
 	if err := refuseSSOPool(ctx, registry, clusterName, name); err != nil {

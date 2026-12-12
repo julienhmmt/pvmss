@@ -13,6 +13,7 @@ import (
 	"pvmss/server/internal/cluster"
 	"pvmss/server/internal/httpapi"
 	"pvmss/server/internal/inventory"
+	"pvmss/server/internal/pools"
 	"pvmss/server/internal/store"
 	"slices"
 	"strings"
@@ -118,6 +119,48 @@ func TestAdminPools_DeleteZeroVmPool(t *testing.T) {
 }
 
 //nolint:paralleltest // serial: shared fake fixtures
+func TestAdminPools_DeleteSSOPoolPreservesAccountsAndEndsOwnerSessions(t *testing.T) {
+	handler, authHandler, st := newAdminPoolsHandlerWithStore(t)
+	const owner = "newteam@oidc"
+	name, err := pools.EnsureForSSO(t.Context(), cluster.Fake{}, st, auditTestCluster, owner)
+	if err != nil {
+		t.Fatal(err)
+	}
+	session := auth.SessionRecord{
+		Hash:      []byte("sso-pool-session"),
+		Identity:  auth.Identity{Username: owner, Cluster: auditTestCluster, Provider: auth.ProviderOIDC},
+		CSRFToken: "csrf-token",
+		ExpiresAt: time.Now().Add(time.Hour),
+		CreatedAt: time.Now(),
+	}
+	if err := st.CreateSession(t.Context(), session); err != nil {
+		t.Fatal(err)
+	}
+
+	deleted := adminPoolsRequest(t, handler.ServeDelete, http.MethodDelete, "/api/v1/admin/pools/"+name, adminCookie(t, authHandler), "")
+	if deleted.Code != http.StatusOK {
+		t.Fatalf("delete status = %d: %s", deleted.Code, deleted.Body.String())
+	}
+	var result struct {
+		UserRetained bool `json:"userRetained"`
+		UserDeleted  bool `json:"userDeleted"`
+	}
+	if err := json.Unmarshal(deleted.Body.Bytes(), &result); err != nil {
+		t.Fatal(err)
+	}
+	if !result.UserRetained || result.UserDeleted {
+		t.Errorf("unexpected SSO deletion result: %+v", result)
+	}
+	for _, call := range cluster.FakeCalls() {
+		if call.Action == "delete_user" {
+			t.Errorf("unexpected account deletion for %s", call.Name)
+		}
+	}
+	if _, err := st.FindSession(t.Context(), session.Hash); !errors.Is(err, sql.ErrNoRows) {
+		t.Errorf("expected owner session removal, got %v", err)
+	}
+}
+
 func TestAdminPools_DeleteRevokesPoolUserSessions(t *testing.T) {
 	handler, authHandler, st := newAdminPoolsHandlerWithStore(t)
 	cookie := adminCookie(t, authHandler)
@@ -650,8 +693,8 @@ func TestAdminPools_DeleteRefreshesOnlySelectedCluster(t *testing.T) {
 	authHandler := newAuthHandler(t)
 	st := newAdminStore(t)
 	provider := vmCreateClientProvider{clients: map[string]cluster.Client{
-		"default":   cluster.NewFake("default"),
-		"secondary": cluster.NewFake("secondary"),
+		auditTestCluster: cluster.NewFake(auditTestCluster),
+		"secondary":      cluster.NewFake("secondary"),
 	}}
 	registry := inventory.NewRegistry(provider, time.Hour, slog.Default())
 	for _, name := range provider.List() {
@@ -659,7 +702,7 @@ func TestAdminPools_DeleteRefreshesOnlySelectedCluster(t *testing.T) {
 			t.Fatalf("refresh %s: %v", name, err)
 		}
 	}
-	primary, err := registry.Worker("default")
+	primary, err := registry.Worker(auditTestCluster)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -682,7 +725,7 @@ func TestAdminPools_DeleteRefreshesOnlySelectedCluster(t *testing.T) {
 		t.Fatalf("delete status = %d: %s", rec.Code, rec.Body.String())
 	}
 	after := registry.All()
-	if after["default"] != before["default"] {
+	if after[auditTestCluster] != before[auditTestCluster] {
 		t.Error("default cluster projection changed")
 	}
 	if members := after["secondary"].ByPool[cluster.FakePoolAlice]; len(members) != 0 {

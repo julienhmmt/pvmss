@@ -1,3 +1,4 @@
+import type { DeletePoolResponse } from './pools.svelte';
 import { del, get, patch, put, ApiRequestError } from '#lib/shared/api/client.js';
 import { fetchClusterOptions } from '#lib/shared/clusters.js';
 import { getContext, setContext } from 'svelte';
@@ -53,11 +54,6 @@ export interface PoolDetail {
 	quota: { used: number; allowed: number };
 	vms: PoolMemberVM[];
 	activity: PoolActivityEntry[];
-}
-
-interface DeletePoolResponse {
-	status: string;
-	userDeleted: boolean;
 }
 
 /** ResetPoolCredentials is the one-time payload returned by the password
@@ -248,7 +244,7 @@ export class PoolDetailStore {
 		}
 	}
 
-	/** Resolves to whether the Proxmox account was deleted too. */
+	/** Returns true when account cleanup succeeded or was unnecessary. */
 	async remove(): Promise<boolean> {
 		if (!this.detail) return true;
 		this.deleting = true;
@@ -257,7 +253,7 @@ export class PoolDetailStore {
 			const result = await del<DeletePoolResponse>(
 				`/api/v1/admin/pools/${encodeURIComponent(this.detail.name)}?cluster=${encodeURIComponent(this.cluster)}`
 			);
-			return result.userDeleted;
+			return result.userDeleted || result.userRetained === true;
 		} catch (err) {
 			this.deleteError = err instanceof ApiRequestError ? err.message : m['admin.pools.deleteError']();
 			throw err;

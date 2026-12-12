@@ -1,7 +1,7 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import type { PoolDetail } from './pool-detail.svelte';
 
-const api = vi.hoisted(() => ({ get: vi.fn(), put: vi.fn() }));
+const api = vi.hoisted(() => ({ get: vi.fn(), put: vi.fn(), del: vi.fn() }));
 const quota = vi.hoisted(() => ({
 	fetchQuotaOverrides: vi.fn(),
 	setQuotaOverride: vi.fn(),
@@ -11,6 +11,7 @@ const quota = vi.hoisted(() => ({
 vi.mock('#lib/shared/api/client.js', async (importOriginal) => ({
 	...(await importOriginal<typeof import('#lib/shared/api/client.js')>()),
 	get: api.get,
+	del: api.del,
 	put: api.put
 }));
 vi.mock('#lib/features/quota-overrides/quota-overrides.js', () => quota);
@@ -29,6 +30,13 @@ const detail = {
 } as unknown as PoolDetail;
 
 const override = { cluster: 'pve', pool: 'lab', maxVms: 12, updatedBy: 'admin', updatedAt: '2026-11-01T00:00:00Z' };
+
+it('returns a successful cleanup result when an SSO account is intentionally retained', async () => {
+	api.del.mockResolvedValueOnce({ status: 'deleted', userDeleted: false, userRetained: true });
+	const store = new PoolDetailStore();
+	store.detail = detail;
+	await expect(store.remove()).resolves.toBe(true);
+});
 
 describe('PoolDetailStore quota override', () => {
 	afterEach(() => {

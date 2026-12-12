@@ -1265,7 +1265,7 @@
 	"admin.pools.deletePool": "Benutzer löschen",
 	"admin.pools.loadError": "PVMSS-Benutzer konnten nicht geladen werden.",
 	"admin.pools.created": "PVMSS-Benutzer {name} erstellt",
-	"admin.pools.deleted": "PVMSS-Benutzer {name} gelöscht",
+	"admin.pools.deleted": "Pool {name} gelöscht",
 	"admin.pools.deletedUserFailed": "VMs und Pool {name} wurden gelöscht, aber PVMSS konnte das Proxmox-Konto {name}@pve nicht löschen. Löschen Sie es manuell in Proxmox (Rechenzentrum > Berechtigungen > Benutzer), sonst kann es sich weiterhin anmelden.",
 	"admin.pools.createError": "PVMSS-Benutzer konnte nicht erstellt werden.",
 	"admin.pools.deleteError": "PVMSS-Benutzer konnte nicht gelöscht werden.",

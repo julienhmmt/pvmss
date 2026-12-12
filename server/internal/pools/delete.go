@@ -22,9 +22,10 @@ var maxDeleteWait = 15 * time.Second
 
 // DeleteResult is the stable response for a completed pool cascade.
 type DeleteResult struct {
-	Status      string
-	UserDeleted bool
-	Username    string
+	Status       string
+	UserDeleted  bool
+	UserRetained bool
+	Username     string
 }
 
 // poolUsername is the cluster account PVMSS provisions for a pool.
@@ -60,7 +61,8 @@ func Delete(ctx context.Context, deps CascadeDeps, name string) (DeleteResult, e
 	if err := ensurePoolExists(ctx, client, name); err != nil {
 		return DeleteResult{}, err
 	}
-	if err := requireManaged(ctx, deps.Managed, deps.ClusterName, name); err != nil {
+	ssoUser, err := requireManaged(ctx, deps.Managed, deps.ClusterName, name)
+	if err != nil {
 		return DeleteResult{}, err
 	}
 	index := projection.Load()
@@ -82,24 +84,26 @@ func Delete(ctx context.Context, deps CascadeDeps, name string) (DeleteResult, e
 			slog.Default().WarnContext(ctx, "managed pool marker removal failed", "cluster", deps.ClusterName, "pool", name, "error", err)
 		}
 	}
+	if ssoUser != "" {
+		return DeleteResult{Status: "deleted", Username: ssoUser, UserRetained: true}, nil
+	}
 	userDeleted := deletePoolUser(ctx, client, name)
 	return DeleteResult{Status: "deleted", UserDeleted: userDeleted, Username: poolUsername(name)}, nil
 }
 
-// requireManaged refuses the operation when the pool is not recorded as
-// PVMSS-managed. A nil registry or empty cluster name skips the check.
-func requireManaged(ctx context.Context, registry *store.Store, clusterName, name string) error {
+// requireManaged returns the SSO owner, if any, before the marker is removed.
+func requireManaged(ctx context.Context, registry *store.Store, clusterName, name string) (string, error) {
 	if registry == nil || clusterName == "" {
-		return nil
+		return "", nil
 	}
-	managed, err := registry.IsPoolManaged(ctx, clusterName, name)
+	user, managed, err := registry.ManagedPoolSSOUser(ctx, clusterName, name)
 	if err != nil {
-		return err
+		return "", err
 	}
 	if !managed {
-		return ErrNotManaged
+		return "", ErrNotManaged
 	}
-	return nil
+	return user, nil
 }
 
 func ensurePoolExists(ctx context.Context, client cluster.Client, name string) error {

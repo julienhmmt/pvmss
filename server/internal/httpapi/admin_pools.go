@@ -481,15 +481,11 @@ func (h *AdminPools) ServeDelete(w http.ResponseWriter, r *http.Request) {
 	h.recordAdminAction(r, "admin.pools.delete", "pool", name,
 		fmt.Sprintf("deleted managed pool %s on cluster %s", name, clusterName),
 		[]any{map[string]any{auditKeyCluster: clusterName, auditKeyName: name, "status": result.Status, "userDeleted": result.UserDeleted}})
-	writeAdminJSON(w, http.StatusOK, deletePoolResponse{Status: result.Status, UserDeleted: result.UserDeleted})
+	writeAdminJSON(w, http.StatusOK, deletePoolResponse{Status: result.Status, UserDeleted: result.UserDeleted, UserRetained: result.UserRetained})
 }
 
-// revokePoolUserSessions ends the sessions of a pool user removed by a pool
-// delete, so they do not outlive the account for up to 24 h.
+// Pool ownership ends even when the external account is retained.
 func (h *AdminPools) revokePoolUserSessions(r *http.Request, clusterName string, result pools.DeleteResult) {
-	if !result.UserDeleted {
-		return
-	}
 	if err := h.store.DeleteAccountSessions(r.Context(), clusterName, result.Username); err != nil {
 		logctx.FromOr(r.Context(), h.log).WarnContext(r.Context(), "pool user session revocation failed", "component", "httpapi", "cluster", clusterName, "user", result.Username, "error", err)
 	}
@@ -497,8 +493,9 @@ func (h *AdminPools) revokePoolUserSessions(r *http.Request, clusterName string,
 
 // deletePoolResponse is the stable JSON contract for DELETE /api/v1/admin/pools/{name}.
 type deletePoolResponse struct {
-	Status      string `json:"status"`
-	UserDeleted bool   `json:"userDeleted"`
+	Status       string `json:"status"`
+	UserDeleted  bool   `json:"userDeleted"`
+	UserRetained bool   `json:"userRetained,omitempty"`
 }
 
 type createPoolRequest struct {

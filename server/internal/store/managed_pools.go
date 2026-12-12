@@ -3,6 +3,7 @@ package store
 import (
 	"context"
 	"database/sql"
+	"errors"
 	"fmt"
 	"time"
 )
@@ -77,16 +78,26 @@ func (s *Store) UnregisterManagedPool(ctx context.Context, cluster, name string)
 
 // IsPoolManaged reports whether PVMSS recorded the named pool on the cluster.
 func (s *Store) IsPoolManaged(ctx context.Context, cluster, name string) (bool, error) {
-	var count int
+	_, managed, err := s.ManagedPoolSSOUser(ctx, cluster, name)
+	return managed, err
+}
+
+// ManagedPoolSSOUser reports the realm account and whether the pool is managed.
+// A managed local pool has an empty realm account.
+func (s *Store) ManagedPoolSSOUser(ctx context.Context, cluster, name string) (string, bool, error) {
+	var user string
 
 	err := s.db.QueryRowContext(ctx,
-		`SELECT COUNT(*) FROM managed_pools WHERE cluster = ? AND name = ?`,
-		cluster, name).Scan(&count)
+		`SELECT sso_user FROM managed_pools WHERE cluster = ? AND name = ?`,
+		cluster, name).Scan(&user)
+	if errors.Is(err, sql.ErrNoRows) {
+		return "", false, nil
+	}
 	if err != nil {
-		return false, fmt.Errorf("query managed pool: %w", err)
+		return "", false, fmt.Errorf("query managed pool: %w", err)
 	}
 
-	return count > 0, nil
+	return user, true, nil
 }
 
 // ManagedPools returns all managed pool names for the cluster.

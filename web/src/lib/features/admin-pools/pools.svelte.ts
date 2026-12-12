@@ -27,9 +27,10 @@ export interface CreatedPoolCredentials {
 	managed: boolean;
 }
 
-interface DeletePoolResponse {
+export interface DeletePoolResponse {
 	status: string;
 	userDeleted: boolean;
+	userRetained?: boolean;
 }
 
 const ADMIN_POOLS_CONTEXT_KEY = Symbol('admin-pools');
@@ -168,10 +169,8 @@ export class PoolsStore {
 		try {
 			const result = await del<DeletePoolResponse>(`/api/v1/admin/pools/${encodeURIComponent(name)}?cluster=${encodeURIComponent(this.cluster)}`);
 			this.pools = this.pools.filter((pool) => pool.name !== name);
-			this.announce = result.userDeleted
-				? m['admin.pools.deleted']({ name })
-				: m['admin.pools.deletedUserFailed']({ name });
-			this.userDeleteWarning = result.userDeleted ? null : m['admin.pools.deletedUserFailed']({ name });
+			this.userDeleteWarning = result.userDeleted || result.userRetained ? null : m['admin.pools.deletedUserFailed']({ name });
+			this.announce = this.userDeleteWarning ?? m['admin.pools.deleted']({ name });
 		} catch (error) {
 			this.deleteError = error instanceof ApiRequestError ? error.message : m['admin.pools.deleteError']();
 			throw error;
