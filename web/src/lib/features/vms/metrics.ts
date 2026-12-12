@@ -1,5 +1,4 @@
 import { get } from '#lib/shared/api/client.js';
-import { apiPath } from '#lib/shared/api/paths.js';
 import { compactBytes } from './machine-row.js';
 
 /** The three timeframes GET .../metrics/history accepts. */
@@ -24,7 +23,7 @@ export interface MetricsHistory {
 }
 
 export function buildMetricsHistoryURL(cluster: string, vmid: number, range: MetricsRange): string {
-	return apiPath(`/api/v1/vms/${encodeURIComponent(cluster)}/${vmid}/metrics/history?range=${range}`);
+	return `/api/v1/vms/${encodeURIComponent(cluster)}/${vmid}/metrics/history?range=${range}`;
 }
 
 export async function fetchMetricsHistory(cluster: string, vmid: number, range: MetricsRange): Promise<MetricsHistory> {
@@ -32,7 +31,7 @@ export async function fetchMetricsHistory(cluster: string, vmid: number, range: 
 }
 
 export function buildMetricsStreamURL(cluster: string, vmid: number): string {
-	return apiPath(`/api/v1/vms/${encodeURIComponent(cluster)}/${vmid}/metrics/stream`);
+	return `/api/v1/vms/${encodeURIComponent(cluster)}/${vmid}/metrics/stream`;
 }
 
 /** One live tick from the SSE stream, shaped the same as a historical sample. */

@@ -1,6 +1,5 @@
 import { resolve } from '$app/paths';
 import { post, ApiRequestError } from '#lib/shared/api/client.js';
-import { apiPath } from '#lib/shared/api/paths.js';
 
 /** VNC ticket response from POST /api/v1/vms/:cluster/:vmid/vnc-ticket. */
 export interface VncTicketResponse {
@@ -24,7 +23,7 @@ export interface SerialTicketResponse {
  * 401 for unauthenticated, 503 if the inventory is not ready).
  */
 export async function fetchConsoleTicket(cluster: string, vmid: number): Promise<string> {
-	const path = apiPath(`/api/v1/vms/${encodeURIComponent(cluster)}/${vmid}/vnc-ticket`);
+	const path = `/api/v1/vms/${encodeURIComponent(cluster)}/${vmid}/vnc-ticket`;
 	const response = await post<VncTicketResponse>(path);
 	return response.token;
 }
@@ -43,7 +42,7 @@ export async function fetchConsoleTicket(cluster: string, vmid: number): Promise
 export function buildConsoleWebSocketURL(cluster: string, vmid: number, token: string): string {
 	const protocol = globalThis.location.protocol === 'https:' ? 'wss:' : 'ws:';
 	const host = globalThis.location.host;
-	const path = apiPath(`/api/v1/vms/${encodeURIComponent(cluster)}/${vmid}/console/websocket`);
+	const path = `/api/v1/vms/${encodeURIComponent(cluster)}/${vmid}/console/websocket`;
 	return `${protocol}//${host}${path}?token=${encodeURIComponent(token)}`;
 }
 
@@ -79,7 +78,7 @@ export function openConsolePopout(cluster: string, vmid: number): Window | null 
  * Throws ApiRequestError on non-2xx (same semantics as fetchConsoleTicket).
  */
 export async function fetchSerialTicket(cluster: string, vmid: number): Promise<string> {
-	const path = apiPath(`/api/v1/vms/${encodeURIComponent(cluster)}/${vmid}/serial-ticket`);
+	const path = `/api/v1/vms/${encodeURIComponent(cluster)}/${vmid}/serial-ticket`;
 	const response = await post<SerialTicketResponse>(path);
 	return response.token;
 }
@@ -92,6 +91,6 @@ export async function fetchSerialTicket(cluster: string, vmid: number): Promise<
 export function buildSerialWebSocketURL(cluster: string, vmid: number, token: string): string {
 	const protocol = globalThis.location.protocol === 'https:' ? 'wss:' : 'ws:';
 	const host = globalThis.location.host;
-	const path = apiPath(`/api/v1/vms/${encodeURIComponent(cluster)}/${vmid}/serial/websocket`);
+	const path = `/api/v1/vms/${encodeURIComponent(cluster)}/${vmid}/serial/websocket`;
 	return `${protocol}//${host}${path}?token=${encodeURIComponent(token)}`;
 }
