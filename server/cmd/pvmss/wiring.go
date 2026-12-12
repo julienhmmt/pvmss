@@ -320,12 +320,6 @@ func resolveClusterClientInterfaces(clusterClient cluster.Client) (clusterClient
 	var c clusterClientInterfaces
 	var err error
 
-	fields := []struct {
-		name string
-		set  func(v error) error
-	}{}
-	_ = fields
-
 	if c.writer, err = must[cluster.Writer](clusterClient, "Writer"); err != nil {
 		return c, err
 	}
