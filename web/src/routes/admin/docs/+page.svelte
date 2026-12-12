@@ -17,6 +17,7 @@
 	error={store.error}
 	saving={store.saving}
 	saveError={store.saveError}
+	onClearSaveError={() => (store.saveError = null)}
 	search={store.search}
 	categoryFilter={store.categoryFilter}
 	langFilter={store.langFilter}

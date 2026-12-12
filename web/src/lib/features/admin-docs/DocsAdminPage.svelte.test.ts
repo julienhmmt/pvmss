@@ -1,0 +1,43 @@
+import { expect, it, vi } from 'vitest';
+import { flushSync, mount, unmount } from 'svelte';
+import Page from '../../../routes/admin/docs/+page.svelte';
+
+it('keeps draft content and shows save failures in the editor', async () => {
+	const fetchMock = vi.fn()
+		.mockResolvedValueOnce(Response.json([]))
+		.mockResolvedValueOnce(Response.json({ error: 'internal_error' }, { status: 500 }))
+		.mockResolvedValueOnce(Response.json({
+			id: 'intro', lang: 'en', title: 'Intro', category: 'Guides', bodyMd: 'Draft text',
+			audience: 'user', enabled: true, isSystem: false, sortOrder: 0
+		}));
+	vi.stubGlobal('fetch', fetchMock);
+	const page = mount(Page, { target: document.body });
+	try {
+		flushSync();
+		await vi.waitFor(() => expect(document.querySelector('[data-shortcut="new"]')).toBeTruthy());
+		document.querySelector<HTMLButtonElement>('[data-shortcut="new"]')?.click();
+		flushSync();
+		const form = document.querySelector('dialog form');
+		const draft = form?.querySelector('textarea');
+		if (!form || !draft) throw new Error('editor did not open');
+		for (const field of form.querySelectorAll<HTMLInputElement>('input[required]')) {
+			field.value = field === form.querySelector('input') ? 'Intro' : 'Guides';
+			field.dispatchEvent(new Event('input', { bubbles: true }));
+		}
+		draft.value = 'Draft text';
+		draft.dispatchEvent(new Event('input', { bubbles: true }));
+		flushSync();
+		const save = form.querySelector<HTMLButtonElement>('button[type="submit"]');
+		if (!save || save.disabled) throw new Error('cannot submit draft');
+		save.click();
+		await vi.waitFor(() => expect(document.querySelector('[role="alert"]')).toBeTruthy());
+		expect(document.querySelector('dialog [role="alert"]')?.textContent).toBeTruthy();
+		expect(draft.value).toBe('Draft text');
+		save.click();
+		await vi.waitFor(() => expect(document.querySelector('dialog form')).toBeNull());
+		expect(document.querySelector('[role="alert"]')).toBeNull();
+	} finally {
+		await unmount(page);
+		vi.unstubAllGlobals();
+	}
+});

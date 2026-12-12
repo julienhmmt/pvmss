@@ -1,5 +1,6 @@
 <script lang="ts">
 	import { untrack } from 'svelte';
+	import Alert from '#lib/shared/ui/Alert.svelte';
 	import Button from '#lib/shared/ui/Button.svelte';
 	import Dialog from '#lib/shared/ui/Dialog.svelte';
 	import FormField from '#lib/shared/ui/FormField.svelte';
@@ -22,6 +23,7 @@
 		enabled: boolean;
 		bodyMd: string;
 		saving: boolean;
+		saveError: string | null;
 		onTitleChange: (value: string) => void;
 		onSlugChange: (value: string) => void;
 		onLangChange: (value: string) => void;
@@ -46,6 +48,7 @@
 		enabled,
 		bodyMd,
 		saving,
+		saveError,
 		onTitleChange,
 		onSlugChange,
 		onLangChange,
@@ -211,6 +214,9 @@
 		<p class="text-right text-xs text-muted-foreground-subtle" class:text-destructive={bodyOverLimit}>
 			{m['docs.bodyLength']({ count: String(bodyMd.length), max: String(MAX_DOC_BODY) })}
 		</p>
+		{#if saveError}
+			<Alert>{saveError}</Alert>
+		{/if}
 		<div class="flex justify-end gap-2 pt-2">
 			<Button variant="secondary" onclick={onCancel}>{m['docs.cancel']()}</Button>
 			<Button type="submit" disabled={saving || !canSubmit}>

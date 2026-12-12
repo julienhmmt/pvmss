@@ -22,6 +22,7 @@
 		error: string | null;
 		saving: boolean;
 		saveError: string | null;
+		onClearSaveError: () => void;
 		search: string;
 		categoryFilter: string;
 		langFilter: string;
@@ -51,6 +52,7 @@
 		error,
 		saving,
 		saveError,
+		onClearSaveError,
 		search,
 		categoryFilter,
 		langFilter,
@@ -97,6 +99,7 @@
 	}
 
 	function openCreate(): void {
+		onClearSaveError();
 		editing = null;
 		title = '';
 		slug = '';
@@ -110,6 +113,7 @@
 	}
 
 	function openEdit(page: AdminDocPage): void {
+		onClearSaveError();
 		editing = page;
 		title = page.title;
 		slug = page.id;
@@ -123,6 +127,7 @@
 	}
 
 	function closeForm(): void {
+		onClearSaveError();
 		showForm = false;
 	}
 
@@ -217,7 +222,7 @@
 {:else if error}
 	<Alert>{error}</Alert>
 {:else}
-	{#if saveError}
+	{#if saveError && !showForm}
 		<Alert class="mb-4">{saveError}</Alert>
 	{/if}
 
@@ -383,6 +388,7 @@
 	{enabled}
 	{bodyMd}
 	{saving}
+	{saveError}
 	onTitleChange={handleTitleChange}
 	onSlugChange={handleSlugChange}
 	onLangChange={(v) => (lang = v)}
