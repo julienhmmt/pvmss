@@ -156,16 +156,19 @@ describe('ApiRequestError', () => {
 	});
 });
 
-describe('CSRF reload', () => {
-	it('reloads the page on 403 with invalid_csrf_token code', async () => {
+describe('CSRF recovery', () => {
+	it('returns the failure without reloading the form or replaying the write', async () => {
 		const reload = vi.fn();
 		vi.stubGlobal('location', { reload });
-		vi.stubGlobal('fetch', vi.fn().mockResolvedValue(
-			jsonResponse(403, { code: 'invalid_csrf_token', message: 'csrf mismatch' }),
-		));
-		// The request rejects with ApiRequestError after triggering the reload.
-		await expect(get('/api/v1/foo')).rejects.toThrow('csrf mismatch');
-		expect(reload).toHaveBeenCalledTimes(1);
+		const fetchMock = vi.fn().mockResolvedValue(jsonResponse(403, { code: 'invalid_csrf_token', message: 'csrf mismatch' }));
+		vi.stubGlobal('fetch', fetchMock);
+
+		await expect(post('/api/v1/foo', { name: 'draft' })).rejects.toMatchObject({
+			code: 'invalid_csrf_token',
+			message: m['error.invalid_csrf_token']()
+		});
+		expect(fetchMock).toHaveBeenCalledOnce();
+		expect(reload).not.toHaveBeenCalled();
 	});
 
 	it('does not reload on a 403 with a different code', async () => {

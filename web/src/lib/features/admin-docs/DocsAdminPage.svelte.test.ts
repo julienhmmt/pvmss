@@ -3,10 +3,13 @@ import { flushSync, mount, unmount } from 'svelte';
 import { m } from '#lib/paraglide/messages.js';
 import Page from '../../../routes/admin/docs/+page.svelte';
 
-it('keeps draft content and shows save failures in the editor', async () => {
+it.each([
+	{ code: 'internal_error', status: 500 },
+	{ code: 'invalid_csrf_token', status: 403 }
+])('keeps draft content and shows $code in the editor until the user retries', async ({ code, status }) => {
 	const fetchMock = vi.fn()
 		.mockResolvedValueOnce(Response.json([]))
-		.mockResolvedValueOnce(Response.json({ error: 'internal_error' }, { status: 500 }))
+		.mockResolvedValueOnce(Response.json({ code }, { status }))
 		.mockResolvedValueOnce(Response.json({
 			id: 'intro', lang: 'en', title: 'Intro', category: 'Guides', bodyMd: 'Draft text',
 			audience: 'user', enabled: true, isSystem: false, sortOrder: 0
@@ -34,6 +37,7 @@ it('keeps draft content and shows save failures in the editor', async () => {
 		save.click();
 		await vi.waitFor(() => expect(document.querySelector('[role="alert"]')).toBeTruthy());
 		expect(document.querySelector('dialog [role="alert"]')?.textContent).toBeTruthy();
+		expect(fetchMock).toHaveBeenCalledTimes(2);
 		expect(draft.value).toBe('Draft text');
 		save.click();
 		await vi.waitFor(() => expect(document.querySelector('dialog form')).toBeNull());

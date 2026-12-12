@@ -88,9 +88,6 @@ async function request<T>(path: string, options: RequestInit = {}): Promise<T> {
 			// Body wasn't JSON (or was empty) - keep the generic envelope.
 		}
 
-		if (response.status === 403 && envelope.code === 'invalid_csrf_token' && typeof globalThis !== 'undefined') {
-			globalThis.location.reload();
-		}
 		if (response.status === 401 && envelope.code === 'unauthenticated' && typeof globalThis.dispatchEvent === 'function') {
 			globalThis.dispatchEvent(new Event(UNAUTHORIZED_EVENT));
 		}

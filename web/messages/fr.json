@@ -141,6 +141,7 @@
 	"error.vm_locked": "La VM est verrouillée par une autre opération. Réessayez dans un instant.",
 	"error.snapshot_name_exists": "Un snapshot de ce nom existe déjà.",
 	"error.unauthenticated": "Connectez-vous pour continuer.",
+	"error.invalid_csrf_token": "La demande n’a pas pu être vérifiée. Réessayez. Si le problème persiste, copiez vos modifications avant de recharger la page.",
 	"error.invalid_credentials": "Identifiant ou mot de passe incorrect.",
 	"error.rate_limited": "Trop de requêtes. Patientez un instant puis réessayez.",
 	"error.refresh_too_soon": "Actualisé il y a un instant. Réessayez dans quelques secondes.",

@@ -22,6 +22,7 @@ const ERROR_CODE_MAP: Record<string, () => string> = {
 	vm_locked: () => m['error.vm_locked'](),
 	snapshot_name_exists: () => m['error.snapshot_name_exists'](),
 	unauthenticated: () => m['error.unauthenticated'](),
+	invalid_csrf_token: () => m['error.invalid_csrf_token'](),
 	invalid_credentials: () => m['error.invalid_credentials'](),
 	rate_limited: () => m['error.rate_limited'](),
 	refresh_too_soon: () => m['error.refresh_too_soon'](),

@@ -141,6 +141,7 @@
 	"error.vm_locked": "Die VM ist durch einen anderen Vorgang gesperrt. Versuchen Sie es gleich noch einmal.",
 	"error.snapshot_name_exists": "Ein Snapshot mit diesem Namen existiert bereits.",
 	"error.unauthenticated": "Melden Sie sich an, um fortzufahren.",
+	"error.invalid_csrf_token": "Die Anfrage konnte nicht überprüft werden. Versuchen Sie es erneut. Wenn der Fehler weiterhin auftritt, kopieren Sie Ihre Änderungen vor dem Neuladen der Seite.",
 	"error.invalid_credentials": "Benutzername oder Passwort falsch.",
 	"error.rate_limited": "Zu viele Anfragen. Warten Sie einen Moment und versuchen Sie es erneut.",
 	"error.refresh_too_soon": "Gerade eben aktualisiert. Versuchen Sie es in einigen Sekunden erneut.",
