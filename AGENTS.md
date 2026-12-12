@@ -133,7 +133,6 @@ Packages under `server/internal/`:
 | `adoption/`    | `/admin/recovery` assistant: scan + adopt leftover pools/tags   |
 | `auth/`        | Sessions, password hashing, admin auth                          |
 | `docs/`        | `docs/seed/` - embedded in-app doc pages seeded at startup      |
-| `cloudinit/`   | Slug helpers (the SSH-key surface was deleted)                  |
 | `config/`      | Env-based configuration, validation, slog logger, redaction     |
 | `telemetry/`   | OTel tracing and metrics, Prometheus `/metrics`                 |
 | `logctx/`      | Request-scoped log attributes (requestId, user, span IDs)       |

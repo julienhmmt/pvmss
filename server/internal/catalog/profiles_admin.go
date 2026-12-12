@@ -5,7 +5,6 @@ import (
 	"database/sql"
 	"errors"
 	"fmt"
-	"pvmss/server/internal/cloudinit"
 	"pvmss/server/internal/store"
 	"strings"
 	"unicode/utf8"
@@ -54,7 +53,7 @@ func normalizeProfileDescription(description string) (string, error) {
 // the small/medium/large style (e.g. "X-Large (8 vCPU, 16 GB, 160 GB)"
 // → "x-large-8-vcpu-16-gb-160-gb"). The slug is the profile's permanent id.
 func DeriveProfileID(label string) string {
-	return cloudinit.Slugify(label, "profile")
+	return slugify(label, "profile")
 }
 
 // validateProfileFields checks that cpuCores, memoryMB, diskGB are positive and

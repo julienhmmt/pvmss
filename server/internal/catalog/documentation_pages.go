@@ -6,7 +6,6 @@ import (
 	"database/sql"
 	"errors"
 	"fmt"
-	"pvmss/server/internal/cloudinit"
 	"pvmss/server/internal/store"
 	"strings"
 	"time"
@@ -84,7 +83,7 @@ func systemPageError(id string) error {
 // mirroring DeriveCloudInitTemplateID (e.g. "Getting started" →
 // "getting-started"). The slug is the page's permanent id.
 func DeriveDocumentationPageID(title string) string {
-	return cloudinit.Slugify(title, "page")
+	return slugify(title, "page")
 }
 
 func toPage(r store.DocumentationPageRow) DocumentationPage {
