@@ -47,6 +47,7 @@ func TestVMDetailErrorMappers(t *testing.T) {
 		{"network", h.writeNetworkError, vm.ErrNetworkCardsExceedLimit, http.StatusBadRequest, "network_cards_exceed_limit"},
 		{"network", h.writeNetworkError, policy.ErrUnavailable, http.StatusServiceUnavailable, "policy_unavailable"},
 		{"network", h.writeNetworkError, vm.ErrInvalidNetworkModel, http.StatusBadRequest, "invalid_request"},
+		{"network", h.writeNetworkError, vm.ErrInvalidNetworkIndex, http.StatusBadRequest, "invalid_request"},
 		{"network", h.writeNetworkError, vm.ErrDuplicateNetworkIndex, http.StatusBadRequest, "invalid_request"},
 		{"network", h.writeNetworkError, &cluster.RejectionError{Status: http.StatusBadRequest, Message: "bad bridge"}, http.StatusBadGateway, ""},
 		{"network", h.writeNetworkError, unknown, http.StatusInternalServerError, "internal_error"},

@@ -293,7 +293,7 @@ func (p Proxmox) UpdateNetwork(ctx context.Context, node string, vmid int, inter
 
 	var toDelete []string
 
-	for index := range 32 {
+	for index := range NetworkSlots {
 		if keep[index] {
 			continue
 		}

@@ -217,6 +217,9 @@ const (
 	CDROMOccupied = "occupied"
 )
 
+// NetworkSlots is the number of Proxmox network interfaces (net0 through net31).
+const NetworkSlots = 32
+
 // NetworkInterface describes one VM network interface and guest-agent data.
 type NetworkInterface struct {
 	Index       int      `json:"index"`

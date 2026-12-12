@@ -18,6 +18,8 @@ var (
 	ErrNetworkCardsExceedLimit = errors.New("network cards exceed limit")
 	// ErrInvalidNetworkModel reports an unsupported NIC model.
 	ErrInvalidNetworkModel = errors.New("invalid network model")
+	// ErrInvalidNetworkIndex reports a NIC slot outside the supported range.
+	ErrInvalidNetworkIndex = errors.New("invalid network interface index")
 	// ErrDuplicateNetworkIndex reports repeated interface indexes.
 	ErrDuplicateNetworkIndex = errors.New("duplicate network interface index")
 )
@@ -84,6 +86,10 @@ func mergeNetworkRequest(deps NetworkDependencies, requested []cluster.NetworkIn
 
 	seen := make(map[int]bool, len(requested))
 	for _, iface := range requested {
+		if iface.Index < 0 || iface.Index >= cluster.NetworkSlots {
+			return nil, ErrInvalidNetworkIndex
+		}
+
 		if seen[iface.Index] {
 			return nil, ErrDuplicateNetworkIndex
 		}

@@ -154,7 +154,7 @@ func (h *VMDetail) writeNetworkError(w http.ResponseWriter, err error) {
 		h.writeDetailError(w, http.StatusBadRequest, "network_cards_exceed_limit", err.Error())
 	case errors.Is(err, policy.ErrUnavailable):
 		h.writeDetailError(w, http.StatusServiceUnavailable, "policy_unavailable", msgPolicyUnavailable)
-	case errors.Is(err, vm.ErrInvalidNetworkModel), errors.Is(err, vm.ErrDuplicateNetworkIndex):
+	case errors.Is(err, vm.ErrInvalidNetworkModel), errors.Is(err, vm.ErrInvalidNetworkIndex), errors.Is(err, vm.ErrDuplicateNetworkIndex):
 		h.writeDetailError(w, http.StatusBadRequest, "invalid_request", err.Error())
 	case errors.Is(err, cluster.ErrClusterRejected):
 		writeClusterRejection(w, err, h.log)

@@ -21,6 +21,8 @@ func TestUpdateNetwork_ValidatesBridgeAndCardCount(t *testing.T) {
 		wantErr    error
 	}{
 		{name: "approved bridge", interfaces: []cluster.NetworkInterface{{Index: 0, Bridge: testBridgeVMbr1, Model: testModelVirtio}}},
+		{name: "negative index", interfaces: []cluster.NetworkInterface{{Index: -1, Bridge: testBridgeVMbr1, Model: testModelVirtio}}, wantErr: vm.ErrInvalidNetworkIndex},
+		{name: "index past last slot", interfaces: []cluster.NetworkInterface{{Index: 32, Bridge: testBridgeVMbr1, Model: testModelVirtio}}, wantErr: vm.ErrInvalidNetworkIndex},
 		{name: "unapproved bridge", interfaces: []cluster.NetworkInterface{{Index: 0, Bridge: "vmbr9", Model: testModelVirtio}}, wantErr: vm.ErrBridgeNotApproved},
 		{name: "invalid model", interfaces: []cluster.NetworkInterface{{Index: 0, Bridge: testBridgeVMbr1, Model: "unknown"}}, wantErr: vm.ErrInvalidNetworkModel},
 		{name: testNonOwnerCase, interfaces: []cluster.NetworkInterface{{Index: 0, Bridge: testBridgeVMbr1, Model: testModelVirtio}}, actor: bobIdentity(), wantErr: vm.ErrForbidden},
@@ -102,7 +104,7 @@ func TestUpdateNetwork_RemovesInterface(t *testing.T) {
 
 	twoNICs := []cluster.NetworkInterface{
 		{Index: 0, Bridge: testBridgeVMbr0, Model: testModelVirtio},
-		{Index: 1, Bridge: testBridgeVMbr1, Model: testModelVirtio},
+		{Index: 31, Bridge: testBridgeVMbr1, Model: testModelVirtio},
 	}
 	if _, err := vm.UpdateNetwork(context.Background(), deps, twoNICs); err != nil {
 		t.Fatalf("attach second NIC: %v", err)
