@@ -4,6 +4,7 @@ import (
 	"context"
 	"fmt"
 	"log/slog"
+	"maps"
 	"pvmss/server/internal/catalog"
 	"pvmss/server/internal/cluster"
 	"pvmss/server/internal/policy"
@@ -17,8 +18,10 @@ import (
 // disk; additionalGB is the size of its other disks only, because the boot
 // disk size is already represented by the request's diskGB.
 type inheritedDiskLayout struct {
-	count        int
-	additionalGB int
+	count               int
+	additionalGB        int
+	busCounts           map[string]int
+	distributionUnknown bool
 }
 
 func (layout inheritedDiskLayout) countOrFallback() int {
@@ -27,6 +30,35 @@ func (layout inheritedDiskLayout) countOrFallback() int {
 	}
 
 	return layout.count
+}
+
+// busUse returns the inherited slots occupied per bus before the request's
+// extras. Live discovery carries the real distribution. When discovery is
+// down and the stored catalog knows only the aggregate count, every bus is
+// charged with the full count: deliberately over-strict, but never a false
+// accept that would leave a partially configured clone.
+func (layout inheritedDiskLayout) busUse(bootBus string) map[string]int {
+	if len(layout.busCounts) > 0 {
+		used := make(map[string]int, len(layout.busCounts)+1)
+		maps.Copy(used, layout.busCounts)
+
+		if used[bootBus] == 0 {
+			used[bootBus] = 1
+		}
+
+		return used
+	}
+
+	if layout.distributionUnknown {
+		used := make(map[string]int, len(maxDisksForBus))
+		for bus := range maxDisksForBus {
+			used[string(bus)] = layout.countOrFallback()
+		}
+
+		return used
+	}
+
+	return map[string]int{bootBus: layout.countOrFallback()}
 }
 
 // createPlan holds the resolved and validated values for a VM creation request.
@@ -138,7 +170,7 @@ func planCreate(ctx context.Context, policyService *policy.Policy, deps CreateDe
 		return createPlan{}, err
 	}
 
-	bus, extras, err := resolveDiskLayout(req, bus, inherited.countOrFallback())
+	bus, extras, err := resolveDiskLayout(req, bus, inherited)
 	if err != nil {
 		return createPlan{}, err
 	}
@@ -168,7 +200,7 @@ func planCreate(ctx context.Context, policyService *policy.Policy, deps CreateDe
 		return createPlan{}, err
 	}
 
-	if err := checkLayoutDiskSpace(ctx, deps.FreeSpace, node, storage, diskGB, extras); err != nil {
+	if err := checkLayoutDiskSpace(ctx, deps.FreeSpace, node, storage, diskGB, extras, inherited.additionalGB); err != nil {
 		return createPlan{}, err
 	}
 

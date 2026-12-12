@@ -247,6 +247,10 @@ func assertTemplateEquals(t *testing.T, tmpl TemplateVM, want templateExpectatio
 	if tmpl.DiskStorage != want.Storage || tmpl.DiskSizeGB != want.SizeGB || tmpl.DiskBus != want.Bus {
 		t.Errorf("template disk = %+v, want storage=%s size=%d bus=%s", tmpl, want.Storage, want.SizeGB, want.Bus)
 	}
+
+	if len(tmpl.Disks) != 1 || tmpl.Disks[0].Key != want.Bus+"0" {
+		t.Errorf("template disk layout = %+v, want one %s0 disk", tmpl.Disks, want.Bus)
+	}
 }
 
 // TestProxmox_ListTemplates_NoTemplates verifies that a cluster with no

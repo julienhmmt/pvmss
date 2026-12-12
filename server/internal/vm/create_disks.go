@@ -39,7 +39,7 @@ func checkProfileDiskLayout(req CreateRequest) error {
 // fixed by the template (createFromTemplate validates and fills it before
 // this function runs). A Windows install moves every disk to SATA
 // (installDiskBus).
-func resolveDiskLayout(req CreateRequest, bus string, inheritedCount int) (string, []diskPlan, error) {
+func resolveDiskLayout(req CreateRequest, bus string, inherited inheritedDiskLayout) (string, []diskPlan, error) {
 	if err := checkProfileDiskLayout(req); err != nil {
 		return "", nil, err
 	}
@@ -53,10 +53,7 @@ func resolveDiskLayout(req CreateRequest, bus string, inheritedCount int) (strin
 	}
 
 	bus = installDiskBus(req, bus)
-	// inheritedCount is conservative for a multi-disk template: the catalog
-	// stores the count but not the per-bus distribution, so every inherited
-	// disk is charged to the boot bus. Proxmox remains the final arbiter.
-	used := map[string]int{bus: max(inheritedCount, 1)}
+	used := inherited.busUse(bus)
 	extras := make([]diskPlan, 0, len(req.Disks))
 
 	for _, disk := range req.Disks {
@@ -98,9 +95,12 @@ func checkExtraDiskStorages(resources catalog.Resources, node string, extras []d
 }
 
 // layoutDisks returns every disk of the plan, boot disk first, as cluster
-// disks so the per-storage free-space check can group them.
-func layoutDisks(storage string, diskGB int, extras []diskPlan) []cluster.Disk {
-	disks := []cluster.Disk{{Storage: storage, SizeGB: diskGB}}
+// disks so the per-storage free-space check can group them. Secondary
+// template bytes are folded into the boot row: the grouping only needs the
+// complete clone footprint on the target storage, not the original disk
+// identity.
+func layoutDisks(storage string, diskGB int, extras []diskPlan, copiedTemplateGB int) []cluster.Disk {
+	disks := []cluster.Disk{{Storage: storage, SizeGB: diskGB + copiedTemplateGB}}
 	for _, extra := range extras {
 		disks = append(disks, cluster.Disk{Storage: extra.storage, SizeGB: extra.sizeGB})
 	}
@@ -120,6 +120,6 @@ func totalDiskSize(diskGB int, extras []diskPlan) int {
 
 // checkLayoutDiskSpace checks live free space per storage for the whole
 // layout (each storage against the sum of the disks it receives).
-func checkLayoutDiskSpace(ctx context.Context, freeSpace FreeSpaceChecker, node, storage string, diskGB int, extras []diskPlan) error {
-	return checkCloneDiskSpace(ctx, freeSpace, node, layoutDisks(storage, diskGB, extras))
+func checkLayoutDiskSpace(ctx context.Context, freeSpace FreeSpaceChecker, node, storage string, diskGB int, extras []diskPlan, copiedTemplateGB int) error {
+	return checkCloneDiskSpace(ctx, freeSpace, node, layoutDisks(storage, diskGB, extras, copiedTemplateGB))
 }

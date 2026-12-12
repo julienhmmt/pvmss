@@ -238,22 +238,7 @@ func (fake Fake) CloneVM(_ context.Context, spec CloneSpec) (string, error) {
 
 	upid := fmt.Sprintf("UPID:%s:%08X:%08X:%08X:qmclone:%d:pvmss@pve:", spec.SourceNode, spec.NewVMID, 0x10000000+spec.NewVMID, 0x20000000+spec.NewVMID, spec.NewVMID)
 
-	// The cloned VM's disk: a primary disk on the clone's storage (or the
-	// source node's local-lvm if no target storage was specified). The bus
-	// family comes from the template (spec.DiskBus) - the clone inherits it.
-	// The size is a small default (8 GB) - the caller resizes via
-	// Writer.ResizeDisk after the task completes.
-	diskStorage := spec.Storage
-	if diskStorage == "" {
-		diskStorage = "local-lvm"
-	}
-
-	diskBus := DiskBus(spec.DiskBus)
-	if diskBus == "" {
-		diskBus = DiskBusSCSI
-	}
-
-	diskKey := string(diskBus) + "0"
+	disks, diskTotal := fakeCloneDisks(spec)
 
 	state.createMu.Lock()
 	if state.tasks == nil {
@@ -266,22 +251,16 @@ func (fake Fake) CloneVM(_ context.Context, spec CloneSpec) (string, error) {
 		onComplete: func() {
 			state.vmMu.Lock()
 			state.vms = append(state.vms, VM{
-				VMID:    spec.NewVMID,
-				Name:    spec.Name,
-				Node:    spec.SourceNode,
-				Pool:    spec.Pool,
-				Status:  VMStopped,
-				Tags:    []string{"pvmss"},
-				OSType:  linuxOSType,
-				Sockets: 1,
-				Disks: []Disk{{
-					Key:      diskKey,
-					Bus:      diskBus,
-					BusIndex: 0,
-					Storage:  diskStorage,
-					SizeGB:   8,
-				}},
-				DiskTotal: 8 * 1024 * 1024 * 1024,
+				VMID:      spec.NewVMID,
+				Name:      spec.Name,
+				Node:      spec.SourceNode,
+				Pool:      spec.Pool,
+				Status:    VMStopped,
+				Tags:      []string{"pvmss"},
+				OSType:    linuxOSType,
+				Sockets:   1,
+				Disks:     disks,
+				DiskTotal: diskTotal,
 			})
 			state.vmMu.Unlock()
 		},
@@ -291,6 +270,51 @@ func (fake Fake) CloneVM(_ context.Context, spec CloneSpec) (string, error) {
 	state.record(FakeCall{Node: spec.SourceNode, VMID: spec.NewVMID, Action: "clone", Name: spec.Name, Pool: spec.Pool, Full: spec.Full, Storage: spec.Storage})
 
 	return upid, nil
+}
+
+// fakeCloneDisks returns the cloned disk layout. Full clones moving storage
+// land every copied disk on the target; linked clones keep their source
+// placement. Callers that predate SourceDisks keep the historical one-disk
+// fallback.
+func fakeCloneDisks(spec CloneSpec) ([]Disk, int64) {
+	if len(spec.SourceDisks) == 0 {
+		disk := fallbackCloneDisk(spec)
+
+		return []Disk{disk}, int64(disk.SizeGB) * 1024 * 1024 * 1024
+	}
+
+	disks := make([]Disk, 0, len(spec.SourceDisks))
+
+	var total int64
+
+	for _, sourceDisk := range spec.SourceDisks {
+		disk := sourceDisk
+		if spec.Full && spec.Storage != "" {
+			disk.Storage = spec.Storage
+		}
+
+		disks = append(disks, disk)
+		total += int64(disk.SizeGB) * 1024 * 1024 * 1024
+	}
+
+	return disks, total
+}
+
+// fallbackCloneDisk preserves the original fake behavior for direct CloneVM
+// callers that do not know the source layout: one small boot disk the caller
+// can resize after the clone task completes.
+func fallbackCloneDisk(spec CloneSpec) Disk {
+	diskStorage := spec.Storage
+	if diskStorage == "" {
+		diskStorage = "local-lvm"
+	}
+
+	diskBus := DiskBus(spec.DiskBus)
+	if diskBus == "" {
+		diskBus = DiskBusSCSI
+	}
+
+	return Disk{Key: string(diskBus) + "0", Bus: diskBus, BusIndex: 0, Storage: diskStorage, SizeGB: 8}
 }
 
 // cdromFromSpec builds the CD-ROM state a real Proxmox create would leave:

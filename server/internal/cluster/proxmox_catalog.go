@@ -325,6 +325,7 @@ func templateFromConfig(vmid int, node, name string, cfg proxmoxVMConfig) Templa
 		MemoryTotal:       int64(cfg.int("memory")) * bytesPerMiBConfig,
 		DiskTotal:         diskTotal,
 		DiskCount:         len(disks),
+		Disks:             disks,
 		NetworkInterfaces: parseNetworkInterfaces(cfg),
 		Description:       cfg.str("description"),
 		OSType:            cfg.str("ostype"),

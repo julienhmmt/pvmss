@@ -208,6 +208,11 @@ func TestCreate_TemplateClone_CloudInitTemplateForcesFullClone(t *testing.T) {
 		t.Fatalf("no UPID returned")
 	}
 
+	call := findCloneCall(result.VMID)
+	if call == nil || !call.Full {
+		t.Fatalf("clone call Full = %+v, want a full clone", call)
+	}
+
 	// The cloned VM should appear in the snapshot after the task completes
 	// (waitCreateTask polls until TaskOK).
 	snap, err := fixture.fake.Snapshot(context.Background())
@@ -227,7 +232,8 @@ func TestCreate_TemplateClone_CloudInitTemplateForcesFullClone(t *testing.T) {
 //nolint:paralleltest // serial: shared fake VM and database fixtures
 func TestCreate_TemplateClone_NonCloudInitTemplateAllowsLinkedClone(t *testing.T) {
 	fixture := newCreateFixture(t)
-	req := templateRequest(9001) // VMID 9001 is not cloud-init capable, disk on testStorageLocal
+	req := templateRequest(9001) // VMID 9001 is not cloud-init capable, disk on local
+	req.Disk.Storage = cluster.FakeStorageLocal
 
 	result, err := fixture.create(t, aliceIdentity(), req)
 	if err != nil {
@@ -240,6 +246,11 @@ func TestCreate_TemplateClone_NonCloudInitTemplateAllowsLinkedClone(t *testing.T
 
 	if result.Node != cluster.FakeNode02 {
 		t.Errorf("result.Node = %q, want %q", result.Node, cluster.FakeNode02)
+	}
+
+	call := findCloneCall(result.VMID)
+	if call == nil || call.Full {
+		t.Fatalf("clone call Full = %+v, want a linked clone", call)
 	}
 }
 
@@ -491,7 +502,7 @@ type migratedTemplateClient struct {
 func (migratedTemplateClient) TemplateByVMID(_ context.Context, _ int) (cluster.TemplateVM, error) {
 	return cluster.TemplateVM{
 		VMID: 9000, Node: discoveryNode01, Name: "debian-12-cloud",
-		DiskStorage: "local-lvm", DiskSizeGB: 8, DiskBus: string(cluster.DiskBusSCSI),
+		DiskStorage: testDiskStorage, DiskSizeGB: 8, DiskBus: string(cluster.DiskBusSCSI),
 	}, nil
 }
 
@@ -515,8 +526,13 @@ type multiDiskTemplateClient struct {
 func (multiDiskTemplateClient) TemplateByVMID(_ context.Context, _ int) (cluster.TemplateVM, error) {
 	return cluster.TemplateVM{
 		VMID: 9000, Node: cluster.FakeNode02, Name: "debian-12-multidisk",
-		DiskStorage: "local-lvm", DiskSizeGB: 8, DiskBus: string(cluster.DiskBusSCSI),
+		DiskStorage: testDiskStorage, DiskSizeGB: 8, DiskBus: string(cluster.DiskBusSCSI),
 		DiskCount: 3, Sockets: 1, Cores: 2, MemoryTotal: 2048 << 20, DiskTotal: 20 << 30,
+		Disks: []cluster.Disk{
+			{Key: "scsi0", Bus: cluster.DiskBusSCSI, BusIndex: 0, Storage: testDiskStorage, SizeGB: 8},
+			{Key: "sata0", Bus: cluster.DiskBusSATA, BusIndex: 0, Storage: testDiskStorage, SizeGB: 5},
+			{Key: "sata1", Bus: cluster.DiskBusSATA, BusIndex: 1, Storage: testDiskStorage, SizeGB: 7},
+		},
 		NetworkInterfaces: []cluster.NetworkInterface{{Index: 0, Bridge: cluster.FakeBridgeVMbr0, Model: testModelVirtio}},
 	}, nil
 }

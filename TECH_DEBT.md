@@ -38,6 +38,12 @@ These are deliberate rulings, documented so they are not reopened accidentally.
   template disk such as `efidisk0` on unapproved storage stays there; PVMSS only
   places the boot disk on approved storage. Operators are expected to keep
   templates on approved storage (`vm/create_template.go`).
+- **Template disk fallback is count-only when discovery is down.** The catalog
+  stores how many disks a template has, not their per-bus distribution or total
+  bytes. Clone-time validation uses the live layout when discovery works. If
+  discovery is down, bus-slot validation deliberately becomes over-strict,
+  while server size checks and wizard GB hints omit secondary-disk bytes. Add
+  persistent layout columns if that fallback becomes too coarse.
 - **Removed-feature tables stay inert in old databases.** Fresh databases do not
   create `vm_cloudinit_*` or `profile_ssh_keys`; databases that already have
   them keep them inert under the no-drop precedent. Pre-removal cloud-init doc

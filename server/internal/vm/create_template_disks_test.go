@@ -14,6 +14,16 @@ import (
 
 var errInjectedAddDisk = errors.New("injected add disk failure")
 
+// fixedFreeSpaceChecker reports one caller-controlled free-space figure for
+// every storage, so a clone test can hit the exact boundary it needs.
+type fixedFreeSpaceChecker struct {
+	free int64
+}
+
+func (checker *fixedFreeSpaceChecker) StorageFreeSpace(context.Context, string, string) (int64, error) {
+	return checker.free, nil
+}
+
 // failFirstAddDiskWriter delegates every write to the fake except the first
 // AddDisk, which fails before touching the fake dataset.
 type failFirstAddDiskWriter struct {
@@ -41,11 +51,17 @@ func createTemplateWithWriter(t *testing.T, fixture createFixture, writer vm.Har
 func createTemplateWithWriterAndReader(t *testing.T, fixture createFixture, writer vm.HardwareUpdater, templates vm.TemplateReader, req vm.CreateRequest) (vm.CreateResult, error) {
 	t.Helper()
 
+	return createTemplateWithFreeSpace(t, fixture, writer, templates, fixture.fake, req)
+}
+
+func createTemplateWithFreeSpace(t *testing.T, fixture createFixture, writer vm.HardwareUpdater, templates vm.TemplateReader, freeSpace vm.FreeSpaceChecker, req vm.CreateRequest) (vm.CreateResult, error) {
+	t.Helper()
+
 	return vm.Create(context.Background(), aliceIdentity(), req.Cluster, req, vm.CreateDeps{
 		Store:     fixture.store,
 		Creator:   fixture.fake,
 		Writer:    writer,
-		FreeSpace: fixture.fake,
+		FreeSpace: freeSpace,
 		Audit:     fixture.store,
 		Log:       slog.New(slog.DiscardHandler),
 		Policy:    policy.New(fixture.store, nil),
@@ -227,6 +243,85 @@ func TestCreate_TemplateClone_TotalDiskGBIncludesInheritedDisks(t *testing.T) {
 	}
 }
 
+// TestCreate_TemplateClone_ExtraDisksUseInheritedBusDistribution - live
+// discovery knows which buses the template's secondary disks occupy. Four
+// SATA extras fit beside the two inherited SATA disks; the fifth crosses the
+// six-slot SATA cap before the clone is dispatched.
+//
+//nolint:paralleltest // serial: shared fake VM and database fixtures
+func TestCreate_TemplateClone_ExtraDisksUseInheritedBusDistribution(t *testing.T) {
+	tests := []struct {
+		name    string
+		extras  int
+		wantErr error
+	}{
+		{name: "four sata extras fit beside two inherited", extras: 4},
+		{name: "fifth sata extra overflows inherited slots", extras: 5, wantErr: vm.ErrBusFull},
+	}
+
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			fixture := newCreateFixture(t)
+
+			req := templateRequest(9000)
+			for range tt.extras {
+				req.Disks = append(req.Disks, vm.DiskRequest{Bus: string(cluster.DiskBusSATA), Storage: testStorageLocal, SizeGB: 1})
+			}
+
+			result, err := createWithTemplates(t, fixture, multiDiskTemplateClient{}, req)
+			if !errors.Is(err, tt.wantErr) {
+				t.Fatalf("err = %v, want %v", err, tt.wantErr)
+			}
+
+			if tt.wantErr != nil {
+				if calls := cluster.FakeCalls(); len(calls) != 0 {
+					t.Fatalf("refused clone reached the cluster: %+v", calls)
+				}
+
+				return
+			}
+
+			var diskKeys []string
+
+			for _, call := range cluster.FakeCallsFor(result.VMID) {
+				if call.Action == actionAddDisk {
+					diskKeys = append(diskKeys, call.DiskKey)
+				}
+			}
+
+			if want := []string{"sata2", "sata3", "sata4", "sata5"}; !slices.Equal(diskKeys, want) {
+				t.Fatalf("added disk keys = %v, want %v", diskKeys, want)
+			}
+		})
+	}
+}
+
+// TestCreate_TemplateClone_FullCloneFreeSpaceIncludesInheritedDisks - a target
+// storage different from the template's forces a full copy. The live free-space
+// gate therefore checks the boot resize plus the secondary disks copied by the
+// clone, not only the boot disk and requested extras.
+//
+//nolint:paralleltest // serial: shared fake VM and database fixtures
+func TestCreate_TemplateClone_FullCloneFreeSpaceIncludesInheritedDisks(t *testing.T) {
+	fixture := newCreateFixture(t)
+	req := templateRequest(9000)
+	req.Disk.Storage = testStorageLocal
+
+	// The request resizes the 8 GB boot disk to 20 GB and the template carries
+	// 12 GB of secondary disks, so the full clone needs 32 GB on local. 31 GB
+	// passes only if the secondary disks are omitted.
+	freeSpace := &fixedFreeSpaceChecker{free: 31 << 30}
+
+	_, err := createTemplateWithFreeSpace(t, fixture, fixture.fake, multiDiskTemplateClient{}, freeSpace, req)
+	if !errors.Is(err, vm.ErrInsufficientDiskSpace) {
+		t.Fatalf("err = %v, want ErrInsufficientDiskSpace", err)
+	}
+
+	if calls := cluster.FakeCalls(); len(calls) != 0 {
+		t.Fatalf("refused clone reached the cluster: %+v", calls)
+	}
+}
+
 // unavailableTemplateReader simulates discovery being down while the stored
 // approval remains usable.
 type unavailableTemplateReader struct {
@@ -235,6 +330,34 @@ type unavailableTemplateReader struct {
 
 func (unavailableTemplateReader) TemplateByVMID(context.Context, int) (cluster.TemplateVM, error) {
 	return cluster.TemplateVM{}, cluster.ErrUnreachable
+}
+
+// TestCreate_TemplateClone_DiscoveryDownBusFallbackIsSafe - with only the
+// stored aggregate count available, the validator cannot know which bus the
+// secondary disks occupy. It charges that count to every bus, so a dense
+// template cannot slip an overflowing IDE layout through to the post-clone
+// warning path. This is deliberately over-strict until the catalog stores a
+// per-bus distribution.
+//
+//nolint:paralleltest // serial: shared fake VM and database fixtures
+func TestCreate_TemplateClone_DiscoveryDownBusFallbackIsSafe(t *testing.T) {
+	fixture := newCreateFixture(t)
+
+	if err := fixture.store.UpdateTemplateDiskCount(context.Background(), testClusterName, 9000, 2); err != nil {
+		t.Fatalf("UpdateTemplateDiskCount: %v", err)
+	}
+
+	req := templateRequest(9000)
+	req.Disks = []vm.DiskRequest{{Bus: string(cluster.DiskBusIDE), Storage: testStorageLocal, SizeGB: 1}}
+
+	_, err := createWithTemplates(t, fixture, unavailableTemplateReader{}, req)
+	if !errors.Is(err, vm.ErrBusFull) {
+		t.Fatalf("err = %v, want ErrBusFull", err)
+	}
+
+	if calls := cluster.FakeCalls(); len(calls) != 0 {
+		t.Fatalf("refused clone reached the cluster: %+v", calls)
+	}
 }
 
 // TestCreate_TemplateClone_DiskCountStoredFallback - when live discovery is

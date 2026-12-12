@@ -36,18 +36,21 @@ type Creator interface {
 // clone. Full selects full vs linked clone. Storage is the target storage for
 // a full clone (empty = same as source). Pool is the tenancy anchor that owns
 // the cloned VM (always the actor's own, never client-supplied).
-// TargetNode is reserved for future cross-node clone support (currently always empty, clone
-// stays on SourceNode).
+// SourceDisks is the source VM or template's data-disk layout. Proxmox reads
+// that layout itself, but the fake cluster uses it to materialize faithful
+// clones in tests and demo mode. TargetNode is reserved for future cross-node
+// clone support (currently always empty, clone stays on SourceNode).
 type CloneSpec struct {
-	SourceVMID int
-	SourceNode string
-	NewVMID    int
-	Name       string
-	Full       bool
-	Storage    string
-	Pool       string
-	DiskBus    string
-	TargetNode string
+	SourceVMID  int
+	SourceNode  string
+	NewVMID     int
+	Name        string
+	Full        bool
+	Storage     string
+	Pool        string
+	DiskBus     string
+	SourceDisks []Disk
+	TargetNode  string
 }
 
 // biosOVMF is the Proxmox bios value selecting UEFI firmware. Shared between the real create

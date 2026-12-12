@@ -77,7 +77,7 @@ func createFromTemplate(ctx context.Context, policyService *policy.Policy, deps 
 		return CreateResult{}, allocateVMIDError(err)
 	}
 
-	cloneSpec := buildCloneSpec(tmpl, plan, req, vmid, actor.Pool)
+	cloneSpec := buildCloneSpec(tmpl, live, plan, req, vmid, actor.Pool)
 
 	finalVMID, upid, err := dispatchCloneWithRetry(ctx, deps, cloneSpec)
 	if err != nil {
@@ -181,6 +181,16 @@ func resolveTemplateBootBus(req *CreateRequest, tmpl catalog.Template) error {
 	return nil
 }
 
+// templateDiskBusCounts counts the template's data disks per bus.
+func templateDiskBusCounts(disks []cluster.Disk) map[string]int {
+	counts := make(map[string]int, len(maxDisksForBus))
+	for _, disk := range disks {
+		counts[string(disk.Bus)]++
+	}
+
+	return counts
+}
+
 // templateInheritedDiskLayout converts the best available template facts into
 // the disk footprint planCreate must add to the requested extras. Live
 // discovery is authoritative; the approval row's disk_count is the fallback.
@@ -190,12 +200,17 @@ func templateInheritedDiskLayout(tmpl catalog.Template, live cluster.TemplateVM)
 		count = live.DiskCount
 	}
 
-	layout := inheritedDiskLayout{count: count}
+	layout := inheritedDiskLayout{count: count, distributionUnknown: true}
 	if !templateLiveKnown(live) {
 		// shortcut: catalog_templates stores no total bytes, so a discovery-down
 		// size check sees only the primary disk; add disk_total_gb if that
 		// fallback must become exact.
 		return layout
+	}
+
+	if len(live.Disks) == live.DiskCount && live.DiskCount > 0 {
+		layout.busCounts = templateDiskBusCounts(live.Disks)
+		layout.distributionUnknown = false
 	}
 
 	totalGB := int((live.DiskTotal + bytesPerGB - 1) / bytesPerGB)

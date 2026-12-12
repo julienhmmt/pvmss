@@ -460,7 +460,11 @@ type TemplateVM struct {
 	DiskTotal   int64
 	// DiskCount is the template's total disk count (all buses), so a clone's
 	// disk cap can count what the copy inherits, not just the primary disk.
-	DiskCount         int
+	DiskCount int
+	// Disks is the parsed data-disk layout behind DiskCount. The clone
+	// validator uses its per-bus distribution; cd-rom and cloud-init drives
+	// are excluded like they are elsewhere in the inventory.
+	Disks             []Disk
 	NetworkInterfaces []NetworkInterface
 	// Description, OSType, Tags and Agent are read from the same config so the
 	// admin template view can show them without another Proxmox call.

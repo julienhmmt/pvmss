@@ -144,17 +144,18 @@ func checkDiskReduction(diskGB int, tmpl catalog.Template) error {
 // is cloud-init capable (lvmthin cannot linked-clone an imported disk), or
 // when the target storage differs from the template's disk storage. Linked
 // otherwise.
-func buildCloneSpec(tmpl catalog.Template, plan createPlan, req CreateRequest, vmid int, pool string) cluster.CloneSpec {
-	full := plan.storage != "" && plan.storage != tmpl.DiskStorage
+func buildCloneSpec(tmpl catalog.Template, live cluster.TemplateVM, plan createPlan, req CreateRequest, vmid int, pool string) cluster.CloneSpec {
+	full := (templateLiveKnown(live) && live.CloudInitCapable) || (plan.storage != "" && plan.storage != tmpl.DiskStorage)
 
 	spec := cluster.CloneSpec{
-		SourceVMID: tmpl.VMID,
-		SourceNode: tmpl.Node,
-		NewVMID:    vmid,
-		Name:       req.Name,
-		Full:       full,
-		Pool:       pool,
-		DiskBus:    tmpl.DiskBus,
+		SourceVMID:  tmpl.VMID,
+		SourceNode:  tmpl.Node,
+		NewVMID:     vmid,
+		Name:        req.Name,
+		Full:        full,
+		Pool:        pool,
+		DiskBus:     tmpl.DiskBus,
+		SourceDisks: slices.Clone(live.Disks),
 	}
 
 	if full && plan.storage != "" && plan.storage != tmpl.DiskStorage {
