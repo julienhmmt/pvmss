@@ -7,6 +7,7 @@ import { m } from '#lib/paraglide/messages.js';
  * raw English server message (e.g. "invalid credentials") is never shown. */
 const KNOWN_ERROR_CODES: Partial<Record<string, () => string>> = {
 	invalid_credentials: m['login.error.invalidCredentials'],
+	rate_limited: m['error.rate_limited'],
 	invalid_request: m['login.error.invalidRequest'],
 	cluster_required: m['login.error.clusterRequired'],
 	invalid_cluster: m['login.error.invalidCluster'],

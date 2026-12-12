@@ -35,6 +35,16 @@ describe('LoginForm', () => {
 		expect(form.accountDisabled).toBe(true);
 	});
 
+	it.each(['pve', 'local'] as const)('shows localized retry guidance when %s sign-in is rate limited', async (provider) => {
+		vi.stubGlobal('fetch', vi.fn().mockResolvedValueOnce(jsonResponse(429, { code: 'rate_limited', message: 'slow down', retryAfterSeconds: 30 })));
+		const form = new LoginForm();
+		form.provider = provider;
+
+		expect(await form.submit()).toBeNull();
+		expect(form.error).toBe(m['error.rate_limited']());
+		expect(form.loading).toBe(false);
+	});
+
 	it('sends a bare username with the default pve realm', async () => {
 		const fetchMock = vi.fn().mockResolvedValueOnce(jsonResponse(200, { username: 'alice@pve', pool: 'pool-alice', isAdmin: false, cluster: '', clusterDisplayName: '' }));
 		vi.stubGlobal('fetch', fetchMock);
