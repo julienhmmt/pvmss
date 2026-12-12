@@ -127,9 +127,16 @@ func run() int {
 	// projections are populated before the first request can arrive.
 	inventoryCtx, cancelInventory := context.WithCancel(context.Background())
 
-	defer cancelInventory()
+	var jobs backgroundJobs
+	postCreateCtx, cancelPostCreate := context.WithCancel(context.Background())
+	defer func() {
+		cancelInventory()
+		if !jobs.drain(cancelPostCreate) {
+			logger.Warn("background jobs still running after shutdown deadline", "component", "main")
+		}
+	}()
 
-	inventoryRegistry.Start(inventoryCtx)
+	inventoryRegistry.StartTracked(inventoryCtx, jobs.start)
 
 	// The one policy service shared by the router and the background
 	// sweeps: projections are resolved per cluster through the inventory
@@ -143,21 +150,23 @@ func run() int {
 	// the configured retention. Runs in its own goroutine so it does not
 	// couple to the inventory worker's refresh cycle. A prune runs once at
 	// startup, then every 24h.
-	go runAuditPrune(inventoryCtx, st, logger)
+	jobs.start(func() { runAuditPrune(inventoryCtx, st, logger) })
 
 	// Daily lease sweep: stops and deletes VMs whose lease expired. Runs once
 	// at startup, then every 24h, like the audit prune.
-	go runLeaseSweep(inventoryCtx, st, clusterRegistry, inventoryRegistry, logger)
+	jobs.start(func() { runLeaseSweep(inventoryCtx, st, clusterRegistry, inventoryRegistry, logger) })
 
 	// Scheduled snapshots: a sweep every snapshotSweepInterval takes the due
 	// automatic snapshots and prunes them to each VM's retention.
-	go runSnapshotSweep(inventoryCtx, vm.SweepDependencies{
-		Store:   st,
-		Indexes: inventoryRegistry,
-		Clients: clusterRegistry,
-		Policy:  policyService,
-		Log:     logger,
-		Now:     time.Now,
+	jobs.start(func() {
+		runSnapshotSweep(inventoryCtx, vm.SweepDependencies{
+			Store:   st,
+			Indexes: inventoryRegistry,
+			Clients: clusterRegistry,
+			Policy:  policyService,
+			Log:     logger,
+			Now:     time.Now,
+		})
 	})
 
 	sessions, err := auth.NewSessionManager(st, cfg.SessionSecret, cfg.CookieSecure)
@@ -167,6 +176,9 @@ func run() int {
 	}
 
 	deps := routerDeps{cfg: cfg, clusterRegistry: clusterRegistry, inventoryRegistry: inventoryRegistry, clusterClient: clusterClient, projection: defaultProjection, refresher: defaultRefresher, worker: defaultWorker, sessions: sessions, st: st, policy: policyService, webDir: webDir, logger: logger, logLevel: logLevel}
+	deps.runPostCreate = func(job func(context.Context)) {
+		jobs.start(func() { job(postCreateCtx) })
+	}
 	router, err := buildRouter(deps)
 	if err != nil {
 		logger.Error("failed to build router", "component", "main", "error", err)
@@ -184,7 +196,7 @@ func run() int {
 	// per cluster before it ever started listening. The 5s per-cluster cap
 	// bounds the worst case; a successful discovery updates the row and the
 	// sidebar picks it up on the next /me or page load.
-	go discoverClusterDisplayNames(context.Background(), clusterRegistry, st, logger)
+	jobs.start(func() { discoverClusterDisplayNames(inventoryCtx, clusterRegistry, st, logger) })
 
 	return serve(handler, cfg, logger)
 }

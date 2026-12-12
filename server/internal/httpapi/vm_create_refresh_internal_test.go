@@ -149,3 +149,30 @@ func TestAwaitCreateThenRefresh_ContinuesOnRefreshError(t *testing.T) {
 		t.Fatalf("refreshes = %d, want 2 (events %v)", refreshes, events)
 	}
 }
+
+func TestPostCreateSurvivesRequestUntilShutdown(t *testing.T) {
+	t.Parallel()
+
+	request, finish := context.WithCancel(t.Context())
+
+	shutdown, stop := context.WithCancel(t.Context())
+	defer stop()
+
+	h := &VMCreate{}
+	h.SetPostCreateRunner(func(job func(context.Context)) { job(shutdown) })
+	finish()
+
+	h.postCreate(request, func(ctx context.Context) {
+		if ctx.Err() != nil {
+			t.Fatal("request cancellation stopped detached work")
+		}
+
+		stop()
+
+		select {
+		case <-ctx.Done():
+		case <-time.After(time.Second):
+			t.Fatal("server shutdown did not cancel detached work")
+		}
+	})
+}

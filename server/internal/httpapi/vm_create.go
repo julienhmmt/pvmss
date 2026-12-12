@@ -32,7 +32,8 @@ type VMCreate struct {
 	// after a successful create so the VM is in /api/v1/vms by the time
 	// the wizard navigates to the list - instead of depending on the task
 	// tray's poll landing after the list load.
-	refreshers ClusterRefresherResolver
+	refreshers    ClusterRefresherResolver
+	runPostCreate func(func(context.Context))
 	// resolver serves the clone route's source lookup (SetInventorySource).
 	resolver vm.ClusterIndexResolver
 }
@@ -40,6 +41,30 @@ type VMCreate struct {
 // SetInventoryRefreshers wires the post-create inventory refresh.
 func (h *VMCreate) SetInventoryRefreshers(refreshers ClusterRefresherResolver) {
 	h.refreshers = refreshers
+}
+
+// SetPostCreateRunner joins detached jobs to the server shutdown lifecycle.
+func (h *VMCreate) SetPostCreateRunner(run func(func(context.Context))) {
+	h.runPostCreate = run
+}
+
+func (h *VMCreate) postCreate(ctx context.Context, job func(context.Context)) {
+	run := func(shutdown context.Context) {
+		bounded, cancel := context.WithTimeout(context.WithoutCancel(ctx), vm.MaxCreateTaskWait+createRefreshSlack)
+		defer cancel()
+
+		stop := context.AfterFunc(shutdown, cancel)
+		defer stop()
+
+		job(bounded)
+	}
+
+	if h.runPostCreate == nil {
+		go run(context.WithoutCancel(ctx))
+		return
+	}
+
+	h.runPostCreate(run)
 }
 
 // createRefreshBackoff spaces the projection rebuilds that follow a create
@@ -69,13 +94,9 @@ func (h *VMCreate) refreshAfterCreate(ctx context.Context, creator cluster.Creat
 		return
 	}
 
-	bounded, cancel := context.WithTimeout(context.WithoutCancel(ctx), vm.MaxCreateTaskWait+createRefreshSlack)
-
-	go func() {
-		defer cancel()
-
+	h.postCreate(ctx, func(bounded context.Context) {
 		h.awaitCreateThenRefresh(bounded, creator, refresher, clusterName, upid)
-	}()
+	})
 }
 
 // awaitCreateThenRefresh waits for upid to finish and then rebuilds the

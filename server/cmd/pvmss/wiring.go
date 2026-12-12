@@ -25,6 +25,7 @@ import (
 // It collapses the eleven positional parameters buildRouter used to take
 // (SonarQube go:S107).
 type routerDeps struct {
+	runPostCreate     func(func(context.Context))
 	cfg               config.Configuration
 	clusterRegistry   *cluster.Registry
 	inventoryRegistry *inventory.Registry
@@ -94,6 +95,7 @@ func buildRouter(deps routerDeps) (http.Handler, error) {
 		logger,
 		policyService,
 	)
+	vmCreate.SetPostCreateRunner(deps.runPostCreate)
 	vmCreate.SetTrustedProxyHops(cfg.TrustedProxyHops)
 	vmCreate.SetInventoryRefreshers(httpapi.NewRegistryRefresherResolver(inventoryRegistry))
 	vmCreate.SetInventorySource(inventoryRegistry)

@@ -11,6 +11,8 @@ import (
 	"runtime/debug"
 	"strconv"
 	"testing"
+	"testing/synctest"
+	"time"
 )
 
 func TestLogBanner_ContainsEveryField(t *testing.T) {
@@ -177,4 +179,61 @@ func TestStartMetricsServer_DisabledBindsNothing(t *testing.T) {
 	if err := stop(context.Background()); err != nil {
 		t.Fatalf("no-op stop: %v", err)
 	}
+}
+
+func TestBackgroundJobsDrain(t *testing.T) {
+	t.Parallel()
+	synctest.Test(t, func(t *testing.T) {
+		var jobs backgroundJobs
+
+		ctx, cancel := context.WithCancel(t.Context())
+		defer cancel()
+
+		bound := false
+
+		jobs.start(func() {
+			time.Sleep(time.Second)
+
+			bound = ctx.Err() == nil
+		})
+
+		if !jobs.drain(cancel) || !bound {
+			t.Fatal("shutdown returned before pending lease work completed")
+		}
+
+		jobs.start(func() { t.Error("job started after shutdown") })
+	})
+}
+
+func TestBackgroundJobsCancelSlowTasks(t *testing.T) {
+	t.Parallel()
+	synctest.Test(t, func(t *testing.T) {
+		var jobs backgroundJobs
+
+		ctx, cancel := context.WithCancel(t.Context())
+		defer cancel()
+
+		jobs.start(func() { <-ctx.Done() })
+
+		if !jobs.drain(cancel) {
+			t.Fatal("cancellable job outlived the shutdown deadline")
+		}
+	})
+}
+
+func TestBackgroundJobsDrainIsBounded(t *testing.T) {
+	t.Parallel()
+	synctest.Test(t, func(t *testing.T) {
+		var jobs backgroundJobs
+
+		release := make(chan struct{})
+		defer close(release)
+
+		jobs.start(func() { <-release })
+		start := time.Now()
+
+		if jobs.drain(func() {}) || time.Since(start) > 5*time.Second {
+			t.Fatal("shutdown must time out on an unresponsive job")
+		}
+	})
 }

@@ -14,6 +14,7 @@ import (
 	"runtime"
 	"runtime/debug"
 	"strconv"
+	"sync"
 	"time"
 )
 
@@ -158,4 +159,52 @@ func registerPprof(mux *http.ServeMux) {
 	mux.HandleFunc("GET /debug/pprof/profile", pprof.Profile)
 	mux.HandleFunc("GET /debug/pprof/symbol", pprof.Symbol)
 	mux.HandleFunc("GET /debug/pprof/trace", pprof.Trace)
+}
+
+// backgroundJobs closes admission before waiting. A handler that outlives
+// HTTP shutdown cannot start work against the closing database.
+type backgroundJobs struct {
+	mu     sync.Mutex
+	closed bool
+	wg     sync.WaitGroup
+}
+
+func (jobs *backgroundJobs) start(job func()) {
+	jobs.mu.Lock()
+	defer jobs.mu.Unlock()
+
+	if !jobs.closed {
+		jobs.wg.Go(job)
+	}
+}
+
+// drain gives lease binding time to finish, then cancels outstanding
+// post-create calls and leaves one second for them to unwind.
+func (jobs *backgroundJobs) drain(cancelPostCreate context.CancelFunc) bool {
+	jobs.mu.Lock()
+	jobs.closed = true
+	jobs.mu.Unlock()
+
+	done := make(chan struct{})
+
+	go func() {
+		jobs.wg.Wait()
+		close(done)
+	}()
+
+	defer cancelPostCreate()
+
+	select {
+	case <-done:
+		return true
+	case <-time.After(4 * time.Second):
+		cancelPostCreate()
+	}
+
+	select {
+	case <-done:
+		return true
+	case <-time.After(time.Second):
+		return false
+	}
 }

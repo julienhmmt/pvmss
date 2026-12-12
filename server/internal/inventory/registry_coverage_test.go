@@ -7,6 +7,7 @@ import (
 	"pvmss/server/internal/cluster"
 	"pvmss/server/internal/inventory"
 	"pvmss/server/internal/store"
+	"sync"
 	"testing"
 	"time"
 )
@@ -329,7 +330,15 @@ func TestRegistry_Add_AfterStart(t *testing.T) {
 	ctx, cancel := context.WithCancel(context.Background())
 	defer cancel()
 
-	registry.Start(ctx)
+	var workers sync.WaitGroup
+
+	started := 0
+
+	registry.StartTracked(ctx, func(job func()) {
+		started++
+
+		workers.Go(job)
+	})
 
 	if err := clusters.Add(context.Background(), store.ClusterRow{
 		Name: "secondary", URL: "https://secondary.invalid", TokenID: "id", TokenSecret: "secret",
@@ -347,6 +356,11 @@ func TestRegistry_Add_AfterStart(t *testing.T) {
 	}
 
 	cancel()
+	workers.Wait()
+
+	if started != 2 {
+		t.Fatalf("tracked %d workers, want startup and runtime clusters", started)
+	}
 }
 
 //nolint:paralleltest // registry tests share fake client fixture state

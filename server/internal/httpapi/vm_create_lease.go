@@ -25,11 +25,7 @@ func (h *VMCreate) bindLeaseAfterCreate(ctx context.Context, target createTarget
 		return
 	}
 
-	bounded, cancel := context.WithTimeout(context.WithoutCancel(ctx), vm.MaxCreateTaskWait+createRefreshSlack)
-
-	go func() {
-		defer cancel()
-
+	h.postCreate(ctx, func(bounded context.Context) {
 		if err := vm.WaitCreateTask(bounded, target.creator, result.UPID); err != nil {
 			h.log.WarnContext(bounded, "vm lease identity not bound: create task did not complete", "component", "httpapi", "cluster", result.Cluster, "vmid", result.VMID, "error", err)
 
@@ -39,5 +35,5 @@ func (h *VMCreate) bindLeaseAfterCreate(ctx context.Context, target createTarget
 		if err := vm.BindLeaseIdentity(bounded, h.store, reader, result.Cluster, result.Node, result.VMID); err != nil {
 			h.log.WarnContext(bounded, "vm lease identity not bound", "component", "httpapi", "cluster", result.Cluster, "vmid", result.VMID, "error", err)
 		}
-	}()
+	})
 }

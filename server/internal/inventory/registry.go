@@ -41,7 +41,8 @@ type Registry struct {
 	// for the new worker on the same root - late-added clusters share the
 	// shutdown signal without callers having to thread the context back in.
 	//nolint:containedctx // one lifecycle context owns all registry workers
-	ctx context.Context
+	ctx    context.Context
+	launch func(func())
 }
 
 type registryEntry struct {
@@ -100,6 +101,12 @@ func NewRegistryFromProjections(projections map[string]*Projection) *Registry {
 
 // Start launches one independent refresh loop per active cluster.
 func (registry *Registry) Start(ctx context.Context) {
+	registry.StartTracked(ctx, func(job func()) { go job() })
+}
+
+// StartTracked runs current and future cluster workers through launch so
+// the server can wait for them during shutdown. Launch must return promptly.
+func (registry *Registry) StartTracked(ctx context.Context, launch func(func())) {
 	registry.mu.Lock()
 	if registry.hasStarted {
 		registry.mu.Unlock()
@@ -107,6 +114,7 @@ func (registry *Registry) Start(ctx context.Context) {
 	}
 	registry.hasStarted = true
 	registry.ctx = ctx
+	registry.launch = launch
 	for _, entry := range registry.entries {
 		registry.startEntryLocked(entry)
 	}
@@ -299,5 +307,5 @@ func (registry *Registry) startEntryLocked(entry *registryEntry) {
 	}
 	ctx, cancel := context.WithCancel(registry.ctx)
 	entry.cancel = cancel
-	go entry.worker.Run(ctx)
+	registry.launch(func() { entry.worker.Run(ctx) })
 }
