@@ -56,7 +56,7 @@ export class DbOpsStore {
 		try {
 			const response = await fetch('/api/v1/admin/db/export');
 			if (!response.ok) {
-				throw new Error(`export failed: ${response.status}`);
+				throw await responseError(response);
 			}
 			const blob = await response.blob();
 			const url = URL.createObjectURL(blob);

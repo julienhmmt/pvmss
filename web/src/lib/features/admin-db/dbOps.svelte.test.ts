@@ -32,3 +32,15 @@ describe('DbOpsStore CSRF', () => {
 		expect(uploadHeaders['Content-Type']).toBeUndefined();
 	});
 });
+
+it('includes the request reference when a database export fails', async () => {
+	const response = jsonResponse(500, { code: 'unknown_error' });
+	response.headers.set('X-Request-Id', 'export-123');
+	vi.stubGlobal('fetch', vi.fn().mockResolvedValue(response));
+	const store = new DbOpsStore();
+
+	await store.exportDatabase();
+
+	expect(store.exportError).toContain('export-123');
+	expect(store.exporting).toBe(false);
+});
