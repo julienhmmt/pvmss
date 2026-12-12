@@ -122,6 +122,27 @@ describe('StepDisk multi-disk (ISO source)', () => {
 		expect(store.extraDisks).toHaveLength(0);
 	});
 
+	it('chooses a free bus when the boot disk fills SCSI and stops when every slot is used', () => {
+		const store = mountISO((s) => {
+			s.catalog = { ...isoCatalog(0), busSlots: { scsi: 1, virtio: 0, sata: 1, ide: 0 } };
+		});
+		addButton()?.click();
+		flushSync();
+
+		expect(store.buildRequest().disks?.[0]?.bus).toBe('sata');
+		expect(addButton()).toBeNull();
+	});
+
+	it('stops adding Windows disks when SATA fills even if other buses are free', () => {
+		const store = mountISO((s) => {
+			s.ostype = 'win11';
+			s.catalog = { ...isoCatalog(0), busSlots: { scsi: 31, virtio: 16, sata: 1, ide: 2 } };
+		});
+		expect(addButton()).toBeNull();
+		store.addDisk();
+		expect(store.extraDisks).toHaveLength(0);
+	});
+
 	it('builds the request with extras after the boot disk', () => {
 		const store = mountISO((s) => {
 			s.diskStorage = 'local-lvm';

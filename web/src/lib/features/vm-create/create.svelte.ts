@@ -657,17 +657,22 @@ export class VmCreateStore {
 		return capacity - this.disksOnBus(bus, rowIndex);
 	}
 
-	/** Whether another disk row can be added: under the disk-count cap and
-	 *  with a free slot left on some bus. */
-	canAddDisk(): boolean {
+	#nextDiskBus(): DiskBus | undefined {
 		const cap = this.catalog?.gabarit?.maxDisksPerVM ?? 0;
-		if (cap !== 0 && this.totalDiskCount() >= cap) return false;
-		return DISK_BUSES.some((bus) => this.slotsRemaining(bus, -2) > 0);
+		if (cap !== 0 && this.totalDiskCount() >= cap) return undefined;
+		if (this.isWindowsInstall()) return this.slotsRemaining('sata', -2) > 0 ? 'sata' : undefined;
+		if (this.slotsRemaining('scsi', -2) > 0) return 'scsi';
+		return DISK_BUSES.find((bus) => this.slotsRemaining(bus, -2) > 0);
+	}
+
+	canAddDisk(): boolean {
+		return this.#nextDiskBus() !== undefined;
 	}
 
 	addDisk(): void {
-		if (!this.canAddDisk()) return;
-		this.extraDisks.push({ bus: 'scsi', storage: '', sizeGB: 20 });
+		const bus = this.#nextDiskBus();
+		if (bus === undefined) return;
+		this.extraDisks.push({ bus, storage: '', sizeGB: 20 });
 	}
 
 	removeDisk(index: number): void {
