@@ -1,6 +1,7 @@
 package httpapi
 
 import (
+	"context"
 	"encoding/json"
 	"fmt"
 	"log/slog"
@@ -14,6 +15,51 @@ const (
 	healthStatusUnhealthy = "unhealthy"
 )
 
+// Pinger is the dependency the health check probes.
+type Pinger interface {
+	Ping(ctx context.Context) error
+}
+
+// ClusterFreshness is one configured cluster's freshness signal - its name and
+// the time its inventory projection was last successfully refreshed. The health
+// handler compares RefreshedAt against twice the inventory refresh interval to
+// decide staleness. The Name is never disclosed in the public
+// health response - only the count of stale clusters is.
+type ClusterFreshness struct {
+	Name        string
+	RefreshedAt time.Time
+}
+
+// ClusterFreshnessChecker supplies the health handler with per-cluster
+// freshness data and the demonstration-mode flag. The health handler never
+// calls cluster.Client - it reads state the inventory refresh goroutines
+// already maintain.
+type ClusterFreshnessChecker interface {
+	// Clusters returns the freshness snapshot for every configured cluster.
+	Clusters() []ClusterFreshness
+	// DemoMode reports whether the instance is wired to the fake cluster
+	// client (Configuration.ClusterSource == "fake").
+	DemoMode() bool
+}
+
+// CheckResult is a single health check entry.
+type CheckResult struct {
+	Status string `json:"status"`
+	Detail string `json:"detail,omitempty"`
+	// Unreachable and Total carry the cluster counts as data so clients do
+	// not have to parse them back out of the English Detail sentence.
+	Unreachable int `json:"unreachable,omitempty"`
+	Total       int `json:"total,omitempty"`
+}
+
+// HealthResponse is the public wire format for GET /health.
+type HealthResponse struct {
+	Status    string                 `json:"status"`
+	Checks    map[string]CheckResult `json:"checks"`
+	DemoMode  bool                   `json:"demoMode"`
+	Timestamp string                 `json:"timestamp"`
+}
+
 // Health checks the runtime dependencies and writes the health contract.
 type Health struct {
 	store          Pinger
@@ -21,6 +67,16 @@ type Health struct {
 	staleThreshold time.Duration
 	auth           *Auth
 	log            *slog.Logger
+}
+
+// NewHealth creates a health handler for the given store and cluster freshness
+// source. staleThreshold is the duration beyond which a cluster's
+// RefreshedAt is declared stale - typically 2 * InventoryRefreshInterval
+// (clusterStaleMultiplier). A nil freshness checker produces a healthy
+// clusters check and demoMode=false (useful for original tests that predate the clusters
+// aggregate).
+func NewHealth(store Pinger, log *slog.Logger, freshness ClusterFreshnessChecker, staleThreshold time.Duration) *Health {
+	return &Health{store: store, freshness: freshness, staleThreshold: staleThreshold, log: log}
 }
 
 // SetAuthHandler wires session resolution so a non-admin scoped session also
