@@ -254,12 +254,12 @@ func (w *Worker) refresh(ctx context.Context, full bool) (at time.Time, err erro
 		w.mu.Lock()
 		w.inFlight = nil
 		w.mu.Unlock()
+		pending.at = at
+		pending.err = err
 		close(pending.done)
 	}()
 
 	at, err = w.refreshCycle(ctx, pending.full)
-	pending.at = at
-	pending.err = err
 
 	return at, err
 }

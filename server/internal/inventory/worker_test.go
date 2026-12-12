@@ -10,6 +10,7 @@ import (
 	"sync"
 	"sync/atomic"
 	"testing"
+	"testing/synctest"
 	"time"
 )
 
@@ -499,4 +500,35 @@ func (hungClient) StorageFreeSpace(_ context.Context, _, _ string) (int64, error
 
 func (hungClient) DisplayName(_ context.Context) (string, error) {
 	return "", cluster.ErrNotImplemented
+}
+
+type panicSnapshotClient struct {
+	*callCountClient
+	release chan struct{}
+}
+
+func (c *panicSnapshotClient) Snapshot(context.Context) (cluster.Snapshot, error) {
+	<-c.release
+	panic("snapshot failed")
+}
+
+func TestRefreshSharesRecoveredError(t *testing.T) {
+	synctest.Test(t, func(t *testing.T) {
+		client := &panicSnapshotClient{callCountClient: &callCountClient{}, release: make(chan struct{})}
+		worker := inventory.NewWorker(client, inventory.NewProjection(), time.Hour, testLogger())
+		results := make(chan error, 2)
+		for range 2 {
+			go func() {
+				_, err := worker.Refresh(t.Context())
+				results <- err
+			}()
+			synctest.Wait()
+		}
+		close(client.release)
+		for range 2 {
+			if err := <-results; err == nil {
+				t.Error("refresh returned success after snapshot panic")
+			}
+		}
+	})
 }
