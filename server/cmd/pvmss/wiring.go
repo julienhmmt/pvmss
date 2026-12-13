@@ -176,7 +176,14 @@ func buildRouter(deps routerDeps) (http.Handler, error) {
 		TrustedProxyHops: cfg.TrustedProxyHops,
 		RateLimitMax:     cfg.RateLimitMax,
 		Traces:           traces,
+		Telemetry:        telemetryOn(cfg),
 	}), nil
+}
+
+// telemetryOn mirrors telemetry.Setup's own condition: OTLP export or the
+// metrics listener. Without either, no request is traced or measured.
+func telemetryOn(cfg config.Configuration) bool {
+	return telemetry.Enabled(os.Getenv) || cfg.MetricsPort != 0
 }
 
 // buildSetupRouter wires the reduced first-run router: everything the setup
@@ -206,6 +213,7 @@ func buildSetupRouter(deps routerDeps) http.Handler {
 		Store:            st,
 		TrustedProxyHops: cfg.TrustedProxyHops,
 		RateLimitMax:     cfg.RateLimitMax,
+		Telemetry:        telemetryOn(cfg),
 	})
 }
 

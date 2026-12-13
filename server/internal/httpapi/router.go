@@ -117,6 +117,10 @@ type RouterConfig struct {
 	// TracerProvider overrides the global OpenTelemetry provider for request
 	// spans. nil uses the global one (no-op unless telemetry.Setup enabled it).
 	TracerProvider trace.TracerProvider
+	// Telemetry is true when telemetry.Setup builds anything (OTLP export or
+	// the metrics listener). False with no TracerProvider skips withTracing,
+	// so inbound traceparent/tracestate/baggage headers are never read.
+	Telemetry bool
 }
 
 // limitMax resolves a limiter ceiling, honouring the RateLimitMax override.
@@ -196,7 +200,12 @@ func NewRouter(cfg RouterConfig) http.Handler {
 	// SPA) gets CSP, X-Content-Type-Options, X-Frame-Options, Referrer-Policy,
 	// Permissions-Policy, HSTS, and cache-control for API paths. The request-ID
 	// middleware is outermost so every response, including errors, carries it.
-	return withRequestID(cfg.Log, withTracing(cfg.TracerProvider, withAccessLog(hops, withSecurityHeaders(spaSecurityPolicy(cfg.WebBuildDir), mux))))
+	handler := withAccessLog(hops, withSecurityHeaders(spaSecurityPolicy(cfg.WebBuildDir), mux))
+	if cfg.Telemetry || cfg.TracerProvider != nil {
+		handler = withTracing(cfg.TracerProvider, handler)
+	}
+
+	return withRequestID(cfg.Log, handler)
 }
 
 // protectFunc is the signature of NewRouter's `protect` closure, factored out

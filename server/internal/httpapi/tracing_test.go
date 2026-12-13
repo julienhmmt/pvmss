@@ -108,3 +108,40 @@ func TestTracing_TracesExportRouteIsNotTraced(t *testing.T) {
 		t.Fatalf("the export route must not trace its own export, got %d spans", n)
 	}
 }
+
+// gatedTraceparentLog serves an API request carrying an inbound traceparent
+// through a router with no TracerProvider and returns the access log.
+func gatedTraceparentLog(t *testing.T, withTelemetry bool) string {
+	t.Helper()
+
+	var buf bytes.Buffer
+
+	logger := slog.New(telemetry.LogHandler(slog.NewJSONHandler(&buf, &slog.HandlerOptions{Level: slog.LevelDebug})))
+	health := httpapi.NewHealth(fakeHealthPinger{}, logger, nil, 60*time.Second)
+	vms := httpapi.NewVMsWithRegistry(emptyRegistry(), newAuthHandler(t), 100, -1, logger, nil, nil)
+	vmDetail := httpapi.NewVMDetailWithRegistry(httpapi.VMDetailDeps{Source: emptyRegistry(), Projection: inventory.NewProjection(), Auth: newAuthHandler(t), Writer: cluster.Fake{}, Store: nil, Refresher: nil, Log: logger}, nil)
+
+	router := httpapi.NewRouter(httpapi.RouterConfig{
+		Health: health, VMs: vms, VMDetail: vmDetail, Auth: newAuthHandler(t), Log: logger, Telemetry: withTelemetry,
+	})
+
+	req := httptest.NewRequestWithContext(context.Background(), http.MethodGet, "/api/v1/vms", nil)
+	req.Header.Set("Traceparent", "00-0af7651916cd43dd8448eb211c80319c-b7ad6b7169203331-01")
+	router.ServeHTTP(httptest.NewRecorder(), req)
+
+	return buf.String()
+}
+
+// Without telemetry the inbound traceparent must not be parsed: no traceId
+// reaches the log. With telemetry on, the same request does carry it.
+//
+//nolint:paralleltest // serial: shared auth fixtures
+func TestTracing_InboundTraceparentIgnoredWithoutTelemetry(t *testing.T) {
+	if out := gatedTraceparentLog(t, false); strings.Contains(out, "traceId") {
+		t.Fatalf("telemetry off: inbound traceparent must not be read, log has traceId: %s", out)
+	}
+
+	if out := gatedTraceparentLog(t, true); !strings.Contains(out, `"traceId":"0af7651916cd43dd8448eb211c80319c"`) {
+		t.Fatalf("telemetry on: control failed, log lacks the inbound traceId: %s", out)
+	}
+}
