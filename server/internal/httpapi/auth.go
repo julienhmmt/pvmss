@@ -94,6 +94,10 @@ type Auth struct {
 
 // NewAuthWithRegistry creates authentication handlers with runtime cluster choice.
 func NewAuthWithRegistry(registry cluster.ClientProvider, st *store.Store, sessions *auth.SessionManager, adminHash string, log *slog.Logger) *Auth {
+	if sessions != nil {
+		sessions.BindBootstrapHash(adminHash)
+	}
+
 	return &Auth{clusters: registry, clusterStore: st, sessions: sessions, adminHash: adminHash, log: log, bootstrapFailures: newBootstrapFailures(), pveFailures: newPVEFailures()}
 }
 

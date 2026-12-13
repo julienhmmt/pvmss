@@ -10,6 +10,7 @@ import (
 	"errors"
 	"fmt"
 	"net/http"
+	"sync/atomic"
 	"time"
 )
 
@@ -29,6 +30,8 @@ const (
 	minimumSecretSize = 32
 	sessionTokenBytes = 32
 	csrfTokenBytes    = 32
+	// bootstrapDomain separates bootstrap session keys from plain session keys.
+	bootstrapDomain = "pvmss-bootstrap-session\x00"
 )
 
 var (
@@ -107,6 +110,10 @@ type SessionManager struct {
 	repository SessionRepository
 	secret     []byte
 	isSecure   bool
+	// bootstrapDigest is the SHA-256 digest of the ADMIN_PASSWORD_HASH the
+	// bootstrap sessions are bound to (see BindBootstrapHash).
+	// Atomic: the router swap rebinds it while requests are being served.
+	bootstrapDigest atomic.Pointer[[sha256.Size]byte]
 }
 
 // NewSessionManager builds a manager from a 32-byte minimum application secret,
@@ -116,7 +123,19 @@ func NewSessionManager(repository SessionRepository, secret string, secure bool)
 		return nil, fmt.Errorf("session secret must be at least %d bytes", minimumSecretSize)
 	}
 
-	return &SessionManager{repository: repository, secret: []byte(secret), isSecure: secure}, nil
+	manager := &SessionManager{repository: repository, secret: []byte(secret), isSecure: secure}
+	manager.BindBootstrapHash("")
+
+	return manager, nil
+}
+
+// BindBootstrapHash ties bootstrap sessions to the ADMIN_PASSWORD_HASH they
+// were issued under. Their rows are keyed with that hash's SHA-256 digest, so
+// after a rotation or removal (empty hash) the old rows can no longer be
+// reached. Only the digest is kept in memory; the hash itself is never stored.
+func (m *SessionManager) BindBootstrapHash(adminHash string) {
+	digest := sha256.Sum256([]byte(adminHash))
+	m.bootstrapDigest.Store(&digest)
 }
 
 // SetCookie issues a new revocable session for identity and writes both the
@@ -134,7 +153,7 @@ func (m *SessionManager) SetCookie(ctx context.Context, w http.ResponseWriter, i
 
 	now := time.Now()
 
-	session := SessionRecord{Hash: m.hash(raw), Identity: identity, CSRFToken: csrfToken, ExpiresAt: now.Add(sessionTTL), CreatedAt: now.UTC()}
+	session := SessionRecord{Hash: m.hashFor(identity.Provider, raw), Identity: identity, CSRFToken: csrfToken, ExpiresAt: now.Add(sessionTTL), CreatedAt: now.UTC()}
 	if err := m.repository.CreateSession(ctx, session); err != nil {
 		return fmt.Errorf("create session: %w", err)
 	}
@@ -156,9 +175,7 @@ func (m *SessionManager) Resolve(ctx context.Context, r *http.Request) (Identity
 		return Identity{}, ErrUnauthenticated
 	}
 
-	hash := m.hash(cookie.Value)
-
-	session, err := m.repository.FindSession(ctx, hash)
+	hash, session, err := m.find(ctx, cookie.Value)
 	if err != nil || !usable(session, time.Now()) {
 		return Identity{}, ErrUnauthenticated
 	}
@@ -176,7 +193,7 @@ func (m *SessionManager) Resolve(ctx context.Context, r *http.Request) (Identity
 // usable. It reads the row only, so a long-lived stream cannot slide its own
 // session's expiry the way Resolve does.
 func (m *SessionManager) CheckSession(ctx context.Context, raw string) error {
-	session, err := m.repository.FindSession(ctx, m.hash(raw))
+	_, session, err := m.find(ctx, raw)
 	if err != nil {
 		return fmt.Errorf("find session: %w", err)
 	}
@@ -191,8 +208,11 @@ func (m *SessionManager) CheckSession(ctx context.Context, raw string) error {
 // Logout revokes the session tied to the request's cookie, if any, and clears it.
 func (m *SessionManager) Logout(ctx context.Context, w http.ResponseWriter, r *http.Request) error {
 	if cookie, err := r.Cookie(SessionCookieName); err == nil {
-		if err := m.repository.DeleteSession(ctx, m.hash(cookie.Value)); err != nil {
-			return fmt.Errorf("revoke session: %w", err)
+		// Both keys are tried: the row sits under whichever one issued it.
+		for _, hash := range [][]byte{m.hash(cookie.Value), m.hashFor(ProviderBootstrap, cookie.Value)} {
+			if err := m.repository.DeleteSession(ctx, hash); err != nil {
+				return fmt.Errorf("revoke session: %w", err)
+			}
 		}
 	}
 
@@ -211,7 +231,8 @@ func (m *SessionManager) RevokeOthers(ctx context.Context, r *http.Request, iden
 		return fmt.Errorf("read session cookie: %w", err)
 	}
 
-	if err := m.repository.DeleteOtherSessions(ctx, identity.Cluster, identity.Username, m.hash(cookie.Value)); err != nil {
+	keep := m.hashFor(identity.Provider, cookie.Value)
+	if err := m.repository.DeleteOtherSessions(ctx, identity.Cluster, identity.Username, keep); err != nil {
 		return fmt.Errorf("revoke other sessions: %w", err)
 	}
 
@@ -231,7 +252,7 @@ func (m *SessionManager) EnsureCSRFCookie(ctx context.Context, w http.ResponseWr
 		return ErrUnauthenticated
 	}
 
-	session, err := m.repository.FindSession(ctx, m.hash(cookie.Value))
+	_, session, err := m.find(ctx, cookie.Value)
 	if err != nil || !usable(session, time.Now()) {
 		return ErrUnauthenticated
 	}
@@ -258,9 +279,7 @@ func (m *SessionManager) CSRFToken(ctx context.Context, r *http.Request) (string
 		return "", ErrUnauthenticated
 	}
 
-	hash := m.hash(cookie.Value)
-
-	session, err := m.repository.FindSession(ctx, hash)
+	_, session, err := m.find(ctx, cookie.Value)
 	if err != nil || !usable(session, time.Now()) {
 		return "", ErrUnauthenticated
 	}
@@ -272,6 +291,44 @@ func (m *SessionManager) CSRFToken(ctx context.Context, r *http.Request) (string
 // and its absolute lifetime.
 func usable(session SessionRecord, now time.Time) bool {
 	return session.ExpiresAt.After(now) && now.Before(session.CreatedAt.Add(MaxSessionAge))
+}
+
+// find returns the row and its key for a raw cookie value. A plain-keyed row
+// that claims the bootstrap provider predates the binding and is refused; a
+// bootstrap row is reachable only under the hash digest it was issued with.
+func (m *SessionManager) find(ctx context.Context, raw string) ([]byte, SessionRecord, error) {
+	plain := m.hash(raw)
+	if session, err := m.repository.FindSession(ctx, plain); err == nil && session.Identity.Provider != ProviderBootstrap {
+		return plain, session, nil
+	}
+
+	bound := m.hashFor(ProviderBootstrap, raw)
+
+	session, err := m.repository.FindSession(ctx, bound)
+	if err != nil {
+		return nil, SessionRecord{}, err
+	}
+
+	if session.Identity.Provider != ProviderBootstrap {
+		return nil, SessionRecord{}, ErrUnauthenticated
+	}
+
+	return bound, session, nil
+}
+
+// hashFor keys a session row. Bootstrap rows also commit to the bound
+// ADMIN_PASSWORD_HASH digest; every other provider uses the plain key.
+func (m *SessionManager) hashFor(provider Provider, raw string) []byte {
+	if provider != ProviderBootstrap {
+		return m.hash(raw)
+	}
+
+	mac := hmac.New(sha256.New, m.secret)
+	_, _ = mac.Write([]byte(bootstrapDomain))
+	_, _ = mac.Write(m.bootstrapDigest.Load()[:])
+	_, _ = mac.Write([]byte(raw))
+
+	return mac.Sum(nil)
 }
 
 // hash keys the at-rest session lookup with the application secret so a
