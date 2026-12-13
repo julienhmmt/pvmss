@@ -172,12 +172,7 @@ Consultez le [guide d’installation](docs/upgrade.md) et le [journal des modifi
 
 ## Venir de la v0.3
 
-Il n'y a pas de migration : la v1.0 est une réécriture et n'importe rien de la v0.3. Déployez-la comme une nouvelle installation sur une nouvelle base, puis reconfigurez-la depuis l'interface Admin. Vos VM restent dans Proxmox.
-
-- Nouvelles variables obligatoires : `PVMSS_PORT`, `PVMSS_CLUSTER_SOURCE`, `LOG_LEVEL` (minuscules uniquement), `LOG_FORMAT`, `LOG_OUTPUT`.
-- `PROXMOX_URL` et `PROXMOX_API_TOKEN_*` ne créent que le premier cluster ; ensuite **Admin > Clusters** les gère.
-- Les variables supprimées sont listées dans [docs/configuration.md](docs/configuration.md).
-- Les pools et utilisateurs Proxmox d'une installation précédente se connectent toujours, mais **Admin > Utilisateurs PVMSS** ne liste que ceux créés par cette base.
+La v1.0 ne reprend pas une installation v0.3 : déployez-la sur une base neuve. Vos VM restent dans Proxmox.
 
 ## Limites connues
 

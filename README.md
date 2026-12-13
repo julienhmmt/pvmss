@@ -173,12 +173,7 @@ See [installation and recovery](docs/upgrade.md) and the [changelog](CHANGELOG.m
 
 ## Coming from v0.3
 
-There is no migration: v1.0 is a rewrite and imports nothing from v0.3. Deploy it as a new installation on a new database, then configure it again from the Admin UI. Your VMs stay in Proxmox.
-
-- New required variables: `PVMSS_PORT`, `PVMSS_CLUSTER_SOURCE`, `LOG_LEVEL` (lowercase only), `LOG_FORMAT`, `LOG_OUTPUT`.
-- `PROXMOX_URL` and `PROXMOX_API_TOKEN_*` only seed the first cluster; afterwards **Admin > Clusters** owns them.
-- Removed variables are listed in [docs/configuration.md](docs/configuration.md).
-- Pools and Proxmox users from an earlier install still sign in, but **Admin > PVMSS users** only lists the ones this database created.
+v1.0 does not take over a v0.3 install: deploy it fresh on a new database. Your VMs stay in Proxmox.
 
 ## Limitations
 
