@@ -37,14 +37,14 @@ func (h *VMSnapshots) handleSchedule(w http.ResponseWriter, r *http.Request) {
 }
 
 func (h *VMSnapshots) handleScheduleSet(w http.ResponseWriter, r *http.Request) {
-	var request snapshotScheduleRequest
-	if err := decodeJSON(w, r, &request); err != nil {
-		h.writeError(w, http.StatusBadRequest, codeInvalidRequest, msgInvalidRequestBody)
+	deps, ok := h.scheduleDependencies(w, r)
+	if !ok {
 		return
 	}
 
-	deps, ok := h.scheduleDependencies(w, r)
-	if !ok {
+	var request snapshotScheduleRequest
+	if err := decodeJSON(w, r, &request); err != nil {
+		h.writeError(w, http.StatusBadRequest, codeInvalidRequest, msgInvalidRequestBody)
 		return
 	}
 

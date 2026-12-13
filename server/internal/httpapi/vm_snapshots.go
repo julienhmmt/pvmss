@@ -180,14 +180,14 @@ func (h *VMSnapshots) handleList(w http.ResponseWriter, r *http.Request) {
 }
 
 func (h *VMSnapshots) handleCreate(w http.ResponseWriter, r *http.Request) {
-	var request snapshotCreateRequest
-	if err := decodeJSON(w, r, &request); err != nil {
-		h.writeError(w, http.StatusBadRequest, codeInvalidRequest, msgInvalidRequestBody)
+	identity, clusterName, vmid, ok := h.requestTarget(w, r)
+	if !ok {
 		return
 	}
 
-	identity, clusterName, vmid, ok := h.requestTarget(w, r)
-	if !ok {
+	var request snapshotCreateRequest
+	if err := decodeJSON(w, r, &request); err != nil {
+		h.writeError(w, http.StatusBadRequest, codeInvalidRequest, msgInvalidRequestBody)
 		return
 	}
 

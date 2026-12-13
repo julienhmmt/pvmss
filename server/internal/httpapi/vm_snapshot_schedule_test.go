@@ -67,3 +67,25 @@ func TestVMSnapshots_Schedule_SetListClear(t *testing.T) {
 		t.Errorf("DELETE status = %d: %s", rec.Code, rec.Body.String())
 	}
 }
+
+// Unauthenticated callers get 401 even with a malformed body: the session is
+// checked before the body is decoded (F201/F202).
+//
+//nolint:paralleltest // serial: shared fake and SQLite fixtures
+func TestVMSnapshots_MalformedBodyWithoutSession_Returns401(t *testing.T) {
+	handler, _ := newVMSnapshotsHandler(t)
+
+	for _, tc := range []struct{ name, method, path string }{
+		{"create snapshot", http.MethodPost, "/api/v1/vms/default/101/snapshots"},
+		{"set schedule", http.MethodPut, scheduleTestPath},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			rec := httptest.NewRecorder()
+			handler.ServeHTTP(rec, snapshotRequest(tc.method, tc.path, `not json`, nil))
+
+			if rec.Code != http.StatusUnauthorized {
+				t.Fatalf("status = %d, want 401: %s", rec.Code, rec.Body.String())
+			}
+		})
+	}
+}
