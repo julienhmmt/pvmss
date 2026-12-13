@@ -54,9 +54,6 @@ func (m *csrfMiddleware) enforce(next http.Handler, w http.ResponseWriter, r *ht
 	}
 
 	header := r.Header.Get(csrfTokenHeader)
-	if header == "" {
-		header = r.PostFormValue("csrf_token")
-	}
 
 	cookie, err := r.Cookie(auth.CSRFCookieName)
 	if err != nil || !constantTimeEqual(serverToken, header) || !constantTimeEqual(serverToken, cookie.Value) {

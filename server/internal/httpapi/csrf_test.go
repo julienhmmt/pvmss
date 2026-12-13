@@ -6,8 +6,10 @@ import (
 	"log/slog"
 	"net/http"
 	"net/http/httptest"
+	"net/url"
 	"pvmss/server/internal/auth"
 	"pvmss/server/internal/httpapi"
+	"strings"
 	"testing"
 )
 
@@ -51,6 +53,30 @@ func TestCSRF_WrongTokenReturns403(t *testing.T) {
 	req.AddCookie(session)
 	req.AddCookie(csrfCookie)
 	req.Header.Set("X-CSRF-Token", "wrong-token")
+
+	rec := httptest.NewRecorder()
+	mux.ServeHTTP(rec, req)
+
+	if rec.Code != http.StatusForbidden {
+		t.Fatalf("status = %d, want %d: %s", rec.Code, http.StatusForbidden, rec.Body.String())
+	}
+}
+
+// The token must come from the X-CSRF-Token header only; a matching
+// csrf_token form field alone must not pass the check (F103).
+//
+//nolint:paralleltest // serial: shared fake auth and session fixtures
+func TestCSRF_FormFieldAloneReturns403(t *testing.T) {
+	handler := newAuthHandler(t)
+	mux := newCSRFRouter(t, handler)
+
+	session, csrfCookie := loginCSRF(t, handler, `{"username":"alice","password":"pvmss-alice"}`)
+
+	form := url.Values{"csrf_token": {csrfCookie.Value}}
+	req := httptest.NewRequestWithContext(context.Background(), http.MethodPost, "/api/v1/cluster/refresh", strings.NewReader(form.Encode()))
+	req.Header.Set("Content-Type", "application/x-www-form-urlencoded")
+	req.AddCookie(session)
+	req.AddCookie(csrfCookie)
 
 	rec := httptest.NewRecorder()
 	mux.ServeHTTP(rec, req)
