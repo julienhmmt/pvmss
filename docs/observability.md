@@ -17,6 +17,8 @@ code are in the "Logging and observability" section of `AGENTS.md`.
 | `OTEL_SERVICE_NAME`           | Service name on spans and metrics. Default `pvmss`.                                                                                                     |
 | `OTEL_SDK_DISABLED`           | `true` forces telemetry export off even when an endpoint is set.                                                                                        |
 | `OTEL_EXPORTER_OTLP_HEADERS`  | Auth headers for the collector. The OpenTelemetry SDK reads it; PVMSS never logs it.                                                                    |
+| `OTEL_EXPORTER_OTLP_[TRACES_]CERTIFICATE` | CA file that trusts the collector's TLS certificate. Read for the trace exporter and the browser trace proxy (`TRACES_` wins). Unreadable files disable the browser proxy with a warning. |
+| `OTEL_EXPORTER_OTLP_[TRACES_]CLIENT_CERTIFICATE` / `_CLIENT_KEY` | Client certificate and key (PEM) for mutual TLS to the collector, same precedence as above. |
 
 The first four rows are validated at startup by `server/internal/config/load.go`
 (the server refuses to boot on a bad value). The `OTEL_*` variables are the
