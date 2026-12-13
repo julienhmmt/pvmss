@@ -164,7 +164,7 @@ ISO installs are unaffected: users create their own account during installation,
 | SSO through a Proxmox OpenID realm                           | [docs/oidc.md](docs/oidc.md)                   |
 | Development stack, tests, contributing                       | [CONTRIBUTING.md](CONTRIBUTING.md)             |
 
-**PVMSS 1.0.0 (unreleased)** supports one replica. Breaking changes to
+**PVMSS 1.0.0** supports one replica. Breaking changes to
 `/api/v1/*` or the [documented environment variables](docs/configuration.md)
 require a new major version. Start with a fresh SQLite database.
 See [installation and recovery](docs/upgrade.md) and the [changelog](CHANGELOG.md).

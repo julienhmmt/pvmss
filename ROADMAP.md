@@ -1,6 +1,6 @@
 # Roadmap
 
-PVMSS 1.0.0 is in preparation. The last published tag is `0.3.0`.
+PVMSS 1.0.0 is the current release (2026-12-13). The previous one is `0.3.0`.
 
 ## History
 
@@ -67,8 +67,6 @@ and [installation guide](docs/upgrade.md).
 
 ## Now / next
 
-- Complete the remaining quality checks and fresh-install smoke tests
-  before publishing the image, chart or GitHub release.
 - Keep multi-replica support out of 1.0. See [technical debt](TECH_DEBT.md).
 
 ## How this file gets updated
