@@ -15,6 +15,15 @@ under the v0.4 name goes directly from 0.3.0 to 1.0.0.
 - Once a cluster is registered, creating the first local administrator
   requires a signed-in Proxmox administrator. Without one, set
   `ADMIN_PASSWORD_HASH` and restart.
+- Sign-in and first-administrator requests must send
+  `Content-Type: application/json`; anything else gets `415`.
+- The CSRF token is read from the `X-CSRF-Token` header only.
+- Changing or clearing `ADMIN_PASSWORD_HASH` ends bootstrap admin sessions,
+  including those from development builds. `setup` is a reserved account name.
+- Without `ADMIN_PASSWORD_HASH`, the setup owner no longer counts toward
+  `PVMSS_MAX_LOCAL_ADMINS`.
+- The browser trace proxy uses the OTLP collector CA and client certificate.
+  Inbound traces are joined only when telemetry is configured.
 
 ### Moving from 0.3.0 or a development build
 
