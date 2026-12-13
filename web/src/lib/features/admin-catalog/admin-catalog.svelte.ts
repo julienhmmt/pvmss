@@ -227,8 +227,8 @@ export class AdminCatalogStore extends AdminClusterStore {
 		)
 	);
 
-	isoStorageOptions = $derived([...new SvelteSet(this.isos.map((i) => i.storage))].sort());
-	isoNodeOptions = $derived([...new SvelteSet(this.isos.filter((x) => !x.shared && this.#onEnabledNode(x.node)).map((i) => i.node))].sort());
+	isoStorageOptions = $derived([...new SvelteSet(this.isos.map((i) => i.storage))].sort((a, b) => a.localeCompare(b)));
+	isoNodeOptions = $derived([...new SvelteSet(this.isos.filter((x) => !x.shared && this.#onEnabledNode(x.node)).map((i) => i.node))].sort((a, b) => a.localeCompare(b)));
 
 
 	filteredRealStorages = $derived.by(() => {
@@ -282,8 +282,8 @@ export class AdminCatalogStore extends AdminClusterStore {
 
 	filteredStorageCount = $derived(this.filteredRealStorages.length);
 
-	storageNodeOptions = $derived([...new SvelteSet(this.nodes.filter((n) => n.enabled).map((n) => n.name))].sort());
-	storageTypeOptions = $derived([...new SvelteSet(this.storages.map((s) => s.type))].sort());
+	storageNodeOptions = $derived([...new SvelteSet(this.nodes.filter((n) => n.enabled).map((n) => n.name))].sort((a, b) => a.localeCompare(b)));
+	storageTypeOptions = $derived([...new SvelteSet(this.storages.map((s) => s.type))].sort((a, b) => a.localeCompare(b)));
 
 	filteredBridges = $derived(
 		sortBridges(
@@ -309,7 +309,7 @@ export class AdminCatalogStore extends AdminClusterStore {
 		)
 	);
 
-	bridgeNodeOptions = $derived([...new SvelteSet(this.bridges.filter((x) => this.#onEnabledNode(x.node)).map((b) => b.node))].sort());
+	bridgeNodeOptions = $derived([...new SvelteSet(this.bridges.filter((x) => this.#onEnabledNode(x.node)).map((b) => b.node))].sort((a, b) => a.localeCompare(b)));
 
 	filteredNodes = $derived(
 		sortNodes(
@@ -325,7 +325,7 @@ export class AdminCatalogStore extends AdminClusterStore {
 		)
 	);
 
-	nodeStatusFilterOptions = $derived([...new SvelteSet(this.nodes.map((n) => n.status))].sort());
+	nodeStatusFilterOptions = $derived([...new SvelteSet(this.nodes.map((n) => n.status))].sort((a, b) => a.localeCompare(b)));
 
 	filteredTemplates = $derived(
 		sortTemplates(
@@ -348,9 +348,9 @@ export class AdminCatalogStore extends AdminClusterStore {
 	);
 
 	templateStorageOptions = $derived(
-		[...new SvelteSet(this.templates.map((t) => t.diskStorage).filter((storage) => storage !== ''))].sort()
+		[...new SvelteSet(this.templates.map((t) => t.diskStorage).filter((storage) => storage !== ''))].sort((a, b) => a.localeCompare(b))
 	);
-	templateNodeOptions = $derived([...new SvelteSet(this.templates.filter((x) => this.#onEnabledNode(x.node)).map((t) => t.node))].sort());
+	templateNodeOptions = $derived([...new SvelteSet(this.templates.filter((x) => this.#onEnabledNode(x.node)).map((t) => t.node))].sort((a, b) => a.localeCompare(b)));
 
 	setStorageSort(column: StorageSortColumn): void {
 		if (this.storageSortBy === column) {

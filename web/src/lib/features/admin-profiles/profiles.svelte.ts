@@ -201,7 +201,7 @@ export class AdminProfilesStore extends AdminClusterStore {
 		)
 	);
 
-	busOptions = $derived([...new SvelteSet(this.profiles.map((p) => p.bus))].sort());
+	busOptions = $derived([...new SvelteSet(this.profiles.map((p) => p.bus))].sort((a, b) => a.localeCompare(b)));
 
 	/** Ids checked for export, scoped to the loaded cluster. */
 	selected = new SvelteSet<string>();

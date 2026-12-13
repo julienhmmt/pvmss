@@ -73,8 +73,8 @@ export class AdminDocsStore {
 		)
 	);
 
-	categoryOptions = $derived([...new SvelteSet(this.pages.map((p) => p.category))].sort());
-	langOptions = $derived([...new SvelteSet(this.pages.map((p) => p.lang))].sort());
+	categoryOptions = $derived([...new SvelteSet(this.pages.map((p) => p.category))].sort((a, b) => a.localeCompare(b)));
+	langOptions = $derived([...new SvelteSet(this.pages.map((p) => p.lang))].sort((a, b) => a.localeCompare(b)));
 
 	setSort(column: DocSortColumn): void {
 		if (this.sortBy === column) {
