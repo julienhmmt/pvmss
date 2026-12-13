@@ -126,10 +126,7 @@ func buildRouter(deps routerDeps) (http.Handler, error) {
 	// Browser trace export (ADR 0002): the proxy exists only when an OTLP
 	// trace endpoint is configured, and the public version endpoint tells the
 	// SPA so it sends nothing otherwise.
-	var traces *httpapi.TracesProxy
-	if endpoint := telemetry.TraceEndpoint(os.Getenv); endpoint != "" {
-		traces = httpapi.NewTracesProxy(endpoint, telemetry.TraceHeaders(os.Getenv))
-	}
+	traces := newTracesProxy(logger)
 	adminOps.SetBrowserTelemetry(traces != nil)
 	adminClusters := httpapi.NewAdminClusters(authHandler, st, clusterRegistry, inventoryRegistry, logger)
 	adminClusters.SetTrustedProxyHops(cfg.TrustedProxyHops)
@@ -398,4 +395,26 @@ func (f inventoryFreshness) Clusters() []httpapi.ClusterFreshness {
 
 func (f inventoryFreshness) DemoMode() bool {
 	return f.demoMode
+}
+
+// newTracesProxy returns the browser trace proxy, or nil when no OTLP trace
+// endpoint is configured or its collector TLS files cannot be loaded (the
+// proxy is then left unregistered and a warning is logged).
+func newTracesProxy(logger *slog.Logger) *httpapi.TracesProxy {
+	endpoint := telemetry.TraceEndpoint(os.Getenv)
+	if endpoint == "" {
+		return nil
+	}
+
+	tlsCfg, err := telemetry.TraceTLSConfig(os.Getenv)
+	if err != nil {
+		logger.Warn("browser trace proxy disabled", "component", "main", "error", err)
+
+		return nil
+	}
+
+	traces := httpapi.NewTracesProxy(endpoint, telemetry.TraceHeaders(os.Getenv))
+	traces.SetTLSConfig(tlsCfg)
+
+	return traces
 }

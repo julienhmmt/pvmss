@@ -1512,7 +1512,7 @@
 	"admin.accounts.errorLimitReached": "The local administrator limit is reached. Delete an account before adding another.",
 	"admin.accounts.errorUsernameTaken": "That username is already in use.",
 	"admin.accounts.errorInvalidUsername": "Use 3 to 32 lowercase letters, digits, dot, underscore or hyphen, starting and ending with a letter or digit.",
-	"admin.accounts.errorUsernameReserved": "The username admin is reserved for the bootstrap administrator.",
+	"admin.accounts.errorUsernameReserved": "The usernames admin and setup are reserved.",
 	"admin.accounts.errorUsernameLength": "The username must be 3 to 32 characters.",
 	"admin.accounts.errorWeakPassword": "The password does not meet the minimum requirements.",
 	"admin.accounts.errorPasswordTooShort": "The password must be at least 8 characters.",

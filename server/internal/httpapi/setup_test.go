@@ -522,6 +522,8 @@ func TestSetupCreateAdmin_ClusterPresentRequiresAdminSession(t *testing.T) {
 	}
 	create := func(cookies []*http.Cookie, csrfToken string) int {
 		request := httptest.NewRequestWithContext(t.Context(), http.MethodPost, "/api/v1/setup/admin", strings.NewReader(`{"username":"owner","password":"correct horse battery"}`))
+		request.Header.Set("Content-Type", "application/json")
+
 		for _, cookie := range cookies {
 			request.AddCookie(cookie)
 		}

@@ -200,3 +200,15 @@ func TestSetup_ExportsToOTLPEndpoint(t *testing.T) {
 		t.Fatal("collector did not receive the OTLP metrics push on flush")
 	}
 }
+
+// A lone TRACES_ certificate must not be paired with the generic key.
+func TestTraceTLSConfigIgnoresHalfTracesPair(t *testing.T) {
+	t.Parallel()
+
+	env := map[string]string{"OTEL_EXPORTER_OTLP_TRACES_CLIENT_CERTIFICATE": " /nonexistent "}
+
+	cfg, err := telemetry.TraceTLSConfig(func(k string) string { return env[k] })
+	if cfg != nil || err != nil {
+		t.Fatalf("TraceTLSConfig = %v, %v; want nil, nil", cfg, err)
+	}
+}

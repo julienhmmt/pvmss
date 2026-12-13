@@ -2,6 +2,7 @@ package httpapi
 
 import (
 	"bytes"
+	"crypto/tls"
 	"fmt"
 	"io"
 	"net/http"
@@ -47,6 +48,17 @@ func NewTracesProxy(endpoint string, header http.Header) *TracesProxy {
 		header:   header,
 		client:   &http.Client{Timeout: tracesUpstreamTimeout},
 	}
+}
+
+// SetTLSConfig makes the proxy dial the collector with the trust and client
+// certificate the SDK exporter uses (telemetry.TraceTLSConfig). nil keeps the
+// default transport.
+func (h *TracesProxy) SetTLSConfig(cfg *tls.Config) {
+	if cfg == nil {
+		return
+	}
+
+	h.client.Transport = &http.Transport{Proxy: http.ProxyFromEnvironment, TLSClientConfig: cfg}
 }
 
 // ServeHTTP handles POST /api/v1/traces. Unauthenticated like client-errors -

@@ -4,10 +4,14 @@ package telemetry
 
 import (
 	"context"
+	"crypto/tls"
+	"crypto/x509"
 	"errors"
+	"fmt"
 	"maps"
 	"net/http"
 	"net/url"
+	"os"
 	"strings"
 
 	prom "github.com/prometheus/client_golang/prometheus"
@@ -98,6 +102,56 @@ func TraceHeaders(getenv func(string) string) http.Header {
 	maps.Copy(header, otlpHeaders(getenv("OTEL_EXPORTER_OTLP_TRACES_HEADERS")))
 
 	return header
+}
+
+// TraceTLSConfig builds the collector trust and client certificate that the
+// SDK trace exporter takes from OTEL_EXPORTER_OTLP_[TRACES_]CERTIFICATE,
+// _CLIENT_CERTIFICATE and _CLIENT_KEY, so the browser trace proxy dials the
+// collector the same way. nil when none is set: the default transport applies.
+func TraceTLSConfig(getenv func(string) string) (*tls.Config, error) {
+	// The SDK trims values, and takes the certificate and key from one namespace.
+	env := func(name string) string { return strings.TrimSpace(getenv("OTEL_EXPORTER_OTLP_" + name)) }
+
+	caFile := env("TRACES_CERTIFICATE")
+	if caFile == "" {
+		caFile = env("CERTIFICATE")
+	}
+
+	certFile, keyFile := env("TRACES_CLIENT_CERTIFICATE"), env("TRACES_CLIENT_KEY")
+	if certFile == "" || keyFile == "" {
+		certFile, keyFile = env("CLIENT_CERTIFICATE"), env("CLIENT_KEY")
+	}
+
+	if caFile == "" && certFile == "" && keyFile == "" {
+		return nil, nil //nolint:nilnil // nil config means the default transport
+	}
+
+	cfg := &tls.Config{MinVersion: tls.VersionTLS12}
+
+	if caFile != "" {
+		pemBytes, err := os.ReadFile(caFile) //nolint:gosec // path is operator-configured via OTEL_EXPORTER_OTLP_*CERTIFICATE
+		if err != nil {
+			return nil, fmt.Errorf("read otlp certificate: %w", err)
+		}
+
+		pool := x509.NewCertPool()
+		if !pool.AppendCertsFromPEM(pemBytes) {
+			return nil, errors.New("otlp certificate holds no PEM certificate")
+		}
+
+		cfg.RootCAs = pool
+	}
+
+	if certFile != "" || keyFile != "" {
+		pair, err := tls.LoadX509KeyPair(certFile, keyFile)
+		if err != nil {
+			return nil, fmt.Errorf("load otlp client certificate: %w", err)
+		}
+
+		cfg.Certificates = []tls.Certificate{pair}
+	}
+
+	return cfg, nil
 }
 
 // otlpHeaders parses the comma-separated key=value form of the

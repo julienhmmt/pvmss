@@ -312,8 +312,10 @@ func registerAuthRoutes(mux *http.ServeMux, cfg RouterConfig, protect protectFun
 	// sharing login's would let browsing lock everyone behind an IP out.
 	authLimiter := newIPRateLimiter(cfg.limitMax(authRateLimitMaxRequests), authRateLimitWindow, hops, cfg.Store)
 	clusterListLimiter := newIPRateLimiter(cfg.limitMax(clusterListRateLimitMaxRequests), clusterListRateLimitWindow, hops, cfg.Store)
-	mux.Handle("POST /api/v1/auth/login", authLimiter.middleware(http.HandlerFunc(cfg.Auth.Login)))
-	mux.Handle("POST /api/v1/auth/admin-login", authLimiter.middleware(http.HandlerFunc(cfg.Auth.AdminLogin)))
+	// The JSON content-type guard sits outermost so refused cross-site posts
+	// do not spend the per-IP login budget.
+	mux.Handle("POST /api/v1/auth/login", requireJSONContentType(authLimiter.middleware(http.HandlerFunc(cfg.Auth.Login))))
+	mux.Handle("POST /api/v1/auth/admin-login", requireJSONContentType(authLimiter.middleware(http.HandlerFunc(cfg.Auth.AdminLogin))))
 	mux.HandleFunc("GET /api/v1/auth/me", cfg.Auth.Me)
 	// SSO handshake (browser navigations): same per-IP budget as login.
 	mux.Handle("GET /api/v1/auth/oidc/start", authLimiter.middleware(http.HandlerFunc(cfg.Auth.OIDCStart)))
@@ -323,9 +325,9 @@ func registerAuthRoutes(mux *http.ServeMux, cfg RouterConfig, protect protectFun
 	if cfg.Setup != nil {
 		mux.Handle("GET /api/v1/setup", clusterListLimiter.middleware(http.HandlerFunc(cfg.Setup.ServeStatus)))
 		// Credential-issuing endpoint: shares the login brute-force budget.
-		mux.Handle("POST /api/v1/setup/admin", authLimiter.middleware(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		mux.Handle("POST /api/v1/setup/admin", requireJSONContentType(authLimiter.middleware(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 			cfg.Setup.serveCreateAdmin(w, r, cfg.Auth, hops)
-		})))
+		}))))
 	}
 
 	mux.Handle("POST /api/v1/auth/logout", protect(http.HandlerFunc(cfg.Auth.Logout), authWriteLimiter))

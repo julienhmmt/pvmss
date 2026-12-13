@@ -158,7 +158,7 @@ Les installations depuis une ISO ne sont pas concernées : l'utilisateur crée s
 | Chaque fonctionnalité, route par route                            | [docs/FEATURES.md](docs/FEATURES.md)           |
 | Stack de développement, tests, contribuer                         | [CONTRIBUTING.md](CONTRIBUTING.md)             |
 
-**PVMSS 1.0.0 (non publiée)** prend en charge une seule réplique. Toute
+**PVMSS 1.0.0** prend en charge une seule réplique. Toute
 rupture de compatibilité de `/api/v1/*` ou des [variables d’environnement](docs/configuration.md)
 exige une nouvelle version majeure. Utilisez une nouvelle base SQLite.
 Consultez le [guide d’installation](docs/upgrade.md) et le [journal des modifications](CHANGELOG.md).

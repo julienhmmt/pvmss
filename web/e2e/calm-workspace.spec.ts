@@ -115,8 +115,8 @@ test.describe('Calm workspace', () => {
 		await page.setViewportSize({ width: 390, height: 800 });
 		await expect(page.getByTestId('sidebar-menu-button')).toBeVisible();
 		// No horizontal page scroll at phone width.
-		const overflow = await page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth);
-		expect(overflow).toBeLessThanOrEqual(0);
+		// Polled: the shell takes a moment to reflow after the resize.
+		await expect.poll(() => page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth)).toBeLessThanOrEqual(0);
 
 		await page.getByTestId('sidebar-menu-button').click();
 		await expect(page.locator('#app-sidebar-drawer').getByRole('link', { name: /My machines/ })).toBeVisible();

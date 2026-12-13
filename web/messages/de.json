@@ -1512,7 +1512,7 @@
 	"admin.accounts.errorLimitReached": "Das Limit für lokale Administratoren ist erreicht. Löschen Sie ein Konto, bevor Sie ein weiteres hinzufügen.",
 	"admin.accounts.errorUsernameTaken": "Dieser Benutzername ist bereits vergeben.",
 	"admin.accounts.errorInvalidUsername": "Verwenden Sie 3 bis 32 Kleinbuchstaben, Ziffern, Punkt, Unterstrich oder Bindestrich, beginnend und endend mit einem Buchstaben oder einer Ziffer.",
-	"admin.accounts.errorUsernameReserved": "Der Benutzername admin ist für den Bootstrap-Administrator reserviert.",
+	"admin.accounts.errorUsernameReserved": "Die Benutzernamen admin und setup sind reserviert.",
 	"admin.accounts.errorUsernameLength": "Der Benutzername muss 3 bis 32 Zeichen lang sein.",
 	"admin.accounts.errorWeakPassword": "Das Passwort erfüllt die Mindestanforderungen nicht.",
 	"admin.accounts.errorPasswordTooShort": "Das Passwort muss mindestens 8 Zeichen lang sein.",

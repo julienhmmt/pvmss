@@ -1,6 +1,40 @@
 # Changelog
 
-## Unreleased changes since the v1.0.0 tag
+## 1.0.0 (2026-12-13)
+
+PVMSS now runs a Go REST API and a SvelteKit portal. The rewrite developed
+under the v0.4 name goes directly from 0.3.0 to 1.0.0.
+
+- Pool users can create multi-disk VMs from approved ISOs or templates,
+  open a console, manage snapshots and request more capacity.
+- Administrators can manage multiple clusters, inspect connection test
+  history, set quotas and review activity.
+- The 1.x compatibility commitment covers `/api/v1/*` and the documented
+  environment variables. Breaking changes require a new major version.
+
+- Once a cluster is registered, creating the first local administrator
+  requires a signed-in Proxmox administrator. Without one, set
+  `ADMIN_PASSWORD_HASH` and restart.
+- Sign-in and first-administrator requests must send
+  `Content-Type: application/json`; anything else gets `415`.
+- The CSRF token is read from the `X-CSRF-Token` header only.
+- Changing or clearing `ADMIN_PASSWORD_HASH` ends bootstrap admin sessions,
+  including those from development builds. `setup` is a reserved account name.
+- Without `ADMIN_PASSWORD_HASH`, the setup owner no longer counts toward
+  `PVMSS_MAX_LOCAL_ADMINS`.
+- The browser trace proxy uses the OTLP collector CA and client certificate.
+  Inbound traces are joined only when telemetry is configured.
+
+### Moving from 0.3.0 or a development build
+
+Install one replica with a fresh SQLite file. There is no database migration
+or legacy settings importer. Keep the old database and configuration for
+rollback. Existing VMs remain in Proxmox. See [installation and recovery](docs/upgrade.md).
+
+Recreate the environment using [the configuration reference](docs/configuration.md).
+Personal API tokens, cloud-init authoring and SSH publishing are gone.
+Proxmox service tokens still connect the portal to each cluster. VM details
+can still display the SSH user from a guest's cloud-init configuration.
 
 ### Portal and VM management
 
@@ -24,26 +58,3 @@
   Shutdown gives background tasks up to five seconds to finish.
 - Removed the development-only `pvmss-checklist` command. The dashboard
   onboarding checklist and the recovery assistant remain available.
-
-## 1.0.0 (unreleased)
-
-PVMSS now runs a Go REST API and a SvelteKit portal. The rewrite developed
-under the v0.4 name goes directly from 0.3.0 to 1.0.0.
-
-- Pool users can create multi-disk VMs from approved ISOs or templates,
-  open a console, manage snapshots and request more capacity.
-- Administrators can manage multiple clusters, inspect connection test
-  history, set quotas and review activity.
-- The 1.x compatibility commitment covers `/api/v1/*` and the documented
-  environment variables. Breaking changes require a new major version.
-
-### Moving from 0.3.0 or a development build
-
-Install one replica with a fresh SQLite file. There is no database migration
-or legacy settings importer. Keep the old database and configuration for
-rollback. Existing VMs remain in Proxmox. See [installation and recovery](docs/upgrade.md).
-
-Recreate the environment using [the configuration reference](docs/configuration.md).
-Personal API tokens, cloud-init authoring and SSH publishing are gone.
-Proxmox service tokens still connect the portal to each cluster. VM details
-can still display the SSH user from a guest's cloud-init configuration.

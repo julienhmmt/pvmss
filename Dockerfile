@@ -1,6 +1,6 @@
 # Build stage - Go. Runs on the build host platform: cross-compiling Go is
 # free, and this keeps multi-arch builds off QEMU/Rosetta emulation.
-FROM --platform=$BUILDPLATFORM golang:1.27.4-alpine AS builder
+FROM --platform=$BUILDPLATFORM golang:1.27.5-alpine AS builder
 
 WORKDIR /app
 

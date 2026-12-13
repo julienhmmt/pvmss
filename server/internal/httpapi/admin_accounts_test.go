@@ -626,3 +626,43 @@ func TestAuth_AdminLogin_LockedAccountSpendsBcryptWork(t *testing.T) {
 		t.Fatalf("locked rejection took %v, want about one bcrypt comparison (%v)", locked, oneCompare)
 	}
 }
+
+// TestAdminAccounts_SetupOwnerOutsideCap: with no ADMIN_PASSWORD_HASH the setup
+// owner stands in for the bootstrap admin, so PVMSS_MAX_LOCAL_ADMINS=1 still
+// leaves room for one delegate, and the list reports that delegate only.
+func TestAdminAccounts_SetupOwnerOutsideCap(t *testing.T) {
+	t.Parallel()
+
+	st := newSetupStore(t)
+	authHandler, _ := newSetupAuth(t, st, "")
+	accounts := httpapi.NewAdminAccounts(authHandler, st, 1, slog.Default())
+	owner := setupAccountCookie(t, authHandler, st, "owner", setupCreatedBy)
+
+	first := createLocalAccount(t, accounts, owner, `{"username":"albert","password":"s3cret-passphrase"}`)
+	if first.Code != http.StatusCreated {
+		t.Fatalf("first delegate status = %d, want 201: %s", first.Code, first.Body.String())
+	}
+
+	second := createLocalAccount(t, accounts, owner, `{"username":"beatrice","password":"s3cret-passphrase"}`)
+	if second.Code != http.StatusConflict || !strings.Contains(second.Body.String(), "account_limit_reached") {
+		t.Fatalf("second delegate = %d %s, want 409 account_limit_reached", second.Code, second.Body.String())
+	}
+
+	listRequest := httptest.NewRequest(http.MethodGet, "/api/v1/admin/accounts", nil)
+	listRequest.AddCookie(owner)
+
+	list := httptest.NewRecorder()
+	accounts.ServeList(list, listRequest)
+
+	var listing struct {
+		Max   int `json:"max"`
+		Count int `json:"count"`
+	}
+	if err := json.Unmarshal(list.Body.Bytes(), &listing); err != nil {
+		t.Fatalf("decode list: %v", err)
+	}
+
+	if list.Code != http.StatusOK || listing.Max != 1 || listing.Count != 1 {
+		t.Fatalf("list = %d %+v, want 200 with max 1 and count 1", list.Code, listing)
+	}
+}

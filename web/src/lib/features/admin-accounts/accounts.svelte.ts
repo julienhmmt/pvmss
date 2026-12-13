@@ -55,12 +55,10 @@ export class AdminAccountsStore {
 	saving = $state.raw(false);
 	saveError = $state.raw<string | null>(null);
 
-	get count(): number {
-		return this.accounts.length;
-	}
+	count = $state.raw(0);
 
 	get atLimit(): boolean {
-		return this.max > 0 && this.accounts.length >= this.max;
+		return this.max > 0 && this.count >= this.max;
 	}
 
 	async load(): Promise<void> {
@@ -131,6 +129,7 @@ export class AdminAccountsStore {
 	private apply(response: AccountsResponse): void {
 		this.accounts = response.accounts;
 		this.max = response.max;
+		this.count = response.count;
 	}
 }
 
