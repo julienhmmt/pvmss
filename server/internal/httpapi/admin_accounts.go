@@ -93,7 +93,7 @@ func (h *AdminAccounts) ServeList(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	result := localAccountsResponse{Accounts: make([]localAccountDTO, 0, len(accounts)), Max: h.maxAccounts, Count: len(accounts)}
+	result := localAccountsResponse{Accounts: make([]localAccountDTO, 0, len(accounts)), Max: h.maxAccounts, Count: h.delegatedCount(accounts)}
 	for _, account := range accounts {
 		result.Accounts = append(result.Accounts, toLocalAccountDTO(account))
 	}
@@ -102,7 +102,8 @@ func (h *AdminAccounts) ServeList(w http.ResponseWriter, r *http.Request) {
 }
 
 // ServeCreate adds a local administrator. The cap excludes the bootstrap
-// admin, so an instance with max=1 still has an owner plus one delegate.
+// admin and, while no ADMIN_PASSWORD_HASH exists, the setup owner that stands
+// in for it, so an instance with max=1 still has an owner plus one delegate.
 func (h *AdminAccounts) ServeCreate(w http.ResponseWriter, r *http.Request) {
 	actor, ok := h.requireOwner(w, r)
 	if !ok {
@@ -126,15 +127,15 @@ func (h *AdminAccounts) ServeCreate(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	count, err := h.store.CountLocalAccounts(r.Context())
+	accounts, err := h.store.LocalAccounts(r.Context())
 	if err != nil {
-		SetErrorMsg(w, "count local accounts failed", err)
+		SetErrorMsg(w, "list local accounts failed", err)
 		writeAdminError(w, http.StatusInternalServerError, "internal_error", msgInternalServerError)
 
 		return
 	}
 
-	if count >= h.maxAccounts {
+	if h.delegatedCount(accounts) >= h.maxAccounts {
 		writeAdminError(w, http.StatusConflict, "account_limit_reached", "local administrator limit reached")
 		return
 	}
@@ -341,6 +342,20 @@ func (h *AdminAccounts) protectedSetupOwner(account store.LocalAccount) bool {
 	return account.CreatedBy == setupAccountCreatedBy && !h.auth.HasBootstrapAdmin()
 }
 
+// delegatedCount counts the accounts PVMSS_MAX_LOCAL_ADMINS bounds. The
+// protected setup owner stands in for the bootstrap admin, so it is left out.
+func (h *AdminAccounts) delegatedCount(accounts []store.LocalAccount) int {
+	count := 0
+
+	for _, account := range accounts {
+		if !h.protectedSetupOwner(account) {
+			count++
+		}
+	}
+
+	return count
+}
+
 type actorIdentity struct {
 	Username string
 }
@@ -416,6 +431,12 @@ func validateLocalUsername(raw string) (string, error) {
 
 	if username == bootstrapUsername {
 		return "", errors.New(`"admin" is reserved for the bootstrap administrator`)
+	}
+
+	// created_by='setup' marks the protected setup owner; a delegate with this
+	// name would inherit that marker.
+	if username == setupAccountCreatedBy {
+		return "", errors.New(`"setup" is reserved for the first-run administrator`)
 	}
 
 	if len(username) < localUsernameMinLength || len(username) > localUsernameMaxLength {

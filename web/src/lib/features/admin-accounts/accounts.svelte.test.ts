@@ -41,8 +41,10 @@ describe('AdminAccountsStore', () => {
 		const store = new AdminAccountsStore();
 		expect(store.atLimit).toBe(false);
 		store.max = 1;
-		store.accounts = [account()];
+		store.count = 1;
 		expect(store.atLimit).toBe(true);
+		store.count = 0;
+		expect(store.atLimit).toBe(false);
 	});
 
 	it('creates an account then reloads the list', async () => {

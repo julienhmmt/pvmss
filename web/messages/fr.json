@@ -1512,7 +1512,7 @@
 	"admin.accounts.errorLimitReached": "La limite d'administrateurs locaux est atteinte. Supprimez un compte avant d'en ajouter un autre.",
 	"admin.accounts.errorUsernameTaken": "Ce nom d'utilisateur est déjà utilisé.",
 	"admin.accounts.errorInvalidUsername": "Utilisez 3 à 32 lettres minuscules, chiffres, points, tirets bas ou tirets, en commençant et en terminant par une lettre ou un chiffre.",
-	"admin.accounts.errorUsernameReserved": "Le nom d'utilisateur admin est réservé à l'administrateur bootstrap.",
+	"admin.accounts.errorUsernameReserved": "Les noms d'utilisateur admin et setup sont réservés.",
 	"admin.accounts.errorUsernameLength": "Le nom d'utilisateur doit contenir 3 à 32 caractères.",
 	"admin.accounts.errorWeakPassword": "Le mot de passe ne respecte pas les exigences minimales.",
 	"admin.accounts.errorPasswordTooShort": "Le mot de passe doit contenir au moins 8 caractères.",

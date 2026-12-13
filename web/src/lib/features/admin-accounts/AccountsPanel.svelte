@@ -42,7 +42,7 @@
 	const normalizedUsername = $derived(createUsername.trim().toLowerCase());
 
 	const createUsernameError = $derived.by(() => {
-		if (normalizedUsername === 'admin') return m['admin.accounts.errorUsernameReserved']();
+		if (normalizedUsername === 'admin' || normalizedUsername === 'setup') return m['admin.accounts.errorUsernameReserved']();
 		if (normalizedUsername.length < USERNAME_MIN_LENGTH || normalizedUsername.length > USERNAME_MAX_LENGTH) {
 			return m['admin.accounts.errorUsernameLength']();
 		}
