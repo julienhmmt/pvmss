@@ -1,3 +1,4 @@
+import { untrack } from 'svelte';
 import type { Attachment } from 'svelte/attachments';
 
 /**
@@ -13,7 +14,8 @@ export function reveal(onShow?: () => void): Attachment<HTMLElement> {
 			(globalThis.matchMedia?.('(prefers-reduced-motion: reduce)').matches ?? false) ||
 			document.documentElement.hasAttribute('data-motion-off');
 		if (typeof IntersectionObserver === 'undefined' || reduced) {
-			onShow?.();
+			// Called inside the attachment's effect: untracked, so a callback that reads and writes state cannot loop.
+			untrack(() => onShow?.());
 			return;
 		}
 		node.dataset.reveal = 'pending';
