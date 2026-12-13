@@ -15,7 +15,8 @@ const KNOWN_ERROR_CODES: Partial<Record<string, () => string>> = {
 	invalid_credentials: m['setup.error.invalidCredentials'],
 	invalid_cluster_name: m['setup.error.invalidClusterName'],
 	duplicate_cluster: m['setup.error.duplicateCluster'],
-	invalid_tls: m['setup.error.invalidTls']
+	invalid_tls: m['setup.error.invalidTls'],
+	admin_required: m['setup.error.adminRequired']
 };
 
 /** Maps a failed setup call to translated copy; falls back to generic. */
@@ -82,9 +83,12 @@ export function suggestClusterName(displayName: string): string {
 
 /** The wizard's current step, derived from the server-reported status and the
  * local session. 'admin' creates the first account, 'signin' authenticates an
- * existing one, 'cluster' registers the first cluster. */
-export function setupStep(status: SetupStatus, signedIn: boolean): 'admin' | 'signin' | 'cluster' | 'done' {
+ * existing one, 'login' leaves for the Proxmox sign-in page, 'cluster' registers the first cluster. */
+export function setupStep(status: SetupStatus, signedIn: boolean): 'admin' | 'signin' | 'login' | 'cluster' | 'done' {
 	if (!status.needsAdmin && !status.needsCluster) return 'done';
+	// With a cluster registered, only a signed-in Proxmox administrator may
+	// create the first local account.
+	if (!signedIn && status.needsAdmin && !status.needsCluster) return 'login';
 	if (!signedIn) return status.needsAdmin ? 'admin' : 'signin';
 	if (status.needsCluster) return 'cluster';
 	return 'admin';

@@ -511,6 +511,7 @@
 	"setup.error.invalidClusterName": "Invalid identifier: lowercase letters, digits and dashes only.",
 	"setup.error.duplicateCluster": "A cluster with that name already exists.",
 	"setup.error.invalidTls": "Check the TLS settings.",
+	"setup.error.adminRequired": "A Proxmox administrator must be signed in to create the first local administrator.",
 	"setup.error.generic": "Something went wrong. Please try again.",
 	"vms.console.clipboardPreview": "Clipboard: {preview}",
 	"vms.console.copyFromVm": "Copy from VM",

@@ -511,6 +511,7 @@
 	"setup.error.invalidClusterName": "Identifiant invalide : minuscules, chiffres et tirets uniquement.",
 	"setup.error.duplicateCluster": "Un cluster porte déjà ce nom.",
 	"setup.error.invalidTls": "Vérifiez les paramètres TLS.",
+	"setup.error.adminRequired": "Un administrateur Proxmox doit être connecté pour créer le premier administrateur local.",
 	"setup.error.generic": "Une erreur est survenue. Veuillez réessayer.",
 	"vms.console.clipboardPreview": "Presse-papiers : {preview}",
 	"vms.console.copyFromVm": "Copier depuis la VM",

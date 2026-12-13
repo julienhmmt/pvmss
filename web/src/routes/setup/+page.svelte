@@ -1,4 +1,6 @@
 <script lang="ts">
+	import { goto } from '$app/navigation';
+	import { loginHref } from '#lib/features/auth/public-routes.js';
 	import Alert from '#lib/shared/ui/Alert.svelte';
 	import BrandPanel from '#lib/shared/ui/BrandPanel.svelte';
 	import Button from '#lib/shared/ui/Button.svelte';
@@ -31,6 +33,13 @@
 	const step = $derived(
 		setup.status === null ? 'loading' : setupStep(setup.status, session.principal !== null)
 	);
+	$effect(() => {
+		if (step === 'login' && !session.loading) void goto(loginHref('/setup'), { replaceState: true });
+	});
+
+	// A signed-in non-admin cannot create the first account: show why instead of the form.
+	const adminRequired = $derived(step === 'admin' && session.principal !== null && !session.isAdmin);
+
 	const stepLabel = $derived(
 		step === 'admin'
 			? m['setup.step.admin']()
@@ -156,7 +165,7 @@
 	<div class="flex flex-col justify-center px-6 py-10 sm:px-12 sm:py-14 lg:px-16 xl:px-24">
 	<div class="mx-auto w-full max-w-md">
 		<Card pad="lg" class="flex flex-col gap-4">
-			{#if step === 'loading' || step === 'done'}
+			{#if step === 'loading' || step === 'done' || step === 'login'}
 				<div>
 					<h1 class="text-2xl font-semibold tracking-tight">{m['setup.heading']()}</h1>
 					<p class="mt-2 text-sm text-muted-foreground">{m['common.loading']()}</p>
@@ -178,7 +187,9 @@
 					</p>
 				</div>
 
-				{#if step === 'admin'}
+				{#if adminRequired}
+					<Alert tone="warning" role="status">{m['setup.error.adminRequired']()}</Alert>
+				{:else if step === 'admin'}
 					<form class="grid gap-4" onsubmit={(event) => { event.preventDefault(); void submitAdmin(); }}>
 						<FormField label={m['setup.admin.username']()} hint={m['setup.admin.usernameHint']()} required>
 							{#snippet children({ id, describedBy })}

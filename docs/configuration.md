@@ -74,7 +74,10 @@ cluster. `ADMIN_PASSWORD_HASH` seeds the immutable bootstrap owner (`admin`,
 provider `bootstrap`); DB-backed accounts (`local_accounts`, capped by
 `PVMSS_MAX_LOCAL_ADMINS`) are created and managed by that owner under Admin >
 Settings > Accounts. When no `ADMIN_PASSWORD_HASH` exists, the account created
-through `/setup` (`created_by = 'setup'`) is the owner instead. Local
+through `/setup` (`created_by = 'setup'`) is the owner instead. `/setup` creates
+it anonymously only while no cluster is registered. With a cluster (including
+one seeded from `PROXMOX_*`), sign in as a Proxmox administrator first, or set
+`ADMIN_PASSWORD_HASH` and restart. Local
 administrators get the full admin surface but every account route answers
 `owner_only` to them. Local passwords are 8+ characters and at most 72
 bytes (bcrypt); five consecutive failures lock an account for 15 minutes.

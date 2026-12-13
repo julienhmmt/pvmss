@@ -90,16 +90,52 @@ func (handler *Setup) needsAdmin(r *http.Request) (bool, error) {
 	return count == 0, nil
 }
 
-// ServeCreateAdmin handles POST /api/v1/setup/admin: one-shot creation of
-// the first local administrator on an instance that has none. The endpoint
-// is unauthenticated - it exists precisely because nobody can sign in yet -
-// and closes itself as soon as any administrator exists (the needsAdmin
-// check, re-evaluated on every call).
-func (handler *Setup) ServeCreateAdmin(w http.ResponseWriter, r *http.Request) {
-	handler.serveCreateAdmin(w, r, 0)
+// isAdminWrite reports whether r carries an administrator session and its
+// CSRF token. A nil sessions fails closed.
+func isAdminWrite(sessions *Auth, r *http.Request) bool {
+	if sessions == nil {
+		return false
+	}
+
+	identity, err := sessions.Principal(r)
+	if err != nil || !identity.IsAdmin {
+		return false
+	}
+
+	token, err := sessions.CSRFToken(r)
+
+	return err == nil && constantTimeEqual(token, r.Header.Get(csrfTokenHeader))
 }
 
-func (handler *Setup) serveCreateAdmin(w http.ResponseWriter, r *http.Request, hops int) {
+// mayCreateAdmin limits anonymous creation to an instance with no cluster:
+// once one exists, its administrators can sign in and must do so first. It
+// writes the refusal itself.
+func (handler *Setup) mayCreateAdmin(w http.ResponseWriter, r *http.Request, sessions *Auth) bool {
+	clusters, err := handler.store.ListClusterSummaries(r.Context())
+	if err != nil {
+		SetErrorMsg(w, "read setup status failed", err)
+		writeAdminError(w, http.StatusInternalServerError, codeInternalError, msgInternalServerError)
+
+		return false
+	}
+
+	if len(clusters) > 0 && !isAdminWrite(sessions, r) {
+		writeAdminError(w, http.StatusForbidden, "admin_required", "sign in as an administrator first")
+		return false
+	}
+
+	return true
+}
+
+// ServeCreateAdmin handles POST /api/v1/setup/admin: one-shot creation of
+// the first local administrator on an instance that has none. It is anonymous
+// only while no cluster exists, when nobody can sign in yet, and closes itself
+// as soon as any local or bootstrap administrator exists.
+func (handler *Setup) ServeCreateAdmin(w http.ResponseWriter, r *http.Request) {
+	handler.serveCreateAdmin(w, r, nil, 0)
+}
+
+func (handler *Setup) serveCreateAdmin(w http.ResponseWriter, r *http.Request, sessions *Auth, hops int) {
 	if r.Method != http.MethodPost {
 		writeAdminError(w, http.StatusMethodNotAllowed, "method_not_allowed", msgMethodNotAllowed)
 		return
@@ -118,6 +154,10 @@ func (handler *Setup) serveCreateAdmin(w http.ResponseWriter, r *http.Request, h
 
 	if !needsAdmin {
 		writeAdminError(w, http.StatusForbidden, "setup_complete", "an administrator already exists")
+		return
+	}
+
+	if !handler.mayCreateAdmin(w, r, sessions) {
 		return
 	}
 

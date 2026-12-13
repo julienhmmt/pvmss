@@ -75,6 +75,9 @@ describe('setupStep', () => {
 	it('keeps asking for an admin while the cluster is already set', () => {
 		expect(setupStep({ ...fresh, needsCluster: false }, true)).toBe('admin');
 	});
+	it('sends an anonymous visitor to sign in once a cluster exists', () => {
+		expect(setupStep({ ...fresh, needsCluster: false }, false)).toBe('login');
+	});
 	it('is done when nothing is needed', () => {
 		expect(setupStep(configured, true)).toBe('done');
 		expect(setupStep(configured, false)).toBe('done');
@@ -85,6 +88,10 @@ describe('translateSetupError', () => {
 	it('maps a known server code to its translated copy', () => {
 		const err = new ApiRequestError(400, 'invalid_username', 'username is invalid');
 		expect(translateSetupError(err)).toBe(m['setup.error.invalidUsername']());
+	});
+	it('maps admin_required to the administrator message', () => {
+		const err = new ApiRequestError(403, 'admin_required', 'sign in as an administrator first');
+		expect(translateSetupError(err)).toBe(m['setup.error.adminRequired']());
 	});
 	it('falls back to generic for unknown codes', () => {
 		const err = new ApiRequestError(500, 'something_new', 'raw');

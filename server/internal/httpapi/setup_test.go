@@ -488,3 +488,78 @@ func TestSetupCreateAdmin_AuditsForwardedClient(t *testing.T) {
 
 	requireAuditClientIP(t, st, "setup.admin.create")
 }
+
+// Once a cluster exists somebody can sign in, so creating the first local
+// administrator needs an administrator session and its CSRF token (F101).
+func TestSetupCreateAdmin_ClusterPresentRequiresAdminSession(t *testing.T) {
+	t.Parallel()
+	st := newSetupStore(t)
+
+	if err := st.CreateCluster(t.Context(), store.ClusterRow{Name: "seeded", URL: "https://seeded.test:8006", TokenID: "f101@pve!t", TokenSecret: "s"}); err != nil {
+		t.Fatalf("CreateCluster: %v", err)
+	}
+
+	sessions, err := auth.NewSessionManager(st, setupTestSecret, false)
+	if err != nil {
+		t.Fatalf("NewSessionManager: %v", err)
+	}
+
+	authHandler, _ := newSetupAuth(t, st, "")
+	router := httpapi.NewRouter(httpapi.RouterConfig{
+		Health: http.NotFoundHandler(), Store: st, Log: slog.Default(), Auth: authHandler,
+		Setup: httpapi.NewSetup(st, false, slog.Default()),
+	})
+
+	signIn := func(isAdmin bool) []*http.Cookie {
+		recorder := httptest.NewRecorder()
+
+		identity := auth.Identity{Username: "u@pve", IsAdmin: isAdmin, Cluster: "seeded", Provider: auth.ProviderPVE}
+		if err := sessions.SetCookie(t.Context(), recorder, identity); err != nil {
+			t.Fatalf("SetCookie: %v", err)
+		}
+
+		return recorder.Result().Cookies()
+	}
+	create := func(cookies []*http.Cookie, csrfToken string) int {
+		request := httptest.NewRequestWithContext(t.Context(), http.MethodPost, "/api/v1/setup/admin", strings.NewReader(`{"username":"owner","password":"correct horse battery"}`))
+		for _, cookie := range cookies {
+			request.AddCookie(cookie)
+		}
+
+		if csrfToken != "" {
+			request.Header.Set("X-CSRF-Token", csrfToken)
+		}
+
+		response := httptest.NewRecorder()
+		router.ServeHTTP(response, request)
+
+		return response.Code
+	}
+	csrfOf := func(cookies []*http.Cookie) string {
+		for _, cookie := range cookies {
+			if cookie.Name == auth.CSRFCookieName {
+				return cookie.Value
+			}
+		}
+
+		return ""
+	}
+
+	admin := signIn(true)
+	nonAdmin := signIn(false)
+
+	for name, got := range map[string]int{
+		"anonymous":          create(nil, ""),
+		"non-admin":          create(nonAdmin, csrfOf(nonAdmin)),
+		"admin without csrf": create(admin, ""),
+		"admin wrong csrf":   create(admin, "not-the-csrf-token"),
+	} {
+		if got != http.StatusForbidden {
+			t.Errorf("%s: status = %d, want 403", name, got)
+		}
+	}
+
+	if got := create(admin, csrfOf(admin)); got != http.StatusCreated {
+		t.Fatalf("admin with csrf: status = %d, want 201", got)
+	}
+}

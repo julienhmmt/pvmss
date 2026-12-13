@@ -511,6 +511,7 @@
 	"setup.error.invalidClusterName": "Ungültige Kennung: nur Kleinbuchstaben, Ziffern und Bindestriche.",
 	"setup.error.duplicateCluster": "Ein Cluster mit diesem Namen existiert bereits.",
 	"setup.error.invalidTls": "Prüfen Sie die TLS-Einstellungen.",
+	"setup.error.adminRequired": "Ein Proxmox-Administrator muss angemeldet sein, um den ersten lokalen Administrator anzulegen.",
 	"setup.error.generic": "Etwas ist schiefgelaufen. Bitte versuchen Sie es erneut.",
 	"vms.console.clipboardPreview": "Zwischenablage: {preview}",
 	"vms.console.copyFromVm": "Aus der VM kopieren",
