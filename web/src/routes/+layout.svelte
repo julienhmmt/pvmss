@@ -245,9 +245,10 @@
 		>
 			{m['chrome.skipToContent']()}
 		</a>
-		<div class="flex min-h-screen">
+		<AppHeader />
+		<div class="flex min-h-[calc(100dvh-3.5rem)]">
 			{#if desktop.current}
-				<div class="sticky top-0 flex h-dvh">
+				<div class="sticky top-14 flex h-[calc(100dvh-3.5rem)]">
 					<Sidebar />
 				</div>
 			{:else}
@@ -264,7 +265,6 @@
 
 			<div class="flex min-w-0 flex-1 flex-col">
 				<StatusBanner />
-				<AppHeader />
 				<main id="main-content" class="flex-1 px-5 pb-5 pt-7 min-[700px]:px-11 min-[700px]:pt-11">
 					<div class="mx-auto max-w-collection">
 						{#if allowed}

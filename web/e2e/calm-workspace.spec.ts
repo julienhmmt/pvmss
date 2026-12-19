@@ -34,7 +34,8 @@ test.describe('Calm workspace', () => {
 		// Create is a state of My machines, not an item of its own.
 		await expect(nav.getByRole('link', { name: /My machines/ })).toHaveAttribute('aria-current', 'page');
 
-		await page.getByTestId('sidebar-account-link').first().click();
+		await page.getByTestId('user-menu-button').click();
+		await page.getByTestId('user-menu-profile').click();
 		await expect(page).toHaveURL(/\/profile$/);
 		await expect(page.getByTestId('account-name')).toHaveText('alice');
 	});

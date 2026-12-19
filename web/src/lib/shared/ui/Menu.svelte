@@ -42,6 +42,7 @@
 	let open = $state(false);
 	let left = $state(0);
 	let top = $state(0);
+	let anchorTop = 0;
 
 	function enabledItems(): HTMLElement[] {
 		return [...(menuEl?.querySelectorAll<HTMLElement>('[role="menuitem"]:not([disabled])') ?? [])];
@@ -53,6 +54,7 @@
 		await tick();
 		if (!triggerEl || !menuEl) return;
 		const rect = triggerEl.getBoundingClientRect();
+		anchorTop = rect.top;
 		const { offsetWidth: width, offsetHeight: height } = menuEl;
 		const below = rect.bottom + TRIGGER_GAP;
 		const fitsBelow = below + height <= window.innerHeight - VIEWPORT_MARGIN;
@@ -105,6 +107,12 @@
 		enabled[target]?.focus();
 	}
 
+	// A scroll event is delivered a frame late: one from before the menu opened
+	// must not close it, so only a trigger that has since moved does.
+	function dismissIfMoved(): void {
+		if (triggerEl?.getBoundingClientRect().top !== anchorTop) close(false);
+	}
+
 	// Mounted on <body>: an ancestor with a filter or backdrop-filter (the
 	// blurred header) would otherwise become the fixed popup's containing block.
 	function portal(node: HTMLElement): () => void {
@@ -112,11 +120,11 @@
 		const dismiss = () => close(false);
 		window.addEventListener('pointerdown', handleOutsidePointer);
 		window.addEventListener('resize', dismiss);
-		window.addEventListener('scroll', dismiss, true);
+		window.addEventListener('scroll', dismissIfMoved, true);
 		return () => {
 			window.removeEventListener('pointerdown', handleOutsidePointer);
 			window.removeEventListener('resize', dismiss);
-			window.removeEventListener('scroll', dismiss, true);
+			window.removeEventListener('scroll', dismissIfMoved, true);
 			node.remove();
 		};
 	}

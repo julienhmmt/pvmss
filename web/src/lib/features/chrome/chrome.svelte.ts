@@ -44,7 +44,7 @@ export class ChromeState {
 		}
 	}
 
-	/** Pool users' notifications, owned by AppHeader (mounted on every viewport), shown by the sidebar too. */
+	/** Pool users' notifications, owned by AppHeader (mounted on every viewport). */
 	notifications = $state.raw<NotificationsState | null>(null);
 }
 

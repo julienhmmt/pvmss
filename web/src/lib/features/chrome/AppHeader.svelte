@@ -1,9 +1,8 @@
 <script lang="ts">
 	/**
-	 * AppHeader - the mobile top bar, plus shell effects:
-	 *  - below 900px, the bar that opens the sidebar drawer (menu + brand);
-	 *  - from 900px, nothing: search and the bell live in the sidebar.
-	 * The task-tray toast mirroring effect lives here because AppHeader is
+	 * AppHeader - the top bar on every viewport: brand, search, notifications
+ * and the user menu; below 900px it also opens the sidebar drawer.
+ * The task-tray toast mirroring effect lives here because AppHeader is
 	 * mounted on every viewport.
 	 */
 	import { untrack } from 'svelte';
@@ -19,6 +18,7 @@
 	import { getSessionContext } from '#lib/features/auth/session.svelte.js';
 	import { fetchMyQuotaRequest } from '#lib/features/quota-requests/quota-requests.js';
 	import { NotificationsState, quotaNotification } from '#lib/features/notifications/notifications.svelte.js';
+	import UserMenu from './UserMenu.svelte';
 	import NotificationBell from '#lib/features/notifications/NotificationBell.svelte';
 
 	const tray = getTaskTrayContext();
@@ -27,6 +27,8 @@
 	const session = getSessionContext();
 
 	// Pool users only: admins see pending work through the sidebar chips.
+	// The palette shortcut as the user's keyboard writes it.
+	const paletteKeys = typeof navigator !== 'undefined' && /Mac|iPhone|iPad/.test(navigator.userAgent) ? '⌘K' : 'Ctrl K';
 	const notificationUser = $derived(session.isAdmin ? null : session.principal?.username ?? null);
 	const notifications = $derived(notificationUser === null ? null : new NotificationsState(notificationUser));
 	async function checkQuotaDecision(): Promise<void> {
@@ -62,12 +64,12 @@
 </script>
 
 <header
-	class="sticky top-0 z-30 flex h-14 items-center gap-2 border-b border-border bg-background px-5 min-[900px]:hidden"
+	class="sticky top-0 z-30 flex h-14 items-center gap-2 border-b border-border bg-background px-3 min-[900px]:px-5"
 	aria-label={m['chrome.header.ariaLabel']()}
 >
 	<button
 		type="button"
-		class="inline-flex h-9 w-9 pointer-coarse:h-11 pointer-coarse:w-11 items-center justify-center rounded-control text-muted-foreground transition-colors hover:bg-accent hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+		class="inline-flex min-[900px]:hidden h-9 w-9 pointer-coarse:h-11 pointer-coarse:w-11 items-center justify-center rounded-control text-muted-foreground transition-colors hover:bg-accent hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
 		aria-label={m['chrome.sidebar.drawerOpen']()}
 		aria-expanded={chrome.sidebarOpen}
 		aria-controls="app-sidebar-drawer"
@@ -87,17 +89,20 @@
 	</a>
 
 	<div class="flex-1"></div>
+	<button
+		type="button"
+		class="inline-flex h-9 w-9 pointer-coarse:h-11 pointer-coarse:w-11 items-center justify-center gap-2 rounded-control text-muted-foreground transition-colors hover:bg-accent hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring min-[900px]:w-64 min-[900px]:justify-start min-[900px]:border min-[900px]:border-border min-[900px]:px-2.5 min-[900px]:text-sm"
+		aria-label={m['palette.open']()}
+		onclick={() => chrome.openPalette()}
+		data-testid="palette-open"
+	>
+		<SearchIcon class="h-4 w-4 shrink-0" />
+		<span class="hidden min-w-0 flex-1 truncate text-left min-[900px]:block">{m['chrome.sidebar.navSearch']()}</span>
+		<kbd class="hidden rounded border border-border bg-muted px-1.5 font-mono text-2xs min-[900px]:block">{paletteKeys}</kbd>
+	</button>
 	{#if notifications}
 		<NotificationBell state={notifications} />
 	{/if}
-	<button
-		type="button"
-		class="inline-flex h-9 w-9 pointer-coarse:h-11 pointer-coarse:w-11 items-center justify-center rounded-control text-muted-foreground transition-colors hover:bg-accent hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
-		aria-label={m['palette.open']()}
-		onclick={() => chrome.openPalette()}
-		data-testid="palette-open-mobile"
-	>
-		<SearchIcon />
-	</button>
+	<UserMenu />
 </header>
 
