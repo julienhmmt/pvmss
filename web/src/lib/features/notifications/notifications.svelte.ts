@@ -15,6 +15,19 @@ export interface AppNotification {
 const MAX_ITEMS = 20;
 const SEEN_KEY_PREFIX = 'pvmss-notifications-seen-v1:';
 
+/** What the admin decided, with their comment when they left one. */
+export function quotaDecisionMessage(request: QuotaRequest): string {
+	let outcome: string = m['vms.create.quotaRequest.denied']();
+	if (request.status === 'approved') {
+		outcome = request.grantedQuota === -1
+			? m['vms.create.quotaRequest.approvedUnlimited']()
+			: m['vms.create.quotaRequest.approved']({ quota: request.grantedQuota });
+	}
+	return request.adminComment
+		? `${outcome} ${m['vms.create.quotaRequest.comment']({ comment: request.adminComment })}`
+		: outcome;
+}
+
 /** A decided quota request as a notification; null while pending. */
 export function quotaNotification(
 	request: QuotaRequest | null
@@ -24,9 +37,7 @@ export function quotaNotification(
 	return {
 		id: `quota-${request.id}-${request.status}`,
 		kind: approved ? 'success' : 'info',
-		message: approved
-			? m['vms.create.quotaRequest.approved']({ quota: request.requestedQuota })
-			: m['vms.create.quotaRequest.denied'](),
+		message: quotaDecisionMessage(request),
 		at: request.decidedAt || request.createdAt
 	};
 }

@@ -13,6 +13,7 @@
 	import Textarea from '#lib/shared/ui/Textarea.svelte';
 	import { ApiRequestError } from '#lib/shared/api/client.js';
 	import { m } from '#lib/paraglide/messages.js';
+	import { quotaDecisionMessage } from '#lib/features/notifications/notifications.svelte.js';
 	import { fetchMyQuotaRequest, submitQuotaRequest, type QuotaRequest } from './quota-requests';
 
 	interface Props {
@@ -86,10 +87,10 @@
 		{:else}
 			{#if request?.status === 'approved'}
 				<p class="text-sm text-muted-foreground" data-testid="quota-request-approved">
-					{m['vms.create.quotaRequest.approved']({ quota: request.requestedQuota })}
+					{quotaDecisionMessage(request)}
 				</p>
 			{:else if request?.status === 'denied'}
-				<p class="text-sm text-muted-foreground" data-testid="quota-request-denied">{m['vms.create.quotaRequest.denied']()}</p>
+				<p class="text-sm text-muted-foreground" data-testid="quota-request-denied">{quotaDecisionMessage(request)}</p>
 			{/if}
 			<Button onclick={() => (open = true)}>{m['vms.create.quotaRequest.button']()}</Button>
 		{/if}

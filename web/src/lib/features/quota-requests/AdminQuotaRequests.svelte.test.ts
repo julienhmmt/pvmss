@@ -57,7 +57,7 @@ describe('AdminQuotaRequests decisions', () => {
 
 		confirmButton()?.click();
 		await vi.waitFor(() => expect(denyQuotaRequest).toHaveBeenCalledTimes(1));
-		expect(denyQuotaRequest).toHaveBeenCalledWith(7);
+		expect(denyQuotaRequest).toHaveBeenCalledWith(7, undefined);
 	});
 
 	it('approves the requested number without a dialog when nothing was edited', async () => {
@@ -68,7 +68,7 @@ describe('AdminQuotaRequests decisions', () => {
 		await tick();
 
 		expect(confirmButton()).toBeNull();
-		expect(approveQuotaRequest).toHaveBeenCalledWith(7, undefined);
+		expect(approveQuotaRequest).toHaveBeenCalledWith(7, undefined, undefined);
 	});
 
 	it('asks before approving a changed allowance and approves the typed number on confirm', async () => {
@@ -87,6 +87,22 @@ describe('AdminQuotaRequests decisions', () => {
 		expect(confirmButton()).not.toBeNull();
 
 		confirmButton()?.click();
-		await vi.waitFor(() => expect(approveQuotaRequest).toHaveBeenCalledWith(7, 8));
+		await vi.waitFor(() => expect(approveQuotaRequest).toHaveBeenCalledWith(7, 8, undefined));
+	});
+
+	it('sends the comment typed for the user with the decision', async () => {
+		vi.mocked(denyQuotaRequest).mockResolvedValue(undefined as never);
+		await render();
+
+		const input = document.querySelector<HTMLInputElement>('input[type="text"]');
+		if (!input) throw new Error('comment input missing');
+		input.value = ' no ';
+		input.dispatchEvent(new Event('input'));
+		await tick();
+
+		rowButton('Deny')?.click();
+		await tick();
+		confirmButton()?.click();
+		await vi.waitFor(() => expect(denyQuotaRequest).toHaveBeenCalledWith(7, 'no'));
 	});
 });

@@ -175,7 +175,7 @@ attempts to delete that user. PVMSS refuses to delete unmanaged pools.
 - **Quota** - the default max VMs per pool. A **pool override** gives one pool its own allowance without touching the cluster cap: set or remove it on the pool's details page (`/admin/pools/<name>`), and review every override listed on this page.
 - **VMID range** - optional first and last VM id for new VMs on this cluster (both 0 = Proxmox's next free id). The lowest free id in the range is used, skipping ids in use on the cluster.
 
-Users who reach their quota can file an **increase request** from the create page. Pending requests lead the dashboard alerts and the sidebar count, and are decided on `/admin/quota-requests`: approving one writes an override for the requester's pool (optionally with a different number than asked), denying leaves the allowance unchanged. Removing a managed pool removes its override.
+Users who reach their quota can file an **increase request** from the create page. Pending requests lead the dashboard alerts and the sidebar count, and are decided on `/admin/quota-requests`: approving one writes an override for the requester's pool (optionally with a different number than asked, always above the current one), denying leaves the allowance unchanged. You can add a comment to either decision; the user sees it. Removing a managed pool removes its override.
 
 `/admin/policy/nodes` caps how much of a single node PVMSS may allocate in total (VMs, vCPUs, RAM, disk) and shows the current usage against the physical capacity. Everything is enforced server-side before any Proxmox call, so requests above a limit are rejected early with a clear message.
 

@@ -1,5 +1,8 @@
 # Installing PVMSS 1.0.0 alongside an earlier installation
 
+Between 1.x releases PVMSS upgrades its own database in place at startup. Back
+up the SQLite file before updating the image.
+
 1. Stop the old instance. Back up the SQLite file first, including any
    remaining WAL and SHM files. Save the previous image reference, settings
    and secrets separately for rollback.

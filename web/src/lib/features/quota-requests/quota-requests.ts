@@ -13,6 +13,8 @@ export interface QuotaRequest {
 	decidedBy: string;
 	decidedAt: string;
 	createdAt: string;
+	grantedQuota: number;
+	adminComment: string;
 }
 
 /** The requester's most recent request on their own pool, or null. */
@@ -33,11 +35,11 @@ export async function fetchAdminQuotaRequests(status: 'pending' | 'approved' | '
 }
 
 /** Approves a request as a per-pool override for the requester's pool only. quota overrides the requested number when given. */
-export function approveQuotaRequest(id: number, quota?: number): Promise<QuotaRequest> {
-	return post<QuotaRequest>(`/api/v1/admin/quota-requests/${id}/approve`, quota === undefined ? {} : { quota });
+export function approveQuotaRequest(id: number, quota?: number, comment?: string): Promise<QuotaRequest> {
+	return post<QuotaRequest>(`/api/v1/admin/quota-requests/${id}/approve`, { quota, comment });
 }
 
 /** Denies a request; no override is created and other pools are unchanged. */
-export function denyQuotaRequest(id: number): Promise<QuotaRequest> {
-	return post<QuotaRequest>(`/api/v1/admin/quota-requests/${id}/deny`);
+export function denyQuotaRequest(id: number, comment?: string): Promise<QuotaRequest> {
+	return post<QuotaRequest>(`/api/v1/admin/quota-requests/${id}/deny`, { comment });
 }

@@ -255,7 +255,7 @@ func TestQuotaRequest_ApproveAfterDenyLeavesPolicyUnchanged(t *testing.T) {
 	}
 }
 
-func TestQuotaRequest_ApproveAtCurrentQuotaMarksDecided(t *testing.T) {
+func TestQuotaRequest_ApproveWithoutIncreaseIsRefused(t *testing.T) {
 	t.Parallel()
 
 	fixture := newQuotaFixture(t)
@@ -264,9 +264,43 @@ func TestQuotaRequest_ApproveAtCurrentQuotaMarksDecided(t *testing.T) {
 
 	path := pendingAdminPath(t, fixture, user)
 
-	recorder, approved := fixture.do(t, http.MethodPost, path+"/approve", `{"quota":2}`, admin)
-	if recorder.Code != http.StatusOK || approved["status"] != "approved" {
-		t.Fatalf("no-change approve = %d %v, want 200 approved", recorder.Code, approved)
+	for _, quota := range []string{"2", "1", "0"} {
+		recorder, body := fixture.do(t, http.MethodPost, path+"/approve", `{"quota":`+quota+`}`, admin)
+		if recorder.Code != http.StatusBadRequest || body["code"] != "quota_not_increased" {
+			t.Fatalf("approve %s = %d %v, want 400 quota_not_increased", quota, recorder.Code, body)
+		}
+	}
+
+	_, mine := fixture.do(t, http.MethodGet, "/api/v1/quota-requests/mine", "", user)
+	if latest, ok := mine["request"].(map[string]any); !ok || latest["status"] != "pending" {
+		t.Fatalf("request after refused approvals = %v, want still pending", mine)
+	}
+}
+
+func TestQuotaRequest_DecisionCarriesGrantAndComment(t *testing.T) {
+	t.Parallel()
+
+	fixture := newQuotaFixture(t)
+	user := aliceCookie(t, fixture.auth)
+	admin := adminCookie(t, fixture.auth)
+
+	path := pendingAdminPath(t, fixture, user)
+
+	recorder, approved := fixture.do(t, http.MethodPost, path+"/approve", `{"quota":3,"comment":" one more only "}`, admin)
+	if recorder.Code != http.StatusOK || approved["grantedQuota"] != float64(3) || approved["adminComment"] != "one more only" {
+		t.Fatalf("approve = %d %v", recorder.Code, approved)
+	}
+
+	path = pendingAdminPath(t, fixture, user)
+
+	recorder, body := fixture.do(t, http.MethodPost, path+"/deny", `{"comment":"`+strings.Repeat("x", 501)+`"}`, admin)
+	if recorder.Code != http.StatusBadRequest {
+		t.Fatalf("long comment = %d %v, want 400", recorder.Code, body)
+	}
+
+	recorder, denied := fixture.do(t, http.MethodPost, path+"/deny", `{"comment":"no"}`, admin)
+	if recorder.Code != http.StatusOK || denied["adminComment"] != "no" || denied["grantedQuota"] != float64(0) {
+		t.Fatalf("deny = %d %v", recorder.Code, denied)
 	}
 }
 

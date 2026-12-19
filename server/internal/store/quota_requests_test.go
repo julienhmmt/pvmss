@@ -52,11 +52,11 @@ func TestQuotaRequest_DecideOnlyOnce(t *testing.T) {
 		t.Fatalf("PendingQuotaRequest: %v", err)
 	}
 
-	if err := st.DecideQuotaRequest(ctx, pending.ID, store.QuotaRequestApproved, adminDocID); err != nil {
+	if err := st.DecideQuotaRequest(ctx, pending.ID, store.QuotaRequestApproved, adminDocID, ""); err != nil {
 		t.Fatalf("DecideQuotaRequest: %v", err)
 	}
 
-	if err := st.DecideQuotaRequest(ctx, pending.ID, store.QuotaRequestDenied, "other"); !errors.Is(err, sql.ErrNoRows) {
+	if err := st.DecideQuotaRequest(ctx, pending.ID, store.QuotaRequestDenied, "other", ""); !errors.Is(err, sql.ErrNoRows) {
 		t.Fatalf("second decide error = %v, want sql.ErrNoRows", err)
 	}
 
