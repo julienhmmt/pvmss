@@ -27,6 +27,10 @@
 	let busyId = $state<number | null>(null);
 	/** Admin-edited allowance per request id; blank keeps the requested number. */
 	let overrides = $state<Record<number, string>>({});
+	/** Optional reply to the requester, per request id. */
+	let comments = $state<Record<number, string>>({});
+	/** Rows whose number field holds text the browser cannot read, which would otherwise count as blank. */
+	let badAllowance = $state<Record<number, boolean>>({});
 	/** A decision waiting for the admin's confirmation; null when no dialog is open. */
 	let pendingDecision = $state<{ request: QuotaRequest; approve: boolean } | null>(null);
 	let lastLoadedAt = 0;
@@ -62,6 +66,11 @@
 		return override === '' ? undefined : Number(override);
 	}
 
+	function decisionError(failure: unknown): string {
+		if (!(failure instanceof ApiRequestError)) return m['admin.quotaRequests.actionError']();
+		return failure.code === 'quota_not_increased' ? m['admin.quotaRequests.notIncreased']() : failure.message;
+	}
+
 	/** Deny always asks; approve asks only when the typed allowance changes the request. */
 	function requestDecision(request: QuotaRequest, approve: boolean): void {
 		const granted = typedAllowance(request);
@@ -81,15 +90,16 @@
 	async function decide(request: QuotaRequest, approve: boolean): Promise<void> {
 		busyId = request.id;
 		actionError = null;
+		const comment = comments[request.id]?.trim() || undefined;
 		try {
 			if (approve) {
-				await approveQuotaRequest(request.id, typedAllowance(request));
+				await approveQuotaRequest(request.id, typedAllowance(request), comment);
 			} else {
-				await denyQuotaRequest(request.id);
+				await denyQuotaRequest(request.id, comment);
 			}
 			requests = requests.filter((item) => item.id !== request.id);
 		} catch (failure: unknown) {
-			actionError = failure instanceof ApiRequestError ? failure.message : m['admin.quotaRequests.actionError']();
+			actionError = decisionError(failure);
 			if (failure instanceof ApiRequestError && failure.status === 409) await load();
 		} finally {
 			busyId = null;
@@ -136,9 +146,19 @@
 									aria-label={m['admin.quotaRequests.allowanceLabel']()}
 									placeholder={String(request.requestedQuota)}
 									bind:value={overrides[request.id]}
+									oninput={(event) => (badAllowance[request.id] = event.currentTarget.validity.badInput)}
+									aria-invalid={badAllowance[request.id] ? 'true' : undefined}
+								/>
+								<input
+									type="text"
+									class="pv-input h-9"
+									maxlength="500"
+									aria-label={m['admin.quotaRequests.commentLabel']()}
+									placeholder={m['admin.quotaRequests.commentLabel']()}
+									bind:value={comments[request.id]}
 								/>
 								<div class="flex gap-2">
-									<Button disabled={busyId === request.id} onclick={() => requestDecision(request, true)}>
+									<Button disabled={busyId === request.id || badAllowance[request.id] === true} onclick={() => requestDecision(request, true)}>
 										{m['admin.quotaRequests.approve']()}
 									</Button>
 									<Button variant="secondary" disabled={busyId === request.id} onclick={() => requestDecision(request, false)}>

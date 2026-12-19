@@ -84,9 +84,9 @@ func (service *Policy) attemptPolicyUpdate(ctx context.Context, clusterName stri
 // retries override conflicts like UpdatePolicy. Before/After carry the pool's
 // effective allowance. sql.ErrNoRows means the request was already decided;
 // ErrConcurrentUpdate means the override kept changing.
-func (service *Policy) ApproveQuota(ctx context.Context, clusterName, pool string, target int, requestID int64, decidedBy string) (Update, error) {
+func (service *Policy) ApproveQuota(ctx context.Context, clusterName, pool string, target int, requestID int64, decidedBy, comment string) (Update, error) {
 	for range maxPolicyUpdateAttempts {
-		update, err := service.attemptApproveQuota(ctx, clusterName, pool, target, requestID, decidedBy)
+		update, err := service.attemptApproveQuota(ctx, clusterName, pool, target, requestID, decidedBy, comment)
 		if errors.Is(err, store.ErrPolicyConflict) {
 			continue
 		}
@@ -97,7 +97,7 @@ func (service *Policy) ApproveQuota(ctx context.Context, clusterName, pool strin
 	return Update{}, ErrConcurrentUpdate
 }
 
-func (service *Policy) attemptApproveQuota(ctx context.Context, clusterName, pool string, target int, requestID int64, decidedBy string) (Update, error) {
+func (service *Policy) attemptApproveQuota(ctx context.Context, clusterName, pool string, target int, requestID int64, decidedBy, comment string) (Update, error) {
 	if err := validatePoolAllowance(target); err != nil {
 		return Update{}, err
 	}
@@ -107,9 +107,14 @@ func (service *Policy) attemptApproveQuota(ctx context.Context, clusterName, poo
 		return Update{}, err
 	}
 
+	// -1 is unlimited: nothing is above it, and it is above every number.
+	if before == -1 || (target != -1 && target <= before) {
+		return Update{}, ErrQuotaNotIncreased
+	}
+
 	next := store.PoolQuotaOverride{Cluster: clusterName, Pool: pool, MaxVMs: target, UpdatedBy: decidedBy}
 
-	err = service.store.DecideQuotaRequestWithPolicy(ctx, requestID, store.QuotaRequestApproved, decidedBy, expected, next)
+	err = service.store.DecideQuotaRequestWithPolicy(ctx, requestID, store.QuotaRequestApproved, decidedBy, comment, expected, next)
 	if err != nil {
 		return Update{}, err
 	}

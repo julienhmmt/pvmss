@@ -58,11 +58,11 @@ describe('quota request API', () => {
 		expect(client.post).toHaveBeenLastCalledWith('/api/v1/admin/quota-requests/5/approve', { quota: 6 });
 	});
 
-	it('denies without a body', async () => {
+	it('denies with an optional comment only', async () => {
 		client.post.mockResolvedValue({ id: 7 });
 
 		await denyQuotaRequest(7);
 
-		expect(client.post).toHaveBeenCalledWith('/api/v1/admin/quota-requests/7/deny');
+		expect(client.post).toHaveBeenCalledWith('/api/v1/admin/quota-requests/7/deny', { comment: undefined });
 	});
 });

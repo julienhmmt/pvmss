@@ -82,7 +82,7 @@ func TestQuotaRequest_DecideWithOverrideCommitsBothWrites(t *testing.T) {
 	}
 
 	next := store.PoolQuotaOverride{Cluster: testStoreCluster, Pool: "pvmss-frank", MaxVMs: 7, UpdatedBy: adminDocID}
-	if err := st.DecideQuotaRequestWithPolicy(ctx, pending.ID, store.QuotaRequestApproved, adminDocID, nil, next); err != nil {
+	if err := st.DecideQuotaRequestWithPolicy(ctx, pending.ID, store.QuotaRequestApproved, adminDocID, "", nil, next); err != nil {
 		t.Fatalf("DecideQuotaRequestWithPolicy: %v", err)
 	}
 
@@ -129,7 +129,7 @@ func TestQuotaRequest_DecideWithOverrideRollsBackOnConflict(t *testing.T) {
 	stale.MaxVMs = current.MaxVMs + 100
 	next := store.PoolQuotaOverride{Cluster: testStoreCluster, Pool: "pvmss-grace", MaxVMs: 7, UpdatedBy: adminDocID}
 
-	err = st.DecideQuotaRequestWithPolicy(ctx, pending.ID, store.QuotaRequestApproved, adminDocID, &stale, next)
+	err = st.DecideQuotaRequestWithPolicy(ctx, pending.ID, store.QuotaRequestApproved, adminDocID, "", &stale, next)
 	if !errors.Is(err, store.ErrPolicyConflict) {
 		t.Fatalf("error = %v, want ErrPolicyConflict", err)
 	}
@@ -145,7 +145,7 @@ func TestQuotaRequest_DecideWithOverrideRollsBackOnConflict(t *testing.T) {
 	}
 
 	// A nil expected asserts that no override exists yet, which is false here.
-	err = st.DecideQuotaRequestWithPolicy(ctx, pending.ID, store.QuotaRequestApproved, adminDocID, nil, next)
+	err = st.DecideQuotaRequestWithPolicy(ctx, pending.ID, store.QuotaRequestApproved, adminDocID, "", nil, next)
 	if !errors.Is(err, store.ErrPolicyConflict) {
 		t.Fatalf("insert-over-existing error = %v, want ErrPolicyConflict", err)
 	}
@@ -165,13 +165,13 @@ func TestQuotaRequest_DecideWithOverrideLosesRaceWithoutWrite(t *testing.T) {
 		t.Fatalf("PendingQuotaRequest: %v", err)
 	}
 
-	if err := st.DecideQuotaRequest(ctx, pending.ID, store.QuotaRequestDenied, "other"); err != nil {
+	if err := st.DecideQuotaRequest(ctx, pending.ID, store.QuotaRequestDenied, "other", ""); err != nil {
 		t.Fatalf("DecideQuotaRequest: %v", err)
 	}
 
 	next := store.PoolQuotaOverride{Cluster: testStoreCluster, Pool: "pvmss-heidi", MaxVMs: 7, UpdatedBy: adminDocID}
 
-	err = st.DecideQuotaRequestWithPolicy(ctx, pending.ID, store.QuotaRequestApproved, adminDocID, nil, next)
+	err = st.DecideQuotaRequestWithPolicy(ctx, pending.ID, store.QuotaRequestApproved, adminDocID, "", nil, next)
 	if !errors.Is(err, sql.ErrNoRows) {
 		t.Fatalf("error = %v, want sql.ErrNoRows", err)
 	}

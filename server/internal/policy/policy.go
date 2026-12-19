@@ -27,6 +27,8 @@ var (
 	ErrAboveNodeCapacity = errors.New("node capacity above physical capacity")
 	// ErrInvalidPolicy reports malformed policy values.
 	ErrInvalidPolicy = errors.New("invalid policy")
+	// ErrQuotaNotIncreased refuses an approval that would not raise the allowance.
+	ErrQuotaNotIncreased = errors.New("the granted quota must be above the current one")
 	// ErrConcurrentUpdate reports a policy row still changing after the
 	// optimistic-concurrency retries of UpdatePolicy.
 	ErrConcurrentUpdate = errors.New("policy updated concurrently")

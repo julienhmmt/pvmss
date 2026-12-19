@@ -10,6 +10,8 @@ import (
 	"pvmss/server/internal/policy"
 	"pvmss/server/internal/store"
 	"strconv"
+	"strings"
+	"unicode/utf8"
 )
 
 func registerAdminQuotaRequestRoutes(mux *http.ServeMux, adminProtect adminRouteProtect, h *QuotaRequests) {
@@ -18,8 +20,26 @@ func registerAdminQuotaRequestRoutes(mux *http.ServeMux, adminProtect adminRoute
 	mux.Handle("POST /api/v1/admin/quota-requests/{id}/deny", adminProtect(http.MethodPost, http.HandlerFunc(h.ServeDeny)))
 }
 
-type quotaApproveRequest struct {
-	Quota *int `json:"quota"`
+type quotaDecisionRequest struct {
+	Quota   *int   `json:"quota"`
+	Comment string `json:"comment"`
+}
+
+// decisionBody reads the optional decision body, answering 400 itself.
+func decisionBody(w http.ResponseWriter, r *http.Request) (quotaDecisionRequest, bool) {
+	var body quotaDecisionRequest
+	if err := decodeJSON(w, r, &body); err != nil && !errors.Is(err, io.EOF) {
+		writeAdminError(w, http.StatusBadRequest, "invalid_request", "invalid request body")
+		return body, false
+	}
+
+	body.Comment = strings.TrimSpace(body.Comment)
+	if utf8.RuneCountInString(body.Comment) > maxQuotaReasonRunes {
+		writeAdminError(w, http.StatusBadRequest, "invalid_request", "comment is too long (500 characters maximum)")
+		return body, false
+	}
+
+	return body, true
 }
 
 // ServeAdminList handles GET /api/v1/admin/quota-requests?status=pending.
@@ -63,9 +83,8 @@ func (handler *QuotaRequests) ServeApprove(w http.ResponseWriter, r *http.Reques
 		return
 	}
 
-	var body quotaApproveRequest
-	if err := decodeJSON(w, r, &body); err != nil && !errors.Is(err, io.EOF) {
-		writeAdminError(w, http.StatusBadRequest, "invalid_request", "invalid request body")
+	body, ok := decisionBody(w, r)
+	if !ok {
 		return
 	}
 
@@ -76,7 +95,7 @@ func (handler *QuotaRequests) ServeApprove(w http.ResponseWriter, r *http.Reques
 
 	actor := handler.actorName(r)
 
-	update, err := handler.service.ApproveQuota(r.Context(), row.Cluster, row.Pool, target, id, actor)
+	update, err := handler.service.ApproveQuota(r.Context(), row.Cluster, row.Pool, target, id, actor, body.Comment)
 	if errors.Is(err, sql.ErrNoRows) {
 		handler.writeDecidedConflict(w, r, id, err)
 		return
@@ -104,8 +123,13 @@ func (handler *QuotaRequests) ServeDeny(w http.ResponseWriter, r *http.Request) 
 		return
 	}
 
+	body, ok := decisionBody(w, r)
+	if !ok {
+		return
+	}
+
 	actor := handler.actorName(r)
-	if err := handler.store.DecideQuotaRequest(r.Context(), id, store.QuotaRequestDenied, actor); err != nil {
+	if err := handler.store.DecideQuotaRequest(r.Context(), id, store.QuotaRequestDenied, actor, body.Comment); err != nil {
 		handler.writeDecidedConflict(w, r, id, err)
 		return
 	}
@@ -148,6 +172,11 @@ func (handler *QuotaRequests) pendingRequest(w http.ResponseWriter, r *http.Requ
 }
 
 func (handler *QuotaRequests) writeApproveError(w http.ResponseWriter, err error) {
+	if errors.Is(err, policy.ErrQuotaNotIncreased) {
+		writeAdminError(w, http.StatusBadRequest, "quota_not_increased", err.Error())
+		return
+	}
+
 	if errors.Is(err, policy.ErrInvalidPolicy) {
 		writeAdminError(w, http.StatusBadRequest, "invalid_policy", err.Error())
 		return

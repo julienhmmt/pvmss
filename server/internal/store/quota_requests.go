@@ -28,10 +28,14 @@ type QuotaRequest struct {
 	DecidedBy      string
 	DecidedAt      string
 	CreatedAt      string
+	// GrantedQuota is the allowance an approval set; 0 while pending or denied.
+	GrantedQuota int
+	AdminComment string
 }
 
 const quotaRequestColumns = `id, requester, cluster, pool, current_quota, requested_quota,
-	reason, status, COALESCE(decided_by, ''), COALESCE(decided_at, ''), created_at`
+	reason, status, COALESCE(decided_by, ''), COALESCE(decided_at, ''), created_at,
+	COALESCE(granted_quota, CASE status WHEN 'approved' THEN requested_quota ELSE 0 END), admin_comment`
 
 // CreateQuotaRequest files a pending request. It returns ErrDuplicate when the
 // requester already has a pending request for the same cluster and pool.
@@ -110,31 +114,31 @@ func (s *Store) ListQuotaRequests(ctx context.Context, status string) ([]QuotaRe
 // DecideQuotaRequest moves a pending request to status (approved or denied).
 // It returns sql.ErrNoRows when the request is missing or already decided, so
 // a second admin deciding the same request cannot overwrite the first.
-func (s *Store) DecideQuotaRequest(ctx context.Context, id int64, status, decidedBy string) error {
+func (s *Store) DecideQuotaRequest(ctx context.Context, id int64, status, decidedBy, comment string) error {
 	return execUpdateOne(ctx, s.db, quotaDecideSQL,
-		quotaDecideArgs(id, status, decidedBy),
+		quotaDecideArgs(id, status, decidedBy, nil, comment),
 	)
 }
 
-const quotaDecideSQL = `UPDATE quota_requests SET status = ?, decided_by = ?, decided_at = ?
-	WHERE id = ? AND status = ?`
+const quotaDecideSQL = `UPDATE quota_requests SET status = ?, decided_by = ?, decided_at = ?,
+	granted_quota = ?, admin_comment = ? WHERE id = ? AND status = ?`
 
-func quotaDecideArgs(id int64, status, decidedBy string) []any {
-	return []any{status, decidedBy, time.Now().UTC().Format(time.RFC3339), id, QuotaRequestPending}
+func quotaDecideArgs(id int64, status, decidedBy string, granted *int, comment string) []any {
+	return []any{status, decidedBy, time.Now().UTC().Format(time.RFC3339), granted, comment, id, QuotaRequestPending}
 }
 
 // DecideQuotaRequestWithPolicy decides a pending request and upserts the pool's
 // quota override in one transaction. A lost decision race or a changed override
 // rolls back both writes, so the request and the allowance can never disagree.
 // expected is the override the write must still find (nil = none may exist).
-func (s *Store) DecideQuotaRequestWithPolicy(ctx context.Context, id int64, status, decidedBy string, expected *PoolQuotaOverride, next PoolQuotaOverride) error {
+func (s *Store) DecideQuotaRequestWithPolicy(ctx context.Context, id int64, status, decidedBy, comment string, expected *PoolQuotaOverride, next PoolQuotaOverride) error {
 	tx, err := s.db.BeginTx(ctx, nil)
 	if err != nil {
 		return fmt.Errorf("begin quota decision transaction: %w", err)
 	}
 	defer func() { _ = tx.Rollback() }()
 
-	result, err := tx.ExecContext(ctx, quotaDecideSQL, quotaDecideArgs(id, status, decidedBy)...)
+	result, err := tx.ExecContext(ctx, quotaDecideSQL, quotaDecideArgs(id, status, decidedBy, &next.MaxVMs, comment)...)
 	if err != nil {
 		return fmt.Errorf("exec quota decision: %w", err)
 	}
@@ -171,7 +175,8 @@ func scanQuotaRequestRow(row quotaRequestScanner) (QuotaRequest, error) {
 	var item QuotaRequest
 
 	err := row.Scan(&item.ID, &item.Requester, &item.Cluster, &item.Pool, &item.CurrentQuota,
-		&item.RequestedQuota, &item.Reason, &item.Status, &item.DecidedBy, &item.DecidedAt, &item.CreatedAt)
+		&item.RequestedQuota, &item.Reason, &item.Status, &item.DecidedBy, &item.DecidedAt, &item.CreatedAt,
+		&item.GrantedQuota, &item.AdminComment)
 	if err != nil {
 		return QuotaRequest{}, fmt.Errorf("scan quota request: %w", err)
 	}

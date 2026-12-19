@@ -13,7 +13,7 @@ var ErrIncompatibleSchema = errors.New("incompatible database schema")
 
 // InitializeSchema creates the complete schema atomically on an empty database.
 // Earlier development builds used overlapping migration numbers, so only a
-// database stamped by this initializer can be reopened.
+// database stamped by this initializer can be reopened; it is upgraded in place.
 func InitializeSchema(ctx context.Context, db *sql.DB) error {
 	tx, err := db.BeginTx(ctx, nil)
 	if err != nil {
@@ -27,6 +27,14 @@ func InitializeSchema(ctx context.Context, db *sql.DB) error {
 	}
 
 	if id == applicationID {
+		if err := upgradeSchema(ctx, tx); err != nil {
+			return err
+		}
+
+		if err := tx.Commit(); err != nil {
+			return fmt.Errorf("commit schema upgrade: %w", err)
+		}
+
 		return nil
 	}
 
@@ -52,8 +60,36 @@ func InitializeSchema(ctx context.Context, db *sql.DB) error {
 
 const applicationID = 0x50564D31 // PVM1
 
+// upgrades[n] takes a database from user_version n to n+1. Append only, and
+// make the same change in schema, which stamps the latest version.
+var upgrades = []string{
+	`ALTER TABLE quota_requests ADD COLUMN granted_quota INTEGER;
+	 ALTER TABLE quota_requests ADD COLUMN admin_comment TEXT NOT NULL DEFAULT '';`,
+}
+
+func upgradeSchema(ctx context.Context, tx *sql.Tx) error {
+	var version int
+	if err := tx.QueryRowContext(ctx, "PRAGMA user_version").Scan(&version); err != nil {
+		return fmt.Errorf("read schema version: %w", err)
+	}
+
+	// A newer database is left alone: upgrades only add columns.
+	for ; version < len(upgrades); version++ {
+		if _, err := tx.ExecContext(ctx, upgrades[version]); err != nil {
+			return fmt.Errorf("upgrade schema from version %d: %w", version, err)
+		}
+
+		if _, err := tx.ExecContext(ctx, fmt.Sprintf("PRAGMA user_version = %d", version+1)); err != nil {
+			return fmt.Errorf("stamp schema version %d: %w", version+1, err)
+		}
+	}
+
+	return nil
+}
+
 const schema = `
 PRAGMA application_id = 0x50564D31;
+PRAGMA user_version = 1;
 
 CREATE TABLE sessions (
 	token_hash BLOB PRIMARY KEY,
@@ -279,7 +315,9 @@ CREATE TABLE quota_requests (
 	status          TEXT NOT NULL,
 	decided_by      TEXT,
 	decided_at      TEXT,
-	created_at      TEXT NOT NULL
+	created_at      TEXT NOT NULL,
+	granted_quota   INTEGER,
+	admin_comment   TEXT NOT NULL DEFAULT ''
 );
 
 CREATE UNIQUE INDEX quota_requests_one_pending

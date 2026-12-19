@@ -57,6 +57,8 @@ type quotaRequestDTO struct {
 	DecidedBy      string `json:"decidedBy"`
 	DecidedAt      string `json:"decidedAt"`
 	CreatedAt      string `json:"createdAt"`
+	GrantedQuota   int    `json:"grantedQuota"`
+	AdminComment   string `json:"adminComment"`
 }
 
 type quotaRequestCreate struct {
@@ -69,6 +71,7 @@ func quotaRequestDTOFrom(row store.QuotaRequest) quotaRequestDTO {
 		ID: row.ID, Requester: row.Requester, Cluster: row.Cluster, Pool: row.Pool,
 		CurrentQuota: row.CurrentQuota, RequestedQuota: row.RequestedQuota, Reason: row.Reason,
 		Status: row.Status, DecidedBy: row.DecidedBy, DecidedAt: row.DecidedAt, CreatedAt: row.CreatedAt,
+		GrantedQuota: row.GrantedQuota, AdminComment: row.AdminComment,
 	}
 }
 

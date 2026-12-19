@@ -5,6 +5,7 @@ import {
 	isoEjectedNotification,
 	NotificationsState,
 	quotaNotification,
+	quotaDecisionMessage,
 	type AppNotification
 } from './notifications.svelte';
 import type { QuotaRequest } from '#lib/features/quota-requests/quota-requests.js';
@@ -27,7 +28,9 @@ const request = (status: QuotaRequest['status']): QuotaRequest => ({
 	status,
 	decidedBy: 'admin',
 	decidedAt: '2026-11-16T10:00:00Z',
-	createdAt: '2026-11-15T10:00:00Z'
+	createdAt: '2026-11-15T10:00:00Z',
+	grantedQuota: 5,
+	adminComment: ''
 });
 
 describe('NotificationsState', () => {
@@ -64,6 +67,21 @@ describe('quotaNotification', () => {
 			at: '2026-11-16T10:00:00Z'
 		});
 		expect(quotaNotification(request('denied'))?.kind).toBe('info');
+	});
+});
+
+describe('quotaDecisionMessage', () => {
+	it('shows the granted number, not the requested one, and the comment', () => {
+		const decided = { ...request('approved'), requestedQuota: 9, grantedQuota: 3, adminComment: 'one more only' };
+		const message = quotaDecisionMessage(decided);
+		expect(message).toContain('3');
+		expect(message).not.toContain('9');
+		expect(message).toContain('one more only');
+	});
+
+	it('never prints -1 for an unlimited grant', () => {
+		const message = quotaDecisionMessage({ ...request('approved'), grantedQuota: -1 });
+		expect(message).not.toContain('-1');
 	});
 });
 
