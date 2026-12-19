@@ -155,8 +155,8 @@ link (`html[data-motion-off]`), which also skips scroll-in reveals. In both
 cases the moving request is hidden and the finished VM remains visible.
 
 **Application direction (chosen concept: "Calm workspace"):** the signed-in app
-is a single, quiet workspace - a fixed sidebar, a sidebar that also holds search and notifications, and one
-roomy content column. The dashboard is the landing page - a calm home of
+is a single, quiet workspace - a top bar (brand, search, notifications, account menu), a fixed navigation
+sidebar, and one roomy content column. The dashboard is the landing page - a calm home of
 quick actions, fleet status and allowance, not a metrics grid. Creation is a
 single-page form with a live summary rail. The machine
 detail page is connection-first: state, SSH, and the browser console lead;
@@ -347,10 +347,10 @@ VMIDs, node names, disk sizes, memory values, and UPIDs. It enables
 The signed-in application is a **single quiet workspace**, not a dashboard. The
 chosen concept ("Calm workspace") fixes three structural decisions:
 
-1. **Sidebar-first navigation.** A fixed left rail carries the brand, primary
-   navigation, a reassurance note, preferences, and the account link. It never
-   collapses into a hamburger on desktop; it reflows to a top bar only on
-   narrow viewports. The brand is the way home: it links the admin dashboard
+1. **Sidebar-first navigation.** A top bar carries the brand,
+   search, notifications and the account menu; a fixed left rail under it
+   carries navigation. The rail never collapses into a hamburger on desktop;
+   it becomes a drawer only on narrow viewports. The brand is the way home: it links the admin dashboard
    for admins, the user dashboard for pool users.
 2. **The dashboard is the landing page.** A calm home - quick actions, the
    fleet's status breakdown, the allowance meter - never a metrics grid, no
@@ -362,23 +362,22 @@ chosen concept ("Calm workspace") fixes three structural decisions:
 ### Layout grid
 
 ```text
-┌─────────┬──────────────────────────────────────────┐
-│ sidebar │                                          │
-│ + search│                                          │
+┌────────────────────────────────────────────────────┐
+│ brand                      search · bell · account │
+├─────────┬──────────────────────────────────────────┤
+│ sidebar │ main content  (max 100rem, centered)     │
 │  236px  │                                          │
-│ fixed   │ main content  (max 100rem, centered)      │
-│         │                                          │
-│         ├──────────────────────────────────────────┤
-│         │ page footer  (tagline + context)          │
+│ fixed   ├──────────────────────────────────────────┤
+│         │ page footer  (tagline + context)         │
 └─────────┴──────────────────────────────────────────┘
 ```
 
 - **Sidebar:** 236px fixed (248px above 1500px, 204px below 1180px). White
-  surface, sticky, full viewport height. Right border separates it from the
+  surface, sticky, viewport height below the top bar. Right border separates it from the
   page.
-- **Context header:** 66px tall, translucent over the page. Shows
-  `Workspace / <current screen>` on the left and a private-workspace marker on
-  the right. Hidden below 700px.
+- **Top bar:** 3.5rem, sticky, full width, on every viewport. Brand on the
+  left; search (opens the command palette), notifications (pool users) and the
+  account menu on the right.
 - **Main content:** capped at `content-max` (100rem, `max-w-collection`),
   centered, `padding: 44px 44px 20px`. Collection screens (machine list,
   nodes, activity, admin) fill that width. Form and reading screens (create a
@@ -389,8 +388,7 @@ chosen concept ("Calm workspace") fixes three structural decisions:
 
 ### Sidebar anatomy (top to bottom)
 
-1. **Brand** - the PVMSS mark (orange rounded square with the "P" glyph) and
-   wordmark, with a one-line caption ("Your own space to build.").
+1. **Cluster name** - the cluster the user signed in to.
 2. **Workspace label** - a faint, tracked, uppercase label ("PERSONAL
    WORKSPACE") that names the section below it.
 3. **Primary navigation** - three items, each a rounded link with an icon and a
@@ -400,21 +398,19 @@ chosen concept ("Calm workspace") fixes three structural decisions:
    - **Activity** (icon: clock) - count of in-flight operations (provisioning,
      starting, stopping) when > 0, rendered in the accent color.
    - **Help & guides** (icon: help).
-4. **Sidebar bottom** - pinned to the bottom:
-   - A short reassurance note ("Approved by your team. Ready for your next
-     idea.") with a shield icon.
-   - Preferences row: theme control (light / dark / system, a three-icon
-     segmented group; system follows the OS) and language button (EN/FR/DE/IT with
-     a chevron).
-   - Account link: avatar initials, name, "Personal account" subtitle, and a
-     trailing chevron.
+4. **Sidebar bottom** (admins only) - the Documentation link.
+
+### Account menu
+
+A popover at the right of the top bar, opened by the avatar initials: name and
+role (link to the profile), language and theme controls, and Log out.
 
 ### Responsive collapse
 
 - **Below 900px:** the sidebar becomes a drawer, opened from the header's menu
-  button. The workspace label and reassurance note hide.
-- **Below 700px:** the bar wraps to two rows - brand + preferences on row one,
-  full-width navigation on row two. Content padding
+  button. The top bar
+  keeps the menu button, brand, search icon, bell and account menu.
+- **Below 700px:** content padding
   shrinks to `28px 20px`.
 - **Below 640px:** `.pv-responsive-table` turns every data table into stacked
   label/value cards.
@@ -439,8 +435,8 @@ chosen concept ("Calm workspace") fixes three structural decisions:
 | Primary nav items     | `sidebar-navigation.svelte.ts`               |
 | Theme toggle          | `chrome/ThemeToggle.svelte`                  |
 | Language switcher     | `chrome/LanguageSwitcher.svelte`             |
-| Context header        | `chrome/AppHeader.svelte` (slimmed)          |
-| Account link          | new - fold into `Sidebar.svelte` bottom slot |
+| Top bar               | `chrome/AppHeader.svelte`                    |
+| Account menu          | `chrome/UserMenu.svelte`                     |
 
 ## Elevation & Depth
 
@@ -572,9 +568,8 @@ prepared options" control.
 - **Sidebar:** 236px fixed width, white background, sticky. Nav items:
   rounded-lg, px-3 py-1.5, text-sm font-medium. Active: solid sidebar-accent
   fill + aria-current. Admin groups: collapsible with chevron rotation.
-- **Header:** Sticky, 3.5rem height, translucent. Contains: menu button
-  (mobile), docs link, activity button with badge, language switcher, theme
-  toggle.
+- **Header:** Sticky, 3.5rem height. Contains: menu button (mobile), brand,
+  search, notification bell, account menu.
 - **Tabs:** `Tabs.svelte` - `segmented` for a small closed set of views
   inside a card, `folder` for page-level section navigation (VM detail,
   admin node detail). The active folder tab wears the panel surface and

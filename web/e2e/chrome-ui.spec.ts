@@ -162,7 +162,7 @@ test.describe('T19 chrome UI', () => {
 			await page.goto('/admin/login');
 			await page.locator('input[type="password"]').fill('pvmss-e2e-admin');
 			await page.locator('button[type="submit"]').click();
-			await page.waitForURL(/\/admin/);
+			await page.waitForURL(/\/admin$/);
 			// The home page is the pool-user landing; an admin never sees its
 			// My VMs / Create a VM calls to action and is redirected instead.
 			await page.goto('/');

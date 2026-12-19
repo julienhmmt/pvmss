@@ -385,7 +385,7 @@
      Edge-flush controls are the deliberate exception: sidebar nav rows and
      "Machines" popovers (Sidebar.svelte), table sort links (SortButton.svelte),
      a toggle's own track (Switch.svelte), the toast dismiss control
-     (Toaster.svelte), and the mobile header's icon buttons (AppHeader.svelte,
+     (Toaster.svelte), and the top bar's icon buttons (AppHeader.svelte,
      HeaderLite.svelte, LanguageSwitcher.svelte, ThemeToggle.svelte) stay on
      the shorter `focus-visible:ring-2 focus-visible:ring-ring`, no offset - 
      a control that spans its container edge to edge (a 236px sidebar column,
@@ -923,4 +923,9 @@
   .pv-table-tablet-hide {
     display: none;
   }
+}
+
+/* The sticky 3.5rem top bar must not cover anchors, the skip link or focused fields. */
+html {
+  scroll-padding-top: 4rem;
 }

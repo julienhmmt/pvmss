@@ -3,7 +3,8 @@
 	 * Workspace rail (DESIGN.md §5). Active nav uses a solid orange fill;
 	 * chips and the avatar stay transparent with an outline because a white
 	 * wash would lose AA contrast. Below 900px the same markup becomes the
-	 * drawer driven by ChromeState.sidebarOpen.
+	 * drawer driven by ChromeState.sidebarOpen. Brand, search, notifications and
+ * the account menu live in AppHeader.
 	 */
 	import { onMount } from 'svelte';
 	import { afterNavigate } from '$app/navigation';
@@ -18,15 +19,8 @@
 	import { get } from '#lib/shared/api/client.js';
 	import { fetchAdminQuotaRequests } from '#lib/features/quota-requests/quota-requests.js';
 	import type { VmListItem, VmListResult } from '#lib/features/vms/list.svelte.js';
-	import { goto } from '$app/navigation';
 	import { m } from '#lib/paraglide/messages.js';
 	import SidebarIcon from './SidebarIcon.svelte';
-	import { accountInitials } from '#lib/shared/initials.js';
-	import Logo from '#lib/shared/ui/Logo.svelte';
-	import SearchIcon from '#lib/shared/ui/icons/SearchIcon.svelte';
-	import NotificationBell from '#lib/features/notifications/NotificationBell.svelte';
-	import LanguageSwitcher from './LanguageSwitcher.svelte';
-	import ThemeToggle from './ThemeToggle.svelte';
 	import { orderPinnedFirst, pinKey, readPins, togglePin } from './pinned-vms';
 
 	const session = getSessionContext();
@@ -74,8 +68,6 @@
 	// "Activity" count chip: operations in flight right now - creations and
 	// snapshot work the tray polls, plus power actions converging.
 	const activityCount = $derived(tray.tasks.length + powerActions.size);
-
-	const initials = $derived(accountInitials(session.principal?.displayName || session.principal?.username || ''));
 
 	// Machines drawer (below the "Machines" nav link): a small owned-VMs list
 	// a pool user can pop open without leaving whatever page they're on.
@@ -207,13 +199,6 @@
 		chrome.closeSidebar();
 	}
 
-	async function handleLogout(): Promise<void> {
-		await session.logout();
-		await goto(resolve('/login'));
-	}
-	// The palette shortcut as the user's keyboard writes it.
-	const paletteKeys = typeof navigator !== 'undefined' && /Mac|iPhone|iPad/.test(navigator.userAgent) ? '⌘K' : 'Ctrl K';
-
 	function statusLabel(status: string): string {
 		if (status === 'running') return m['machine.status.running']();
 		if (status === 'paused') return m['machine.status.paused']();
@@ -226,43 +211,18 @@
 	aria-label={m['chrome.sidebar.ariaLabel']()}
 	data-testid="app-sidebar"
 >
-	<div class="flex flex-col gap-2 px-3 pt-5">
-		<div class="flex items-center justify-between gap-2 px-2">
-			<!-- The brand is the way home: admins to their dashboard, pool users to theirs. -->
-			<a
-				href={session.role === 'operator' ? resolve('/admin/vms') : session.isAdmin ? resolve('/admin') : resolve('/dashboard')}
-				aria-label={m['chrome.sidebar.brand']()}
-				class="rounded-lg focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
-				onclick={closeDrawer}
-				data-testid="sidebar-home-link"
-			>
-				<Logo />
-			</a>
-			{#if chrome.notifications}<NotificationBell state={chrome.notifications} />{/if}
-		</div>
-		{#if session.principal?.clusterDisplayName || session.principal?.cluster}
-			{@const clusterName = session.principal.clusterDisplayName || session.principal.cluster}
-			<p class="mx-2 flex min-w-0 items-center gap-1.5 text-xs text-muted-foreground" title={clusterName} data-testid="sidebar-cluster">
-				<svg viewBox="0 0 24 24" class="h-3.5 w-3.5 shrink-0" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
-					<rect x="3" y="4" width="18" height="7" rx="1.5" />
-					<rect x="3" y="13" width="18" height="7" rx="1.5" />
-					<line x1="7" y1="7.5" x2="7.01" y2="7.5" />
-					<line x1="7" y1="16.5" x2="7.01" y2="16.5" />
-				</svg>
-				<span class="truncate">{clusterName}</span>
-			</p>
-		{/if}
-		<button
-			type="button"
-			class="mt-3 inline-flex h-9 items-center gap-2 rounded-lg border border-sidebar-border bg-background/60 px-2.5 text-sm text-muted-foreground transition-colors hover:bg-accent hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
-			onclick={() => chrome.openPalette()}
-			data-testid="palette-open"
-		>
-			<SearchIcon class="h-4 w-4 shrink-0" />
-			<span class="min-w-0 flex-1 truncate text-left">{m['chrome.sidebar.navSearch']()}</span>
-			<kbd class="rounded border border-border bg-muted px-1.5 font-mono text-2xs">{paletteKeys}</kbd>
-		</button>
-	</div>
+	{#if session.principal?.clusterDisplayName || session.principal?.cluster}
+		{@const clusterName = session.principal.clusterDisplayName || session.principal.cluster}
+		<p class="mx-5 mt-4 flex min-w-0 items-center gap-1.5 text-xs text-muted-foreground" title={clusterName} data-testid="sidebar-cluster">
+			<svg viewBox="0 0 24 24" class="h-3.5 w-3.5 shrink-0" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+				<rect x="3" y="4" width="18" height="7" rx="1.5" />
+				<rect x="3" y="13" width="18" height="7" rx="1.5" />
+				<line x1="7" y1="7.5" x2="7.01" y2="7.5" />
+				<line x1="7" y1="16.5" x2="7.01" y2="16.5" />
+			</svg>
+			<span class="truncate">{clusterName}</span>
+		</p>
+	{/if}
 
 	<div class="flex min-h-0 flex-1 flex-col gap-4 overflow-y-auto px-3 py-4">
 		<nav class="flex flex-col gap-0.5" aria-label={m['chrome.navbar.ariaLabel']()}>
@@ -478,67 +438,19 @@
 		{/if}
 	</div>
 
-	<div class="mt-auto flex flex-col gap-3 border-t border-sidebar-border px-3 pb-5 pt-4">
-		{#if session.isAdmin}
+	{#if session.isAdmin}
+		<div class="mt-auto border-t border-sidebar-border px-3 py-4">
 			<a
 				href={docsHref}
 				aria-current={isActive(docsHref) ? 'page' : undefined}
 				class="flex items-center gap-2 rounded-lg px-3 py-2 text-sm font-medium transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring {isActive(docsHref)
 					? 'bg-sidebar-accent text-sidebar-accent-foreground'
 					: 'text-muted-foreground hover:bg-muted hover:text-foreground'}"
+				onclick={closeDrawer}
 			>
 				<SidebarIcon name="help" />
 				{m['chrome.header.docs']()}
 			</a>
-		{/if}
-		<div class="flex items-center justify-between gap-2 px-1" role="group" aria-label={m['chrome.sidebar.preferences']()}>
-			<LanguageSwitcher />
-			<ThemeToggle />
 		</div>
-
-		{#if session.principal}
-			{@const accountHref = resolve('/profile')}
-			{@const accountActive = isActive(accountHref, true)}
-			<!-- One account card: the profile link fills it, sign-out sits at its
-			     edge as an icon button (named by aria-label and title). -->
-			<div class="flex items-center gap-1 rounded-xl border border-sidebar-border bg-muted/40 p-1">
-				<a
-					href={accountHref}
-					aria-current={accountActive ? 'page' : undefined}
-					aria-label={m['chrome.sidebar.accountLink']({ name: session.principal.displayName || session.principal.username })}
-					class="flex min-w-0 flex-1 items-center gap-2.5 rounded-lg px-1.5 py-1.5 transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring {accountActive
-						? 'bg-sidebar-accent'
-						: 'hover:bg-card'}"
-					onclick={closeDrawer}
-					data-testid="sidebar-account-link"
-				>
-					<span class="flex h-8 w-8 shrink-0 items-center justify-center rounded-full text-xs font-semibold {accountActive
-						? 'border border-sidebar-accent-foreground/40 text-sidebar-accent-foreground'
-						: 'bg-muted text-muted-foreground'}" aria-hidden="true">
-						{initials}
-					</span>
-					<span class="flex min-w-0 flex-1 flex-col">
-						<span class="truncate text-sm font-medium leading-tight {accountActive ? 'text-sidebar-accent-foreground' : 'text-foreground'}">{session.principal.displayName || session.principal.username}</span>
-						<span class="truncate text-xs {accountActive ? 'text-sidebar-accent-foreground' : 'text-muted-foreground'}">
-							{session.role === 'operator' ? m['admin.accounts.roleOperator']() : session.role === 'auditor' ? m['admin.accounts.roleAuditor']() : session.isAdmin ? m['chrome.sidebar.adminLabel']() : m['chrome.sidebar.accountLabel']()}
-						</span>
-					</span>
-				</a>
-				<button
-					type="button"
-					class="inline-flex h-9 w-9 shrink-0 items-center justify-center rounded-lg text-muted-foreground transition-colors hover:bg-destructive/10 hover:text-destructive focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
-					onclick={handleLogout}
-					data-testid="sidebar-logout-button"
-					aria-label={m['auth.logout']()}
-					title={m['auth.logout']()}
-				>
-					<svg viewBox="0 0 24 24" class="h-4 w-4" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
-						<path d="M9 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h4" />
-						<polyline points="16 17 21 12 16 7" />
-						<line x1="21" y1="12" x2="9" y2="12" />
-					</svg>
-				</button>
-			</div>
-		{/if}
-	</div>
+	{/if}
 </aside>

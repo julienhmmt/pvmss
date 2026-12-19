@@ -60,7 +60,14 @@ describe('Menu', () => {
 		await tick();
 		expect(trigger().getAttribute('aria-expanded')).toBe('true');
 		if (event === 'resize') window.dispatchEvent(new Event('resize'));
-		else if (event === 'scroll') document.body.dispatchEvent(new Event('scroll'));
+		else if (event === 'scroll') {
+			// A late event with the trigger where it was leaves the menu open.
+			document.body.dispatchEvent(new Event('scroll'));
+			await tick();
+			expect(menu()).not.toBeNull();
+			trigger().getBoundingClientRect = () => ({ top: -40 }) as DOMRect;
+			document.body.dispatchEvent(new Event('scroll'));
+		}
 		else document.body.dispatchEvent(new PointerEvent('pointerdown', { bubbles: true }));
 		await tick();
 		expect(menu()).toBeNull();

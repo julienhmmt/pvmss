@@ -57,7 +57,7 @@ test.describe('T06 command palette', () => {
 		await signInAlice(page);
 		await page.setViewportSize({ width: 390, height: 844 });
 		await page.goto('/vms?cluster=default');
-		await page.getByTestId('palette-open-mobile').click();
+		await page.getByTestId('palette-open').click();
 		await expect(page.getByTestId('palette-input')).toBeFocused();
 	});
 

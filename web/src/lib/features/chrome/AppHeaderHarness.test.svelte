@@ -4,12 +4,16 @@
 	import { setTaskTrayContext } from '#lib/features/tasks/tasks.svelte.js';
 	import { setToastContext } from '#lib/shared/ui/toast.svelte.js';
 	import { setChromeContext } from './chrome.svelte';
+	import { setLocaleContext } from './locale.svelte';
+	import { setThemeContext } from './theme.svelte';
 	import AppHeader from './AppHeader.svelte';
 
 	let { ready }: { ready: (session: ReturnType<typeof setSessionContext>, chrome: ReturnType<typeof setChromeContext>) => void } = $props();
 
 	setTaskTrayContext();
 	setToastContext();
+	setLocaleContext();
+	setThemeContext();
 	const session = setSessionContext();
 	const chrome = setChromeContext();
 	onMount(() => ready(session, chrome));

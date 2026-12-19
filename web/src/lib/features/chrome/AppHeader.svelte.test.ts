@@ -30,6 +30,8 @@ it('keeps task notifications across profile refreshes and clears them for a diff
 	flushSync();
 	session.principal = alice;
 	flushSync();
+	expect(document.querySelector('[data-testid="user-menu-profile"]')?.textContent).toContain('Alice');
+	expect(document.querySelector('[data-testid="user-menu-logout"]')).not.toBeNull();
 	const notice = { id: 'task-1', kind: 'success' as const, message: 'VM created', at: '2026-12-01T10:00:00Z' };
 	chrome.notifications?.add(notice);
 
