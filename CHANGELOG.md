@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- Live VM graphs show disk and network rates instead of running totals, and the
+  history refreshes every minute.
 - Quota decisions show the granted number (not the requested one) and accept an
   optional comment. An approval that does not raise the allowance is refused.
 - The database is upgraded in place at startup (first schema migration).

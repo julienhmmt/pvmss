@@ -86,5 +86,7 @@ type MetricsHistoryReader interface {
 // single-purpose interfaces per SnapshotReader/SnapshotWriter) - a metrics
 // read is neither a Client-level cluster read nor a Writer-level VM mutation.
 type MetricsCurrentReader interface {
+	// GetMetricsCurrent fills the four disk and network fields with cumulative
+	// byte counters, not rates; vm.MetricsRates differentiates two readings.
 	GetMetricsCurrent(ctx context.Context, node string, vmid int) (MetricsSample, error)
 }

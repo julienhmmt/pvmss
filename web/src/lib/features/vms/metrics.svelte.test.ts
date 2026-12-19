@@ -32,6 +32,20 @@ function makeEventSourceConstructor() {
 	} as unknown as typeof EventSource;
 }
 
+const tick = (timestamp: string): MessageEvent =>
+	new MessageEvent('message', {
+		data: JSON.stringify({
+			timestamp,
+			cpuPercent: 42,
+			memoryUsedBytes: 1,
+			memoryMaxBytes: 2,
+			diskReadBytesPerSec: 3,
+			diskWriteBytesPerSec: 4,
+			netInBytesPerSec: 5,
+			netOutBytesPerSec: 6
+		})
+	});
+
 describe('MetricsStore', () => {
 	beforeEach(() => {
 		lastSource = null;
@@ -101,6 +115,34 @@ describe('MetricsStore', () => {
 
 		expect(store.samples.length).toBe(1);
 		expect(store.samples[0]?.cpuPercent).toBe(42);
+	});
+
+	it('keeps live ticks off the day range', async () => {
+		vi.stubGlobal('fetch', vi.fn().mockRejectedValue(new TypeError('offline')));
+		const store = new MetricsStore('default', 100, () => true);
+		store.connect();
+		lastSource!.onmessage?.(tick('2026-01-01T00:00:00Z'));
+
+		await store.setRange('day');
+
+		expect(store.samples.length).toBe(0);
+		store.disconnect();
+	});
+
+	it('refreshes the history every minute while connected, without a loading state', () => {
+		vi.useFakeTimers();
+		const fetcher = vi.fn().mockReturnValue(new Promise(() => {}));
+		vi.stubGlobal('fetch', fetcher);
+		const store = new MetricsStore('default', 100, () => true);
+		store.connect();
+
+		vi.advanceTimersByTime(60_000);
+		expect(fetcher).toHaveBeenCalledTimes(1);
+		expect(store.loading).toBe(false);
+
+		store.disconnect();
+		vi.advanceTimersByTime(60_000);
+		expect(fetcher).toHaveBeenCalledTimes(1);
 	});
 
 	it('closes the EventSource on disconnect', () => {

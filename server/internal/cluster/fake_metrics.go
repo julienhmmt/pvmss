@@ -74,7 +74,14 @@ func (fake Fake) GetMetricsCurrent(_ context.Context, node string, vmid int) (Me
 	now := time.Now().UTC()
 	phase := float64(vmid%97) + float64(now.UnixMilli())/6000
 
-	return fakeMetricsSample(phase, now, memoryMax), nil
+	sample := fakeMetricsSample(phase, now, memoryMax)
+
+	// Like Proxmox, the current reading reports counters that only grow.
+	seconds := float64(now.UnixMilli()) / 1000
+	sample.DiskReadBps, sample.DiskWriteBps = seconds*1_000_000, seconds*500_000
+	sample.NetInBps, sample.NetOutBps = seconds*250_000, seconds*125_000
+
+	return sample, nil
 }
 
 // fakeMetricsSample builds one deterministic sample from a caller-supplied

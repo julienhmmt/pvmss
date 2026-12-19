@@ -14,6 +14,8 @@ export type MetricsStreamState = 'idle' | 'connecting' | 'connected' | 'reconnec
 
 const metricsMaxLiveTicks = 20;
 const metricsReconnectDelayMs = 3000;
+/** Proxmox records one history point a minute. */
+const metricsHistoryRefreshMs = 60_000;
 
 /**
  * MetricsStore - owns the metrics-history fetch, the selected range, and the
@@ -38,8 +40,10 @@ export class MetricsStore {
 
 	#eventSource: EventSource | null = null;
 	#reconnectTimer: ReturnType<typeof setTimeout> | null = null;
+	#refreshTimer: ReturnType<typeof setInterval> | null = null;
 
-	samples = $derived([...this.#history, ...this.#liveTicks]);
+	/** Live ticks are seconds apart, so they only belong on the hour range. */
+	samples = $derived(this.range === 'hour' ? [...this.#history, ...this.#liveTicks] : this.#history);
 
 	constructor(cluster: string, vmid: number, isRunning: () => boolean) {
 		this.cluster = cluster;
@@ -48,8 +52,9 @@ export class MetricsStore {
 	}
 
 	/** Fetches history for the current range. Safe to call repeatedly. */
-	async loadHistory(): Promise<void> {
-		this.loading = true;
+	async loadHistory({ silent = false } = {}): Promise<void> {
+		// A silent refresh leaves a spinner raised by a range switch alone.
+		if (!silent) this.loading = true;
 		this.error = null;
 
 		const requestId = ++this.#requestId;
@@ -61,6 +66,11 @@ export class MetricsStore {
 			// request may write into state.
 			if (requestId !== this.#requestId) return;
 			this.#history = history.samples;
+			// Ticks the history now covers would be drawn twice.
+			const covered = Date.parse(history.samples.at(-1)?.timestamp ?? '');
+			if (!Number.isNaN(covered)) {
+				this.#liveTicks = this.#liveTicks.filter((tick) => Date.parse(tick.timestamp) > covered);
+			}
 		} catch (err) {
 			if (requestId !== this.#requestId) return;
 			this.error = err instanceof ApiRequestError ? err.message : m['vms.detail.metrics.errorHistory']();
@@ -87,6 +97,7 @@ export class MetricsStore {
 
 		this.streamState = 'connecting';
 		this.streamError = null;
+		this.#refreshTimer ??= setInterval(() => void this.loadHistory({ silent: true }), metricsHistoryRefreshMs);
 
 		const url = buildMetricsStreamURL(this.cluster, this.vmid);
 		const source = new EventSource(url);
@@ -120,6 +131,11 @@ export class MetricsStore {
 		if (this.#reconnectTimer !== null) {
 			clearTimeout(this.#reconnectTimer);
 			this.#reconnectTimer = null;
+		}
+
+		if (this.#refreshTimer !== null) {
+			clearInterval(this.#refreshTimer);
+			this.#refreshTimer = null;
 		}
 
 		if (this.#eventSource !== null) {

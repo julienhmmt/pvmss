@@ -74,8 +74,9 @@ type proxmoxCurrentStatusRow struct {
 }
 
 // GetMetricsCurrent implements MetricsCurrentReader against Proxmox's live
-// status/current endpoint. Like rrddata, it reports rates and a 0..1 CPU
-// fraction; this converts them into the same MetricsSample shape as history.
+// status/current endpoint. Unlike rrddata, its netin/netout/diskread/diskwrite
+// are cumulative byte counters since the VM started (see MetricsCurrentReader);
+// cpu is a 0..1 fraction, converted to a percentage.
 func (p Proxmox) GetMetricsCurrent(ctx context.Context, node string, vmid int) (MetricsSample, error) {
 	raw, err := p.rest().do(ctx, http.MethodGet, fmt.Sprintf("/nodes/%s/qemu/%d/status/current", url.PathEscape(node), vmid), nil)
 	if err != nil {

@@ -172,6 +172,23 @@ func TestVMMetrics_Stream_OwnerContract(t *testing.T) {
 	if !strings.Contains(body, "data:") {
 		t.Errorf("response missing data event")
 	}
+
+	// The fake's counters are around 1e15, its rates around 1e6: the stream
+	// must send the difference between readings, never the counter.
+	var tick struct {
+		DiskReadBytesPS float64 `json:"diskReadBytesPerSec"`
+	}
+
+	_, data, _ := strings.Cut(body, "data: ")
+	line, _, _ := strings.Cut(data, "\n")
+
+	if err := json.Unmarshal([]byte(line), &tick); err != nil {
+		t.Fatalf("decode tick %q: %v", line, err)
+	}
+
+	if tick.DiskReadBytesPS <= 0 || tick.DiskReadBytesPS > 1e9 {
+		t.Errorf("diskReadBytesPerSec = %v, want a rate near 1e6", tick.DiskReadBytesPS)
+	}
 }
 
 //nolint:paralleltest // serial: shared fake fixtures
