@@ -95,6 +95,16 @@ describe('AdminVmsPage', () => {
 		expect(link?.getAttribute('href')).toBe('/admin/vms/[cluster]/[vmid]');
 	});
 
+	it('shows auditors the VM details without console or power controls', () => {
+		vi.mocked(getVmListContext).mockReturnValue(makeStore(makeResult([machine({}), machine({ vmid: 101, status: 'stopped' })])));
+		mount(AdminVmsPage, { target: document.body, props: { readOnly: true } });
+
+		expect(document.querySelectorAll('[data-testid="admin-vm-details"]')).toHaveLength(2);
+		for (const testId of ['admin-vm-start', 'admin-vm-console', 'admin-vm-more']) {
+			expect(document.querySelector(`[data-testid="${testId}"]`)).toBeNull();
+		}
+	});
+
 	it('labels a VM with no pool', () => {
 		vi.mocked(getVmListContext).mockReturnValue(makeStore(makeResult([machine({ pool: '' })])));
 

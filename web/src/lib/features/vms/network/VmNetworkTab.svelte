@@ -33,6 +33,8 @@
 				return null;
 		}
 	});
+
+	let { readOnly = false }: { readOnly?: boolean } = $props();
 </script>
 
 <Card pad="lg" aria-labelledby="network-heading">
@@ -58,7 +60,9 @@
 						<th class="font-medium">{m['vms.network.columnVlan']()}</th>
 						<th class="font-medium">{m['vms.network.columnRate']()}</th>
 						<th class="font-medium">{m['vms.network.columnIps']()}</th>
-						<th class="font-medium">{m['common.actions']()}</th>
+						{#if !readOnly}
+							<th class="font-medium">{m['common.actions']()}</th>
+						{/if}
 					</tr>
 				</thead>
 				<tbody>
@@ -93,17 +97,19 @@
 									<span class="text-muted-foreground">{m['common.dash']()}</span>
 								{/if}
 							</td>
-							<td data-label={m['common.actions']()}>
-								<Button
-									variant="secondary"
-									size="sm"
-									disabled={store.networkInFlight}
-									onclick={() => openEdit(nic)}
-									data-testid={`vm-nic-edit-open-${nic.index}`}
-								>
-									{m['common.edit']()}
-								</Button>
-							</td>
+							{#if !readOnly}
+								<td data-label={m['common.actions']()}>
+									<Button
+										variant="secondary"
+										size="sm"
+										disabled={store.networkInFlight}
+										onclick={() => openEdit(nic)}
+										data-testid={`vm-nic-edit-open-${nic.index}`}
+									>
+										{m['common.edit']()}
+									</Button>
+								</td>
+							{/if}
 						</tr>
 					{/each}
 				</tbody>

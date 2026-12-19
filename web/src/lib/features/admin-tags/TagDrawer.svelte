@@ -1,4 +1,5 @@
 <script lang="ts">
+	import { getSessionContext } from '#lib/features/auth/session.svelte.js';
 	import { resolve } from '$app/paths';
 	import Dialog from '#lib/shared/ui/Dialog.svelte';
 	import Alert from '#lib/shared/ui/Alert.svelte';
@@ -11,6 +12,10 @@
 	import type { AdminTag } from './tags.svelte';
 	import { fetchTagVMs, type TagVM } from './tag-vms';
 	import { TAG_COLOR_PRESETS, HEX_COLOR, tagTextColor } from './tag-colors';
+
+	const session = getSessionContext();
+	const auditor = $derived(session?.role === 'auditor');
+
 
 	// Proxmox pve-tag charset; the HTML pattern uses the v flag, where - must be escaped.
 	const TAG_NAME_PATTERN = String.raw`[a-z0-9_][a-z0-9_+.\-]{0,49}`;
@@ -92,7 +97,7 @@
 		}}
 	>
 		<h2 id="tag-drawer-title" class="text-lg font-medium">
-			{editing ? m['admin.tags.editTitle']({ name: editing.name }) : m['admin.tags.newTagForm']()}
+			{auditor ? name : editing ? m['admin.tags.editTitle']({ name: editing.name }) : m['admin.tags.newTagForm']()}
 		</h2>
 
 		<div class="flex items-center justify-center rounded-lg border border-border bg-muted/40 py-6" data-testid="tag-preview">
@@ -114,31 +119,33 @@
 			</FormField>
 		{/if}
 
-		<fieldset class="space-y-3">
-			<legend class="mb-2 text-sm font-medium">{m['admin.tags.colorField']()}</legend>
-			<div class="grid grid-cols-6 gap-2">
-				{#each TAG_COLOR_PRESETS as preset (preset)}
-					<button
-						type="button"
-						class="pv-focus h-8 rounded-control border-2 {preset === color.toLowerCase() ? 'border-foreground' : 'border-transparent'}"
-						style="background: {preset}"
-						aria-label={preset}
-						aria-pressed={preset === color.toLowerCase()}
-						onclick={() => (color = preset)}
-					></button>
-				{/each}
-			</div>
-			<div class="flex items-center gap-2">
-				<ColorPicker bind:value={color} class="h-10 w-12 p-1" aria-label={m['admin.tags.customColor']()} />
-				<TextField
-					type="text"
-					bind:value={color}
-					invalid={!colorValid}
-					aria-label={m['admin.tags.hexField']()}
-					class="font-mono"
-				/>
-			</div>
-		</fieldset>
+		{#if !auditor}
+			<fieldset class="space-y-3">
+				<legend class="mb-2 text-sm font-medium">{m['admin.tags.colorField']()}</legend>
+				<div class="grid grid-cols-6 gap-2">
+					{#each TAG_COLOR_PRESETS as preset (preset)}
+						<button
+							type="button"
+							class="pv-focus h-8 rounded-control border-2 {preset === color.toLowerCase() ? 'border-foreground' : 'border-transparent'}"
+							style="background: {preset}"
+							aria-label={preset}
+							aria-pressed={preset === color.toLowerCase()}
+							onclick={() => (color = preset)}
+						></button>
+					{/each}
+				</div>
+				<div class="flex items-center gap-2">
+					<ColorPicker bind:value={color} class="h-10 w-12 p-1" aria-label={m['admin.tags.customColor']()} />
+					<TextField
+						type="text"
+						bind:value={color}
+						invalid={!colorValid}
+						aria-label={m['admin.tags.hexField']()}
+						class="font-mono"
+					/>
+				</div>
+			</fieldset>
+		{/if}
 	</form>
 
 	{#if editing}
@@ -169,7 +176,7 @@
 			<p class="mt-8 rounded-lg border border-border bg-muted/40 p-3 text-sm text-muted-foreground" data-testid="tag-protected-note">
 				{m['admin.tags.protectedNote']()}
 			</p>
-		{:else}
+		{:else if !auditor}
 			<section class="mt-8 space-y-3 rounded-lg border border-destructive/50 p-4" data-testid="tag-danger-zone">
 				<h3 class="text-sm font-medium text-destructive">{m['admin.tags.dangerZone']()}</h3>
 				<p class="text-sm text-muted-foreground">
@@ -192,9 +199,11 @@
 	{/if}
 
 	{#snippet footer()}
-		<Button variant="secondary" onclick={onClose}>{m['common.cancel']()}</Button>
-		<Button type="submit" form="tag-drawer-form" disabled={saving || !colorValid || unchanged}>
-			{#if editing}{saving ? m['common.saving']() : m['common.save']()}{:else}{saving ? m['common.creating']() : m['common.create']()}{/if}
-		</Button>
+		<Button variant="secondary" onclick={onClose}>{auditor ? m['common.close']() : m['common.cancel']()}</Button>
+		{#if !auditor}
+			<Button type="submit" form="tag-drawer-form" disabled={saving || !colorValid || unchanged}>
+				{#if editing}{saving ? m['common.saving']() : m['common.save']()}{:else}{saving ? m['common.creating']() : m['common.create']()}{/if}
+			</Button>
+		{/if}
 	{/snippet}
 </Dialog>

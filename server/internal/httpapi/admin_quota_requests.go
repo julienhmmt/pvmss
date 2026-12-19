@@ -14,7 +14,7 @@ import (
 	"unicode/utf8"
 )
 
-func registerAdminQuotaRequestRoutes(mux *http.ServeMux, adminProtect adminRouteProtect, h *QuotaRequests) {
+func registerAdminQuotaRequestRoutes(mux routeRegistrar, adminProtect adminRouteProtect, h *QuotaRequests) {
 	mux.Handle("GET /api/v1/admin/quota-requests", adminProtect(http.MethodGet, http.HandlerFunc(h.ServeAdminList)))
 	mux.Handle("POST /api/v1/admin/quota-requests/{id}/approve", adminProtect(http.MethodPost, http.HandlerFunc(h.ServeApprove)))
 	mux.Handle("POST /api/v1/admin/quota-requests/{id}/deny", adminProtect(http.MethodPost, http.HandlerFunc(h.ServeDeny)))

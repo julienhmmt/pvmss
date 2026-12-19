@@ -1,3 +1,4 @@
+import { canVisit, type AdminRole } from '#lib/features/auth/roles.js';
 import { resolve } from '$app/paths';
 import { m } from '#lib/paraglide/messages.js';
 
@@ -157,3 +158,10 @@ export const ADMIN_NAV_GROUPS: readonly AdminNavGroup[] = [
 		]
 	}
 ];
+
+export function adminNavGroups(role?: AdminRole): readonly AdminNavGroup[] {
+	return ADMIN_NAV_GROUPS.map((group) => ({
+		...group,
+		items: group.items.filter((item) => canVisit(role, item.href))
+	})).filter((group) => group.items.length > 0);
+}

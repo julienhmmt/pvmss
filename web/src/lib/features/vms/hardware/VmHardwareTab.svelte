@@ -108,6 +108,8 @@
 			tags: [...selectedTags]
 		});
 	}
+
+	let { readOnly = false }: { readOnly?: boolean } = $props();
 </script>
 
 <Card pad="lg" aria-labelledby="hardware-heading" data-testid="vm-hardware">
@@ -124,7 +126,7 @@
 			{m['common.retry']()}
 		</Button>
 	{:else}
-		<div class="mt-5 grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
+		<fieldset disabled={readOnly} class="mt-5 grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
 			<FormField
 				label={m['vms.hardware.sockets']()}
 				hint={m['vms.create.socketsLimitHint']({ min: 1, max: maxSockets })}
@@ -212,27 +214,29 @@
 					<p class="text-xs font-normal text-muted-foreground">{m['vms.hardware.tagsHint']()}</p>
 				{/if}
 			</div>
-		</div>
-		{#if hardwareWillRestart}
-			<Alert tone="warning" role="status" class="mt-4" data-testid="vm-hardware-restart-notice">
-				{m['vms.hardware.restartNotice']()}
-			</Alert>
+		</fieldset>
+		{#if !readOnly}
+			{#if hardwareWillRestart}
+				<Alert tone="warning" role="status" class="mt-4" data-testid="vm-hardware-restart-notice">
+					{m['vms.hardware.restartNotice']()}
+				</Alert>
+			{/if}
+			<Button
+				class="mt-5"
+				loading={store.hardwareInFlight}
+				onclick={() => saveHardware()}
+				data-testid="vm-hardware-save"
+			>
+				{store.hardwareInFlight ? m['common.saving']() : m['vms.hardware.saveButton']()}
+			</Button>
+			<p class="sr-only" role="status" aria-live="polite">
+				{store.hardwareInFlight
+					? hardwareWillRestart
+						? m['vms.hardware.applyingRestart']()
+						: m['vms.hardware.applying']()
+					: ''}
+			</p>
 		{/if}
-		<Button
-			class="mt-5"
-			loading={store.hardwareInFlight}
-			onclick={() => saveHardware()}
-			data-testid="vm-hardware-save"
-		>
-			{store.hardwareInFlight ? m['common.saving']() : m['vms.hardware.saveButton']()}
-		</Button>
-		<p class="sr-only" role="status" aria-live="polite">
-			{store.hardwareInFlight
-				? hardwareWillRestart
-					? m['vms.hardware.applyingRestart']()
-					: m['vms.hardware.applying']()
-				: ''}
-		</p>
 	{/if}
 	{#if store.writeError}
 		<Alert class="mt-3">{store.writeError}</Alert>

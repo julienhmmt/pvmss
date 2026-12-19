@@ -14,7 +14,7 @@
 
 	onMount(() => {
 		if (session.principal?.isAdmin) {
-			void goto(resolve('/admin'));
+			void goto(resolve(session.role === 'operator' ? '/admin/vms' : '/admin'));
 		} else if (session.principal) {
 			void goto(resolve('/dashboard'), { replace: true });
 		}

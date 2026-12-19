@@ -1,4 +1,6 @@
 <script lang="ts">
+	import { getSessionContext } from '#lib/features/auth/session.svelte.js';
+
 	/**
 	 * VmConnectTab - the connect section of the detail Overview tab (DESIGN.md
 	 * §6.4). It answers "how do I get in?": an SSH command built from the
@@ -20,12 +22,13 @@
 	interface Props {
 		status: MachineDisplayStatus;
 		/** Starts the machine from the stopped card (wired to the page's power flow). */
-		onStart?: () => void;
+		onStart?: (() => void) | undefined;
 	}
 
 	let { status, onStart }: Props = $props();
 
 	const store = getVmDetailContext();
+	const session = getSessionContext();
 
 	const address = $derived(primaryAddress(store.entity?.networkInterfaces));
 	const connect = $derived(connectState(status, store.entity ?? {}));
@@ -38,7 +41,7 @@
 	let sshUser = $state<string | null>(null);
 	let userLoaded = false;
 	$effect(() => {
-		if (!connectable || userLoaded || windows) return;
+		if (session?.restricted || !connectable || userLoaded || windows) return;
 		userLoaded = true;
 		void get<{ user?: string }>(`/api/v1/vms/${encodeURIComponent(store.cluster)}/${store.vmid}/cloudinit`)
 			.then((config) => {
@@ -60,11 +63,13 @@
 			<p class="eyebrow text-muted-foreground-subtle">{m['vms.detail.connect.eyebrow']()}</p>
 			<h2 id="connect-ssh-title" class="mt-1 text-lg font-semibold" data-testid="vm-installing">{m['vms.detail.connect.installingTitle']()}</h2>
 			<p class="mt-1 text-sm text-muted-foreground">{m['vms.detail.connect.installingBody']()}</p>
-			<div class="mt-4 flex flex-wrap items-center gap-3">
-				<Button variant="secondary" loading={store.cdromInFlight} onclick={() => void store.setCdrom('disconnect')} data-testid="vm-eject-iso">
-					{m['vms.detail.connect.ejectIso']()}
-				</Button>
-			</div>
+			{#if session?.role !== 'auditor'}
+				<div class="mt-4 flex flex-wrap items-center gap-3">
+					<Button variant="secondary" loading={store.cdromInFlight} onclick={() => void store.setCdrom('disconnect')} data-testid="vm-eject-iso">
+						{m['vms.detail.connect.ejectIso']()}
+					</Button>
+				</div>
+			{/if}
 			{#if store.writeError}<p class="mt-2 text-xs text-destructive" role="alert">{store.writeError}</p>{/if}
 		</Card>
 	{:else if running}

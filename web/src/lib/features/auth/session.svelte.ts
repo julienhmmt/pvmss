@@ -1,6 +1,7 @@
 import { m } from '#lib/paraglide/messages.js';
 import { ApiRequestError, get, post } from '#lib/shared/api/client.js';
 import { setContext, getContext } from 'svelte';
+import type { AdminRole } from './roles.js';
 import type { Principal } from './login.svelte';
 
 /** SessionStore fetches the current principal from /api/v1/auth/me and exposes
@@ -59,8 +60,16 @@ export class SessionStore {
 		return this.principal?.isAdmin ?? false;
 	}
 
-	/** The bootstrap administrator is the only identity allowed to manage
-	 *  local accounts; the server enforces it with `owner_only`. */
+	get role(): AdminRole | undefined {
+		if (!this.isAdmin) return undefined;
+		return this.principal?.provider === 'local' && !this.isOwner ? this.principal.role ?? 'admin' : 'admin';
+	}
+
+	get restricted(): boolean {
+		return this.role === 'auditor' || this.role === 'operator';
+	}
+
+	/** Ownership is independent of the delegated role. */
 	get isOwner(): boolean {
 		return this.principal?.isOwner ?? false;
 	}

@@ -5,6 +5,7 @@ import (
 	"database/sql"
 	"errors"
 	"fmt"
+	"pvmss/server/internal/auth"
 	"time"
 )
 
@@ -13,6 +14,7 @@ import (
 // immutable owner, so a lost database row can never lock the instance out.
 type LocalAccount struct {
 	ID             int64
+	Role           auth.AdminRole
 	Username       string
 	PasswordHash   string
 	Disabled       bool
@@ -32,9 +34,13 @@ func (a LocalAccount) Locked(now time.Time) bool {
 // CreateLocalAccount inserts an account. Returns ErrDuplicate when the
 // case-insensitive unique username already exists.
 func (s *Store) CreateLocalAccount(ctx context.Context, account LocalAccount) (int64, error) {
-	result, err := s.db.ExecContext(ctx, `INSERT INTO local_accounts (username, password_hash, disabled, created_at, updated_at, created_by) VALUES (?, ?, ?, ?, ?, ?) ON CONFLICT DO NOTHING`,
+	if account.Role == "" {
+		account.Role = auth.RoleAdmin
+	}
+
+	result, err := s.db.ExecContext(ctx, `INSERT INTO local_accounts (username, password_hash, disabled, created_at, updated_at, created_by, role) VALUES (?, ?, ?, ?, ?, ?, ?) ON CONFLICT DO NOTHING`,
 		account.Username, account.PasswordHash, account.Disabled,
-		account.CreatedAt.UTC().Format(time.RFC3339), account.UpdatedAt.UTC().Format(time.RFC3339), account.CreatedBy)
+		account.CreatedAt.UTC().Format(time.RFC3339), account.UpdatedAt.UTC().Format(time.RFC3339), account.CreatedBy, account.Role)
 	if err != nil {
 		return 0, fmt.Errorf("insert local account: %w", err)
 	}
@@ -58,7 +64,7 @@ func (s *Store) CreateLocalAccount(ctx context.Context, account LocalAccount) (i
 
 // LocalAccounts lists every local administrator, oldest first.
 func (s *Store) LocalAccounts(ctx context.Context) ([]LocalAccount, error) {
-	rows, err := s.db.QueryContext(ctx, `SELECT id, username, password_hash, disabled, failed_attempts, locked_until, created_at, updated_at, created_by, last_login_at FROM local_accounts ORDER BY id`)
+	rows, err := s.db.QueryContext(ctx, `SELECT id, username, password_hash, disabled, failed_attempts, locked_until, created_at, updated_at, created_by, last_login_at, role FROM local_accounts ORDER BY id`)
 	if err != nil {
 		return nil, fmt.Errorf("list local accounts: %w", err)
 	}
@@ -84,7 +90,7 @@ func (s *Store) LocalAccounts(ctx context.Context) ([]LocalAccount, error) {
 
 // LocalAccountByUsername looks an account up by its case-insensitive username.
 func (s *Store) LocalAccountByUsername(ctx context.Context, username string) (LocalAccount, error) {
-	row := s.db.QueryRowContext(ctx, `SELECT id, username, password_hash, disabled, failed_attempts, locked_until, created_at, updated_at, created_by, last_login_at FROM local_accounts WHERE username = ?`, username)
+	row := s.db.QueryRowContext(ctx, `SELECT id, username, password_hash, disabled, failed_attempts, locked_until, created_at, updated_at, created_by, last_login_at, role FROM local_accounts WHERE username = ?`, username)
 
 	account, err := scanLocalAccount(row)
 	if err != nil {
@@ -100,7 +106,7 @@ func (s *Store) LocalAccountByUsername(ctx context.Context, username string) (Lo
 
 // LocalAccountByID looks an account up by id.
 func (s *Store) LocalAccountByID(ctx context.Context, id int64) (LocalAccount, error) {
-	row := s.db.QueryRowContext(ctx, `SELECT id, username, password_hash, disabled, failed_attempts, locked_until, created_at, updated_at, created_by, last_login_at FROM local_accounts WHERE id = ?`, id)
+	row := s.db.QueryRowContext(ctx, `SELECT id, username, password_hash, disabled, failed_attempts, locked_until, created_at, updated_at, created_by, last_login_at, role FROM local_accounts WHERE id = ?`, id)
 
 	account, err := scanLocalAccount(row)
 	if err != nil {
@@ -202,11 +208,41 @@ func (s *Store) RecordLocalLoginSuccess(ctx context.Context, id int64, now time.
 	return requireLocalAccount(result)
 }
 
+// SetLocalAccountRole changes access and revokes existing local sessions atomically.
+func (s *Store) SetLocalAccountRole(ctx context.Context, account LocalAccount, role auth.AdminRole) error {
+	tx, err := s.db.BeginTx(ctx, nil)
+	if err != nil {
+		return fmt.Errorf("begin role change: %w", err)
+	}
+	defer func() { _ = tx.Rollback() }()
+
+	result, err := tx.ExecContext(ctx, `UPDATE local_accounts SET role = ?, updated_at = ? WHERE id = ? AND role = ?`, role, time.Now().UTC().Format(time.RFC3339), account.ID, account.Role)
+	if err != nil {
+		return fmt.Errorf("change local account role: %w", err)
+	}
+
+	if err := requireLocalAccount(result); err != nil {
+		return err
+	}
+
+	if _, err := tx.ExecContext(ctx, deleteLocalSessions, auth.ProviderLocal, account.Username); err != nil {
+		return fmt.Errorf("revoke local sessions: %w", err)
+	}
+
+	if err := tx.Commit(); err != nil {
+		return fmt.Errorf("commit role change: %w", err)
+	}
+
+	return nil
+}
+
+const deleteLocalSessions = `DELETE FROM sessions WHERE provider = ? AND username = ?`
+
 // DeleteSessionsForLocalUsername revokes every session of a DB-backed local
 // administrator (provider "local"). PVE identities with the same username are
 // untouched.
 func (s *Store) DeleteSessionsForLocalUsername(ctx context.Context, username string) error {
-	_, err := s.db.ExecContext(ctx, `DELETE FROM sessions WHERE provider = ? AND username = ?`, "local", username)
+	_, err := s.db.ExecContext(ctx, deleteLocalSessions, auth.ProviderLocal, username)
 	if err != nil {
 		return fmt.Errorf("delete local account sessions: %w", err)
 	}
@@ -241,7 +277,7 @@ func scanLocalAccount(scanner localAccountScanner) (LocalAccount, error) {
 	)
 
 	if err := scanner.Scan(&account.ID, &account.Username, &account.PasswordHash, &disabled, &account.FailedAttempts,
-		&lockedUntil, &createdAt, &updatedAt, &account.CreatedBy, &lastLoginAt); err != nil {
+		&lockedUntil, &createdAt, &updatedAt, &account.CreatedBy, &lastLoginAt, &account.Role); err != nil {
 		return LocalAccount{}, err
 	}
 

@@ -77,14 +77,16 @@
 
 	interface Props {
 		onDelete?: () => void;
+		/** Hide both VM lifecycle actions (delete and clone). */
 		hideDelete?: boolean;
+		onMigrate?: (() => void) | undefined;
 		/** Console header: a lead icon button plus the overflow menu. */
 		compact?: boolean;
 		/** Detail header only: opens the SeaBIOS retrofit confirmation (admin). */
 		onRetrofit?: (() => void) | undefined;
 	}
 
-	let { onDelete = () => {}, hideDelete = false, compact = false, onRetrofit }: Props = $props();
+	let { onDelete = () => {}, hideDelete = false, compact = false, onMigrate, onRetrofit }: Props = $props();
 
 	/** The forceful action awaiting confirmation, if any. */
 	let pending = $state<VmAction | null>(null);
@@ -202,13 +204,19 @@
 				onclick: () => requestAction(action.kind),
 				testId: `vm-menu-${action.kind}`
 			})),
-			...(store.entity !== null ? [{
+			...(!hideDelete && store.entity !== null ? [{
 				label: m['vms.clone.button'](),
 				icon: CloneIcon,
 				disabled: store.actionInFlight,
 				onclick: () => { cloneOpen = true; },
 				testId: 'vm-menu-clone'
 			}] : []),
+			...(onMigrate === undefined ? [] : [{
+				label: m['admin.nodeDetails.migrateAction'](),
+				disabled: store.actionInFlight,
+				onclick: onMigrate,
+				testId: 'vm-menu-migrate'
+			}]),
 			...(onRetrofit === undefined ? [] : [{
 				label: m['vms.detail.retrofitSeabios'](),
 				icon: CpuIcon,
@@ -242,7 +250,7 @@
 	/>
 {/if}
 
-{#if store.entity !== null && !compact}
+{#if store.entity !== null && !compact && !hideDelete}
 	<CloneVmDialog bind:open={cloneOpen} cluster={store.entity.cluster} vmid={store.entity.vmid} sourceName={store.entity.name} />
 {/if}
 

@@ -1,4 +1,5 @@
 <script lang="ts">
+	import { getSessionContext } from '#lib/features/auth/session.svelte.js';
 	import {
 		buildProfileDraftJson,
 		parseProfileDraftJson,
@@ -30,6 +31,10 @@
 	import Select from '#lib/shared/ui/Select.svelte';
 	import TableHeader from '#lib/shared/ui/TableHeader.svelte';
 	import { m } from '#lib/paraglide/messages.js';
+
+	const session = getSessionContext();
+	const auditor = $derived(session?.role === 'auditor');
+
 
 	interface Props {
 		profiles: AdminProfile[];
@@ -231,11 +236,11 @@
 <PageHeader title={m['admin.profiles.title']()} eyebrow={m['chrome.adminNav.catalog']()}>
 	{#snippet actions()}
 		<ClusterSelector options={clusterOptions} value={cluster} onChange={onClusterChange} id="profiles-cluster" />
-		<Button variant="secondary" onclick={() => { onClearSaveError(); showImport = true; }}>{m['admin.profiles.import']()}</Button>
+		{#if !auditor}<Button variant="secondary" onclick={() => { onClearSaveError(); showImport = true; }}>{m['admin.profiles.import']()}</Button>{/if}
 		<Button variant="secondary" disabled={profiles.length === 0} onclick={downloadExport}>
 			{selected.size > 0 ? m['admin.profiles.exportSelected']({ count: selected.size }) : m['admin.profiles.exportAll']()}
 		</Button>
-		<Button data-shortcut="new" onclick={openCreate}>{m['admin.profiles.newProfile']()}</Button>
+		{#if !auditor}<Button data-shortcut="new" onclick={openCreate}>{m['admin.profiles.newProfile']()}</Button>{/if}
 	{/snippet}
 </PageHeader>
 
@@ -309,7 +314,7 @@
 						<TableHeader text={m['admin.profiles.disk']()} tooltip={m['admin.profiles.tooltip.disk']()} column="diskGB" activeColumn={sortBy} {sortDir} {onSort} />
 						<TableHeader text={m['admin.profiles.bus']()} tooltip={m['admin.profiles.tooltip.bus']()} />
 						<th class="font-medium">{m['admin.profiles.enabledStatus']()}</th>
-						<th class="font-medium">{m['common.actions']()}</th>
+						{#if !auditor}<th class="font-medium">{m['common.actions']()}</th>{/if}
 					</tr>
 				</thead>
 				<tbody>
@@ -322,7 +327,7 @@
 							<td data-label={m['admin.profiles.order']()}>
 								<span class="inline-flex items-center gap-1">
 									<span class="w-5 text-xs text-muted-foreground tabular-nums">{index + 1}</span>
-									{#if canReorder}
+									{#if !auditor && canReorder}
 										<Button variant="secondary" size="sm" label={m['admin.profiles.moveUp']({ label: profile.label })} disabled={index === 0} onclick={() => onMove(profile.id, -1)}>↑</Button>
 										<Button variant="secondary" size="sm" label={m['admin.profiles.moveDown']({ label: profile.label })} disabled={index === profiles.length - 1} onclick={() => onMove(profile.id, 1)}>↓</Button>
 									{/if}
@@ -344,25 +349,29 @@
 							<td data-label={m['admin.profiles.bus']()}>{profile.bus}</td>
 							<td data-label={m['admin.profiles.enabledStatus']()}>
 								<span class="inline-flex items-center gap-2">
-									<Switch
-										checked={profile.enabled}
-										label={profile.enabled ? m['admin.profiles.disable']({ label: profile.label }) : m['admin.profiles.enable']({ label: profile.label })}
-										onToggle={() => onToggle(profile.id, !profile.enabled)}
-									/>
+									{#if !auditor}
+										<Switch
+											checked={profile.enabled}
+											label={profile.enabled ? m['admin.profiles.disable']({ label: profile.label }) : m['admin.profiles.enable']({ label: profile.label })}
+											onToggle={() => onToggle(profile.id, !profile.enabled)}
+										/>
+									{/if}
 									<span class="text-xs text-muted-foreground">
 										{profile.enabled ? m['admin.profiles.enabledStatus']() : m['admin.profiles.disabledStatus']()}
 									</span>
 								</span>
 							</td>
-							<td data-label={m['common.actions']()}>
-								<div class="flex gap-2">
-									<Button variant="secondary" size="sm" label={m['admin.profiles.editLabel']({ label: profile.label })} onclick={() => openEdit(profile)}>{m['admin.profiles.edit']()}</Button>
-									<Button variant="destructive" size="sm" label={m['admin.profiles.deleteLabel']({ label: profile.label })} onclick={() => (pendingDelete = profile)}>{m['admin.profiles.delete']()}</Button>
-								</div>
-							</td>
+							{#if !auditor}
+								<td data-label={m['common.actions']()}>
+									<div class="flex gap-2">
+										<Button variant="secondary" size="sm" label={m['admin.profiles.editLabel']({ label: profile.label })} onclick={() => openEdit(profile)}>{m['admin.profiles.edit']()}</Button>
+										<Button variant="destructive" size="sm" label={m['admin.profiles.deleteLabel']({ label: profile.label })} onclick={() => (pendingDelete = profile)}>{m['admin.profiles.delete']()}</Button>
+									</div>
+								</td>
+							{/if}
 						</tr>
 					{:else}
-						<tr><td colspan={10} class="p-0">
+						<tr><td colspan={auditor ? 9 : 10} class="p-0">
 							<EmptyState title={m['admin.profiles.noFilterMatches']()} />
 						</td></tr>
 					{/each}
@@ -375,7 +384,7 @@
 	{:else}
 		<EmptyState title={m['admin.profiles.noProfiles']()}>
 			{#snippet actions()}
-				<Button onclick={openCreate}>{m['admin.profiles.newProfile']()}</Button>
+				{#if !auditor}<Button onclick={openCreate}>{m['admin.profiles.newProfile']()}</Button>{/if}
 			{/snippet}
 		</EmptyState>
 	{/if}

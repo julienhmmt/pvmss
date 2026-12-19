@@ -1,4 +1,5 @@
 <script lang="ts">
+	import { getSessionContext } from '#lib/features/auth/session.svelte.js';
 	import type { Snippet } from 'svelte';
 	import { getStatusContext } from '#lib/features/chrome/status.svelte.js';
 	import { m } from '#lib/paraglide/messages.js';
@@ -20,10 +21,11 @@
 	let { children }: Props = $props();
 
 	const status = getStatusContext();
+	const session = getSessionContext();
 
 	async function retry(): Promise<void> {
 		try {
-			await post('/api/v1/cluster/refresh');
+			if (!session?.restricted) await post('/api/v1/cluster/refresh');
 		} catch {
 			// Cluster may still be down; re-poll will surface the current state.
 		}

@@ -29,6 +29,8 @@
 		deleteTarget = disk;
 		deleteOpen = true;
 	}
+
+	let { readOnly = false }: { readOnly?: boolean } = $props();
 </script>
 
 <Card pad="lg" aria-labelledby="disks-heading">
@@ -39,13 +41,15 @@
 				{m['vms.disks.description']()}
 			</p>
 		</div>
-		<Button
-			disabled={store.diskInFlight}
-			onclick={() => (addOpen = true)}
-			data-testid="vm-disk-add-open"
-		>
-			{m['vms.disks.addButton']()}
-		</Button>
+		{#if !readOnly}
+			<Button
+				disabled={store.diskInFlight}
+				onclick={() => (addOpen = true)}
+				data-testid="vm-disk-add-open"
+			>
+				{m['vms.disks.addButton']()}
+			</Button>
+		{/if}
 	</div>
 
 	{#if store.hardwareLoading}
@@ -63,7 +67,9 @@
 						<th class="font-medium">{m['vms.disks.tableDisk']()}</th>
 						<th class="font-medium">{m['vms.disks.tableStorage']()}</th>
 						<th class="font-medium">{m['vms.disks.tableSize']()}</th>
-						<th class="font-medium">{m['common.actions']()}</th>
+						{#if !readOnly}
+							<th class="font-medium">{m['common.actions']()}</th>
+						{/if}
 					</tr>
 				</thead>
 				<tbody>
@@ -79,28 +85,30 @@
 								{disk.storage}
 							</td>
 							<td class="font-mono" data-label={m['vms.disks.tableSize']()}>{disk.sizeGB} GB</td>
-							<td data-label={m['common.actions']()}>
-								<div class="flex flex-wrap items-center gap-2">
-									<Button
-										variant="secondary"
-										size="sm"
-										disabled={store.diskInFlight}
-										onclick={() => openResize(disk)}
-										data-testid={`vm-disk-resize-open-${disk.key}`}
-									>
-										{m['vms.disks.resize']()}
-									</Button>
-									<Button
-										variant="destructive"
-										size="sm"
-										disabled={store.diskInFlight || disk.isBoot}
-										onclick={() => openDelete(disk)}
-										data-testid={`vm-disk-delete-open-${disk.key}`}
-									>
-										{disk.isBoot ? m['common.protected']() : m['common.delete']()}
-									</Button>
-								</div>
-							</td>
+							{#if !readOnly}
+								<td data-label={m['common.actions']()}>
+									<div class="flex flex-wrap items-center gap-2">
+										<Button
+											variant="secondary"
+											size="sm"
+											disabled={store.diskInFlight}
+											onclick={() => openResize(disk)}
+											data-testid={`vm-disk-resize-open-${disk.key}`}
+										>
+											{m['vms.disks.resize']()}
+										</Button>
+										<Button
+											variant="destructive"
+											size="sm"
+											disabled={store.diskInFlight || disk.isBoot}
+											onclick={() => openDelete(disk)}
+											data-testid={`vm-disk-delete-open-${disk.key}`}
+										>
+											{disk.isBoot ? m['common.protected']() : m['common.delete']()}
+										</Button>
+									</div>
+								</td>
+							{/if}
 						</tr>
 					{/each}
 				</tbody>
@@ -112,7 +120,9 @@
 			class="mt-5 rounded-xl border border-dashed border-border"
 		>
 			{#snippet actions()}
-				<Button onclick={() => (addOpen = true)}>{m['vms.disks.addButton']()}</Button>
+				{#if !readOnly}
+					<Button onclick={() => (addOpen = true)}>{m['vms.disks.addButton']()}</Button>
+				{/if}
 			{/snippet}
 		</EmptyState>
 	{/if}
@@ -122,7 +132,7 @@
 </Card>
 
 <section class="mt-4" aria-label={m['vms.disks.cdromSection']()}>
-	<VmCdromCard />
+	<VmCdromCard {readOnly} />
 </section>
 
 <AddDiskDialog bind:open={addOpen} />

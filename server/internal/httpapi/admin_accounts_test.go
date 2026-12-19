@@ -666,3 +666,94 @@ func TestAdminAccounts_SetupOwnerOutsideCap(t *testing.T) {
 		t.Fatalf("list = %d %+v, want 200 with max 1 and count 1", list.Code, listing)
 	}
 }
+
+func TestAdminAccounts_RoleChange(t *testing.T) {
+	t.Parallel()
+	h, accounts, st := newAccountsFixture(t, 5)
+	owner := ownerCookie(t, h)
+
+	const loginBody = `{"username":"albert","password":"s3cret-passphrase"}`
+
+	invalid := createLocalAccount(t, accounts, owner, `{"username":"albert","password":"s3cret-passphrase","role":"owner"}`)
+	if invalid.Code != http.StatusBadRequest {
+		t.Fatalf("invalid role status = %d", invalid.Code)
+	}
+
+	id := mustCreateLocalAccount(t, accounts, owner, `{"username":"albert","password":"s3cret-passphrase","role":"operator"}`)
+	resolve := func(cookie *http.Cookie) (auth.Identity, error) {
+		r := httptest.NewRequest(http.MethodGet, "/api/v1/auth/me", nil)
+		r.AddCookie(cookie)
+
+		return h.Principal(r)
+	}
+
+	cookie := mustLoginLocal(t, h, loginBody)
+	if identity, err := resolve(cookie); err != nil || identity.Role != auth.RoleOperator {
+		t.Fatalf("operator role = %q, err = %v", identity.Role, err)
+	}
+
+	path := "/api/v1/admin/accounts/" + itoa(id) + "/role"
+	for _, tc := range []struct {
+		cookie *http.Cookie
+		body   string
+		want   int
+	}{
+		{cookie, `{"role":"admin"}`, http.StatusForbidden},
+		{owner, `{"role":"owner"}`, http.StatusBadRequest},
+	} {
+		req := httptest.NewRequest(http.MethodPut, path, strings.NewReader(tc.body))
+		req.AddCookie(tc.cookie)
+		req.SetPathValue("id", itoa(id))
+
+		rec := httptest.NewRecorder()
+		accounts.ServeSetRole(rec, req)
+
+		if rec.Code != tc.want {
+			t.Fatalf("set role = %d, want %d", rec.Code, tc.want)
+		}
+	}
+
+	serveOwnerAccountAction(t, accounts.ServeSetRole, http.MethodPut, path, id, owner, `{"role":"operator"}`)
+
+	if _, err := resolve(cookie); err != nil {
+		t.Fatal("unchanged role revoked session")
+	}
+
+	serveOwnerAccountAction(t, accounts.ServeSetRole, http.MethodPut, path, id, owner, `{"role":"auditor"}`)
+
+	if _, err := resolve(cookie); err == nil {
+		t.Fatal("old session still resolves")
+	}
+
+	if identity, err := resolve(mustLoginLocal(t, h, loginBody)); err != nil || identity.Role != auth.RoleAuditor {
+		t.Fatalf("auditor role = %q, err = %v", identity.Role, err)
+	}
+
+	assertAuditActions(t, st, "admin.accounts.role")
+}
+
+func TestAdminAccounts_SetupOwnerCannotBeDemoted(t *testing.T) {
+	t.Parallel()
+
+	st := newSetupStore(t)
+	h, _ := newSetupAuth(t, st, "")
+	accounts := httpapi.NewAdminAccounts(h, st, 1, slog.Default())
+	owner := setupAccountCookie(t, h, st, "owner", setupCreatedBy)
+
+	account, err := st.LocalAccountByUsername(t.Context(), "owner")
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	id := itoa(account.ID)
+	req := httptest.NewRequestWithContext(t.Context(), http.MethodPut, "/api/v1/admin/accounts/"+id+"/role", strings.NewReader(`{"role":"auditor"}`))
+	req.AddCookie(owner)
+	req.SetPathValue("id", id)
+
+	rec := httptest.NewRecorder()
+	accounts.ServeSetRole(rec, req)
+
+	if rec.Code != http.StatusConflict || !strings.Contains(rec.Body.String(), "protected_owner") {
+		t.Fatalf("setup owner role change = %d %s", rec.Code, rec.Body.String())
+	}
+}

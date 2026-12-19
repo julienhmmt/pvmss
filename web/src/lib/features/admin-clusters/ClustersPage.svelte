@@ -1,4 +1,5 @@
 <script lang="ts">
+	import { getSessionContext } from '#lib/features/auth/session.svelte.js';
 	import ClusterFormDialog from './ClusterFormDialog.svelte';
 	import { statusHint, statusLabel, statusTone, type AdminCluster, type AdminClustersStore, type ClusterInput } from './clusters.svelte';
 	import { resolve } from '$app/paths';
@@ -16,6 +17,10 @@
 	const pager = createPagination('clusters', () => store.clusters);
 	import TableSkeleton from '#lib/shared/ui/TableSkeleton.svelte';
 	import { m } from '#lib/paraglide/messages.js';
+
+	const session = getSessionContext();
+	const auditor = $derived(session?.role === 'auditor');
+
 
 	interface Props {
 		store: AdminClustersStore;
@@ -73,7 +78,7 @@
 
 <PageHeader title={m['admin.clusters.heading']()} eyebrow={m['chrome.adminNav.infrastructure']()} description={m['admin.clusters.description']()}>
 	{#snippet actions()}
-		<Button data-shortcut="new" onclick={() => void openForm(null)}>{m['admin.clusters.addCluster']()}</Button>
+		{#if !auditor}<Button data-shortcut="new" onclick={() => void openForm(null)}>{m['admin.clusters.addCluster']()}</Button>{/if}
 	{/snippet}
 </PageHeader>
 
@@ -86,7 +91,7 @@
 	{:else if store.clusters.length === 0}
 		<EmptyState title={m['admin.clusters.empty']()}>
 			{#snippet actions()}
-				<Button onclick={() => void openForm(null)}>{m['admin.clusters.addCluster']()}</Button>
+				{#if !auditor}<Button onclick={() => void openForm(null)}>{m['admin.clusters.addCluster']()}</Button>{/if}
 			{/snippet}
 		</EmptyState>
 	{:else}
@@ -100,7 +105,7 @@
 						<th scope="col" class="font-medium">{m['admin.clusters.version']()}</th>
 						<th scope="col" class="font-medium">{m['admin.clusters.nodesVms']()}</th>
 						<th scope="col" class="font-medium">{m['admin.clusters.vmCreation']()}</th>
-						<th scope="col" class="font-medium">{m['common.actions']()}</th>
+						{#if !auditor}<th scope="col" class="font-medium">{m['common.actions']()}</th>{/if}
 					</tr>
 				</thead>
 				<tbody>
@@ -123,22 +128,24 @@
 							<td data-label={m['admin.clusters.nodesVms']()}>{cluster.nodeCount} / {cluster.vmCount}</td>
 
 							<td data-label={m['admin.clusters.vmCreation']()}>
-								<Switch label={m['admin.clusters.vmCreationLabel']({ name: cluster.displayName || cluster.name })} checked={cluster.vmCreationEnabled} disabled={store.rowBusy(cluster.name)} onToggle={() => void store.setVMCreation(cluster.name, !cluster.vmCreationEnabled)} />
+								<Switch label={m['admin.clusters.vmCreationLabel']({ name: cluster.displayName || cluster.name })} checked={cluster.vmCreationEnabled} disabled={auditor || store.rowBusy(cluster.name)} onToggle={() => void store.setVMCreation(cluster.name, !cluster.vmCreationEnabled)} />
 							</td>
-							<td data-label={m['common.actions']()}>
-								<div class="flex flex-wrap gap-2">
-									<Button variant="secondary" size="sm" disabled={store.rowBusy(cluster.name)} label={m['admin.clusters.testLabel']({ name: cluster.name })} onclick={() => void store.test(cluster.name)}>{m['admin.clusters.test']()}</Button>
-									<Menu
-										label={m['admin.clusters.moreLabel']({ name: cluster.name })}
-										size="sm"
-										testId="cluster-more-{cluster.name}"
-										items={[
-											{ label: m['common.edit'](), disabled: store.rowBusy(cluster.name), onclick: () => void openForm(cluster), testId: `cluster-edit-${cluster.name}` },
-											{ label: m['admin.clusters.remove'](), destructive: true, disabled: store.rowBusy(cluster.name), onclick: () => (pendingDelete = cluster), testId: `cluster-remove-${cluster.name}` }
-										]}
-									/>
-								</div>
-							</td>
+							{#if !auditor}
+								<td data-label={m['common.actions']()}>
+									<div class="flex flex-wrap gap-2">
+										<Button variant="secondary" size="sm" disabled={store.rowBusy(cluster.name)} label={m['admin.clusters.testLabel']({ name: cluster.name })} onclick={() => void store.test(cluster.name)}>{m['admin.clusters.test']()}</Button>
+										<Menu
+											label={m['admin.clusters.moreLabel']({ name: cluster.name })}
+											size="sm"
+											testId="cluster-more-{cluster.name}"
+											items={[
+												{ label: m['common.edit'](), disabled: store.rowBusy(cluster.name), onclick: () => void openForm(cluster), testId: `cluster-edit-${cluster.name}` },
+												{ label: m['admin.clusters.remove'](), destructive: true, disabled: store.rowBusy(cluster.name), onclick: () => (pendingDelete = cluster), testId: `cluster-remove-${cluster.name}` }
+											]}
+										/>
+									</div>
+								</td>
+							{/if}
 						</tr>
 					{/each}
 				</tbody>

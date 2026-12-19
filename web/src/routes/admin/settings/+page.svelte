@@ -22,17 +22,18 @@
 
 	const session = getSessionContext();
 
-	// Accounts is owner-only: the bootstrap administrator is the single
-	// identity that may manage local accounts. A non-owner never sees the
-	// tab and a deep link to ?tab=accounts falls back to audit.
+	const auditor = $derived(session.role === 'auditor');
 	const SETTINGS_TABS = $derived([
 		{ id: 'audit', label: () => m['admin.settings.tabAudit']() },
-		{ id: 'logging', label: () => m['admin.settings.tabLogging']() },
-		{ id: 'database', label: () => m['admin.settings.tabDatabase']() },
+		...(auditor ? [] : [
+			{ id: 'logging', label: () => m['admin.settings.tabLogging']() },
+			{ id: 'database', label: () => m['admin.settings.tabDatabase']() }
+		]),
 		...(session.isOwner ? [{ id: 'accounts', label: () => m['admin.settings.tabAccounts']() }] : [])
 	]);
 
 	function parseTab(raw: string | null): SettingsTab {
+		if (auditor) return 'audit';
 		if (raw === 'logging' || raw === 'database') return raw;
 		if (raw === 'accounts' && session.isOwner) return raw;
 		return 'audit';
@@ -65,6 +66,7 @@
 
 	onMount(() => {
 		void auditStore.load();
+		if (auditor) return;
 		void retentionStore.load();
 		void logLevelStore.load();
 		if (session.isOwner) void accountsStore.load();
@@ -90,7 +92,7 @@
 	</div>
 {:else if activeTab === 'accounts'}
 	<div id="panel-accounts" role="tabpanel" aria-labelledby="tab-accounts" class="pv-tabpanel">
-		<AccountsPanel />
+		<AccountsPanel ownerUsername={session.principal?.provider === 'local' ? session.principal.username : undefined} />
 	</div>
 {:else}
 	<div id="panel-database" role="tabpanel" aria-labelledby="tab-database" class="pv-tabpanel space-y-6">

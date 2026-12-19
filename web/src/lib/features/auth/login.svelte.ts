@@ -1,3 +1,4 @@
+import type { AdminRole } from './roles.js';
 import { post, ApiRequestError } from '#lib/shared/api/client.js';
 import { fetchClusterOptions, type ClusterOption } from '#lib/shared/clusters.js';
 import { m } from '#lib/paraglide/messages.js';
@@ -46,6 +47,7 @@ export interface Principal {
 	displayName: string;
 	pool: string;
 	isAdmin: boolean;
+	role?: AdminRole;
 	cluster: string;
 	clusterDisplayName: string;
 	provider: 'pve' | 'local' | 'bootstrap' | 'oidc';
