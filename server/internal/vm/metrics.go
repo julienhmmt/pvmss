@@ -46,6 +46,28 @@ type MetricsCurrentDependencies struct {
 	Reader      cluster.MetricsCurrentReader
 }
 
+// MetricsRates turns two current readings, whose disk and network fields are
+// cumulative byte counters, into current with those fields as bytes per second.
+// A counter that went backwards (VM restart) reads as 0.
+func MetricsRates(previous, current MetricsSample) MetricsSample {
+	elapsed := current.Timestamp.Sub(previous.Timestamp).Seconds()
+	rate := func(before, after float64) float64 {
+		if elapsed <= 0 || after < before {
+			return 0
+		}
+
+		return (after - before) / elapsed
+	}
+
+	sample := current
+	sample.DiskReadBps = rate(previous.DiskReadBps, current.DiskReadBps)
+	sample.DiskWriteBps = rate(previous.DiskWriteBps, current.DiskWriteBps)
+	sample.NetInBps = rate(previous.NetInBps, current.NetInBps)
+	sample.NetOutBps = rate(previous.NetOutBps, current.NetOutBps)
+
+	return sample
+}
+
 // GetMetricsCurrent resolves ownership then reads one current metrics sample
 // for the resolved VM.
 func GetMetricsCurrent(ctx context.Context, deps MetricsCurrentDependencies) (MetricsSample, error) {

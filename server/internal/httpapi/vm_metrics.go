@@ -177,6 +177,13 @@ func (h *VMMetrics) handleStream(w http.ResponseWriter, r *http.Request) {
 
 	go watchSession(streamCtx, h.sessionCheckEvery, h.auth.sessionChecker(r), cancelStream)
 
+	// Disk and network arrive as counters: a tick needs the reading before it.
+	previous, err := vm.GetMetricsCurrent(streamCtx, deps)
+	if err != nil {
+		logctx.FromOr(r.Context(), h.log).DebugContext(r.Context(), "metrics stream closed", "component", "httpapi", "error", err)
+		return
+	}
+
 	ticker := time.NewTicker(metricsStreamTickInterval)
 	defer ticker.Stop()
 
@@ -185,30 +192,33 @@ func (h *VMMetrics) handleStream(w http.ResponseWriter, r *http.Request) {
 		case <-streamCtx.Done():
 			return
 		case <-ticker.C:
-			if err := h.writeStreamTick(streamCtx, w, rc, deps); err != nil {
+			current, err := h.writeStreamTick(streamCtx, w, rc, deps, previous)
+			if err != nil {
 				logctx.FromOr(r.Context(), h.log).DebugContext(r.Context(), "metrics stream closed", "component", "httpapi", "error", err)
 				return
 			}
+
+			previous = current
 		}
 	}
 }
 
-func (h *VMMetrics) writeStreamTick(ctx context.Context, w http.ResponseWriter, rc *http.ResponseController, deps vm.MetricsCurrentDependencies) error {
+func (h *VMMetrics) writeStreamTick(ctx context.Context, w http.ResponseWriter, rc *http.ResponseController, deps vm.MetricsCurrentDependencies, previous vm.MetricsSample) (vm.MetricsSample, error) {
 	sample, err := vm.GetMetricsCurrent(ctx, deps)
 	if err != nil {
-		return fmt.Errorf("get metrics current: %w", err)
+		return previous, fmt.Errorf("get metrics current: %w", err)
 	}
 
-	body, err := json.Marshal(metricsSampleFromModel(sample))
+	body, err := json.Marshal(metricsSampleFromModel(vm.MetricsRates(previous, sample)))
 	if err != nil {
-		return fmt.Errorf("marshal metrics tick: %w", err)
+		return previous, fmt.Errorf("marshal metrics tick: %w", err)
 	}
 
 	if _, err := fmt.Fprintf(w, "id: %s\ndata: %s\n\n", strconv.FormatInt(sample.Timestamp.UnixMilli(), 10), body); err != nil {
-		return fmt.Errorf("write metrics tick: %w", err)
+		return previous, fmt.Errorf("write metrics tick: %w", err)
 	}
 
-	return rc.Flush()
+	return sample, rc.Flush()
 }
 
 func metricsSampleFromModel(s vm.MetricsSample) metricsSampleDTO {
