@@ -241,7 +241,7 @@ services:
       - --log.level=INFO
       - --accesslog=true
     ports:
-      - "50003:50003"
+      - "127.0.0.1:50003:50003"
     volumes:
       - ./dev/proxies/traefik/dynamic.yml:/etc/traefik/dynamic.yml:ro
       - ./dev/proxies/certs:/certs:ro

@@ -40,7 +40,8 @@ If you'd like to contribute, here's how:
   Nginx Proxy Manager `https://pvmss.localhost:50004`). Configs live in
   [`dev/proxies/`](dev/proxies/). The stack runs mutual TLS on both hops:
   import `dev/proxies/certs/client.p12` (password `pvmss`) and trust `ca.crt`
-  once. Details in [docs/tls.md](docs/tls.md).
+  once. Traefik (`:50003`) alone also accepts a browser without the client
+  certificate. Details in [docs/tls.md](docs/tls.md).
 - `make proxy-e2e` checks the VNC console WebSocket through each proxy
   (Playwright, fake cluster source, its own database).
 - `make web-e2e` runs the full Playwright suite in Docker against the fake

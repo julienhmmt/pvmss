@@ -23,11 +23,12 @@ http:
       disableHTTP2: true
 tls:
   options:
-    # Browsers must present a client cert signed by the dev CA.
+    # Client cert optional on this proxy only, so a browser without client.p12
+    # can get in. The other proxies still require it.
     default:
       clientAuth:
         caFiles: [/certs/ca.crt]
-        clientAuthType: RequireAndVerifyClientCert
+        clientAuthType: VerifyClientCertIfGiven
   stores:
     default:
       defaultCertificate:
