@@ -168,6 +168,8 @@
 	async function retry(): Promise<void> {
 		await store.load();
 	}
+
+	let { readOnly = false }: { readOnly?: boolean } = $props();
 </script>
 
 {#if store.error}
@@ -324,50 +326,52 @@
 						</td>
 						<td data-label={m['vms.list.columnActions']()} data-nolabel="true" class="relative z-10">
 							<div class="flex flex-wrap items-center justify-end gap-2">
-								{#if machine.status === 'running' && !inFlight}
-									<ButtonLink
-										variant="secondary"
-										size="sm"
-										href={consoleHref(machine)}
-										aria-label={m['vms.list.actionConsoleFor']({ name: machine.name })}
-										data-testid="admin-vm-console"
-									>
-										{m['vms.list.actionConsole']()}
-									</ButtonLink>
-								{/if}
-								{#if machine.status === 'stopped'}
-									<Button
-										variant="secondary"
-										size="sm"
-										loading={powerActions.get(machine.cluster, machine.vmid) === 'start'}
-										disabled={inFlight}
-										aria-label={m['vms.list.actionStartFor']({ name: machine.name })}
-										onclick={() => request(machine, 'start')}
-										data-testid="admin-vm-start"
-									>
-										{m['vms.action.start']()}
-									</Button>
-								{:else}
-									<!-- Force stop and reset live in a menu: two buttons per running row crowded the table and wrapped in DE/IT. -->
-									<Menu
-										label={m['vms.action.more']()}
-										testId="admin-vm-more"
-										items={[
-											{
-												label: m['vms.action.stop'](),
-												destructive: true,
-												disabled: inFlight,
-												onclick: () => request(machine, 'stop'),
-												testId: 'admin-vm-stop'
-											},
-											{
-												label: m['vms.action.reset'](),
-												disabled: inFlight,
-												onclick: () => request(machine, 'reset'),
-												testId: 'admin-vm-reset'
-											}
-										]}
-									/>
+								{#if !readOnly}
+									{#if machine.status === 'running' && !inFlight}
+										<ButtonLink
+											variant="secondary"
+											size="sm"
+											href={consoleHref(machine)}
+											aria-label={m['vms.list.actionConsoleFor']({ name: machine.name })}
+											data-testid="admin-vm-console"
+										>
+											{m['vms.list.actionConsole']()}
+										</ButtonLink>
+									{/if}
+									{#if machine.status === 'stopped'}
+										<Button
+											variant="secondary"
+											size="sm"
+											loading={powerActions.get(machine.cluster, machine.vmid) === 'start'}
+											disabled={inFlight}
+											aria-label={m['vms.list.actionStartFor']({ name: machine.name })}
+											onclick={() => request(machine, 'start')}
+											data-testid="admin-vm-start"
+										>
+											{m['vms.action.start']()}
+										</Button>
+									{:else}
+										<!-- Force stop and reset live in a menu: two buttons per running row crowded the table and wrapped in DE/IT. -->
+										<Menu
+											label={m['vms.action.more']()}
+											testId="admin-vm-more"
+											items={[
+												{
+													label: m['vms.action.stop'](),
+													destructive: true,
+													disabled: inFlight,
+													onclick: () => request(machine, 'stop'),
+													testId: 'admin-vm-stop'
+												},
+												{
+													label: m['vms.action.reset'](),
+													disabled: inFlight,
+													onclick: () => request(machine, 'reset'),
+													testId: 'admin-vm-reset'
+												}
+											]}
+										/>
+									{/if}
 								{/if}
 								<ButtonLink
 									variant="ghost"

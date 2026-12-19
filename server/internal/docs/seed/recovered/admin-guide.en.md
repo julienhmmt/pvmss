@@ -4,9 +4,14 @@ PVMSS (Proxmox Virtual Machine
 Self-Service) is a self-service portal that lets your users create, operate,
 and troubleshoot Proxmox VE virtual machines without exposing the Proxmox UI.
 
-The administrator has full access to every application feature. There is no
-separate auditor or observer role: signing in with an administrator account
-unlocks both the standard user surface and everything under `/admin`.
+Local roles apply across all clusters. Under **Settings > Accounts**, the
+owner chooses a role when creating an account. To change it, select the role
+in the account row and save. This signs the account out on all devices.
+Existing accounts keep the `admin` role by default.
+
+- `admin` manages the portal. Only the owner manages local accounts.
+- `operator` provides VM support, including power actions, consoles, hardware, snapshots and migration, and decides quota requests. Operators cannot create, clone or delete VMs.
+- `auditor` reads VM and administration data and exports the audit log. Consoles, database exports and secret reveal are blocked.
 
 ## First steps
 
@@ -80,13 +85,13 @@ For full deployment instructions (Docker, Kubernetes, Helm), see the project REA
 
 ## Administrators and local accounts
 
-There are three ways to hold administrator rights, and all of them land on the same admin surface:
+There are three administrator sign-in methods.
 
 - **Proxmox administrator** - sign in with a Proxmox account whose ACL grants `Permissions.Modify` on `/` (use the dedicated `PVMSS_Admin` role; the built-in `PVEAdmin` role does not grant it). Pick the `pve` or `pam` realm, or type `user@realm` - the password form refuses OIDC realms (`realm_unsupported`), but a privileged account can also sign in through SSO when the cluster has an SSO realm. The privilege is read once at login, so grant it before the user signs in.
 - **Bootstrap local administrator** - the `admin` account seeded by `ADMIN_PASSWORD_HASH`. It is immutable, never locked, and not counted against `PVMSS_MAX_LOCAL_ADMINS`.
-- **DB local administrators** - accounts stored in PVMSS and created by the bootstrap administrator under **Settings > Accounts**. They work without any Proxmox connection.
+- **DB local administrators** - accounts stored in PVMSS and created by the owner under **Settings > Accounts**. They work without any Proxmox connection.
 
-Only the bootstrap administrator may manage local accounts; every other admin gets `owner_only` from `/api/v1/admin/accounts`. From the Accounts tab you can create an account (3-32 lowercase characters, digits, dot, underscore or hyphen), reset its password, disable or enable it, and delete it. Each of those actions revokes that account's sessions. Passwords need at least 8 characters and at most 72 bytes (the bcrypt limit). Five consecutive failed sign-ins lock an account for 15 minutes; a successful sign-in, a password reset or a disable clears the lock. Every mutation is written to the audit log.
+Only the owner may manage local accounts. Use `PUT /api/v1/admin/accounts/{id}/role` with `{"role":"auditor"}` to change a role. A change ends the account’s sessions. From the Accounts tab you can create an account (3-32 lowercase characters, digits, dot, underscore or hyphen), reset its password, disable or enable it, and delete it. Resetting a password, disabling or deleting an account revokes its sessions. Passwords need at least 8 characters and at most 72 bytes (the bcrypt limit). Five consecutive failed sign-ins lock an account for 15 minutes; a successful sign-in, a password reset or a disable clears the lock. Every mutation is written to the audit log.
 
 DB local administrators change their own password on `/profile`, like Proxmox users. The bootstrap account cannot: rotate `ADMIN_PASSWORD_HASH` and restart.
 
@@ -261,6 +266,6 @@ bulk.
 - PVMSS targets Proxmox VE 9.x and newer (and standalone nodes); PVE 8 and earlier are not supported due to the role and permission changes in PVE 9.
 - Proxmox accounts sign in with a password on the `pve` and `pam` realms, or through SSO when the cluster has an SSO realm (**Admin > Clusters**, edit the cluster). A first-time SSO user gets a pool automatically, so restrict who may use the client at the identity provider. To revoke an SSO user, disable it in Proxmox or at the identity provider.
 - User accounts are provisioned through `/admin/pools` on the Proxmox side.
-- Administrators can migrate one VM at a time from **Infrastructure > Nodes**. HA, cross-cluster migration and backup orchestration are performed directly in Proxmox.
+- Operators and administrators can migrate one VM at a time from the VM action menu. Administrators can also use **Infrastructure > Nodes**. HA, cross-cluster migration and backup orchestration are performed directly in Proxmox.
 - Administrators cannot create VMs through the portal (they own no pool); they create them directly in Proxmox.
 - Backups and LXC containers are managed in Proxmox, not in PVMSS.

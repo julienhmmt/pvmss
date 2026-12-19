@@ -1,0 +1,57 @@
+package store_test
+
+import (
+	"pvmss/server/internal/store"
+	"testing"
+)
+
+func TestInitializeSchema_UpgradesLocalRoles(t *testing.T) {
+	t.Parallel()
+
+	for _, version := range []string{"0", "1"} {
+		t.Run(version, func(t *testing.T) {
+			t.Parallel()
+			ctx := t.Context()
+
+			db := openTestDB(t)
+			if err := store.InitializeSchema(ctx, db); err != nil {
+				t.Fatal(err)
+			}
+
+			exec := func(query string) {
+				t.Helper()
+
+				if _, err := db.ExecContext(ctx, query); err != nil {
+					t.Fatal(err)
+				}
+			}
+			exec("ALTER TABLE local_accounts DROP COLUMN role")
+			exec("INSERT INTO local_accounts(username,password_hash,created_at,updated_at) VALUES ('staff','hash','','')")
+
+			if version == "0" {
+				exec("ALTER TABLE quota_requests DROP COLUMN granted_quota")
+				exec("ALTER TABLE quota_requests DROP COLUMN admin_comment")
+				exec("PRAGMA user_version = 0")
+			} else {
+				exec("PRAGMA user_version = 1")
+			}
+
+			for range 2 {
+				if err := store.InitializeSchema(ctx, db); err != nil {
+					t.Fatal(err)
+				}
+			}
+
+			exec("SELECT granted_quota, admin_comment FROM quota_requests")
+
+			var role string
+			if err := db.QueryRowContext(ctx, "SELECT role FROM local_accounts WHERE username='staff'").Scan(&role); err != nil || role != "admin" {
+				t.Fatalf("role = %q, err = %v", role, err)
+			}
+
+			if _, err := db.ExecContext(ctx, "UPDATE local_accounts SET role='owner'"); err == nil {
+				t.Fatal("invalid role accepted")
+			}
+		})
+	}
+}

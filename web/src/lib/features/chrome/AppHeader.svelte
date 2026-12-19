@@ -78,7 +78,7 @@
 	</button>
 
 	<a
-		href={session.isAdmin ? resolve('/admin') : resolve('/dashboard')}
+		href={session.role === 'operator' ? resolve('/admin/vms') : session.isAdmin ? resolve('/admin') : resolve('/dashboard')}
 		aria-label={m['chrome.sidebar.brand']()}
 		class="rounded-lg focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
 		data-testid="header-home-link"

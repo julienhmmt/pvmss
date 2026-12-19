@@ -1,4 +1,5 @@
 <script lang="ts">
+	import { getSessionContext } from '#lib/features/auth/session.svelte.js';
 	import { getDashboardContext, type NodeSummary } from './dashboard.svelte';
 	import { groupNodesByCluster } from './dashboard-nodes';
 	import { hasActionableAlerts, usageTone, withQuery } from './dashboard-alerts';
@@ -22,11 +23,15 @@
 	import { activityMessage, auditTarget } from '#lib/features/activity/activity.svelte.js';
 	import { post } from '#lib/shared/api/client.js';
 
+	const session = getSessionContext();
+	const auditor = $derived(session?.role === 'auditor');
+
+
 	const store = getDashboardContext();
 
 	async function handleClusterRetry(): Promise<void> {
 		try {
-			await post('/api/v1/cluster/refresh');
+			if (!auditor) await post('/api/v1/cluster/refresh');
 		} catch {
 			// The refresh may fail (cluster still down) - reload picks up the
 			// current state either way.
@@ -126,19 +131,21 @@
 <section class="mb-6" aria-labelledby="dashboard-quick-actions">
 	<h2 id="dashboard-quick-actions" class="mb-3 text-sm font-semibold text-foreground">{m['admin.dashboard.quickActions']()}</h2>
 	<div class="grid grid-cols-2 gap-3 md:grid-cols-5">
-		<a
-			href={createUserHref}
-			class="col-span-2 flex min-h-24 items-center gap-3 rounded-xl border border-primary/40 bg-card p-4 transition-colors duration-150 hover:border-primary/70 hover:shadow-raised md:col-span-1 pv-focus"
-			data-testid="dashboard-create-user"
-		>
-			<span class="grid h-10 w-10 shrink-0 place-items-center rounded-lg bg-primary-solid text-primary-foreground">
-				<UserIcon class="h-5 w-5" />
-			</span>
-			<span class="flex min-w-0 flex-col">
-				<span class="text-sm font-semibold text-foreground">{m['admin.dashboard.createUser']()}</span>
-				<span class="text-xs text-muted-foreground">{m['admin.dashboard.createUserHint']()}</span>
-			</span>
-		</a>
+		{#if !auditor}
+			<a
+				href={createUserHref}
+				class="col-span-2 flex min-h-24 items-center gap-3 rounded-xl border border-primary/40 bg-card p-4 transition-colors duration-150 hover:border-primary/70 hover:shadow-raised md:col-span-1 pv-focus"
+				data-testid="dashboard-create-user"
+			>
+				<span class="grid h-10 w-10 shrink-0 place-items-center rounded-lg bg-primary-solid text-primary-foreground">
+					<UserIcon class="h-5 w-5" />
+				</span>
+				<span class="flex min-w-0 flex-col">
+					<span class="text-sm font-semibold text-foreground">{m['admin.dashboard.createUser']()}</span>
+					<span class="text-xs text-muted-foreground">{m['admin.dashboard.createUserHint']()}</span>
+				</span>
+			</a>
+		{/if}
 		<a
 			href={resolve('/admin/quota-requests')}
 			class="col-span-2 flex min-h-24 items-center gap-3 rounded-xl border border-border bg-card p-4 transition-colors duration-150 hover:border-muted-foreground-subtle hover:shadow-raised md:col-span-1 pv-focus"
@@ -187,7 +194,7 @@
 	<div role="status" aria-live="polite" class="sr-only">{m['admin.dashboard.loaded']()}</div>
 
 	<section class="space-y-6">
-		{#if summary.onboarding}
+		{#if !auditor && summary.onboarding}
 			<DashboardOnboarding steps={summary.onboarding.steps} onMarkDone={(keys) => store.completeOnboarding(keys)} />
 		{/if}
 		{#if hasActionableAlerts(summary.alerts)}
@@ -230,7 +237,7 @@
 		{#if summary.nodes.length === 0}
 			<EmptyState title={m['admin.dashboard.emptyTitle']()} description={m['admin.dashboard.emptyBody']()} dataTestid="dashboard-empty">
 				{#snippet actions()}
-					<ButtonLink href={createUserHref}>{m['admin.dashboard.createUser']()}</ButtonLink>
+					{#if !auditor}<ButtonLink href={createUserHref}>{m['admin.dashboard.createUser']()}</ButtonLink>{/if}
 				{/snippet}
 			</EmptyState>
 		{:else}

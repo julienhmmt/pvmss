@@ -1,4 +1,5 @@
 <script lang="ts">
+	import { getSessionContext } from '#lib/features/auth/session.svelte.js';
 	import { untrack } from 'svelte';
 	import type { AdminPool, CreatedPoolCredentials } from './pools.svelte';
 	import { resolve } from '$app/paths';
@@ -21,6 +22,10 @@
 	import TextField from '#lib/shared/ui/TextField.svelte';
 	import TrashIcon from '#lib/shared/ui/icons/TrashIcon.svelte';
 	import { m } from '#lib/paraglide/messages.js';
+
+	const session = getSessionContext();
+	const auditor = $derived(session?.role === 'auditor');
+
 
 	type PoolSortColumn = 'name' | 'total' | 'running' | 'stopped';
 
@@ -69,7 +74,7 @@
 		startCreating = false
 	}: Props = $props();
 	let search = $state('');
-	let showCreate = $state(untrack(() => startCreating));
+	let showCreate = $state(untrack(() => startCreating && !auditor));
 	let deleteName = $state<string | null>(null);
 	let sortBy = $state<PoolSortColumn>('name');
 	let sortDir = $state<'asc' | 'desc'>('asc');
@@ -179,7 +184,7 @@
 <PageHeader title={m['admin.pools.heading']()} eyebrow={m['chrome.adminNav.infrastructure']()} description={m['admin.pools.description']()}>
 	{#snippet actions()}
 		<ClusterSelector options={clusterOptions} value={cluster} onChange={onClusterChange} id="pools-cluster" />
-		<Button data-shortcut="new" onclick={openCreate}>{m['admin.pools.newPool']()}</Button>
+		{#if !auditor}<Button data-shortcut="new" onclick={openCreate}>{m['admin.pools.newPool']()}</Button>{/if}
 	{/snippet}
 </PageHeader>
 
@@ -238,7 +243,7 @@
 					<TableHeader text={m['common.total']()} column="total" activeColumn={sortBy} {sortDir} onSort={handleSort} class="text-center" />
 					<TableHeader text={m['common.running']()} column="running" activeColumn={sortBy} {sortDir} onSort={handleSort} class="text-center" />
 					<TableHeader text={m['common.stopped']()} column="stopped" activeColumn={sortBy} {sortDir} onSort={handleSort} class="text-center" />
-					<th class="text-right font-medium">{m['common.actions']()}</th>
+					{#if !auditor}<th class="text-right font-medium">{m['common.actions']()}</th>{/if}
 				</tr>
 			</thead>
 			<tbody>
@@ -268,24 +273,26 @@
 						<td class="text-center font-mono tabular-nums" data-label={m['common.total']()}>{pool.total}</td>
 						<td class="text-center font-mono tabular-nums" data-label={m['common.running']()}>{pool.running}</td>
 						<td class="text-center font-mono tabular-nums" data-label={m['common.stopped']()}>{pool.stopped}</td>
-						<td class="text-right" data-label={m['common.actions']()} data-nolabel="true">
-							<Button
-								variant="ghost"
-								size="sm"
-								label={m['admin.pools.deletePoolLabel']({ name: pool.name })}
-								onclick={() => openDelete(pool.name)}
-							>
-								<TrashIcon class="h-4 w-4 text-destructive" />
-							</Button>
-						</td>
+						{#if !auditor}
+							<td class="text-right" data-label={m['common.actions']()} data-nolabel="true">
+								<Button
+									variant="ghost"
+									size="sm"
+									label={m['admin.pools.deletePoolLabel']({ name: pool.name })}
+									onclick={() => openDelete(pool.name)}
+								>
+									<TrashIcon class="h-4 w-4 text-destructive" />
+								</Button>
+							</td>
+						{/if}
 					</tr>
 				{:else}
 					<tr>
-						<td colspan={7} class="p-0">
+						<td colspan={auditor ? 6 : 7} class="p-0">
 							{#if filteredPools.length === 0 && search === ''}
 								<EmptyState title={emptyTitle()}>
 									{#snippet actions()}
-										<Button onclick={openCreate}>{m['admin.pools.newPool']()}</Button>
+										{#if !auditor}<Button onclick={openCreate}>{m['admin.pools.newPool']()}</Button>{/if}
 									{/snippet}
 								</EmptyState>
 							{:else}

@@ -6,6 +6,7 @@ import (
 	"errors"
 	"log/slog"
 	"net/http"
+	"pvmss/server/internal/auth"
 	"pvmss/server/internal/logctx"
 	"pvmss/server/internal/store"
 	"regexp"
@@ -49,15 +50,16 @@ func (h *AdminAccounts) SetTrustedProxyHops(n int) {
 }
 
 type localAccountDTO struct {
-	ID             int64  `json:"id"`
-	Username       string `json:"username"`
-	Disabled       bool   `json:"disabled"`
-	FailedAttempts int    `json:"failedAttempts"`
-	LockedUntil    string `json:"lockedUntil,omitempty"`
-	CreatedAt      string `json:"createdAt"`
-	UpdatedAt      string `json:"updatedAt"`
-	CreatedBy      string `json:"createdBy"`
-	LastLoginAt    string `json:"lastLoginAt,omitempty"`
+	Role           auth.AdminRole `json:"role"`
+	ID             int64          `json:"id"`
+	Username       string         `json:"username"`
+	Disabled       bool           `json:"disabled"`
+	FailedAttempts int            `json:"failedAttempts"`
+	LockedUntil    string         `json:"lockedUntil,omitempty"`
+	CreatedAt      string         `json:"createdAt"`
+	UpdatedAt      string         `json:"updatedAt"`
+	CreatedBy      string         `json:"createdBy"`
+	LastLoginAt    string         `json:"lastLoginAt,omitempty"`
 }
 
 type localAccountsResponse struct {
@@ -67,8 +69,9 @@ type localAccountsResponse struct {
 }
 
 type createLocalAccountRequest struct {
-	Username string `json:"username"`
-	Password string `json:"password"`
+	Role     *auth.AdminRole `json:"role"`
+	Username string          `json:"username"`
+	Password string          `json:"password"`
 }
 
 type localAccountPasswordRequest struct {
@@ -110,9 +113,16 @@ func (h *AdminAccounts) ServeCreate(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	var request createLocalAccountRequest
+	defaultRole := auth.RoleAdmin
+
+	request := createLocalAccountRequest{Role: &defaultRole}
 	if err := decodeJSON(w, r, &request); err != nil {
 		writeAdminError(w, http.StatusBadRequest, "invalid_request", "invalid account request")
+		return
+	}
+
+	if request.Role == nil || !request.Role.Valid() {
+		writeAdminError(w, http.StatusBadRequest, "invalid_role", "invalid local administrator role")
 		return
 	}
 
@@ -149,7 +159,7 @@ func (h *AdminAccounts) ServeCreate(w http.ResponseWriter, r *http.Request) {
 	}
 
 	now := time.Now().UTC()
-	account := store.LocalAccount{Username: username, PasswordHash: string(hash), CreatedAt: now, UpdatedAt: now, CreatedBy: actor.Username}
+	account := store.LocalAccount{Role: *request.Role, Username: username, PasswordHash: string(hash), CreatedAt: now, UpdatedAt: now, CreatedBy: actor.Username}
 
 	id, err := h.store.CreateLocalAccount(r.Context(), account)
 	if err != nil {
@@ -174,6 +184,7 @@ func (h *AdminAccounts) ServeCreate(w http.ResponseWriter, r *http.Request) {
 
 	h.recordAction(r, "admin.accounts.create", created.Username, "local admin account created", []any{
 		auditChange("username", "", created.Username),
+		auditChange("role", "", string(created.Role)),
 	})
 
 	writeAdminJSON(w, http.StatusCreated, toLocalAccountDTO(created))
@@ -274,6 +285,47 @@ func (h *AdminAccounts) ServeToggle(w http.ResponseWriter, r *http.Request) {
 	}
 
 	h.recordAction(r, action, account.Username, summary, []any{auditChange("disabled", strconv.FormatBool(!request.Disabled), strconv.FormatBool(request.Disabled))})
+
+	w.WriteHeader(http.StatusNoContent)
+}
+
+// ServeSetRole changes a delegated administrator's role and ends their sessions.
+func (h *AdminAccounts) ServeSetRole(w http.ResponseWriter, r *http.Request) {
+	if _, ok := h.requireOwner(w, r); !ok {
+		return
+	}
+
+	id, ok := pathID(w, r)
+	if !ok {
+		return
+	}
+
+	var request struct {
+		Role auth.AdminRole `json:"role"`
+	}
+	if err := decodeJSON(w, r, &request); err != nil || !request.Role.Valid() {
+		writeAdminError(w, http.StatusBadRequest, "invalid_role", "invalid local administrator role")
+		return
+	}
+
+	account, ok := h.accountByID(w, r, id)
+	if !ok {
+		return
+	}
+
+	if h.protectedSetupOwner(account) {
+		writeAdminError(w, http.StatusConflict, "protected_owner", "the setup owner must remain an administrator")
+		return
+	}
+
+	if request.Role != account.Role {
+		if err := h.store.SetLocalAccountRole(r.Context(), account, request.Role); err != nil {
+			h.writeAccountStoreFailure(w, "change local account role failed", err)
+			return
+		}
+
+		h.recordAction(r, "admin.accounts.role", account.Username, "local admin role changed", []any{auditChange("role", string(account.Role), string(request.Role))})
+	}
 
 	w.WriteHeader(http.StatusNoContent)
 }
@@ -406,6 +458,7 @@ func (h *AdminAccounts) recordAction(r *http.Request, action, targetID, summary 
 
 func toLocalAccountDTO(account store.LocalAccount) localAccountDTO {
 	dto := localAccountDTO{
+		Role:           account.Role,
 		ID:             account.ID,
 		Username:       account.Username,
 		Disabled:       account.Disabled,

@@ -3,6 +3,7 @@
 	 * Filter row shared by the admin catalog tables. The kind config carries
 	 * store accessors and message keys; the markup is written once.
 	 */
+	import { getSessionContext } from '#lib/features/auth/session.svelte.js';
 	import { AdminCatalogStore } from './admin-catalog.svelte';
 	import TextField from '#lib/shared/ui/TextField.svelte';
 	import Select from '#lib/shared/ui/Select.svelte';
@@ -12,6 +13,10 @@
 	import { getToastContext } from '#lib/shared/ui/toast.svelte.js';
 	import { bulkTargets, runBulk } from './catalog-bulk.js';
 	import { m } from '#lib/paraglide/messages.js';
+
+	const session = getSessionContext();
+	const auditor = $derived(session?.role === 'auditor');
+
 
 	type CatalogKind = 'nodes' | 'bridges' | 'storages' | 'isos' | 'templates';
 
@@ -391,26 +396,28 @@
 <span class="whitespace-nowrap text-xs text-muted-foreground" data-testid={config.countTestId}>
 	{config.countLabel(config.count(store))}
 </span>
-<Menu
-	label={m['admin.catalog.bulk.menu']()}
-	size="sm"
-	testId="catalog-bulk-menu"
-	items={[
-		{
-			label: m['admin.catalog.bulk.approveAll']({ count: toEnable.length }),
-			disabled: toEnable.length === 0 || bulkRunning,
-			onclick: () => (bulkEnable = true),
-			testId: 'catalog-bulk-enable'
-		},
-		{
-			label: m['admin.catalog.bulk.revokeAll']({ count: toDisable.length }),
-			destructive: true,
-			disabled: toDisable.length === 0 || bulkRunning,
-			onclick: () => (bulkEnable = false),
-			testId: 'catalog-bulk-disable'
-		}
-	]}
-/>
+{#if !auditor}
+	<Menu
+		label={m['admin.catalog.bulk.menu']()}
+		size="sm"
+		testId="catalog-bulk-menu"
+		items={[
+			{
+				label: m['admin.catalog.bulk.approveAll']({ count: toEnable.length }),
+				disabled: toEnable.length === 0 || bulkRunning,
+				onclick: () => (bulkEnable = true),
+				testId: 'catalog-bulk-enable'
+			},
+			{
+				label: m['admin.catalog.bulk.revokeAll']({ count: toDisable.length }),
+				destructive: true,
+				disabled: toDisable.length === 0 || bulkRunning,
+				onclick: () => (bulkEnable = false),
+				testId: 'catalog-bulk-disable'
+			}
+		]}
+	/>
+{/if}
 </div>
 
 <ConfirmDialog

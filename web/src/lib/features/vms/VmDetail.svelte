@@ -2,6 +2,7 @@
 	import { formatDate } from '#lib/shared/format-date.js';
 	import { getVmDetailContext } from './detail.svelte';
 	import VmActionBar from './VmActionBar.svelte';
+	import MigrateDialog from '#lib/features/admin-migration/MigrateDialog.svelte';
 	import DeleteVmDialog from './DeleteVmDialog.svelte';
 	import Alert from '#lib/shared/ui/Alert.svelte';
 	import Tabs from '#lib/shared/ui/Tabs.svelte';
@@ -48,6 +49,7 @@
 
 	const store = getVmDetailContext();
 	const session = getSessionContext();
+	const readOnly = $derived(session.role === 'auditor');
 	// The sign-in cluster's Proxmox name reads better than its internal key.
 	const clusterLabel = $derived(
 		session.principal?.cluster === store.cluster && session.principal.clusterDisplayName ? session.principal.clusterDisplayName : store.cluster
@@ -160,6 +162,7 @@
 	let editingDescription = $state(false);
 	let nameDraft = $state('');
 	let descriptionDraft = $state('');
+	let migrating = $state(false);
 	let retrofitOpen = $state(false);
 
 	function startEditName(): void {
@@ -277,7 +280,9 @@
 				<span class="max-[369px]:hidden"><OsMark ostype={entity.ostype} size="lg" /></span>
 				<div class="min-w-0">
 					<h1 id="page-heading" tabindex="-1" class="flex flex-wrap items-center gap-2 text-2xl font-semibold tracking-tight focus:outline-none">
-						{#if editingName}
+						{#if readOnly}
+							<span data-testid="vm-name">{entity.name}</span>
+						{:else if editingName}
 							<input
 								type="text"
 								class="pv-input w-auto max-w-full text-2xl font-semibold tracking-tight"
@@ -337,48 +342,52 @@
 						<Pill tone="warn" size="md" dot={false} label={m['vms.lock.badge']({ lock: entity.lock })} />
 					</span>
 				{/if}
-				{#if entity.status === 'running'}
-					<ButtonLink href={resolve('/vms/[cluster]/[vmid]/console', { cluster: store.cluster, vmid: String(store.vmid) })} variant="primary" data-testid="vm-console-open">
-						{#snippet icon()}<MonitorIcon class="h-4 w-4" />{/snippet}
-						{m['vms.detail.connect.consoleOpen']()}
-					</ButtonLink>
-				{:else}
-					<span title={m['vms.detail.consoleNeedsRunning']()}>
-						<Button variant="primary" disabled aria-describedby="vm-console-hint" data-testid="vm-console-disabled">
-							<MonitorIcon class="h-4 w-4" />
+				{#if !readOnly}
+					{#if entity.status === 'running'}
+						<ButtonLink href={resolve('/vms/[cluster]/[vmid]/console', { cluster: store.cluster, vmid: String(store.vmid) })} variant="primary" data-testid="vm-console-open">
+							{#snippet icon()}<MonitorIcon class="h-4 w-4" />{/snippet}
 							{m['vms.detail.connect.consoleOpen']()}
+						</ButtonLink>
+					{:else}
+						<span title={m['vms.detail.consoleNeedsRunning']()}>
+							<Button variant="primary" disabled aria-describedby="vm-console-hint" data-testid="vm-console-disabled">
+								<MonitorIcon class="h-4 w-4" />
+								{m['vms.detail.connect.consoleOpen']()}
+							</Button>
+							<span id="vm-console-hint" class="sr-only">{m['vms.detail.consoleNeedsRunning']()}</span>
+						</span>
+					{/if}
+					{#if entity.status === 'running'}
+						<Button
+							variant="secondary"
+							loading={store.actionInFlight && store.inFlightActionKind === 'shutdown'}
+							disabled={store.actionInFlight}
+							onclick={() => (confirmingShutdown = true)}
+							data-testid="vm-power-shutdown"
+						>
+							{m['vms.detail.power.shutdown']()}
 						</Button>
-						<span id="vm-console-hint" class="sr-only">{m['vms.detail.consoleNeedsRunning']()}</span>
-					</span>
+					{:else if entity.status === 'stopped'}
+						<Button
+							loading={store.actionInFlight && store.inFlightActionKind === 'start'}
+							disabled={store.actionInFlight || status === 'provisioning'}
+							onclick={() => void power('start')}
+							data-testid="vm-power-start"
+						>
+							{m['vms.detail.power.start']()}
+						</Button>
+					{/if}
+					<VmActionBar
+						hideDelete={session.restricted}
+						onDelete={() => { deleteOpen = true; }}
+						onMigrate={session.isAdmin ? () => { migrating = true; } : undefined}
+						onRetrofit={session.isAdmin ? () => { retrofitOpen = true; } : undefined}
+					/>
 				{/if}
-				{#if entity.status === 'running'}
-					<Button
-						variant="secondary"
-						loading={store.actionInFlight && store.inFlightActionKind === 'shutdown'}
-						disabled={store.actionInFlight}
-						onclick={() => (confirmingShutdown = true)}
-						data-testid="vm-power-shutdown"
-					>
-						{m['vms.detail.power.shutdown']()}
-					</Button>
-				{:else if entity.status === 'stopped'}
-					<Button
-						loading={store.actionInFlight && store.inFlightActionKind === 'start'}
-						disabled={store.actionInFlight || status === 'provisioning'}
-						onclick={() => void power('start')}
-						data-testid="vm-power-start"
-					>
-						{m['vms.detail.power.start']()}
-					</Button>
-				{/if}
-				<VmActionBar
-					onDelete={() => { deleteOpen = true; }}
-					onRetrofit={session.isAdmin ? () => { retrofitOpen = true; } : undefined}
-				/>
 			</div>
 		</div>
 
-		{#if entity.lock && session.isAdmin}
+		{#if entity.lock && session.isAdmin && !session.restricted}
 			<p class="mt-2 font-mono text-xs text-muted-foreground" data-testid="vm-lock-unlock-command">
 				{m['vms.lock.unlockCommand']({ vmid: String(entity.vmid) })}
 			</p>
@@ -410,7 +419,7 @@
 	<div id="panel-overview" role="tabpanel" aria-labelledby="tab-overview" hidden={activeTab !== 'overview'} class="pv-tabpanel">
 		<div class="grid content-start gap-5 lg:grid-cols-[minmax(0,1fr)_300px]">
 			<div class="grid content-start gap-5">
-				<VmConnectTab {status} onStart={() => void power('start')} />
+				<VmConnectTab {status} onStart={readOnly ? undefined : () => void power('start')} />
 				<VmMetricsRow />
 			</div>
 
@@ -452,9 +461,11 @@
 							<dt class="text-xs text-muted-foreground">{m['vms.detail.fieldLease']()}</dt>
 							<dd class="flex flex-wrap items-center gap-2">
 								<span class={daysLeft < 7 ? 'font-medium text-warning' : ''}>{formatDate(expiry)}</span>
-								<Button variant="secondary" size="sm" onclick={() => void store.extendLease(30)} label={m['vms.lease.extend']()} disabled={store.leaseInFlight}>
-									{m['vms.lease.extend']()}
-								</Button>
+								{#if !session.restricted}
+									<Button variant="secondary" size="sm" onclick={() => void store.extendLease(30)} label={m['vms.lease.extend']()} disabled={store.leaseInFlight}>
+										{m['vms.lease.extend']()}
+									</Button>
+								{/if}
 							</dd>
 						</div>
 						{#if store.leaseError}
@@ -466,7 +477,7 @@
 				<div class="mt-6 border-t border-border pt-5">
 					<div class="flex items-center justify-between">
 						<h2 class="eyebrow text-muted-foreground-subtle">{m['vms.detail.descriptionLabel']()}</h2>
-						{#if !editingDescription}
+						{#if !readOnly && !editingDescription}
 							<Button variant="secondary" size="sm" onclick={startEditDescription} label={m['common.edit']()}>
 								{m['common.edit']()}
 							</Button>
@@ -496,6 +507,8 @@
 								{@html entity.descriptionHtml}
 							</article>
 						</div>
+					{:else if readOnly}
+						<p class="mt-3 text-sm text-muted-foreground">{m['vms.detail.noDescription']()}</p>
 					{:else}
 						<button
 							type="button"
@@ -513,20 +526,20 @@
 	</div>
 
 	<div id="panel-disks" role="tabpanel" aria-labelledby="tab-disks" hidden={activeTab !== 'disks'} class="pv-tabpanel">
-		<VmDisksTab />
+		<VmDisksTab {readOnly} />
 	</div>
 
 	<div id="panel-network" role="tabpanel" aria-labelledby="tab-network" hidden={activeTab !== 'network'} class="pv-tabpanel">
-		<VmNetworkTab />
+		<VmNetworkTab {readOnly} />
 	</div>
 
 	<div id="panel-hardware" role="tabpanel" aria-labelledby="tab-hardware" hidden={activeTab !== 'hardware'} class="pv-tabpanel">
-		<VmHardwareTab />
+		<VmHardwareTab {readOnly} />
 	</div>
 
 	<div id="panel-snapshots" role="tabpanel" aria-labelledby="tab-snapshots" hidden={activeTab !== 'snapshots'} class="pv-tabpanel">
 		{#if activeTab === 'snapshots'}
-			<VmSnapshotsTab />
+			<VmSnapshotsTab {readOnly} />
 		{/if}
 	</div>
 
@@ -540,7 +553,12 @@
 		<Alert data-testid="vm-patch-error" class="pv-tabpanel">{store.patchError}</Alert>
 	{/if}
 
-	<DeleteVmDialog bind:open={deleteOpen} />
+	{#if migrating}
+		<MigrateDialog cluster={store.cluster} vmid={store.vmid} name={entity.name} onClose={() => (migrating = false)} />
+	{/if}
+	{#if !session.restricted}
+		<DeleteVmDialog bind:open={deleteOpen} />
+	{/if}
 
 	<ConfirmDialog
 		open={retrofitOpen}

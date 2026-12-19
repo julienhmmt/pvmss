@@ -1,4 +1,6 @@
 <script lang="ts">
+	import type { AdminRole } from '#lib/features/auth/roles.js';
+	import Select from '#lib/shared/ui/Select.svelte';
 	import { getAdminAccountsContext, type LocalAccount } from './accounts.svelte.js';
 	import Alert from '#lib/shared/ui/Alert.svelte';
 	import Button from '#lib/shared/ui/Button.svelte';
@@ -18,6 +20,7 @@
 	import { newPasswordError } from '#lib/shared/new-password.js';
 	import { m } from '#lib/paraglide/messages.js';
 
+	let { ownerUsername }: { ownerUsername?: string | undefined } = $props();
 	const store = getAdminAccountsContext();
 	const toast = getToastContext();
 
@@ -25,6 +28,20 @@
 	const USERNAME_MAX_LENGTH = 32;
 	const USERNAME_PATTERN = /^[a-z0-9](?:[a-z0-9._-]*[a-z0-9])?$/;
 
+	let roleTarget = $state<LocalAccount | null>(null);
+	let selectedRole = $state<AdminRole>('admin');
+	const roles = $derived([
+		{ value: 'admin', label: m['admin.accounts.roleAdmin'](), hint: m['admin.accounts.roleAdminHint']() },
+		{ value: 'operator', label: m['admin.accounts.roleOperator'](), hint: m['admin.accounts.roleOperatorHint']() },
+		{ value: 'auditor', label: m['admin.accounts.roleAuditor'](), hint: m['admin.accounts.roleAuditorHint']() }
+	] as const);
+	async function submitRole() {
+		const target = roleTarget;
+		if (target && (await store.setRole(target.id, selectedRole))) {
+			roleTarget = null;
+			toast.success(m['admin.accounts.roleDone']({ username: target.username }));
+		}
+	}
 	let createOpen = $state(false);
 	let createUsername = $state('');
 	let createPassword = $state('');
@@ -42,7 +59,8 @@
 	const normalizedUsername = $derived(createUsername.trim().toLowerCase());
 
 	const createUsernameError = $derived.by(() => {
-		if (normalizedUsername === 'admin' || normalizedUsername === 'setup') return m['admin.accounts.errorUsernameReserved']();
+		if (normalizedUsername === 'admin' || normalizedUsername === 'setup')
+			return m['admin.accounts.errorUsernameReserved']();
 		if (normalizedUsername.length < USERNAME_MIN_LENGTH || normalizedUsername.length > USERNAME_MAX_LENGTH) {
 			return m['admin.accounts.errorUsernameLength']();
 		}
@@ -58,6 +76,7 @@
 	}
 
 	function openCreate(): void {
+		selectedRole = 'admin';
 		createUsername = '';
 		createPassword = '';
 		createConfirm = '';
@@ -75,7 +94,7 @@
 		createSubmitted = true;
 		store.clearSaveError();
 		if (createUsernameError !== null || createPasswordError !== null) return;
-		const created = await store.create(normalizedUsername, createPassword);
+		const created = await store.create(normalizedUsername, createPassword, selectedRole);
 		if (created) {
 			createOpen = false;
 			toast.success(m['admin.accounts.created']({ username: normalizedUsername }));
@@ -144,7 +163,7 @@
 <section class="space-y-4" aria-label={m['admin.accounts.title']()}>
 	{#if store.loading}
 		<div role="status" aria-live="polite" class="sr-only">{m['common.loading']()}</div>
-		<TableSkeleton columns={5} />
+		<TableSkeleton columns={6} />
 	{:else if store.error}
 		<Alert>{store.error}</Alert>
 	{:else}
@@ -152,7 +171,7 @@
 			{m['admin.accounts.loaded']({ count: store.count, max: store.max })}
 		</div>
 
-		{#if store.saveError && !createOpen && resetTarget === null}
+		{#if store.saveError && !createOpen && !roleTarget && resetTarget === null}
 			<Alert class="mb-4">{store.saveError}</Alert>
 		{/if}
 
@@ -171,6 +190,7 @@
 					<thead>
 						<tr>
 							<th class="font-medium">{m['admin.accounts.username']()}</th>
+							<th class="font-medium">{m['admin.accounts.role']()}</th>
 							<th class="font-medium">{m['admin.accounts.status']()}</th>
 							<th class="font-medium">{m['admin.accounts.lastLogin']()}</th>
 							<th class="font-medium">{m['admin.accounts.createdAt']()}</th>
@@ -179,9 +199,28 @@
 					</thead>
 					<tbody>
 						{#each pager.rows as account (account.id)}
+							{@const label = roles.find((role) => role.value === account.role)?.label}
 							<tr class="transition-colors hover:bg-muted/40">
 								<td class="font-mono text-xs" data-label={m['admin.accounts.username']()}>
 									{account.username}
+								</td>
+								<td data-label={m['admin.accounts.role']()}>
+									{#if account.username === ownerUsername}
+										{label}
+									{:else}
+										<Button
+											size="sm"
+											variant="secondary"
+											label={m['admin.accounts.changeRole']({ username: account.username })}
+											onclick={() => {
+												store.clearSaveError();
+												selectedRole = account.role;
+												roleTarget = account;
+											}}
+										>
+											{label}
+										</Button>
+									{/if}
 								</td>
 								<td data-label={m['admin.accounts.status']()}>
 									{#if account.disabled}
@@ -198,9 +237,7 @@
 									{/if}
 								</td>
 								<td class="text-sm" data-label={m['admin.accounts.lastLogin']()}>
-									{account.lastLoginAt
-										? formatDateTime(account.lastLoginAt, 'short')
-										: m['admin.accounts.never']()}
+									{account.lastLoginAt ? formatDateTime(account.lastLoginAt, 'short') : m['admin.accounts.never']()}
 								</td>
 								<td class="text-sm" data-label={m['admin.accounts.createdAt']()}>
 									<time datetime={account.createdAt}>{formatDateTime(account.createdAt, 'short')}</time>
@@ -253,6 +290,57 @@
 	{/if}
 </section>
 
+{#snippet rolePicker()}
+	<FormField label={m['admin.accounts.role']()} hint={roles.find((role) => role.value === selectedRole)?.hint ?? ''}>
+		{#snippet children({ id, describedBy })}
+			<Select
+				{id}
+				{describedBy}
+				name="account-role"
+				options={roles}
+				value={selectedRole}
+				onchange={(e: Event) => (selectedRole = (e.currentTarget as HTMLSelectElement).value as AdminRole)}
+				disabled={store.saving}
+			/>
+		{/snippet}
+	</FormField>
+{/snippet}
+<Dialog
+	open={roleTarget !== null}
+	labelledBy="account-role-title"
+	onClose={() => {
+		roleTarget = null;
+		store.clearSaveError();
+	}}
+>
+	{#if roleTarget}
+		<h2 id="account-role-title" class="mb-4 text-lg font-semibold">
+			{m['admin.accounts.changeRole']({ username: roleTarget.username })}
+		</h2>
+		{#if store.saveError}<Alert>{store.saveError}</Alert>{/if}
+		{@render rolePicker()}
+		<p class="my-4 text-sm text-muted-foreground">{m['admin.accounts.roleWarning']()}</p>
+		<div class="flex justify-end gap-2">
+			<Button
+				variant="secondary"
+				onclick={() => {
+					roleTarget = null;
+					store.clearSaveError();
+				}}
+			>
+				{m['common.cancel']()}
+			</Button>
+			<Button
+				data-testid="account-role-save"
+				disabled={selectedRole === roleTarget.role}
+				loading={store.saving}
+				onclick={() => void submitRole()}
+			>
+				{m['common.save']()}
+			</Button>
+		</div>
+	{/if}
+</Dialog>
 <Dialog bind:open={createOpen} placement="side" size="md" labelledBy="account-create-title" onClose={closeCreate}>
 	<h2 id="account-create-title" class="mb-2 text-lg font-semibold">{m['admin.accounts.newAccount']()}</h2>
 	<p class="mb-4 text-sm text-muted-foreground">{m['admin.accounts.createBody']()}</p>
@@ -285,6 +373,7 @@
 				/>
 			{/snippet}
 		</FormField>
+		{@render rolePicker()}
 		<FormField
 			label={m['admin.accounts.password']()}
 			hint={m['admin.accounts.passwordHint']()}
@@ -324,11 +413,7 @@
 	</form>
 </Dialog>
 
-<Dialog
-	open={resetTarget !== null}
-	labelledBy="account-reset-title"
-	onClose={closeReset}
->
+<Dialog open={resetTarget !== null} labelledBy="account-reset-title" onClose={closeReset}>
 	<h2 id="account-reset-title" class="mb-2 text-lg font-semibold">
 		{m['admin.accounts.resetTitle']({ username: resetTarget?.username ?? '' })}
 	</h2>

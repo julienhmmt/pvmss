@@ -67,10 +67,11 @@ type Identity struct {
 	DisplayName string `json:"displayName"`
 	// Pool is the tenancy anchor owning this user's VMs (one pool per user). Empty for the local admin and for a cluster admin with no
 	// personal pool.
-	Pool               string `json:"pool"`
-	IsAdmin            bool   `json:"isAdmin"`
-	Cluster            string `json:"cluster"`
-	ClusterDisplayName string `json:"clusterDisplayName"`
+	Pool               string    `json:"pool"`
+	IsAdmin            bool      `json:"isAdmin"`
+	Role               AdminRole `json:"role,omitempty"`
+	Cluster            string    `json:"cluster"`
+	ClusterDisplayName string    `json:"clusterDisplayName"`
 	// Provider records the credential source. Old sessions default to "pve"
 	// through the migration backfill.
 	Provider Provider `json:"provider"`

@@ -1,4 +1,5 @@
 <script lang="ts">
+	import { getSessionContext } from '#lib/features/auth/session.svelte.js';
 	import { tagTextColor } from './tag-colors';
 	import type { AdminTag } from './tags.svelte';
 	import type { ClusterOption } from '#lib/shared/clusters.js';
@@ -12,6 +13,10 @@
 	import EmptyState from '#lib/shared/ui/EmptyState.svelte';
 	import TagDrawer from './TagDrawer.svelte';
 	import { m } from '#lib/paraglide/messages.js';
+
+	const session = getSessionContext();
+	const auditor = $derived(session?.role === 'auditor');
+
 
 	type TagSortColumn = 'name' | 'vmCount';
 
@@ -86,7 +91,7 @@
 <PageHeader title={m['admin.tags.title']()} eyebrow={m['chrome.adminNav.catalog']()}>
 	{#snippet actions()}
 		<ClusterSelector options={clusterOptions} value={cluster} onChange={onClusterChange} id="tags-cluster" />
-		<Button data-shortcut="new" onclick={() => openDrawer('new')}>{m['admin.tags.newTag']()}</Button>
+		{#if !auditor}<Button data-shortcut="new" onclick={() => openDrawer('new')}>{m['admin.tags.newTag']()}</Button>{/if}
 	{/snippet}
 </PageHeader>
 
@@ -98,7 +103,7 @@
 {:else if tags.length === 0}
 	<EmptyState title={m['admin.tags.noTags']()}>
 		{#snippet actions()}
-			<Button onclick={() => openDrawer('new')}>{m['admin.tags.newTag']()}</Button>
+			{#if !auditor}<Button onclick={() => openDrawer('new')}>{m['admin.tags.newTag']()}</Button>{/if}
 		{/snippet}
 	</EmptyState>
 {:else}

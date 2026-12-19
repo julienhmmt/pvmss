@@ -1,4 +1,5 @@
 <script lang="ts">
+	import { getSessionContext } from '#lib/features/auth/session.svelte.js';
 	import { goto } from '$app/navigation';
 	import { resolve } from '$app/paths';
 	import type { AdminDocPage, DocCreateInput, DocSortColumn, DocUpdateInput } from './docs.svelte';
@@ -16,6 +17,10 @@
 	import TableHeader from '#lib/shared/ui/TableHeader.svelte';
 	import TextField from '#lib/shared/ui/TextField.svelte';
 	import { m } from '#lib/paraglide/messages.js';
+
+	const session = getSessionContext();
+	const auditor = $derived(session?.role === 'auditor');
+
 
 	interface Props {
 		pages: AdminDocPage[];
@@ -184,7 +189,7 @@
 
 <PageHeader title={m['docs.title']()} eyebrow={m['chrome.adminNav.system']()}>
 	{#snippet actions()}
-		<Button data-shortcut="new" onclick={openCreate}>{m['docs.newPage']()}</Button>
+		{#if !auditor}<Button data-shortcut="new" onclick={openCreate}>{m['docs.newPage']()}</Button>{/if}
 	{/snippet}
 </PageHeader>
 
@@ -247,13 +252,13 @@
 				<caption class="sr-only">{m['docs.title']()}</caption>
 				<thead>
 					<tr>
-						<th class="w-24 font-medium"><span class="sr-only">{m['admin.docs.reorder']()}</span></th>
+						{#if !auditor}<th class="w-24 font-medium"><span class="sr-only">{m['admin.docs.reorder']()}</span></th>{/if}
 						<TableHeader text={m['docs.titleField']()} tooltip={m['admin.docs.searchPlaceholder']()} column="title" activeColumn={sortBy} {sortDir} {onSort} />
 						<TableHeader text={m['docs.category']()} tooltip={m['admin.docs.filterCategory']()} column="category" activeColumn={sortBy} {sortDir} {onSort} />
 						<th class="font-medium">{m['docs.audience']()}</th>
 						<TableHeader text={m['docs.language']()} tooltip={m['admin.docs.filterLang']()} column="lang" activeColumn={sortBy} {sortDir} {onSort} />
 						<th class="font-medium">{m['docs.enabled']()}</th>
-						<th class="font-medium">{m['admin.docs.actions']()}</th>
+						{#if !auditor}<th class="font-medium">{m['admin.docs.actions']()}</th>{/if}
 					</tr>
 				</thead>
 				<tbody>
@@ -263,25 +268,27 @@
 							ondragover={canReorder && dragId ? (e) => { e.preventDefault(); dragOverId = page.id; } : undefined}
 							ondrop={canReorder && dragId ? (e) => handleDrop(e, page.id) : undefined}
 						>
-							<td data-label={m['admin.docs.reorder']()}>
-								<div class="flex items-center gap-1">
-									<span
-										class="cursor-grab select-none px-1 text-muted-foreground {canReorder ? '' : 'pointer-events-none opacity-40'}"
-										role="img"
-										aria-label={m['admin.docs.dragHandle']({ title: page.title })}
-										title={canReorder ? m['admin.docs.dragHandle']({ title: page.title }) : m['admin.docs.reorderHint']()}
-										draggable={canReorder}
-										ondragstart={(e) => {
-											dragId = page.id;
-											if (e.dataTransfer) e.dataTransfer.effectAllowed = 'move';
-										}}
-										ondragend={endDrag}
-										data-testid="doc-drag-handle"
-									>&#x2807;</span>
-									<Button variant="ghost" size="icon-sm" disabled={!canReorder} label={m['admin.docs.moveUp']({ title: page.title })} onclick={() => onMove(page.id, -1)}>&uarr;</Button>
-									<Button variant="ghost" size="icon-sm" disabled={!canReorder} label={m['admin.docs.moveDown']({ title: page.title })} onclick={() => onMove(page.id, 1)}>&darr;</Button>
-								</div>
-							</td>
+							{#if !auditor}
+								<td data-label={m['admin.docs.reorder']()}>
+									<div class="flex items-center gap-1">
+										<span
+											class="cursor-grab select-none px-1 text-muted-foreground {canReorder ? '' : 'pointer-events-none opacity-40'}"
+											role="img"
+											aria-label={m['admin.docs.dragHandle']({ title: page.title })}
+											title={canReorder ? m['admin.docs.dragHandle']({ title: page.title }) : m['admin.docs.reorderHint']()}
+											draggable={canReorder}
+											ondragstart={(e) => {
+												dragId = page.id;
+												if (e.dataTransfer) e.dataTransfer.effectAllowed = 'move';
+											}}
+											ondragend={endDrag}
+											data-testid="doc-drag-handle"
+										>&#x2807;</span>
+										<Button variant="ghost" size="icon-sm" disabled={!canReorder} label={m['admin.docs.moveUp']({ title: page.title })} onclick={() => onMove(page.id, -1)}>&uarr;</Button>
+										<Button variant="ghost" size="icon-sm" disabled={!canReorder} label={m['admin.docs.moveDown']({ title: page.title })} onclick={() => onMove(page.id, 1)}>&darr;</Button>
+									</div>
+								</td>
+							{/if}
 							<td data-label={m['docs.titleField']()}>
 								<div class="flex flex-col">
 									<span>{page.title}</span>
@@ -299,41 +306,45 @@
 							<td class="font-mono text-xs" data-label={m['docs.language']()}>{page.lang}</td>
 							<td data-label={m['docs.enabled']()}>
 								<span class="inline-flex items-center gap-2">
-									<Switch
-										checked={page.enabled}
-										label={page.enabled ? m['admin.docs.disableLabel']({ title: page.title }) : m['admin.docs.enableLabel']({ title: page.title })}
-										onToggle={() => onToggle(page.id, page.lang, !page.enabled)}
-									/>
+									{#if !auditor}
+										<Switch
+											checked={page.enabled}
+											label={page.enabled ? m['admin.docs.disableLabel']({ title: page.title }) : m['admin.docs.enableLabel']({ title: page.title })}
+											onToggle={() => onToggle(page.id, page.lang, !page.enabled)}
+										/>
+									{/if}
 									<span class="text-xs text-muted-foreground">
 										{page.enabled ? m['docs.enabled']() : m['admin.docs.disabled']()}
 									</span>
 								</span>
 							</td>
-							<td data-label={m['admin.docs.actions']()}>
-								<div class="flex gap-2">
-									<Button variant="secondary" size="sm" label={m['admin.docs.editLabel']({ title: page.title })} onclick={() => openEdit(page)}>{m['admin.docs.edit']()}</Button>
-									{#if page.isSystem}
-										<Pill tone="off" dot={false} label={m['admin.docs.builtIn']()} />
-									{:else}
-										<Button
-											variant="destructive"
-											size="sm"
-											label={m['admin.docs.deleteLabel']({ title: page.title })}
-											onclick={() => (pendingDelete = page)}
-										>{m['admin.docs.delete']()}</Button>
-									{/if}
-								</div>
-							</td>
+							{#if !auditor}
+								<td data-label={m['admin.docs.actions']()}>
+									<div class="flex gap-2">
+										<Button variant="secondary" size="sm" label={m['admin.docs.editLabel']({ title: page.title })} onclick={() => openEdit(page)}>{m['admin.docs.edit']()}</Button>
+										{#if page.isSystem}
+											<Pill tone="off" dot={false} label={m['admin.docs.builtIn']()} />
+										{:else}
+											<Button
+												variant="destructive"
+												size="sm"
+												label={m['admin.docs.deleteLabel']({ title: page.title })}
+												onclick={() => (pendingDelete = page)}
+											>{m['admin.docs.delete']()}</Button>
+										{/if}
+									</div>
+								</td>
+							{/if}
 						</tr>
 					{:else}
-						<tr><td colspan={7} class="p-0">
+						<tr><td colspan={auditor ? 5 : 7} class="p-0">
 							<EmptyState title={m['admin.docs.noFilterMatches']()} />
 						</td></tr>
 					{/each}
 				</tbody>
 			</table>
 		</TableCard>
-		{#if !canReorder}
+		{#if !auditor && !canReorder}
 			<p class="mt-2 text-xs text-muted-foreground">{m['admin.docs.reorderHint']()}</p>
 		{/if}
 		{#if pages.some((page) => page.isSystem)}
@@ -342,7 +353,7 @@
 	{:else}
 		<EmptyState title={m['docs.empty']()}>
 			{#snippet actions()}
-				<Button onclick={openCreate}>{m['docs.newPage']()}</Button>
+				{#if !auditor}<Button onclick={openCreate}>{m['docs.newPage']()}</Button>{/if}
 			{/snippet}
 		</EmptyState>
 	{/if}

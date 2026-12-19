@@ -10,7 +10,7 @@
 	import { page } from '$app/state';
 	import { resolve } from '$app/paths';
 	import { getSessionContext } from '#lib/features/auth/session.svelte.js';
-	import { ADMIN_NAV_GROUPS, type SidebarIconName } from './admin-nav-items.svelte';
+	import { ADMIN_NAV_GROUPS, adminNavGroups, type SidebarIconName } from './admin-nav-items.svelte';
 	import { SidebarNavigationState } from './sidebar-navigation.svelte';
 	import { getChromeContext } from './chrome.svelte';
 	import { getTaskTrayContext } from '#lib/features/tasks/tasks.svelte.js';
@@ -178,6 +178,7 @@
 				]
 	);
 
+	const groups = $derived(adminNavGroups(session.role));
 	const navigation: SidebarNavigationState = new SidebarNavigationState(ADMIN_NAV_GROUPS.length);
 
 	function isActive(href: string, exact = false): boolean {
@@ -189,13 +190,13 @@
 	}
 
 	function isGroupOpen(index: number): boolean {
-		const group = ADMIN_NAV_GROUPS[index];
+		const group = groups[index];
 		if (!group) return false;
 		return navigation.isGroupOpen({ index, active: isActiveGroup(group) });
 	}
 
 	function toggleGroup(index: number): void {
-		const group = ADMIN_NAV_GROUPS[index];
+		const group = groups[index];
 		if (!group) return;
 		navigation.toggleGroup({ index, active: isActiveGroup(group) });
 	}
@@ -229,7 +230,7 @@
 		<div class="flex items-center justify-between gap-2 px-2">
 			<!-- The brand is the way home: admins to their dashboard, pool users to theirs. -->
 			<a
-				href={session.isAdmin ? resolve('/admin') : resolve('/dashboard')}
+				href={session.role === 'operator' ? resolve('/admin/vms') : session.isAdmin ? resolve('/admin') : resolve('/dashboard')}
 				aria-label={m['chrome.sidebar.brand']()}
 				class="rounded-lg focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
 				onclick={closeDrawer}
@@ -396,7 +397,7 @@
 				<p class="px-3 pb-1.5 eyebrow text-muted-foreground-subtle">
 					{m['chrome.sidebar.navAdmin']()}
 				</p>
-				{#each ADMIN_NAV_GROUPS as group, index (group.heading())}
+				{#each groups as group, index (group.heading())}
 					<div class="flex flex-col">
 						<button
 							type="button"
@@ -519,7 +520,7 @@
 					<span class="flex min-w-0 flex-1 flex-col">
 						<span class="truncate text-sm font-medium leading-tight {accountActive ? 'text-sidebar-accent-foreground' : 'text-foreground'}">{session.principal.displayName || session.principal.username}</span>
 						<span class="truncate text-xs {accountActive ? 'text-sidebar-accent-foreground' : 'text-muted-foreground'}">
-							{session.isAdmin ? m['chrome.sidebar.adminLabel']() : m['chrome.sidebar.accountLabel']()}
+							{session.role === 'operator' ? m['admin.accounts.roleOperator']() : session.role === 'auditor' ? m['admin.accounts.roleAuditor']() : session.isAdmin ? m['chrome.sidebar.adminLabel']() : m['chrome.sidebar.accountLabel']()}
 						</span>
 					</span>
 				</a>

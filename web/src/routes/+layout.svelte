@@ -10,6 +10,7 @@
 	import { setTaskTrayContext } from '#lib/features/tasks/tasks.svelte.js';
 	import { setTaskOutcomeLedgerContext } from '#lib/features/tasks/task-outcome-ledger.svelte.js';
 	import { setPowerActionsContext } from '#lib/features/tasks/power-actions.svelte.js';
+	import { canVisit } from '#lib/features/auth/roles.js';
 	import { setSessionContext } from '#lib/features/auth/session.svelte.js';
 	import { setSetupContext } from '#lib/features/setup/setup.svelte.js';
 	import { isPublicPath, loginHref, safeNext } from '#lib/features/auth/public-routes.js';
@@ -178,13 +179,18 @@
 			event.preventDefault();
 			const searchInput = document.querySelector<HTMLInputElement>('input[type="search"], [data-search="true"]');
 			searchInput?.focus();
-		} else if (event.key === 'n') {
+		} else if (event.key === 'n' && !session.restricted) {
 			if (clickCreateShortcut()) event.preventDefault();
 		} else if (event.key === '?') {
 			event.preventDefault();
 			shortcutsOpen = true;
 		}
 	}
+
+	const allowed = $derived(canVisit(session.role, page.url.pathname));
+	$effect(() => {
+		if (!allowed) void goto(resolvePath('/admin/vms'), { replaceState: true });
+	});
 
 	const signedIn = $derived(session.principal !== null);
 	const hasRouteError = $derived(page.error !== null);
@@ -211,7 +217,8 @@
 		const principal = session.principal;
 		if (principal === null || !isLoginPage) return;
 		const next = safeNext(page.url.searchParams.get('next'));
-		void goto(next ?? resolvePath(principal.isAdmin ? '/admin' : '/dashboard'), { replaceState: true });
+		const home = session.role === 'operator' ? resolvePath('/admin/vms') : resolvePath(principal.isAdmin ? '/admin' : '/dashboard');
+		void goto(next && canVisit(session.role, next) ? next : home, { replaceState: true });
 	});
 	let shortcutsOpen = $state(false);
 
@@ -260,12 +267,14 @@
 				<AppHeader />
 				<main id="main-content" class="flex-1 px-5 pb-5 pt-7 min-[700px]:px-11 min-[700px]:pt-11">
 					<div class="mx-auto max-w-collection">
-						{#if status.allClustersDown && !isClusterIndependent(page.url.pathname)}
-							<ClusterDownOverlay>
+						{#if allowed}
+							{#if status.allClustersDown && !isClusterIndependent(page.url.pathname)}
+								<ClusterDownOverlay>
+									{@render children()}
+								</ClusterDownOverlay>
+							{:else}
 								{@render children()}
-							</ClusterDownOverlay>
-						{:else}
-							{@render children()}
+							{/if}
 						{/if}
 					</div>
 				</main>
@@ -336,7 +345,7 @@
 {/if}
 
 {#if signedIn}
-	<ShortcutsDialog bind:open={shortcutsOpen} onClose={() => (shortcutsOpen = false)} />
+	<ShortcutsDialog canCreate={!session.restricted} bind:open={shortcutsOpen} onClose={() => (shortcutsOpen = false)} />
 	<CommandPalette />
 {/if}
 

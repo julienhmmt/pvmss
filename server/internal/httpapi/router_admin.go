@@ -11,7 +11,7 @@ type adminRouteProtect func(method string, next http.Handler) http.Handler
 // registerAdminRoutes wires every admin-only route group behind the
 // RequireAdmin guard. Each group is delegated to its own helper so NewRouter
 // stays a flat sequence of registrations (SonarQube go:S3776 on NewRouter).
-func registerAdminRoutes(mux *http.ServeMux, cfg RouterConfig, adminProtect adminRouteProtect) {
+func registerAdminRoutes(mux routeRegistrar, cfg RouterConfig, adminProtect adminRouteProtect) {
 	if cfg.AdminCatalog != nil {
 		if cfg.AdminOps != nil && cfg.AdminOps.inventory != nil {
 			cfg.AdminCatalog.inventory = cfg.AdminOps.inventory
@@ -65,9 +65,10 @@ func registerAdminRoutes(mux *http.ServeMux, cfg RouterConfig, adminProtect admi
 // registerAdminAccountRoutes wires the owner-only management of DB-backed
 // local administrators. The admin guard runs first; each handler then checks
 // that the caller is the bootstrap owner.
-func registerAdminAccountRoutes(mux *http.ServeMux, adminProtect adminRouteProtect, h *AdminAccounts) {
+func registerAdminAccountRoutes(mux routeRegistrar, adminProtect adminRouteProtect, h *AdminAccounts) {
 	mux.Handle("GET /api/v1/admin/accounts", adminProtect(http.MethodGet, http.HandlerFunc(h.ServeList)))
 	mux.Handle("POST /api/v1/admin/accounts", adminProtect(http.MethodPost, http.HandlerFunc(h.ServeCreate)))
+	mux.Handle("PUT /api/v1/admin/accounts/{id}/role", adminProtect(http.MethodPut, http.HandlerFunc(h.ServeSetRole)))
 	mux.Handle("PUT /api/v1/admin/accounts/{id}/password", adminProtect(http.MethodPut, http.HandlerFunc(h.ServeResetPassword)))
 	mux.Handle("POST /api/v1/admin/accounts/{id}/toggle", adminProtect(http.MethodPost, http.HandlerFunc(h.ServeToggle)))
 	mux.Handle("DELETE /api/v1/admin/accounts/{id}", adminProtect(http.MethodDelete, http.HandlerFunc(h.ServeDelete)))
@@ -76,7 +77,7 @@ func registerAdminAccountRoutes(mux *http.ServeMux, adminProtect adminRouteProte
 // registerAdminCatalogRoutes wires the admin catalog endpoints (nodes,
 // storages, bridges, isos, profiles, tags) and the admin cloud-init
 // template CRUD. Every route is admin-only.
-func registerAdminCatalogRoutes(mux *http.ServeMux, adminProtect adminRouteProtect, h *AdminCatalog) {
+func registerAdminCatalogRoutes(mux routeRegistrar, adminProtect adminRouteProtect, h *AdminCatalog) {
 	mux.Handle("GET /api/v1/admin/nodes", adminProtect(http.MethodGet, http.HandlerFunc(h.ServeNodes)))
 	mux.Handle("GET /api/v1/admin/nodes/{cluster}/{name}", adminProtect(http.MethodGet, http.HandlerFunc(h.ServeNodeDetails)))
 	mux.Handle("GET /api/v1/admin/nodes/{cluster}/{name}/health", adminProtect(http.MethodGet, http.HandlerFunc(h.ServeNodeHealth)))
@@ -112,7 +113,7 @@ func registerAdminCatalogRoutes(mux *http.ServeMux, adminProtect adminRouteProte
 
 // registerAdminPolicyRoutes wires the admin policy endpoints (gabarits,
 // quotas, node capacity, their imports). Admin-only.
-func registerAdminPolicyRoutes(mux *http.ServeMux, adminProtect adminRouteProtect, h *AdminPolicy) {
+func registerAdminPolicyRoutes(mux routeRegistrar, adminProtect adminRouteProtect, h *AdminPolicy) {
 	routes := []struct {
 		pattern string
 		method  string
@@ -133,7 +134,7 @@ func registerAdminPolicyRoutes(mux *http.ServeMux, adminProtect adminRouteProtec
 
 // registerAdminQuotaOverrideRoutes wires the per-pool quota override endpoints
 // (list, set, remove). Admin-only.
-func registerAdminQuotaOverrideRoutes(mux *http.ServeMux, adminProtect adminRouteProtect, h *QuotaRequests) {
+func registerAdminQuotaOverrideRoutes(mux routeRegistrar, adminProtect adminRouteProtect, h *QuotaRequests) {
 	mux.Handle("GET /api/v1/admin/quota-overrides", adminProtect(http.MethodGet, http.HandlerFunc(h.ServeOverrideList)))
 	mux.Handle("PUT /api/v1/admin/quota-overrides/{cluster}/{pool}", adminProtect(http.MethodPut, http.HandlerFunc(h.ServeOverrideUpsert)))
 	mux.Handle("DELETE /api/v1/admin/quota-overrides/{cluster}/{pool}", adminProtect(http.MethodDelete, http.HandlerFunc(h.ServeOverrideDelete)))
@@ -141,7 +142,7 @@ func registerAdminQuotaOverrideRoutes(mux *http.ServeMux, adminProtect adminRout
 
 // registerAdminPoolRoutes wires the admin pool endpoints (create, list,
 // detail, comment update, password reset, cascade delete). Admin-only.
-func registerAdminPoolRoutes(mux *http.ServeMux, adminProtect adminRouteProtect, h *AdminPools) {
+func registerAdminPoolRoutes(mux routeRegistrar, adminProtect adminRouteProtect, h *AdminPools) {
 	mux.Handle("GET /api/v1/admin/pools", adminProtect(http.MethodGet, http.HandlerFunc(h.ServeList)))
 	mux.Handle("GET /api/v1/admin/pools/{name}", adminProtect(http.MethodGet, http.HandlerFunc(h.ServeDetail)))
 	mux.Handle("POST /api/v1/admin/pools", adminProtect(http.MethodPost, http.HandlerFunc(h.ServeCreate)))
@@ -154,7 +155,7 @@ func registerAdminPoolRoutes(mux *http.ServeMux, adminProtect adminRouteProtect,
 // registerAdminOpsRoutes wires the admin exploitation endpoints (audit
 // log, dashboard, db export/import, app info). The public version endpoint is
 // registered outside the admin guard group. Admin-only.
-func registerAdminOpsRoutes(mux *http.ServeMux, adminProtect adminRouteProtect, h *AdminOps) {
+func registerAdminOpsRoutes(mux routeRegistrar, adminProtect adminRouteProtect, h *AdminOps) {
 	mux.Handle("GET /api/v1/admin/audit", adminProtect(http.MethodGet, http.HandlerFunc(h.ServeAudit)))
 	mux.Handle("GET /api/v1/admin/audit/config", adminProtect(http.MethodGet, http.HandlerFunc(h.ServeAuditConfig)))
 	mux.Handle("PUT /api/v1/admin/audit/config", adminProtect(http.MethodPut, http.HandlerFunc(h.ServeAuditConfigUpdate)))
@@ -176,7 +177,7 @@ func registerAdminOpsRoutes(mux *http.ServeMux, adminProtect adminRouteProtect, 
 
 // registerAdminClusterRoutes wires the admin cluster management endpoints
 // (list, create, detail, update, test, delete, rename). Admin-only.
-func registerAdminClusterRoutes(mux *http.ServeMux, adminProtect adminRouteProtect, h *AdminClusters) {
+func registerAdminClusterRoutes(mux routeRegistrar, adminProtect adminRouteProtect, h *AdminClusters) {
 	mux.Handle("GET /api/v1/admin/clusters", adminProtect(http.MethodGet, http.HandlerFunc(h.ServeList)))
 	mux.Handle("POST /api/v1/admin/clusters", adminProtect(http.MethodPost, http.HandlerFunc(h.ServeCreate)))
 	mux.Handle("POST /api/v1/admin/clusters/probe", adminProtect(http.MethodPost, http.HandlerFunc(h.ServeProbe)))
@@ -193,7 +194,7 @@ func registerAdminClusterRoutes(mux *http.ServeMux, adminProtect adminRouteProte
 // (list, create, update, delete, toggle). Admin-only.
 //
 
-func registerAdminDocsRoutes(mux *http.ServeMux, adminProtect adminRouteProtect, h *AdminDocs) {
+func registerAdminDocsRoutes(mux routeRegistrar, adminProtect adminRouteProtect, h *AdminDocs) {
 	mux.Handle("GET /api/v1/admin/docs", adminProtect(http.MethodGet, http.HandlerFunc(h.ServeDocsList)))
 	mux.Handle("POST /api/v1/admin/docs", adminProtect(http.MethodPost, http.HandlerFunc(h.ServeDocCreate)))
 	mux.Handle("PUT /api/v1/admin/docs/order", adminProtect(http.MethodPut, http.HandlerFunc(h.ServeDocOrder)))

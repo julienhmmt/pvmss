@@ -1,6 +1,7 @@
 import { resolve } from '$app/paths';
 import { m } from '#lib/paraglide/messages.js';
-import { ADMIN_NAV_GROUPS } from './admin-nav-items.svelte';
+import { canVisit, type AdminRole } from '#lib/features/auth/roles.js';
+import { adminNavGroups } from './admin-nav-items.svelte';
 import type { DocSummary } from '#lib/features/docs/docs.svelte.js';
 
 /** One destination in the command palette (ticket 06: navigation only). */
@@ -18,7 +19,7 @@ const recentKey = (user: string): string => `pvmss-palette-recent-v1:${user}`;
 const RECENT_LIMIT = 5;
 
 /** Pages the principal may open: the sidebar's destinations, nothing more. */
-export function navigationItems(isAdmin: boolean): PaletteItem[] {
+export function navigationItems(isAdmin: boolean, role?: AdminRole): PaletteItem[] {
 	const page = (href: string, label: string): PaletteItem => ({ id: href, group: 'goto', label, href });
 	const account = page(resolve('/profile'), m['account.heading']());
 	if (!isAdmin) {
@@ -31,11 +32,12 @@ export function navigationItems(isAdmin: boolean): PaletteItem[] {
 			account
 		];
 	}
-	const adminPages = ADMIN_NAV_GROUPS.flatMap((group) =>
-		group.items.map((entry): PaletteItem => ({ id: entry.href, group: 'admin', label: entry.label(), hint: group.heading(), href: entry.href }))
+	const dashboard = resolve('/admin');
+	const adminPages = adminNavGroups(role).flatMap((group) =>
+		group.items.filter((entry) => entry.href !== dashboard).map((entry): PaletteItem => ({ id: entry.href, group: 'admin', label: entry.label(), hint: group.heading(), href: entry.href }))
 	);
 	return [
-		page(resolve('/admin'), m['chrome.sidebar.navDashboard']()),
+		...(canVisit(role, dashboard) ? [page(dashboard, m['chrome.sidebar.navDashboard']())] : []),
 		page(resolve('/search'), m['chrome.sidebar.navSearch']()),
 		page(resolve('/about'), m['chrome.sidebar.navAbout']()),
 		account,

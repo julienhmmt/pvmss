@@ -28,9 +28,12 @@ callback: cluster, Proxmox's `state`, the `next` path, expiry.
 
 **Local administrator**:
 A PVMSS administrator whose credentials live in `/data/pvmss.db`
-(`local_accounts`), independent of Proxmox. Holds the full admin surface, but
-may not manage other local administrators - except the setup-created account,
-which carries the owner role while no bootstrap exists. Created, reset,
+(`local_accounts`), independent of Proxmox. The local role determines access.
+An `admin` has full administrative access except owner-only operations. An
+`operator` manages existing VMs and decides quota requests. An `auditor`
+reads inventory and administrative records and can export the audit log.
+Ownership is derived separately. The setup account owns the instance while
+no bootstrap administrator exists. Created, reset,
 disabled and deleted by the owner under Admin > Settings > Accounts.
 _Avoid_: local user, DB user, fallback admin
 

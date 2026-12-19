@@ -138,7 +138,7 @@ Put the token name (`pvmss-svc@pve!pvmss-service-token`) and its secret in `PROX
 
 On `/login`, either:
 
-- turn on the **Local administrator** toggle and sign in as `admin` with the password behind `ADMIN_PASSWORD_HASH`. This account works even when no cluster is reachable, and it alone creates further local administrators (**Admin > Settings > Accounts**);
+- turn on the **Local administrator** toggle and sign in as `admin` with the password behind `ADMIN_PASSWORD_HASH`. This account works even when no cluster is reachable, and can delegate [local roles](docs/configuration.md#local-administrator-roles);
 - or sign in with a Proxmox account holding `Permissions.Modify` on `/` (the `Administrator` or `PVMSS_Admin` role; the built-in `PVEAdmin` role lacks it), realm `pve` or `pam`.
 
 Then, from the Admin area: approve nodes, storages, ISOs, templates and bridges, create hardware profiles, and create your first self-service user. Password recovery and account rules: [docs/configuration.md](docs/configuration.md).
