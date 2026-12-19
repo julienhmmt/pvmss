@@ -9,6 +9,7 @@
 .claude/
 .devin/
 .scratch/
+dev/
 /tools/
 /sonar-projects/
 
