@@ -107,6 +107,8 @@
 	function isAutoSnapshot(snapshot: VmSnapshot): boolean {
 		return snapshot.name.startsWith(AUTO_SNAPSHOT_PREFIX);
 	}
+
+	let { readOnly = false }: { readOnly?: boolean } = $props();
 </script>
 
 <Card pad="lg" aria-labelledby="snapshots-heading" data-testid="vm-snapshots">
@@ -117,7 +119,9 @@
 		</div>
 		<div class="flex items-center gap-3">
 			<span class="rounded-full bg-muted px-3 py-1 text-sm font-medium" data-testid="snapshot-counter">{snapshots.snapshots.length}/{snapshots.maxSnapshots ? snapshots.maxSnapshots : m['common.dash']()}</span>
-			<Button onclick={() => (createOpen = true)} data-testid="snapshot-create-open">{m['vms.snapshots.createButton']()}</Button>
+			{#if !readOnly}
+				<Button onclick={() => (createOpen = true)} data-testid="snapshot-create-open">{m['vms.snapshots.createButton']()}</Button>
+			{/if}
 		</div>
 	</div>
 	{#if snapshots.maxSnapshots !== null && snapshots.maxSnapshots > 0 && snapshots.snapshots.length >= snapshots.maxSnapshots}
@@ -128,18 +132,20 @@
 		<h3 class="text-sm font-semibold">{m['vms.schedule.heading']()}</h3>
 		<p class="mt-1 text-xs text-muted-foreground">{m['vms.schedule.description']()}</p>
 		<div class="mt-3 flex flex-wrap items-end gap-4">
-			<fieldset class="flex flex-wrap gap-3 text-sm">
+			<fieldset disabled={readOnly} class="flex flex-wrap gap-3 text-sm">
 				<label class="flex items-center gap-1.5"><input type="radio" name="snapshot-frequency" value="off" bind:group={scheduleFrequency} data-testid="schedule-off" />{m['vms.schedule.off']()}</label>
 				<label class="flex items-center gap-1.5"><input type="radio" name="snapshot-frequency" value="daily" bind:group={scheduleFrequency} data-testid="schedule-daily" />{m['vms.schedule.daily']()}</label>
 				<label class="flex items-center gap-1.5"><input type="radio" name="snapshot-frequency" value="weekly" bind:group={scheduleFrequency} data-testid="schedule-weekly" />{m['vms.schedule.weekly']()}</label>
 			</fieldset>
 			<label class="flex flex-col gap-1 text-sm">
 				<span>{m['vms.schedule.retainLabel']()}</span>
-				<input type="number" min="1" max={retainLimit ?? undefined} bind:value={scheduleRetain} disabled={scheduleFrequency === 'off'} class="w-24 rounded-control border border-border bg-background px-2 py-1" data-testid="schedule-retain" />
+				<input type="number" min="1" max={retainLimit ?? undefined} bind:value={scheduleRetain} disabled={readOnly || scheduleFrequency === 'off'} class="w-24 rounded-control border border-border bg-background px-2 py-1" data-testid="schedule-retain" />
 			</label>
-			<Button type="submit" disabled={snapshots.scheduleSaving || (scheduleFrequency !== 'off' && !retainValid)} data-testid="schedule-save">
-				{snapshots.scheduleSaving ? m['vms.schedule.saving']() : m['vms.schedule.save']()}
-			</Button>
+			{#if !readOnly}
+				<Button type="submit" disabled={snapshots.scheduleSaving || (scheduleFrequency !== 'off' && !retainValid)} data-testid="schedule-save">
+					{snapshots.scheduleSaving ? m['vms.schedule.saving']() : m['vms.schedule.save']()}
+				</Button>
+			{/if}
 		</div>
 		<p class="mt-2 text-xs text-muted-foreground">{m['vms.schedule.retainHint']()}</p>
 		{#if snapshots.schedule}
@@ -169,7 +175,9 @@
 			class="mt-6 rounded-xl border border-dashed border-border"
 		>
 			{#snippet actions()}
-				<Button onclick={() => (createOpen = true)}>{m['vms.snapshots.createButton']()}</Button>
+				{#if !readOnly}
+					<Button onclick={() => (createOpen = true)}>{m['vms.snapshots.createButton']()}</Button>
+				{/if}
 			{/snippet}
 		</EmptyState>
 	{:else}
@@ -185,10 +193,12 @@
 						<p class="mt-1 text-xs text-muted-foreground">{formatCreatedAt(snapshot.createdAt)}</p>
 						{#if snapshot.description}<p class="mt-2 text-sm">{snapshot.description}</p>{/if}
 					</div>
-					<div class="flex shrink-0 gap-2">
-						<Button variant="secondary" size="sm" onclick={() => openRollback(snapshot)} data-testid="snapshot-rollback-open" label={m['vms.snapshots.restore']()}>{m['vms.snapshots.restore']()}</Button>
-						<Button variant="destructive" size="sm" onclick={() => openDelete(snapshot)} data-testid="snapshot-delete-open" label={m['vms.snapshots.delete']()}>{m['vms.snapshots.delete']()}</Button>
-					</div>
+					{#if !readOnly}
+						<div class="flex shrink-0 gap-2">
+							<Button variant="secondary" size="sm" onclick={() => openRollback(snapshot)} data-testid="snapshot-rollback-open" label={m['vms.snapshots.restore']()}>{m['vms.snapshots.restore']()}</Button>
+							<Button variant="destructive" size="sm" onclick={() => openDelete(snapshot)} data-testid="snapshot-delete-open" label={m['vms.snapshots.delete']()}>{m['vms.snapshots.delete']()}</Button>
+						</div>
+					{/if}
 				</li>
 			{/each}
 		</ul>

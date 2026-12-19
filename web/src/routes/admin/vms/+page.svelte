@@ -1,4 +1,6 @@
 <script lang="ts">
+	import { getSessionContext } from '#lib/features/auth/session.svelte.js';
+
 	// Scope 'all' is admin-only server side.
 	import { onDestroy, onMount } from 'svelte';
 	import { goto } from '$app/navigation';
@@ -15,6 +17,7 @@
 	import { onVisibleRefresh } from '#lib/shared/visibility-refresh.js';
 	import { m } from '#lib/paraglide/messages.js';
 
+	const session = getSessionContext();
 	let clusterOptions = $state<ClusterOption[]>([]);
 	let refreshing = $state(false);
 
@@ -44,10 +47,12 @@
 	// A throttled or failed refresh is ignored: the reload still shows current rows.
 	async function refreshList(): Promise<void> {
 		refreshing = true;
-		try {
-			await post('/api/v1/cluster/refresh');
-		} catch {
-			// Throttled (429) or cluster unreachable: re-read what the inventory has.
+		if (!session.restricted) {
+			try {
+				await post('/api/v1/cluster/refresh');
+			} catch {
+				// Throttled (429) or cluster unreachable: re-read what the inventory has.
+			}
 		}
 		try {
 			await store.load();
@@ -104,5 +109,5 @@
 		{/snippet}
 	</PageHeader>
 
-	<AdminVmsPage />
+	<AdminVmsPage readOnly={session.role === 'auditor'} />
 </section>

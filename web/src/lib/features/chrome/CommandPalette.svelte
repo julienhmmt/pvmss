@@ -6,6 +6,7 @@
 	 * the sidebar's own destinations, machines from the VM list API (the
 	 * same query as /search), so nothing the principal cannot open is offered.
 	 */
+	import { canVisit } from '#lib/features/auth/roles.js';
 	import { goto } from '$app/navigation';
 	import { resolve } from '$app/paths';
 	import { m } from '#lib/paraglide/messages.js';
@@ -50,7 +51,7 @@
 	let machinesFailed = $state(false);
 	// Re-read on every opening: another tab may have added a recent item.
 	const user = $derived(session.principal?.username ?? '');
-	const recent = $derived(chrome.paletteOpen && user !== '' ? readRecent(user) : []);
+	const recent = $derived(chrome.paletteOpen && user !== '' ? readRecent(user).filter((item) => canVisit(session.role, item.href)) : []);
 
 	const GROUP_LABELS: Record<PaletteItem['group'], () => string> = {
 		recent: () => m['palette.groupRecent'](),
@@ -60,7 +61,7 @@
 		machines: () => m['palette.groupMachines']()
 	};
 
-	const pages = $derived(filterItems(navigationItems(session.isAdmin), query));
+	const pages = $derived(filterItems(navigationItems(session.isAdmin, session.role), query));
 	// Articles only match a typed query: the empty palette stays recent + pages.
 	const docs = $derived(query.trim() === '' ? [] : filterItems(docItems(docPages, session.isAdmin, docLocale(locale.current)), query).slice(0, DOC_LIMIT));
 	const matches = $derived([...(query.trim() === '' ? recent : []), ...pages, ...docs, ...machines]);
@@ -92,7 +93,7 @@
 			if (token !== searchToken) return;
 			machinesFailed = false;
 			machines = result.items.map((vm) => {
-				const href = resolve('/vms/[cluster]/[vmid]', { cluster: encodeURIComponent(vm.cluster), vmid: String(vm.vmid) });
+				const href = resolve(session.restricted ? '/admin/vms/[cluster]/[vmid]' : '/vms/[cluster]/[vmid]', { cluster: encodeURIComponent(vm.cluster), vmid: String(vm.vmid) });
 				return { id: href, group: 'machines', label: vm.name || `VM ${vm.vmid}`, hint: `${vm.vmid} · ${vm.node} · ${vm.clusterDisplayName}`, href };
 			});
 		} catch {

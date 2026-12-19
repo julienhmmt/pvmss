@@ -89,3 +89,16 @@ describe('recent items', () => {
 		expect(readRecent('alice')).toEqual([]);
 	});
 });
+
+describe('delegated navigation', () => {
+	it('limits operators to existing machines and quota decisions in administration', () => {
+		const links = navigationItems(true, 'operator').map((item) => item.href);
+		expect(links.filter((href) => href.startsWith('/admin'))).toEqual(['/admin/vms', '/admin/quota-requests']);
+		expect(links).toContain('/search');
+	});
+
+	it('preserves auditor browsing and audit access', () => {
+		const links = navigationItems(true, 'auditor').map((item) => item.href);
+		expect(links).toEqual(expect.arrayContaining(['/admin', '/admin/vms', '/admin/nodes', '/admin/settings']));
+	});
+});

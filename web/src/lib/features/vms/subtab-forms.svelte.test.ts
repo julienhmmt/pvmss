@@ -104,6 +104,22 @@ describe('Ticket 10: VM detail power confirmation & sub-tab form hygiene', () =>
 		expect(actionSpy).toHaveBeenCalledWith('reboot');
 	});
 
+	it('offers operators migration and power actions without clone or delete', async () => {
+		storeInstance = new VmDetailStore('default', 101);
+		storeInstance.entity = sampleEntity('running');
+		const onMigrate = vi.fn();
+		mount(VmActionBar, { target: document.body, props: { hideDelete: true, onMigrate } });
+
+		document.querySelector<HTMLButtonElement>('[data-testid="vm-action-menu"]')!.click();
+		flushSync();
+		await tick();
+		expect(document.querySelector('[data-testid="vm-menu-delete"]')).toBeNull();
+		expect(document.querySelector('[data-testid="vm-menu-clone"]')).toBeNull();
+		expect(document.querySelector('[data-testid="vm-menu-reboot"]')).not.toBeNull();
+		document.querySelector<HTMLButtonElement>('[data-testid="vm-menu-migrate"]')!.click();
+		expect(onMigrate).toHaveBeenCalledOnce();
+	});
+
 	it('VmActionBar asks for confirmation before a forceful menu action', async () => {
 		storeInstance = new VmDetailStore('default', 101);
 		storeInstance.entity = sampleEntity('running');

@@ -9,10 +9,11 @@
 
 	interface Props {
 		open?: boolean;
+		canCreate?: boolean;
 		onClose: () => void;
 	}
 
-	let { open = $bindable(false), onClose }: Props = $props();
+	let { open = $bindable(false), canCreate = true, onClose }: Props = $props();
 
 	const SHORTCUTS: ReadonlyArray<{ keys: string; label: () => string }> = [
 		{ keys: '⌘/Ctrl + K', label: () => m['shortcuts.palette']() },
@@ -27,7 +28,7 @@
 <Dialog bind:open size="sm" labelledBy="shortcuts-title" {onClose}>
 	<h2 id="shortcuts-title" class="mb-4 text-lg font-semibold">{m['shortcuts.title']()}</h2>
 	<dl class="grid gap-3">
-		{#each SHORTCUTS as shortcut (shortcut.keys)}
+		{#each SHORTCUTS.filter((s) => canCreate || s.keys !== 'N') as shortcut (shortcut.keys)}
 			<div class="flex items-center justify-between gap-4">
 				<dt class="text-sm text-muted-foreground">{shortcut.label()}</dt>
 				<dd>

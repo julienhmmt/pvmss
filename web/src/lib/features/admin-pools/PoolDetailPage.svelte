@@ -1,4 +1,5 @@
 <script lang="ts">
+	import { getSessionContext } from '#lib/features/auth/session.svelte.js';
 	import type { PoolDetail, PoolMemberVM, PoolTab, ResetPoolCredentials } from './pool-detail.svelte';
 	import { parsePoolTab, poolTabParam } from './pool-detail.svelte.js';
 	import { page } from '$app/state';
@@ -26,6 +27,10 @@
 	import { m } from '#lib/paraglide/messages.js';
 	import { machineStatusView, type MachineStatusTone } from '#lib/features/vms/display-status.js';
 	import { formatDateTime } from '#lib/shared/format-date.js';
+
+	const session = getSessionContext();
+	const auditor = $derived(session?.role === 'auditor');
+
 
 	interface Props {
 		detail: PoolDetail | null;
@@ -262,28 +267,30 @@
 							<div>
 								<dt class="text-xs text-muted-foreground">{m['admin.pools.username']()}</dt>
 								<dd class="mt-1 break-all font-mono">{detail.username}</dd>
-								<dd class="mt-2">
-									<Button
-										size="sm"
-										variant="secondary"
-										onclick={() => (showToggleDisabled = true)}
-										data-testid="pool-toggle-disabled-open"
-									>
-										{detail.disabled ? m['admin.poolDetail.enableUser']() : m['admin.poolDetail.disableUser']()}
-									</Button>
-								</dd>
-								{#if detail.managed && !detail.sso}
+								{#if !auditor}
 									<dd class="mt-2">
 										<Button
 											size="sm"
 											variant="secondary"
-											label={m['admin.poolDetail.resetLabel']({ username: detail.username })}
-											onclick={() => (showReset = true)}
-											data-testid="pool-reset-open"
+											onclick={() => (showToggleDisabled = true)}
+											data-testid="pool-toggle-disabled-open"
 										>
-											{m['admin.poolDetail.resetPassword']()}
+											{detail.disabled ? m['admin.poolDetail.enableUser']() : m['admin.poolDetail.disableUser']()}
 										</Button>
 									</dd>
+									{#if detail.managed && !detail.sso}
+										<dd class="mt-2">
+											<Button
+												size="sm"
+												variant="secondary"
+												label={m['admin.poolDetail.resetLabel']({ username: detail.username })}
+												onclick={() => (showReset = true)}
+												data-testid="pool-reset-open"
+											>
+												{m['admin.poolDetail.resetPassword']()}
+											</Button>
+										</dd>
+									{/if}
 								{/if}
 							</div>
 							<div>
@@ -334,9 +341,11 @@
 								{:else}
 									<dd class="mt-1 flex items-center gap-2">
 										<span>{detail.comment || m['admin.nodeDetails.notReported']()}</span>
-										<Button size="sm" variant="secondary" onclick={startCommentEdit}>
-											{detail.comment ? m['common.edit']() : m['admin.poolDetail.addComment']()}
-										</Button>
+										{#if !auditor}
+											<Button size="sm" variant="secondary" onclick={startCommentEdit}>
+												{detail.comment ? m['common.edit']() : m['admin.poolDetail.addComment']()}
+											</Button>
+										{/if}
 									</dd>
 								{/if}
 							</div>
@@ -348,13 +357,15 @@
 					</div>
 				</Card>
 
-				<PoolQuotaOverride
-					{override}
-					saving={overrideSaving}
-					error={overrideError}
-					onSave={onSaveOverride}
-					onRemove={onRemoveOverride}
-				/>
+				{#if !auditor}
+					<PoolQuotaOverride
+						{override}
+						saving={overrideSaving}
+						error={overrideError}
+						onSave={onSaveOverride}
+						onRemove={onRemoveOverride}
+					/>
+				{/if}
 			</div>
 		</div>
 
@@ -443,7 +454,7 @@
 					{/if}
 				</Card>
 
-				{#if detail.managed}
+				{#if !auditor && detail.managed}
 					<Card pad="none" title={m['admin.poolDetail.dangerTitle']()} titleId="pool-danger-section">
 						<div class="flex flex-wrap items-center justify-between gap-3 p-5">
 							<p class="max-w-prose text-sm text-muted-foreground">{m['admin.poolDetail.dangerBody']({ name: detail.name })}</p>

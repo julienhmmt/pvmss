@@ -5,10 +5,14 @@ Machine Self-Service) est un portail en libre-service qui permet à vos
 utilisateurs de créer, exploiter et dépanner des machines virtuelles Proxmox
 VE sans exposer l'interface Proxmox.
 
-L'administrateur a accès à toutes les fonctionnalités. Il n'existe pas de rôle
-auditeur ou observateur distinct : se connecter avec un compte administrateur
-débloque à la fois la surface utilisateur standard et tout ce qui se trouve
-sous `/admin`.
+Les rôles locaux s'appliquent à tous les clusters. Dans **Paramètres > Comptes**,
+le propriétaire choisit le rôle à la création du compte. Pour le modifier,
+sélectionnez le rôle dans la ligne du compte et enregistrez. Cette modification
+ferme les sessions sur tous les appareils. Les comptes existants conservent le rôle `admin`.
+
+- `admin` gère le portail. Seul le propriétaire gère les comptes locaux.
+- `operator` assure le support des VM existantes (alimentation, consoles, matériel, instantanés et migration) et traite les demandes de quota. Il ne peut ni créer, ni cloner, ni supprimer une VM.
+- `auditor` consulte les VM et les données d'administration et exporte le journal d'audit. Les consoles, l'export de la base et les secrets restent inaccessibles.
 
 ## Premiers pas
 
@@ -84,13 +88,13 @@ Pour les instructions de déploiement complètes (Docker, Kubernetes, Helm), voi
 
 ## Administrateurs et comptes locaux
 
-Trois voies donnent les droits d'administration, et toutes mènent à la même interface :
+Trois modes de connexion donnent accès à l'administration.
 
 - **Administrateur Proxmox** - connectez-vous avec un compte Proxmox dont l'ACL accorde `Permissions.Modify` sur `/` (utilisez le rôle dédié `PVMSS_Admin` ; le rôle intégré `PVEAdmin` ne l'accorde pas). Choisissez le realm `pve` ou `pam`, ou saisissez `user@realm` - le formulaire par mot de passe refuse les realms OIDC (`realm_unsupported`), mais un compte privilégié peut aussi se connecter en SSO quand le cluster a un realm SSO. Le privilège est lu une fois à la connexion : accordez-le avant que l'utilisateur se connecte.
 - **Administrateur local bootstrap** - le compte `admin` initialisé par `ADMIN_PASSWORD_HASH`. Il est immuable, n'est jamais verrouillé et n'entre pas dans `PVMSS_MAX_LOCAL_ADMINS`.
-- **Administrateurs locaux en base** - comptes stockés dans PVMSS et créés par l'administrateur bootstrap dans **Paramètres > Comptes**. Ils fonctionnent sans aucune connexion à Proxmox.
+- **Administrateurs locaux en base** - comptes stockés dans PVMSS et créés par le propriétaire dans **Paramètres > Comptes**. Ils fonctionnent sans aucune connexion à Proxmox.
 
-Seul l'administrateur bootstrap peut gérer les comptes locaux ; tout autre administrateur reçoit `owner_only` de `/api/v1/admin/accounts`. Depuis l'onglet Comptes, vous pouvez créer un compte (3 à 32 caractères minuscules, chiffres, point, tiret bas ou tiret), réinitialiser son mot de passe, le désactiver ou l'activer, et le supprimer. Chacune de ces actions révoque les sessions du compte. Les mots de passe doivent contenir au moins 8 caractères et au plus 72 octets (limite bcrypt). Cinq échecs consécutifs verrouillent un compte pendant 15 minutes ; une connexion réussie, une réinitialisation ou une désactivation lève le verrou. Chaque modification est écrite dans le journal d'audit.
+Seul le propriétaire gère les comptes locaux. Utilisez `PUT /api/v1/admin/accounts/{id}/role` avec `{"role":"auditor"}` pour changer un rôle. Ce changement révoque les sessions du compte. Depuis l'onglet Comptes, vous pouvez créer un compte (3 à 32 caractères minuscules, chiffres, point, tiret bas ou tiret), réinitialiser son mot de passe, le désactiver ou l'activer, et le supprimer. La réinitialisation, la désactivation et la suppression révoquent les sessions du compte. Les mots de passe doivent contenir au moins 8 caractères et au plus 72 octets (limite bcrypt). Cinq échecs consécutifs verrouillent un compte pendant 15 minutes ; une connexion réussie, une réinitialisation ou une désactivation lève le verrou. Chaque modification est écrite dans le journal d'audit.
 
 Les administrateurs locaux en base changent leur propre mot de passe sur `/profile`, comme les utilisateurs Proxmox. Le compte bootstrap ne le peut pas : changez `ADMIN_PASSWORD_HASH` puis redémarrez.
 
@@ -275,6 +279,6 @@ permet de trier en masse un grand nombre de reliquats.
 - PVMSS cible les clusters Proxmox VE 9.x et plus récents (et les nœuds autonomes) ; PVE 8 et antérieurs ne sont pas pris en charge à cause des changements de rôles et permissions de PVE 9.
 - Les comptes Proxmox se connectent par mot de passe sur les realms `pve` et `pam`, ou par SSO quand le cluster a un realm SSO (**Admin > Clusters**, modifier le cluster). Un utilisateur SSO reçoit automatiquement un pool à sa première connexion : restreignez l'accès au client côté fournisseur d'identité. Pour révoquer un utilisateur SSO, désactivez-le dans Proxmox ou chez le fournisseur d'identité.
 - Les comptes sont provisionnés via `/admin/pools` côté Proxmox.
-- Les administrateurs peuvent migrer une VM à la fois depuis **Infrastructure > Nœuds**. La HA, la migration entre clusters et l'orchestration des sauvegardes se font directement dans Proxmox.
+- Les opérateurs et les administrateurs peuvent migrer une VM à la fois depuis le menu des actions de la VM. Les administrateurs peuvent aussi utiliser **Infrastructure > Nœuds**. La HA, la migration entre clusters et l'orchestration des sauvegardes se font directement dans Proxmox.
 - Les administrateurs ne peuvent pas créer de VM via le portail (ils n'ont pas de pool) ; ils les créent directement dans Proxmox.
 - Sauvegardes et conteneurs LXC sont gérés dans Proxmox, pas dans PVMSS.

@@ -3,13 +3,17 @@ import { AdminAccountsStore, type LocalAccount } from './accounts.svelte';
 import { m } from '#lib/paraglide/messages.js';
 
 function jsonResponse(status: number, body: unknown): Response {
-	return new Response(JSON.stringify(body), { status, headers: { 'Content-Type': 'application/json' } });
+	return new Response(JSON.stringify(body), {
+		status,
+		headers: { 'Content-Type': 'application/json' }
+	});
 }
 
 function account(overrides: Partial<LocalAccount> = {}): LocalAccount {
 	return {
 		id: 1,
 		username: 'albert',
+		role: 'admin',
 		disabled: false,
 		failedAttempts: 0,
 		createdAt: '2026-10-01T10:00:00Z',
@@ -26,7 +30,11 @@ describe('AdminAccountsStore', () => {
 		vi.stubGlobal(
 			'fetch',
 			vi.fn().mockResolvedValueOnce(
-				jsonResponse(200, { accounts: [account(), account({ id: 2, username: 'berta' })], max: 5, count: 2 })
+				jsonResponse(200, {
+					accounts: [account(), account({ id: 2, username: 'berta' })],
+					max: 5,
+					count: 2
+				})
 			)
 		);
 		const store = new AdminAccountsStore();
@@ -48,7 +56,7 @@ describe('AdminAccountsStore', () => {
 	});
 
 	it('creates an account then reloads the list', async () => {
-		const created = account({ id: 3, username: 'carla' });
+		const created = account({ id: 3, username: 'carla', role: 'auditor' });
 		const fetchMock = vi
 			.fn()
 			.mockResolvedValueOnce(jsonResponse(201, created))
@@ -56,12 +64,16 @@ describe('AdminAccountsStore', () => {
 		vi.stubGlobal('fetch', fetchMock);
 
 		const store = new AdminAccountsStore();
-		const ok = await store.create('carla', 'pvmss-carla');
+		const ok = await store.create('carla', 'pvmss-carla', 'auditor');
 
 		expect(ok).toBe(true);
 		const init = fetchMock.mock.calls[0]?.[1] as RequestInit | undefined;
 		expect(init?.method).toBe('POST');
-		expect(JSON.parse(init?.body as string)).toEqual({ username: 'carla', password: 'pvmss-carla' });
+		expect(JSON.parse(init?.body as string)).toEqual({
+			username: 'carla',
+			password: 'pvmss-carla',
+			role: 'auditor'
+		});
 		expect(fetchMock.mock.calls[1]?.[0]).toBe('/api/v1/admin/accounts');
 		expect(store.accounts).toHaveLength(1);
 		expect(store.saveError).toBeNull();
@@ -71,11 +83,14 @@ describe('AdminAccountsStore', () => {
 		vi.stubGlobal(
 			'fetch',
 			vi.fn().mockResolvedValueOnce(
-				jsonResponse(409, { code: 'account_limit_reached', message: 'local administrator limit reached' })
+				jsonResponse(409, {
+					code: 'account_limit_reached',
+					message: 'local administrator limit reached'
+				})
 			)
 		);
 		const store = new AdminAccountsStore();
-		const ok = await store.create('carla', 'pvmss-carla');
+		const ok = await store.create('carla', 'pvmss-carla', 'auditor');
 		expect(ok).toBe(false);
 		expect(store.saveError).toBe(m['admin.accounts.errorLimitReached']());
 	});
@@ -83,12 +98,34 @@ describe('AdminAccountsStore', () => {
 	it('translates an unknown account id on delete', async () => {
 		vi.stubGlobal(
 			'fetch',
-			vi.fn().mockResolvedValueOnce(jsonResponse(404, { code: 'not_found', message: 'local account not found' }))
+			vi.fn().mockResolvedValueOnce(
+				jsonResponse(404, {
+					code: 'not_found',
+					message: 'local account not found'
+				})
+			)
 		);
 		const store = new AdminAccountsStore();
 		const ok = await store.remove(9);
 		expect(ok).toBe(false);
 		expect(store.saveError).toBe(m['admin.accounts.errorNotFound']());
+	});
+
+	it('changes a role with a PUT and reloads', async () => {
+		const fetchMock = vi
+			.fn()
+			.mockResolvedValueOnce(new Response(null, { status: 204 }))
+			.mockResolvedValueOnce(jsonResponse(200, { accounts: [account()], max: 5, count: 1 }));
+		vi.stubGlobal('fetch', fetchMock);
+
+		const store = new AdminAccountsStore();
+		const ok = await store.setRole(1, 'operator');
+
+		expect(ok).toBe(true);
+		const init = fetchMock.mock.calls[0]?.[1] as RequestInit | undefined;
+		expect(init?.method).toBe('PUT');
+		expect(fetchMock.mock.calls[0]?.[0]).toBe('/api/v1/admin/accounts/1/role');
+		expect(JSON.parse(init?.body as string)).toEqual({ role: 'operator' });
 	});
 
 	it('resets a password with a PUT and reloads', async () => {
@@ -105,7 +142,9 @@ describe('AdminAccountsStore', () => {
 		const init = fetchMock.mock.calls[0]?.[1] as RequestInit | undefined;
 		expect(init?.method).toBe('PUT');
 		expect(fetchMock.mock.calls[0]?.[0]).toBe('/api/v1/admin/accounts/1/password');
-		expect(JSON.parse(init?.body as string)).toEqual({ password: 'pvmss-newpass' });
+		expect(JSON.parse(init?.body as string)).toEqual({
+			password: 'pvmss-newpass'
+		});
 	});
 
 	it('toggles an account and sends the target state', async () => {

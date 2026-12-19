@@ -6,9 +6,14 @@
 	 * cluster no longer reports) cannot be toggled and instead offers the
 	 * Remove action that forgets the stale row.
 	 */
+	import { getSessionContext } from '#lib/features/auth/session.svelte.js';
 	import Switch from '#lib/shared/ui/Switch.svelte';
 	import Button from '#lib/shared/ui/Button.svelte';
 	import { m } from '#lib/paraglide/messages.js';
+
+	const session = getSessionContext();
+	const auditor = $derived(session?.role === 'auditor');
+
 
 	interface Props {
 		enabled: boolean;
@@ -43,7 +48,7 @@
 {#if missing}
 	<div class="flex items-center gap-2">
 		<span class="text-xs text-muted-foreground">{m['admin.catalog.missingBadge']()}</span>
-		{#if onRemove}
+		{#if onRemove && !auditor}
 			<Button variant="ghost" size="sm" onclick={onRemove} data-testid={removeTestId}>
 				{m['admin.catalog.remove']()}
 			</Button>
@@ -51,17 +56,19 @@
 	</div>
 {:else}
 	<span class="inline-flex items-center gap-2" aria-busy={pending}>
-		<Switch
-			checked={enabled}
-			{disabled}
-			label={enabled ? m['admin.catalog.revokeApproval']({ name }) : m['admin.catalog.approveName']({ name })}
-			{onToggle}
-		/>
+		{#if !auditor}
+			<Switch
+				checked={enabled}
+				{disabled}
+				label={enabled ? m['admin.catalog.revokeApproval']({ name }) : m['admin.catalog.approveName']({ name })}
+				{onToggle}
+			/>
+		{/if}
 		<span class="text-xs text-muted-foreground" data-testid={labelTestId}>
 			{#if pending}
 				…
 			{:else}
-				{enabled ? m['admin.catalog.approvedStatus']() : m['admin.catalog.approveAction']()}
+				{enabled ? m['admin.catalog.approvedStatus']() : auditor ? m['policy.nodeNotApproved']() : m['admin.catalog.approveAction']()}
 			{/if}
 		</span>
 	</span>

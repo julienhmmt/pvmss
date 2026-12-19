@@ -1,4 +1,5 @@
 <script lang="ts">
+	import { getSessionContext } from '#lib/features/auth/session.svelte.js';
 	import type { AdminTemplate, AdminTemplatePatch, TemplateSortColumn } from './admin-catalog.svelte';
 	import EmptyState from '#lib/shared/ui/EmptyState.svelte';
 	import Pill from '#lib/shared/ui/Pill.svelte';
@@ -10,6 +11,10 @@
 	import TemplateHealthBadges from './TemplateHealthBadges.svelte';
 	import { TEMPLATE_TABLE_COLUMNS, formatMemory, templateVCPUs, templateWarnings } from './template-view';
 	import { m } from '#lib/paraglide/messages.js';
+
+	const session = getSessionContext();
+	const auditor = $derived(session?.role === 'auditor');
+
 
 	interface Props {
 		templates: AdminTemplate[];
@@ -125,26 +130,30 @@
 							>
 								{detailsVmid === tmpl.vmid ? m['admin.templates.hideDetails']() : m['admin.templates.details']()}
 							</Button>
-							<Button
-								variant="secondary"
-								size="sm"
-								aria-expanded={editingVmid === tmpl.vmid}
-								aria-controls="template-edit-{tmpl.vmid}"
-								onclick={() => (editingVmid === tmpl.vmid ? onCancelEdit() : onEdit(tmpl))}
-								data-testid="template-edit"
-							>
-								{m['admin.templates.edit']()}
-							</Button>
+							{#if !auditor}
+								<Button
+									variant="secondary"
+									size="sm"
+									aria-expanded={editingVmid === tmpl.vmid}
+									aria-controls="template-edit-{tmpl.vmid}"
+									onclick={() => (editingVmid === tmpl.vmid ? onCancelEdit() : onEdit(tmpl))}
+									data-testid="template-edit"
+								>
+									{m['admin.templates.edit']()}
+								</Button>
+							{/if}
 						{/if}
-						{#if tmpl.missing}
-							<Button
-								variant="ghost"
-								size="sm"
-								onclick={() => onRemove(tmpl.vmid)}
-								data-testid="template-remove"
-							>
-								{m['admin.templates.remove']()}
-							</Button>
+						{#if !auditor}
+							{#if tmpl.missing}
+								<Button
+									variant="ghost"
+									size="sm"
+									onclick={() => onRemove(tmpl.vmid)}
+									data-testid="template-remove"
+								>
+									{m['admin.templates.remove']()}
+								</Button>
+							{/if}
 						{/if}
 					</div>
 				</td>

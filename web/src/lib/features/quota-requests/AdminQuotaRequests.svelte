@@ -5,6 +5,7 @@
 	 * global quota and other pools are untouched. Deny changes nothing. A decision
 	 * that lost a race to another admin (409) reloads the list.
 	 */
+	import { getSessionContext } from '#lib/features/auth/session.svelte.js';
 	import { onMount } from 'svelte';
 	import { onVisibleRefresh, STALE_REFRESH_MS } from '#lib/shared/visibility-refresh.js';
 	import Button from '#lib/shared/ui/Button.svelte';
@@ -32,6 +33,8 @@
 	/** Rows whose number field holds text the browser cannot read, which would otherwise count as blank. */
 	let badAllowance = $state<Record<number, boolean>>({});
 	/** A decision waiting for the admin's confirmation; null when no dialog is open. */
+	const session = getSessionContext();
+	const readOnly = $derived(session?.role === 'auditor');
 	let pendingDecision = $state<{ request: QuotaRequest; approve: boolean } | null>(null);
 	let lastLoadedAt = 0;
 
@@ -127,7 +130,7 @@
 					<th>{m['admin.quotaRequests.col.current']()}</th>
 					<th>{m['admin.quotaRequests.col.requested']()}</th>
 					<th>{m['admin.quotaRequests.col.reason']()}</th>
-					<th>{m['admin.quotaRequests.col.actions']()}</th>
+					{#if !readOnly}<th>{m['admin.quotaRequests.col.actions']()}</th>{/if}
 				</tr>
 			</thead>
 			<tbody>
@@ -138,35 +141,37 @@
 						<td data-label={m['admin.quotaRequests.col.current']()}>{quotaLabel(request.currentQuota)}</td>
 						<td data-label={m['admin.quotaRequests.col.requested']()}>{quotaLabel(request.requestedQuota)}</td>
 						<td class="max-w-xs break-words whitespace-pre-line" data-label={m['admin.quotaRequests.col.reason']()}>{request.reason}</td>
-						<td data-label={m['admin.quotaRequests.col.actions']()} data-nolabel="true">
-							<div class="flex min-w-[14rem] flex-col gap-2">
-								<input
-									type="number"
-									class="pv-input h-9"
-									aria-label={m['admin.quotaRequests.allowanceLabel']()}
-									placeholder={String(request.requestedQuota)}
-									bind:value={overrides[request.id]}
-									oninput={(event) => (badAllowance[request.id] = event.currentTarget.validity.badInput)}
-									aria-invalid={badAllowance[request.id] ? 'true' : undefined}
-								/>
-								<input
-									type="text"
-									class="pv-input h-9"
-									maxlength="500"
-									aria-label={m['admin.quotaRequests.commentLabel']()}
-									placeholder={m['admin.quotaRequests.commentLabel']()}
-									bind:value={comments[request.id]}
-								/>
-								<div class="flex gap-2">
-									<Button disabled={busyId === request.id || badAllowance[request.id] === true} onclick={() => requestDecision(request, true)}>
-										{m['admin.quotaRequests.approve']()}
-									</Button>
-									<Button variant="secondary" disabled={busyId === request.id} onclick={() => requestDecision(request, false)}>
-										{m['admin.quotaRequests.deny']()}
-									</Button>
+						{#if !readOnly}
+							<td data-label={m['admin.quotaRequests.col.actions']()} data-nolabel="true">
+								<div class="flex min-w-[14rem] flex-col gap-2">
+									<input
+										type="number"
+										class="pv-input h-9"
+										aria-label={m['admin.quotaRequests.allowanceLabel']()}
+										placeholder={String(request.requestedQuota)}
+										bind:value={overrides[request.id]}
+										oninput={(event) => (badAllowance[request.id] = event.currentTarget.validity.badInput)}
+										aria-invalid={badAllowance[request.id] ? 'true' : undefined}
+									/>
+									<input
+										type="text"
+										class="pv-input h-9"
+										maxlength="500"
+										aria-label={m['admin.quotaRequests.commentLabel']()}
+										placeholder={m['admin.quotaRequests.commentLabel']()}
+										bind:value={comments[request.id]}
+									/>
+									<div class="flex gap-2">
+										<Button disabled={busyId === request.id || badAllowance[request.id] === true} onclick={() => requestDecision(request, true)}>
+											{m['admin.quotaRequests.approve']()}
+										</Button>
+										<Button variant="secondary" disabled={busyId === request.id} onclick={() => requestDecision(request, false)}>
+											{m['admin.quotaRequests.deny']()}
+										</Button>
+									</div>
 								</div>
-							</div>
-						</td>
+							</td>
+						{/if}
 					</tr>
 				{/each}
 			</tbody>

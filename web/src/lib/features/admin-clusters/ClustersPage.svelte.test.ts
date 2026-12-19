@@ -1,6 +1,7 @@
 import { afterEach, beforeAll, describe, expect, it, vi } from 'vitest';
 import { mount, tick } from 'svelte';
 import { setLocale } from '#lib/paraglide/runtime.js';
+import * as session from '#lib/features/auth/session.svelte.js';
 import ClustersPage from './ClustersPage.svelte';
 import { AdminClustersStore, type AdminCluster } from './clusters.svelte';
 
@@ -39,6 +40,20 @@ describe('ClustersPage remove confirmation', () => {
 		document.body.innerHTML = '';
 		vi.unstubAllGlobals();
 		vi.restoreAllMocks();
+	});
+
+	it('keeps cluster details visible without write actions for auditors', () => {
+		const viewer = new session.SessionStore();
+		vi.spyOn(viewer, 'role', 'get').mockReturnValue('auditor');
+		vi.spyOn(session, 'getSessionContext').mockReturnValue(viewer);
+		const store = new AdminClustersStore();
+		store.clusters = [cluster];
+		mount(ClustersPage, { target: document.body, props: { store } });
+
+		expect(document.body.textContent).toContain(cluster.displayName);
+		expect(document.querySelector('[data-shortcut="new"]')).toBeNull();
+		expect(document.querySelector('[data-testid="cluster-more-secondary"]')).toBeNull();
+		expect(document.querySelector('[role="switch"]')?.hasAttribute('disabled')).toBe(true);
 	});
 
 	it('asks for confirmation before removing a cluster', async () => {

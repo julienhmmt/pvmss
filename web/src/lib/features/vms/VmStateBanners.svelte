@@ -1,4 +1,6 @@
 <script lang="ts">
+	import { getSessionContext } from '#lib/features/auth/session.svelte.js';
+
 	/**
 	 * VmStateBanners - the notices above the detail tabs, in the priority
 	 * order of DESIGN.md §6.4: the inline shutdown confirmation, then the
@@ -13,6 +15,8 @@
 	import ButtonLink from '#lib/shared/ui/ButtonLink.svelte';
 	import Card from '#lib/shared/ui/Card.svelte';
 	import { m } from '#lib/paraglide/messages.js';
+
+	const session = getSessionContext();
 
 	interface Props {
 		status: MachineDisplayStatus;
@@ -80,9 +84,11 @@
 	<Alert tone="error" pad="lg" data-testid="vm-banner-failed">
 		<p class="font-semibold">{m['vms.detail.banner.failedTitle']()}</p>
 		<p class="mt-1 text-sm">{m['vms.detail.banner.failedBody']()}</p>
-		<div class="mt-3">
-			<ButtonLink href={resolve('/vms/create')} variant="secondary" size="sm">{m['vms.detail.banner.failedAction']()}</ButtonLink>
-		</div>
+		{#if !session?.restricted}
+			<div class="mt-3">
+				<ButtonLink href={resolve('/vms/create')} variant="secondary" size="sm">{m['vms.detail.banner.failedAction']()}</ButtonLink>
+			</div>
+		{/if}
 	</Alert>
 {:else if status === 'starting' || status === 'stopping'}
 	<p class="rounded-xl border border-border bg-muted/60 px-5 py-3 text-sm text-muted-foreground" role="status" data-testid="vm-banner-busy">

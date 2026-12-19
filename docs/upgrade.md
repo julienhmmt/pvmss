@@ -3,6 +3,15 @@
 Between 1.x releases PVMSS upgrades its own database in place at startup. Back
 up the SQLite file before updating the image.
 
+Schema version 1 adds quota decision fields. Version 2 adds
+`local_accounts.role`. A 1.0 database receives both upgrades in order.
+Accounts retain full admin access until the owner assigns a restricted role.
+No Proxmox ACL changes are needed. See [local roles](configuration.md#local-administrator-roles).
+
+**Rollback warning.** Older binaries ignore restricted roles and treat local
+administrators as full admins. Before rolling back, disable restricted accounts
+and revoke their sessions, or restore a backup from before their creation.
+
 1. Stop the old instance. Back up the SQLite file first, including any
    remaining WAL and SHM files. Save the previous image reference, settings
    and secrets separately for rollback.

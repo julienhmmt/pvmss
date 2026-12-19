@@ -76,7 +76,7 @@ func (s *Store) FindSession(ctx context.Context, hash []byte) (auth.SessionRecor
 	if session.Identity.Provider == auth.ProviderLocal {
 		var disabled bool
 
-		err := s.db.QueryRowContext(ctx, `SELECT disabled FROM local_accounts WHERE username = ?`, session.Identity.Username).Scan(&disabled)
+		err := s.db.QueryRowContext(ctx, `SELECT disabled, role FROM local_accounts WHERE username = ?`, session.Identity.Username).Scan(&disabled, &session.Identity.Role)
 		if err != nil || disabled {
 			return auth.SessionRecord{}, sql.ErrNoRows
 		}

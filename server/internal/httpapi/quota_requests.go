@@ -77,7 +77,7 @@ func quotaRequestDTOFrom(row store.QuotaRequest) quotaRequestDTO {
 
 // registerQuotaRequestRoutes wires the user-facing quota request endpoints.
 // The POST is CSRF-protected and rate limited like the other VM writes.
-func registerQuotaRequestRoutes(mux *http.ServeMux, protect protectFunc, limiter *userRateLimiter, h *QuotaRequests) {
+func registerQuotaRequestRoutes(mux routeRegistrar, protect protectFunc, limiter *userRateLimiter, h *QuotaRequests) {
 	mux.Handle("GET /api/v1/quota-requests/mine", http.HandlerFunc(h.ServeMine))
 	mux.Handle("POST /api/v1/quota-requests", protect(http.HandlerFunc(h.ServeCreate), limiter))
 }

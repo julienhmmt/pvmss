@@ -1,4 +1,5 @@
 <script lang="ts">
+	import { getSessionContext } from '#lib/features/auth/session.svelte.js';
 	import CapacityCell from './CapacityCell.svelte';
 	import NodeCapacityForm from './NodeCapacityForm.svelte';
 	import NodeCapacityCopyDialog from './NodeCapacityCopyDialog.svelte';
@@ -31,6 +32,10 @@
 	import TableSkeleton from '#lib/shared/ui/TableSkeleton.svelte';
 	import EmptyState from '#lib/shared/ui/EmptyState.svelte';
 	import TableHeader from '#lib/shared/ui/TableHeader.svelte';
+
+	const session = getSessionContext();
+	const auditor = $derived(session?.role === 'auditor');
+
 
 	interface Props {
 		nodes: NodeCapacity[];
@@ -166,13 +171,15 @@
 	{#snippet actions()}
 		<div class="flex flex-wrap items-center gap-4">
 			<ClusterSelector options={clusterOptions} value={cluster} onChange={onClusterChange} id="policy-nodes-cluster" />
-			<Button variant="secondary" size="sm" disabled={nodes.length === 0} onclick={() => (showImport = true)}>{m['policy.nodesImport']()}</Button>
+			{#if !auditor}<Button variant="secondary" size="sm" disabled={nodes.length === 0} onclick={() => (showImport = true)}>{m['policy.nodesImport']()}</Button>{/if}
 			<Button variant="secondary" size="sm" disabled={cappedNodes(nodes).length === 0} onclick={() => downloadExport(nodes)}>{m['policy.nodesExport']()}</Button>
 			<Button variant="secondary" size="sm" disabled={exportingAll || clusterOptions.length === 0} onclick={() => void downloadExportAll()}>{m['policy.nodesExportAll']()}</Button>
 			<div class="flex flex-col items-end gap-1">
-				<Button variant="secondary" size="sm" onclick={onRefresh} disabled={refreshing || refreshDisabled} label={refreshButtonLabel} data-testid="refresh-button">
-					{refreshButtonLabel}
-				</Button>
+				{#if !auditor}
+					<Button variant="secondary" size="sm" onclick={onRefresh} disabled={refreshing || refreshDisabled} label={refreshButtonLabel} data-testid="refresh-button">
+						{refreshButtonLabel}
+					</Button>
+				{/if}
 				<p class="text-xs text-muted-foreground" data-testid="refreshed-at">
 					{m['nodes.lastRefreshed']()} <time datetime={refreshedAt ?? undefined}>{formatRefreshedAt(refreshedAt)}</time>
 				</p>
@@ -191,7 +198,7 @@
 			description={m['policy.clusterUnreachableDescription']()}
 		>
 			{#snippet actions()}
-				<Button onclick={onRetry}>{m['policy.clusterUnreachableRetry']()}</Button>
+				<Button onclick={auditor ? onLoad : onRetry}>{m['policy.clusterUnreachableRetry']()}</Button>
 			{/snippet}
 		</EmptyState>
 	{:else if error}
@@ -251,25 +258,27 @@
 									>
 										{m['policy.nodesExport']()}
 									</Button>
-									<Button
-										variant="secondary"
-										size="sm"
-										label={`${m['policy.nodesCopy']()} ${node.node}`}
-										disabled={cappedNodes([node]).length === 0 || nodes.length < 2}
-										onclick={() => (copySource = node)}
-									>
-										{m['policy.nodesCopy']()}
-									</Button>
-									<Button
-										class="whitespace-nowrap"
-										variant="secondary"
-										size="sm"
-										label={`${isOpen ? m['policy.closeEdit']() : m['policy.edit']()} ${node.node}`}
-										aria-expanded={isOpen}
-										onclick={() => toggleEditor(node.node)}
-									>
-										{isOpen ? m['policy.closeEdit']() : m['policy.edit']()}
-									</Button>
+									{#if !auditor}
+										<Button
+											variant="secondary"
+											size="sm"
+											label={`${m['policy.nodesCopy']()} ${node.node}`}
+											disabled={cappedNodes([node]).length === 0 || nodes.length < 2}
+											onclick={() => (copySource = node)}
+										>
+											{m['policy.nodesCopy']()}
+										</Button>
+										<Button
+											class="whitespace-nowrap"
+											variant="secondary"
+											size="sm"
+											label={`${isOpen ? m['policy.closeEdit']() : m['policy.edit']()} ${node.node}`}
+											aria-expanded={isOpen}
+											onclick={() => toggleEditor(node.node)}
+										>
+											{isOpen ? m['policy.closeEdit']() : m['policy.edit']()}
+										</Button>
+									{/if}
 								</div>
 							</td>
 						</tr>

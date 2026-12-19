@@ -136,6 +136,36 @@ func (cfg RouterConfig) limitMax(defaultMax int) int {
 func NewRouter(cfg RouterConfig) http.Handler {
 	mux := http.NewServeMux()
 
+	registerRoutes(mux, cfg)
+	hops := cfg.TrustedProxyHops
+
+	// Metrics live on their own port; the SPA fallback must not answer
+	// /metrics on this one with index.html and a 200.
+	mux.Handle("GET /metrics", http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
+		_ = writeError(w, http.StatusNotFound, "not found")
+	}))
+
+	registerAPINotFound(mux, cfg)
+	registerSPA(mux, cfg)
+
+	// Wrap the entire mux with security headers so every response (API and
+	// SPA) gets CSP, X-Content-Type-Options, X-Frame-Options, Referrer-Policy,
+	// Permissions-Policy, HSTS, and cache-control for API paths. The request-ID
+	// middleware is outermost so every response, including errors, carries it.
+	handler := withAccessLog(hops, withSecurityHeaders(spaSecurityPolicy(cfg.WebBuildDir), cfg.Auth.guardRoles(mux)))
+	if cfg.Telemetry || cfg.TracerProvider != nil {
+		handler = withTracing(cfg.TracerProvider, handler)
+	}
+
+	return withRequestID(cfg.Log, handler)
+}
+
+type routeRegistrar interface {
+	Handle(string, http.Handler)
+	HandleFunc(string, func(http.ResponseWriter, *http.Request))
+}
+
+func registerRoutes(mux routeRegistrar, cfg RouterConfig) {
 	hops := cfg.TrustedProxyHops
 	csrf := newCSRFMiddleware(cfg.Auth, cfg.Store, hops)
 	vmWriteLimiter := newUserRateLimiter(cfg.limitMax(vmWriteRateLimitMaxRequests), vmWriteRateLimitWindow, hops, cfg.Store)
@@ -186,26 +216,6 @@ func NewRouter(cfg RouterConfig) http.Handler {
 	// from NewRouter to keep its Cognitive Complexity under the SonarQube
 	// go:S3776 threshold.
 	registerAdminRoutes(mux, cfg, adminProtect)
-
-	// Metrics live on their own port; the SPA fallback must not answer
-	// /metrics on this one with index.html and a 200.
-	mux.Handle("GET /metrics", http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
-		_ = writeError(w, http.StatusNotFound, "not found")
-	}))
-
-	registerAPINotFound(mux, cfg)
-	registerSPA(mux, cfg)
-
-	// Wrap the entire mux with security headers so every response (API and
-	// SPA) gets CSP, X-Content-Type-Options, X-Frame-Options, Referrer-Policy,
-	// Permissions-Policy, HSTS, and cache-control for API paths. The request-ID
-	// middleware is outermost so every response, including errors, carries it.
-	handler := withAccessLog(hops, withSecurityHeaders(spaSecurityPolicy(cfg.WebBuildDir), mux))
-	if cfg.Telemetry || cfg.TracerProvider != nil {
-		handler = withTracing(cfg.TracerProvider, handler)
-	}
-
-	return withRequestID(cfg.Log, handler)
 }
 
 // protectFunc is the signature of NewRouter's `protect` closure, factored out
@@ -216,7 +226,7 @@ type protectFunc func(next http.Handler, limiter *userRateLimiter) http.Handler
 // routes. Extracted from NewRouter to keep its cyclomatic complexity under
 // gocyclo's ceiling. The handlers call h.auth.Principal(r) directly and return
 // 401 on their own, so they are not wrapped in auth.Require.
-func registerVMRoutes(mux *http.ServeMux, cfg RouterConfig, protect protectFunc, vmWriteLimiter, vmStatusLimiter *userRateLimiter) {
+func registerVMRoutes(mux routeRegistrar, cfg RouterConfig, protect protectFunc, vmWriteLimiter, vmStatusLimiter *userRateLimiter) {
 	// Not wrapped in auth.Require: the handler needs the resolved Identity
 	// itself (for scope enforcement) and calls h.auth.Principal(r) directly,
 	// returning 401 on its own - wrapping would just re-run the same check.
@@ -304,7 +314,7 @@ func registerVMRoutes(mux *http.ServeMux, cfg RouterConfig, protect protectFunc,
 // registerAuthRoutes wires the unauthenticated credential-check endpoints
 // (per-IP rate limited) and the authenticated password endpoint
 // (per-user rate limited + CSRF). Extracted from NewRouter for gocyclo.
-func registerAuthRoutes(mux *http.ServeMux, cfg RouterConfig, protect protectFunc, csrf func(http.Handler) http.Handler, authWriteLimiter *userRateLimiter, hops int) {
+func registerAuthRoutes(mux routeRegistrar, cfg RouterConfig, protect protectFunc, csrf func(http.Handler) http.Handler, authWriteLimiter *userRateLimiter, hops int) {
 	// Unauthenticated credential-check endpoints get a per-IP rate limit -
 	// nothing else gates repeated guesses against them. The pre-login cluster
 	// list is also unauthenticated and discloses cluster names, so it is
@@ -533,7 +543,7 @@ func writeTextError(w http.ResponseWriter, status int, detail string) error {
 // complexity under the gocyclo threshold (one if-block per route group adds up
 //
 // across console, metrics, admin, tasks, ...).
-func registerSerialConsoleRoutes(mux *http.ServeMux, handler *VMSerialConsole, protect func(http.Handler, *userRateLimiter) http.Handler, limiter *userRateLimiter) {
+func registerSerialConsoleRoutes(mux routeRegistrar, handler *VMSerialConsole, protect func(http.Handler, *userRateLimiter) http.Handler, limiter *userRateLimiter) {
 	if handler == nil {
 		return
 	}

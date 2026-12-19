@@ -1,4 +1,5 @@
 <script lang="ts">
+	import { getSessionContext } from '#lib/features/auth/session.svelte.js';
 	import PolicyForm from './PolicyForm.svelte';
 	import PolicyImportDialog from './PolicyImportDialog.svelte';
 	import { buildPolicyExport, type AdminPolicy, type AdminPolicyPatch, type PolicyExportItem, type PolicyImportOutcome } from './policy.svelte';
@@ -11,6 +12,10 @@
 	import ConfirmDialog from '#lib/shared/ui/ConfirmDialog.svelte';
 	import QuotaOverridesList from './QuotaOverridesList.svelte';
 	import type { QuotaOverride } from '#lib/features/quota-overrides/quota-overrides.js';
+
+	const session = getSessionContext();
+	const auditor = $derived(session?.role === 'auditor');
+
 
 	interface Props {
 		policy: AdminPolicy | null;
@@ -112,7 +117,7 @@
 			onChange={handleClusterChange}
 			id="policy-cluster"
 		/>
-		<Button variant="secondary" disabled={policy === null} onclick={() => (showImport = true)}>{m['policy.import']()}</Button>
+		{#if !auditor}<Button variant="secondary" disabled={policy === null} onclick={() => (showImport = true)}>{m['policy.import']()}</Button>{/if}
 		<Button variant="secondary" disabled={policy === null} onclick={downloadExport}>{m['policy.export']()}</Button>
 	{/snippet}
 </PageHeader>
@@ -126,7 +131,7 @@
 			description={m['policy.clusterUnreachableDescription']()}
 		>
 			{#snippet actions()}
-				<Button onclick={onRetry}>{m['policy.clusterUnreachableRetry']()}</Button>
+				<Button onclick={auditor ? onLoad : onRetry}>{m['policy.clusterUnreachableRetry']()}</Button>
 			{/snippet}
 		</EmptyState>
 	{:else if error}

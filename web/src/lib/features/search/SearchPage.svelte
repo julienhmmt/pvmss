@@ -17,6 +17,7 @@
 	import type { VmListItem, VmStatus } from '#lib/features/vms/list.svelte.js';
 	import { displayStatus, type MachineDisplayStatus } from '#lib/features/vms/display-status.js';
 	import { compactBytes } from '#lib/features/vms/machine-row.js';
+	import { getSessionContext } from '#lib/features/auth/session.svelte.js';
 	import type { VmAction } from '#lib/features/vms/detail.svelte.js';
 	import { getTaskTrayContext } from '#lib/features/tasks/tasks.svelte.js';
 	import { getTaskOutcomeLedgerContext } from '#lib/features/tasks/task-outcome-ledger.svelte.js';
@@ -43,6 +44,8 @@
 	const chrome = getChromeContext();
 	const tray = getTaskTrayContext();
 	const ledger = getTaskOutcomeLedgerContext();
+	const session = getSessionContext();
+	const readOnly = $derived(session?.role === 'auditor');
 	const powerActions = getPowerActionsContext();
 
 	type QuickAction = Extract<VmAction, 'start' | 'stop' | 'reset'>;
@@ -91,7 +94,7 @@
 	}
 
 	function vmHref(machine: VmListItem): string {
-		return resolve('/vms/[cluster]/[vmid]', { cluster: encodeURIComponent(machine.cluster), vmid: String(machine.vmid) });
+		return resolve(session?.restricted ? '/admin/vms/[cluster]/[vmid]' : '/vms/[cluster]/[vmid]', { cluster: encodeURIComponent(machine.cluster), vmid: String(machine.vmid) });
 	}
 
 	function consoleHref(machine: VmListItem): string {
@@ -272,7 +275,7 @@
 						{/if}
 						<TableHeader text={m['vms.list.columnResources']()} />
 						<TableHeader text={m['vms.list.columnStatus']()} />
-						<TableHeader text={m['vms.list.columnActions']()} class="text-right" />
+						{#if !readOnly}<TableHeader text={m['vms.list.columnActions']()} class="text-right" />{/if}
 					</tr>
 				</thead>
 				<tbody>
@@ -334,55 +337,57 @@
 							<td data-label={m['vms.list.columnStatus']()}>
 								<MachineStatusPill {status} pending={inFlight || status === 'provisioning'} />
 							</td>
-							<td data-label={m['vms.list.columnActions']()} data-nolabel="true" class="relative z-10">
-								<div class="flex items-center justify-end gap-2 whitespace-nowrap">
-									{#if machine.status === 'running' && !inFlight}
-										<ButtonLink
-											variant="secondary"
-											size="sm"
-											href={consoleHref(machine)}
-											aria-label={m['vms.list.actionConsoleFor']({ name: machine.name })}
-											data-testid="search-row-console"
-										>
-											{m['vms.list.actionConsole']()}
-										</ButtonLink>
-									{/if}
-									{#if machine.status === 'stopped'}
-										<Button
-											variant="secondary"
-											size="sm"
-											loading={powerActions.get(machine.cluster, machine.vmid) === 'start'}
-											disabled={inFlight}
-											aria-label={m['vms.list.actionStartFor']({ name: machine.name })}
-											onclick={() => request(machine, 'start')}
-											data-testid="search-row-start"
-										>
-											{m['vms.action.start']()}
-										</Button>
-									{:else}
-										<Button
-											variant="destructive"
-											size="sm"
-											disabled={inFlight}
-											aria-label={m['admin.vms.actionStopFor']({ name: machine.name })}
-											onclick={() => request(machine, 'stop')}
-											data-testid="search-row-stop"
-										>
-											{m['vms.action.stop']()}
-										</Button>
-										<Button
-											variant="secondary"
-											size="sm"
-											disabled={inFlight}
-											aria-label={m['admin.vms.actionResetFor']({ name: machine.name })}
-											onclick={() => request(machine, 'reset')}
-											data-testid="search-row-reset"
-										>
-											{m['vms.action.reset']()}
-										</Button>
-									{/if}
-								</div>
-							</td>
+							{#if !readOnly}
+								<td data-label={m['vms.list.columnActions']()} data-nolabel="true" class="relative z-10">
+									<div class="flex items-center justify-end gap-2 whitespace-nowrap">
+										{#if machine.status === 'running' && !inFlight}
+											<ButtonLink
+												variant="secondary"
+												size="sm"
+												href={consoleHref(machine)}
+												aria-label={m['vms.list.actionConsoleFor']({ name: machine.name })}
+												data-testid="search-row-console"
+											>
+												{m['vms.list.actionConsole']()}
+											</ButtonLink>
+										{/if}
+										{#if machine.status === 'stopped'}
+											<Button
+												variant="secondary"
+												size="sm"
+												loading={powerActions.get(machine.cluster, machine.vmid) === 'start'}
+												disabled={inFlight}
+												aria-label={m['vms.list.actionStartFor']({ name: machine.name })}
+												onclick={() => request(machine, 'start')}
+												data-testid="search-row-start"
+											>
+												{m['vms.action.start']()}
+											</Button>
+										{:else}
+											<Button
+												variant="destructive"
+												size="sm"
+												disabled={inFlight}
+												aria-label={m['admin.vms.actionStopFor']({ name: machine.name })}
+												onclick={() => request(machine, 'stop')}
+												data-testid="search-row-stop"
+											>
+												{m['vms.action.stop']()}
+											</Button>
+											<Button
+												variant="secondary"
+												size="sm"
+												disabled={inFlight}
+												aria-label={m['admin.vms.actionResetFor']({ name: machine.name })}
+												onclick={() => request(machine, 'reset')}
+												data-testid="search-row-reset"
+											>
+												{m['vms.action.reset']()}
+											</Button>
+										{/if}
+									</div>
+								</td>
+							{/if}
 						</tr>
 					{/each}
 				</tbody>

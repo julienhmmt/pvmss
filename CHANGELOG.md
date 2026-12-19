@@ -4,6 +4,11 @@
 
 - Live VM graphs show disk and network rates instead of running totals, and the
   history refreshes every minute.
+- Owners can assign Administrator, Operator and Auditor roles under Settings >
+  Accounts or through the API. Operators support existing VMs and decide
+  quota requests. Auditors can inspect the portal and export audit logs.
+  Existing accounts keep admin access. A role change revokes local sessions.
+
 - Quota decisions show the granted number (not the requested one) and accept an
   optional comment. An approval that does not raise the allowance is refused.
 - The database is upgraded in place at startup (first schema migration).

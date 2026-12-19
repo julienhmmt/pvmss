@@ -54,7 +54,7 @@
 				</span>
 			{/if}
 		</span>
-		{#if severity === 'degraded'}
+		{#if severity === 'degraded' && !session.restricted}
 			<button
 				type="button"
 				class="ml-3 underline underline-offset-2 hover:no-underline pv-focus"

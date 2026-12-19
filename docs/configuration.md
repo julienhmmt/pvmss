@@ -77,12 +77,48 @@ Settings > Accounts. When no `ADMIN_PASSWORD_HASH` exists, the account created
 through `/setup` (`created_by = 'setup'`) is the owner instead. `/setup` creates
 it anonymously only while no cluster is registered. With a cluster (including
 one seeded from `PROXMOX_*`), sign in as a Proxmox administrator first, or set
-`ADMIN_PASSWORD_HASH` and restart. Local
-administrators get the full admin surface but every account route answers
-`owner_only` to them. Local passwords are 8+ characters and at most 72
+`ADMIN_PASSWORD_HASH` and restart. Only the owner can manage local accounts.
+See [local roles](#local-administrator-roles) for delegated access. Local passwords are 8+ characters and at most 72
 bytes (bcrypt); five consecutive failures lock an account for 15 minutes.
 The bootstrap admin is never locked: five failures from one client IP refuse
 that IP (429) for 15 minutes. Resetting, disabling or deleting an account revokes its sessions.
+
+### Local administrator roles
+
+Roles apply to PVMSS local accounts across all clusters. Proxmox and SSO
+administrators keep their existing permissions. Only the owner can manage
+accounts or reveal configuration secrets.
+
+| Role | Access | Limits |
+| --- | --- | --- |
+| `admin` | Full administration, including VM deletion | Account management requires ownership. Self-service VM creation requires a pool user |
+| `operator` | Existing VMs, power, consoles, hardware, snapshots, migration and quota decisions | No VM creation, cloning, deletion, direct policy edits or platform settings |
+| `auditor` | VM inventory, administrative records and audit CSV export | No resource changes, console, configuration reveal or database export |
+
+An operator can remove disks and roll back snapshots. Quota approvals can
+override a pending request, including granting unlimited capacity (`-1`).
+Treat audit CSV files as sensitive because they identify users and actions.
+
+Under **Admin > Settings > Accounts**, choose a role when creating a local
+account. Administrator is the default. To change it later, select the role
+in the account row, review the permissions and choose **Save**. The account
+must sign in again on every device. The owner cannot delegate ownership.
+
+Operators land on **All machines**. They can search across clusters, use
+the console for support, migrate an existing VM from its action menu and
+handle quota requests. Auditors land on the dashboard and see read-only
+administration pages. Settings opens the audit log and its CSV export.
+The sidebar, command palette and direct links follow the same permissions.
+
+The owner can include `"role":"auditor"` or `"role":"operator"` in
+`POST /api/v1/admin/accounts`. Omitting the role creates a full `admin`.
+Specify a restricted role at creation to avoid granting temporary full access.
+
+To change an existing account, send `PUT /api/v1/admin/accounts/{id}/role`
+with `{"role":"auditor"}`, the owner session and its CSRF token. A change
+returns 204, records `admin.accounts.role` and revokes the target's local
+sessions. Sending the current role again leaves sessions intact. The login
+response and `GET /api/v1/auth/me` include the local role.
 
 **Lost local administrator password.** The owner resets DB accounts from
 Admin > Settings > Accounts (this also lifts a lock and revokes that

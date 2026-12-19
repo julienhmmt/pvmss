@@ -1,4 +1,5 @@
 <script lang="ts">
+	import { getSessionContext } from '#lib/features/auth/session.svelte.js';
 	import { onDestroy, type Snippet } from 'svelte';
 	import type { AdminPolicy, AdminPolicyPatch, Gabarit } from './policy.svelte';
 	import { m } from '#lib/paraglide/messages.js';
@@ -15,6 +16,10 @@
 	import HashIcon from '#lib/shared/ui/icons/HashIcon.svelte';
 	import MemoryIcon from '#lib/shared/ui/icons/MemoryIcon.svelte';
 	import NetworkIcon from '#lib/shared/ui/icons/NetworkIcon.svelte';
+
+	const session = getSessionContext();
+	const auditor = $derived(session?.role === 'auditor');
+
 
 	interface Props {
 		policy: AdminPolicy;
@@ -232,7 +237,7 @@
 		saveTimer = undefined;
 		pendingPatch = null;
 		lastSentKey = JSON.stringify(patch);
-		onSave(patch);
+		if (!auditor) onSave(patch);
 	}
 
 	$effect(() => {
@@ -276,6 +281,7 @@
 	};
 </script>
 
+<fieldset disabled={auditor} class="min-w-0">
 <form class="grid max-w-5xl gap-6 lg:grid-cols-[minmax(0,2fr)_minmax(0,1fr)] lg:items-start" onsubmit={(event) => { event.preventDefault(); saveNow(); }}>
 	<div class="grid gap-6">
 		<Card pad="none">
@@ -400,20 +406,23 @@
 			{@render quotaOverrides?.()}
 		</Card>
 
-		{#if saveError && !serverErrorField}<Alert>{saveError}</Alert>{/if}
-		<div class="flex flex-wrap items-center justify-end gap-x-3 gap-y-2">
-			<p
-				class="text-sm {saveStatus === 'failed' || saveStatus === 'invalid' ? 'text-destructive' : 'text-muted-foreground'}"
-				role="status"
-				aria-live="polite"
-				data-testid="policy-save-status"
-				data-status={saveStatus}
-			>
-				{SAVE_STATUS_LABELS[saveStatus]()}
-			</p>
-			{#if saveStatus === 'failed'}
-				<Button variant="secondary" size="sm" onclick={saveNow} data-testid="policy-save-retry">{m['policy.retry']()}</Button>
-			{/if}
-		</div>
+		{#if !auditor}
+			{#if saveError && !serverErrorField}<Alert>{saveError}</Alert>{/if}
+			<div class="flex flex-wrap items-center justify-end gap-x-3 gap-y-2">
+				<p
+					class="text-sm {saveStatus === 'failed' || saveStatus === 'invalid' ? 'text-destructive' : 'text-muted-foreground'}"
+					role="status"
+					aria-live="polite"
+					data-testid="policy-save-status"
+					data-status={saveStatus}
+				>
+					{SAVE_STATUS_LABELS[saveStatus]()}
+				</p>
+				{#if saveStatus === 'failed'}
+					<Button variant="secondary" size="sm" onclick={saveNow} data-testid="policy-save-retry">{m['policy.retry']()}</Button>
+				{/if}
+			</div>
+		{/if}
 	</div>
 </form>
+</fieldset>

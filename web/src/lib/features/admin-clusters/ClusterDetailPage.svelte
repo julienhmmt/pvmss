@@ -1,4 +1,5 @@
 <script lang="ts">
+	import { getSessionContext } from '#lib/features/auth/session.svelte.js';
 	import { resolve } from '$app/paths';
 	import { page } from '$app/state';
 	import { afterNavigate, goto, pushState } from '$app/navigation';
@@ -36,6 +37,10 @@
 		type ClusterTab
 	} from './cluster-detail.js';
 	import { m } from '#lib/paraglide/messages.js';
+
+	const session = getSessionContext();
+	const auditor = $derived(session?.role === 'auditor');
+
 
 	interface Props {
 		name: string;
@@ -218,9 +223,11 @@
 								<p class="text-muted-foreground">{detail.lastTestMessage || statusHint(detail.lastTestStatus)}</p>
 							{/if}
 						</div>
-						<Button variant="secondary" size="sm" loading={testing} label={m['admin.clusters.testLabel']({ name: label })} onclick={() => void runTest()}>
-							{testing ? m['admin.clusters.testing']() : m['admin.clusters.test']()}
-						</Button>
+						{#if !auditor}
+							<Button variant="secondary" size="sm" loading={testing} label={m['admin.clusters.testLabel']({ name: label })} onclick={() => void runTest()}>
+								{testing ? m['admin.clusters.testing']() : m['admin.clusters.test']()}
+							</Button>
+						{/if}
 					</div>
 				</Card>
 
@@ -293,7 +300,7 @@
 			<div class="space-y-6">
 				<Card pad="none" title={m['admin.clusters.connectionSection']()} titleId="cluster-connection-section">
 					{#snippet actions()}
-						<Button variant="secondary" size="sm" label={m['admin.clusters.editLabel']({ name: label })} onclick={() => (formOpen = true)}>{m['common.edit']()}</Button>
+						{#if !auditor}<Button variant="secondary" size="sm" label={m['admin.clusters.editLabel']({ name: label })} onclick={() => (formOpen = true)}>{m['common.edit']()}</Button>{/if}
 					{/snippet}
 					<dl class="grid gap-x-5 gap-y-4 p-5 text-sm sm:grid-cols-2 lg:grid-cols-3">
 						{@render field(m['admin.clusterDetail.id'](), detail.name, true)}

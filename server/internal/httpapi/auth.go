@@ -336,7 +336,7 @@ func (h *Auth) localAccountLogin(w http.ResponseWriter, r *http.Request, usernam
 		logctx.FromOr(r.Context(), h.log).WarnContext(r.Context(), "local login success recording failed", "component", "httpapi", "error", err)
 	}
 
-	h.startSession(w, r, auth.Identity{Username: account.Username, DisplayName: account.Username, IsAdmin: true, Provider: auth.ProviderLocal})
+	h.startSession(w, r, auth.Identity{Username: account.Username, DisplayName: account.Username, Role: account.Role, IsAdmin: true, Provider: auth.ProviderLocal})
 }
 
 func (h *Auth) rejectLocalLogin(w http.ResponseWriter, r *http.Request, username, reason string) {
@@ -467,6 +467,9 @@ func (h *Auth) CSRFToken(r *http.Request) (string, error) {
 // Principal resolves the browser session cookie. Bearer credentials are not
 // accepted: PVMSS has no API tokens.
 func (h *Auth) Principal(r *http.Request) (auth.Identity, error) {
+	if result, ok := r.Context().Value(principalKey{}).(principalResult); ok {
+		return result.identity, result.err
+	}
 	identity, err := h.sessions.Resolve(r.Context(), r)
 	if err == nil {
 		// Principal is the single resolution point (Require, RequireAdmin and

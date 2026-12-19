@@ -1,3 +1,4 @@
+import type { AdminRole } from '#lib/features/auth/roles.js';
 import { get, post, put, del, ApiRequestError } from '#lib/shared/api/client.js';
 import { setContext, getContext } from 'svelte';
 import { m } from '#lib/paraglide/messages.js';
@@ -6,6 +7,7 @@ import { m } from '#lib/paraglide/messages.js';
 export interface LocalAccount {
 	id: number;
 	username: string;
+	role: AdminRole;
 	disabled: boolean;
 	failedAttempts: number;
 	lockedUntil?: string;
@@ -27,6 +29,7 @@ const ACCOUNT_ERROR_CODES: Partial<Record<string, () => string>> = {
 	protected_owner: m['admin.accounts.errorProtectedOwner'],
 	account_limit_reached: m['admin.accounts.errorLimitReached'],
 	username_taken: m['admin.accounts.errorUsernameTaken'],
+	invalid_role: m['admin.accounts.roleError'],
 	invalid_username: m['admin.accounts.errorInvalidUsername'],
 	weak_password: m['admin.accounts.errorWeakPassword'],
 	not_found: m['admin.accounts.errorNotFound']
@@ -73,12 +76,21 @@ export class AdminAccountsStore {
 		}
 	}
 
-	async create(username: string, password: string): Promise<boolean> {
+	async create(username: string, password: string, role: AdminRole): Promise<boolean> {
 		return this.mutate(async () => {
-			await post<LocalAccount>('/api/v1/admin/accounts', { username, password });
+			await post<LocalAccount>('/api/v1/admin/accounts', {
+				username,
+				password,
+				role
+			});
 		}, m['admin.accounts.createError']);
 	}
 
+	async setRole(id: number, role: AdminRole): Promise<boolean> {
+		return this.mutate(async () => {
+			await put<void>(`/api/v1/admin/accounts/${id}/role`, { role });
+		}, m['admin.accounts.roleError']);
+	}
 	async resetPassword(id: number, password: string): Promise<boolean> {
 		return this.mutate(async () => {
 			await put<void>(`/api/v1/admin/accounts/${id}/password`, { password });

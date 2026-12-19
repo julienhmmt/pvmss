@@ -65,12 +65,17 @@ const applicationID = 0x50564D31 // PVM1
 var upgrades = []string{
 	`ALTER TABLE quota_requests ADD COLUMN granted_quota INTEGER;
 	 ALTER TABLE quota_requests ADD COLUMN admin_comment TEXT NOT NULL DEFAULT '';`,
+	`ALTER TABLE local_accounts ADD COLUMN role TEXT NOT NULL DEFAULT 'admin' CHECK (role IN ('admin', 'operator', 'auditor'));`,
 }
 
 func upgradeSchema(ctx context.Context, tx *sql.Tx) error {
 	var version int
 	if err := tx.QueryRowContext(ctx, "PRAGMA user_version").Scan(&version); err != nil {
 		return fmt.Errorf("read schema version: %w", err)
+	}
+
+	if version < 0 {
+		return fmt.Errorf("invalid schema version %d", version)
 	}
 
 	// A newer database is left alone: upgrades only add columns.
@@ -89,7 +94,7 @@ func upgradeSchema(ctx context.Context, tx *sql.Tx) error {
 
 const schema = `
 PRAGMA application_id = 0x50564D31;
-PRAGMA user_version = 1;
+PRAGMA user_version = 2;
 
 CREATE TABLE sessions (
 	token_hash BLOB PRIMARY KEY,
@@ -298,7 +303,8 @@ CREATE TABLE local_accounts (
 	created_at      TEXT NOT NULL,
 	updated_at      TEXT NOT NULL,
 	created_by      TEXT NOT NULL DEFAULT '',
-	last_login_at   TEXT NOT NULL DEFAULT ''
+	last_login_at   TEXT NOT NULL DEFAULT '',
+	role TEXT NOT NULL DEFAULT 'admin' CHECK (role IN ('admin', 'operator', 'auditor'))
 );
 
 -- In-app quota increase requests. One pending request per
