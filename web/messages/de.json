@@ -2774,5 +2774,12 @@
 	"admin.poolDetail.enableConfirm": "{username} kann sich wieder bei PVMSS anmelden.",
 	"admin.poolDetail.disableError": "Der Kontostatus konnte nicht geändert werden.",
 	"activity.action.admin_pools_disable_user": "Benutzer deaktiviert",
-	"activity.action.admin_pools_enable_user": "Benutzer aktiviert"
+	"activity.action.admin_pools_enable_user": "Benutzer aktiviert",
+  "login.totpOrRecovery": "Authenticator-Code oder Wiederherstellungsschlüssel",
+  "totp.recovery.once": "Speichern Sie diese Wiederherstellungsschlüssel jetzt: Sie werden nur einmal angezeigt. Jeder ersetzt einmalig den Code der App.",
+  "totp.recovery.saved": "Ich habe sie gespeichert",
+  "totp.recovery.generate": "Neue Wiederherstellungsschlüssel",
+  "totp.recovery.replaces": "Die neuen Schlüssel ersetzen alle alten.",
+  "activity.action.auth_recovery_key_used": "Anmeldung mit Wiederherstellungsschlüssel",
+  "activity.action.auth_recovery_keys_generated": "Wiederherstellungsschlüssel erzeugt"
 }

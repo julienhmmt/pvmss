@@ -10,7 +10,11 @@ import (
 	"time"
 )
 
-var totpCode = regexp.MustCompile(`^[0-9]{6,8}$`)
+var (
+	totpCode = regexp.MustCompile(`^[0-9]{6,8}$`)
+	// loginCode also takes a recovery key, in the exact shape Proxmox issues.
+	loginCode = regexp.MustCompile(`^([0-9]{6,8}|[0-9a-f]{4}(-[0-9a-f]{4}){3})$`)
+)
 
 type pendingLogin struct {
 	cluster, username string

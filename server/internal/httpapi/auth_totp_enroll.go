@@ -184,7 +184,8 @@ func (h *Auth) EnrollOwnTOTP(w http.ResponseWriter, r *http.Request) {
 }
 
 func (h *Auth) enroll(w http.ResponseWriter, r *http.Request, manager cluster.TOTPManager, account pendingLogin, password, secret, code string) {
-	if err := manager.EnrollTOTP(r.Context(), account.username, password, secret, code); err != nil {
+	keys, err := manager.EnrollTOTP(r.Context(), account.username, password, secret, code)
+	if err != nil {
 		h.pveFailures.allow(account.cluster+"|"+account.username, time.Now())
 		writeTOTPError(w, err)
 
@@ -192,7 +193,74 @@ func (h *Auth) enroll(w http.ResponseWriter, r *http.Request, manager cluster.TO
 	}
 
 	h.auditTOTP(r, account, "auth.totp_enrolled")
-	w.WriteHeader(http.StatusNoContent)
+	writeRecoveryKeys(w, keys)
+}
+
+func writeRecoveryKeys(w http.ResponseWriter, keys []string) {
+	if keys == nil {
+		keys = []string{}
+	}
+
+	w.Header().Set("Cache-Control", "no-store")
+	writeAuthJSON(w, http.StatusOK, map[string][]string{"recoveryKeys": keys})
+}
+
+type recoveryKeysRequest struct {
+	Password string `json:"password"`
+	Code     string `json:"code"`
+}
+
+// GenerateRecoveryKeys replaces the signed-in Proxmox account's recovery keys.
+func (h *Auth) GenerateRecoveryKeys(w http.ResponseWriter, r *http.Request) {
+	identity, err := h.sessions.Resolve(r.Context(), r)
+	if err != nil {
+		writeAuthError(w, http.StatusUnauthorized, "unauthenticated", msgAuthRequired)
+		return
+	}
+
+	var request recoveryKeysRequest
+	if err := decodeJSON(w, r, &request); err != nil || !validPVEPassword(request.Password) || !loginCode.MatchString(request.Code) {
+		writeAuthError(w, http.StatusBadRequest, "invalid_request", "invalid recovery keys request")
+		return
+	}
+
+	if identity.Provider != auth.ProviderPVE {
+		writeAuthError(w, http.StatusBadRequest, "provider_unsupported", "totp is set up for proxmox accounts only")
+		return
+	}
+
+	client, clusterName, err := h.loginClient(identity.Cluster)
+	if err != nil {
+		SetErrorMsg(w, "select cluster for recovery keys", err)
+		writeAuthError(w, http.StatusBadRequest, "invalid_cluster", "unknown cluster")
+
+		return
+	}
+
+	manager, _, ok := h.totpManager(w, r, client, clusterName)
+	if !ok {
+		return
+	}
+
+	key := clusterName + "|" + identity.Username
+	if h.pveFailures.exhausted(key, time.Now()) {
+		writeAuthError(w, http.StatusTooManyRequests, "rate_limited", "too many requests, try again later")
+		return
+	}
+
+	keys, err := manager.GenerateRecoveryKeys(r.Context(), identity.Username, request.Password, request.Code)
+	if err != nil {
+		if errors.Is(err, cluster.ErrNotFound) {
+			h.pveFailures.allow(key, time.Now())
+		}
+
+		writeTOTPError(w, err)
+
+		return
+	}
+
+	h.auditTOTP(r, pendingLogin{cluster: clusterName, username: identity.Username}, "auth.recovery_keys_generated")
+	writeRecoveryKeys(w, keys)
 }
 
 // totpManager resolves the cluster's enrollment client and refuses links whose
@@ -248,6 +316,8 @@ func writeTOTPError(w http.ResponseWriter, err error) {
 		writeAuthError(w, http.StatusConflict, "totp_already_enabled", "a second factor is already set up")
 	case errors.Is(err, cluster.ErrInvalidTOTPCode):
 		writeAuthError(w, http.StatusBadRequest, "totp_invalid_code", "invalid totp code")
+	case errors.Is(err, cluster.ErrTOTPCodeRequired):
+		writeAuthError(w, http.StatusBadRequest, "totp_code_required", "enter a totp code or a recovery key")
 	case errors.Is(err, cluster.ErrAdminTOTPRequired):
 		writeAuthError(w, http.StatusBadRequest, "totp_code_required", "enter the administrator's totp code")
 	case errors.Is(err, cluster.ErrNoTOTP):

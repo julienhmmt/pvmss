@@ -64,6 +64,8 @@ export class LoginForm {
 	/** Set while the cluster requires TOTP and this account has none yet. */
 	enrollSecret = $state.raw('');
 	notice = $state.raw<string | null>(null);
+	/** Shown once after enrollment, until the user dismisses them. */
+	recoveryKeys = $state.raw<string[]>([]);
 	code = $state.raw('');
 	// Local mode: an empty username means the bootstrap administrator ("admin"),
 	// which keeps the previous single-password form working.
@@ -122,7 +124,7 @@ export class LoginForm {
 
 	private async enroll(): Promise<void> {
 		try {
-			await post<void>('/api/v1/auth/totp/enroll', {
+			const { recoveryKeys } = await post<{ recoveryKeys: string[] }>('/api/v1/auth/totp/enroll', {
 				username: this.username,
 				password: this.password,
 				...(this.cluster !== '' && { cluster: this.cluster }),
@@ -131,6 +133,7 @@ export class LoginForm {
 				code: this.code
 			});
 			this.cancelEnrollment();
+			this.recoveryKeys = recoveryKeys;
 			this.notice = m['totp.setup.signIn']();
 		} catch (error: unknown) {
 			this.code = '';
@@ -172,7 +175,7 @@ export class LoginForm {
 			const challengeId = this.challengeId;
 			const result = await post<Principal | { challengeId: string }>(
 				'/api/v1/auth/login',
-				challengeId ? { challengeId, code: this.code } : request
+				challengeId ? { challengeId, code: this.code.trim().toLowerCase() } : request
 			);
 			this.code = '';
 			this.password = '';

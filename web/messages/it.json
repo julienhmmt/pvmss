@@ -2774,5 +2774,12 @@
 	"admin.poolDetail.enableConfirm": "{username} potrà accedere di nuovo a PVMSS.",
 	"admin.poolDetail.disableError": "Impossibile modificare lo stato dell'account.",
 	"activity.action.admin_pools_disable_user": "Utente disattivato",
-	"activity.action.admin_pools_enable_user": "Utente attivato"
+	"activity.action.admin_pools_enable_user": "Utente attivato",
+  "login.totpOrRecovery": "Codice dell'app o chiave di recupero",
+  "totp.recovery.once": "Salvate subito queste chiavi di recupero: vengono mostrate una sola volta. Ognuna sostituisce una sola volta il codice dell'app.",
+  "totp.recovery.saved": "Le ho salvate",
+  "totp.recovery.generate": "Nuove chiavi di recupero",
+  "totp.recovery.replaces": "Le nuove chiavi sostituiscono tutte le precedenti.",
+  "activity.action.auth_recovery_key_used": "Accesso con chiave di recupero",
+  "activity.action.auth_recovery_keys_generated": "Chiavi di recupero generate"
 }

@@ -4,7 +4,7 @@
 	import Dialog from '#lib/shared/ui/Dialog.svelte';
 	import FormField from '#lib/shared/ui/FormField.svelte';
 	import TextField from '#lib/shared/ui/TextField.svelte';
-	import { totpErrorMessage } from '#lib/features/auth/totp.js';
+	import { LOGIN_CODE_PATTERN, totpErrorMessage } from '#lib/features/auth/totp.js';
 	import { m } from '#lib/paraglide/messages.js';
 	import type { ProxmoxAdmin } from './pool-detail.svelte';
 
@@ -27,7 +27,7 @@
 		saving = true;
 		error = null;
 		try {
-			await onReset({ adminUsername, adminPassword, adminCode });
+			await onReset({ adminUsername, adminPassword, adminCode: adminCode.trim().toLowerCase() });
 			adminPassword = '';
 			done = true;
 		} catch (err) {
@@ -62,7 +62,7 @@
 			</FormField>
 			<FormField label={m['totp.reset.adminCode']()}>
 				{#snippet children({ id, describedBy })}
-					<TextField {id} {describedBy} bind:value={adminCode} inputmode="numeric" pattern={'[0-9]{6,8}'} autocomplete="one-time-code" />
+					<TextField {id} {describedBy} bind:value={adminCode} pattern={LOGIN_CODE_PATTERN} autocomplete="one-time-code" />
 				{/snippet}
 			</FormField>
 			<div class="flex justify-end gap-2 pt-2">

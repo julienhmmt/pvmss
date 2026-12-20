@@ -37,7 +37,7 @@ func (p Proxmox) VerifyTOTP(ctx context.Context, challenge *TOTPChallengeError, 
 		return Identity{}, ErrUnsupportedTFA
 	}
 
-	return p.authenticate(ctx, challenge.Username, "totp:"+code, challenge.ticket)
+	return p.authenticate(ctx, challenge.Username, tfaResponse(code), challenge.ticket)
 }
 
 func (p Proxmox) authenticate(ctx context.Context, username, password, challenge string) (Identity, error) {
@@ -138,7 +138,7 @@ type ticketResponse struct {
 
 func (data ticketResponse) validate(username, challenge string) (string, string, error) {
 	if data.NeedTFA != nil || strings.HasPrefix(data.Ticket, "PVE:!tfa!") {
-		if challenge != "" || (string(data.NeedTFA) != "1" && string(data.NeedTFA) != "true") || !offersTOTP(data.Ticket) {
+		if challenge != "" || (string(data.NeedTFA) != "1" && string(data.NeedTFA) != "true") || !offersCode(data.Ticket) {
 			return "", "", ErrUnsupportedTFA
 		}
 
@@ -299,7 +299,9 @@ func (*TOTPChallengeError) Error() string { return "totp challenge pending" }
 // ErrUnsupportedTFA rejects incomplete or unsupported authentication responses.
 var ErrUnsupportedTFA = errors.New("unsupported proxmox authentication response")
 
-func offersTOTP(ticket string) bool {
+// offersCode reports whether the challenge can be answered by typing: a TOTP
+// code, or a recovery key while unused ones are left.
+func offersCode(ticket string) bool {
 	payload, ok := strings.CutPrefix(ticket, "PVE:!tfa!")
 	if !ok {
 		return false
@@ -313,8 +315,19 @@ func offersTOTP(ticket string) bool {
 	raw, err := url.PathUnescape(encoded)
 
 	var factors struct {
-		TOTP bool `json:"totp"`
+		TOTP     bool  `json:"totp"`
+		Recovery []int `json:"recovery"`
 	}
 
-	return err == nil && json.Unmarshal([]byte(raw), &factors) == nil && factors.TOTP
+	return err == nil && json.Unmarshal([]byte(raw), &factors) == nil && (factors.TOTP || len(factors.Recovery) > 0)
+}
+
+// tfaResponse prefixes what the person typed: recovery keys contain dashes,
+// TOTP codes are digits only.
+func tfaResponse(code string) string {
+	if strings.Contains(code, "-") {
+		return "recovery:" + code
+	}
+
+	return "totp:" + code
 }
