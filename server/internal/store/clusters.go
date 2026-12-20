@@ -331,7 +331,7 @@ func (s *Store) SoftDeleteCluster(ctx context.Context, name string) error {
 	if active == 1 {
 		return ErrLastActiveCluster
 	}
-	result, err := tx.ExecContext(ctx, `UPDATE clusters SET removed_at = ?, token_secret_ciphertext = NULL, tls_client_key_ciphertext = NULL WHERE name = ? AND removed_at IS NULL`, time.Now().UTC().Format(time.RFC3339Nano), name)
+	result, err := tx.ExecContext(ctx, `UPDATE clusters SET removed_at = ?, realm_policy = '{}', token_secret_ciphertext = NULL, tls_client_key_ciphertext = NULL WHERE name = ? AND removed_at IS NULL`, time.Now().UTC().Format(time.RFC3339Nano), name)
 	if err != nil {
 		return fmt.Errorf("soft-delete cluster: %w", err)
 	}

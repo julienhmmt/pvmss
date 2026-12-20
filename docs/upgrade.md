@@ -13,7 +13,11 @@ Between 1.x releases PVMSS upgrades its own database in place at startup. Back
 up the SQLite file before updating the image.
 
 Schema version 1 adds quota decision fields. Version 2 adds
-`local_accounts.role`. A 1.0 database receives both upgrades in order.
+`local_accounts.role`. Version 3 adds `clusters.require_totp`. Version 4 adds
+`clusters.realm_policy` to store each cluster's realm settings. Existing clusters
+start with migration pending until their first successful realm discovery.
+A 1.0 database receives all four upgrades in order.
+
 Accounts retain full admin access until the owner assigns a restricted role.
 No Proxmox ACL changes are needed. See [local roles](configuration.md#local-administrator-roles).
 
