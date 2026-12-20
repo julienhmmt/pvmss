@@ -14,7 +14,10 @@ import (
 	"slices"
 )
 
-const keySessionsEnded = "sessionsEnded"
+const (
+	keySessionsEnded = "sessionsEnded"
+	keyRealm         = "realm"
+)
 
 type realmDTO struct {
 	Name        string `json:"name"`
@@ -88,7 +91,12 @@ func (handler *AdminClusters) ServeRealmList(w http.ResponseWriter, r *http.Requ
 
 	client, err := handler.clients.Client(name)
 	if err == nil {
-		err = discoverRealms(r.Context(), handler.store, client, name)
+		var ended map[string]int
+
+		ended, err = discoverRealms(r.Context(), handler.store, client, name)
+
+		actor, _ := handler.auth.Principal(r)
+		auditDiscovery(r.Context(), handler.store, handler.log, actor.Username, clientIP(r, handler.trustedProxyHops), name, ended)
 	}
 
 	failed := err != nil
@@ -202,6 +210,6 @@ func (handler *AdminClusters) ServeRealmSwitch(w http.ResponseWriter, r *http.Re
 
 	handler.recordAdminAction(r, "admin.clusters.realm_switch", "cluster", name,
 		fmt.Sprintf("set realm %s on cluster %s to enabled=%t", realm, name, request.Enabled),
-		[]any{map[string]any{auditKeyCluster: name, "realm": realm, "from": state.Enabled, "to": request.Enabled, keySessionsEnded: ended[realm]}})
+		[]any{map[string]any{auditKeyCluster: name, keyRealm: realm, "from": state.Enabled, "to": request.Enabled, keySessionsEnded: ended[realm]}})
 	writeAdminJSON(w, http.StatusOK, map[string]int{keySessionsEnded: ended[realm]})
 }

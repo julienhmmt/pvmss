@@ -138,7 +138,10 @@ func endRealmSessions(ctx context.Context, tx *sql.Tx, cluster string, before, a
 			return nil, err
 		}
 
-		ended[name] = int(n)
+		// A realm that arrives disabled closed nothing.
+		if known || n > 0 {
+			ended[name] = int(n)
+		}
 	}
 
 	return ended, nil

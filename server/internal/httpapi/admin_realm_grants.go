@@ -46,7 +46,7 @@ func (handler *AdminClusters) ServeRealmReview(w http.ResponseWriter, r *http.Re
 
 	handler.recordAdminAction(r, "admin.clusters.realm_review", "cluster", name,
 		fmt.Sprintf("required revalidation of realm %s on cluster %s", realm, name),
-		[]any{map[string]any{auditKeyCluster: name, "realm": realm, keySessionsEnded: ended[realm]}})
+		[]any{map[string]any{auditKeyCluster: name, keyRealm: realm, keySessionsEnded: ended[realm]}})
 	writeAdminJSON(w, http.StatusOK, map[string]int{keySessionsEnded: ended[realm]})
 }
 
@@ -201,7 +201,7 @@ func (handler *AdminClusters) approveGrant(w http.ResponseWriter, r *http.Reques
 
 		handler.recordAdminAction(r, "admin.clusters.grant_approve", "pool", grant.Name,
 			fmt.Sprintf("approved grant of pool %s to %s on cluster %s", grant.Name, grant.SSOUser, name),
-			[]any{map[string]any{auditKeyCluster: name, "realm": realm, "user": grant.SSOUser}})
+			[]any{map[string]any{auditKeyCluster: name, keyRealm: realm, "user": grant.SSOUser}})
 		w.WriteHeader(http.StatusNoContent)
 	}
 }

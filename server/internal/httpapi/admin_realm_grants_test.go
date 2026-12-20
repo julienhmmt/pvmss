@@ -206,3 +206,30 @@ func TestRecreatedRealmKeepsGrantSuspendedUntilApproved(t *testing.T) {
 		t.Fatalf("login after review = %d", code)
 	}
 }
+
+type shrunkDirectory struct{ cluster.Fake }
+
+func (shrunkDirectory) Realms(context.Context) (map[string]string, error) {
+	return map[string]string{fakeRealmPVE: fakeRealmPVE}, nil
+}
+
+func TestRealmClosedByDiscoveryIsAudited(t *testing.T) {
+	t.Parallel()
+
+	handler, st := newAuthHandlerWithStore(t)
+	openRealms(t, st, auditTestCluster, "corp")
+
+	registry := realmRegistry{vmCreateClientProvider{clients: map[string]cluster.Client{auditTestCluster: shrunkDirectory{}}}}
+	admin := httpapi.NewAdminClusters(handler, st, registry, nil, slog.Default())
+	request := httptest.NewRequestWithContext(t.Context(), http.MethodGet, "/", nil)
+	request.SetPathValue("name", auditTestCluster)
+	request.AddCookie(adminCookie(t, handler))
+	admin.ServeRealmList(httptest.NewRecorder(), request)
+
+	var rows int
+
+	err := st.DB().QueryRowContext(t.Context(), "SELECT COUNT(*) FROM audit_log WHERE action = 'admin.clusters.realm_closed' AND detail LIKE '%corp%'").Scan(&rows)
+	if err != nil || rows != 1 {
+		t.Fatalf("audit rows = %d, %v", rows, err)
+	}
+}

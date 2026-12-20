@@ -1035,7 +1035,7 @@ func (h *Auth) authenticateLogin(w http.ResponseWriter, r *http.Request, client 
 	clusterName, username := pending.cluster, pending.username
 	result, err := authenticatePVE(r.Context(), client, username, request.Password, h.ownsManagedPool(r.Context(), clusterName, username))
 	if challenge, ok := errors.AsType[*cluster.TOTPChallengeError](err); ok {
-		h.promptTOTP(w, pendingLogin{cluster: clusterName, username: username, challenge: challenge, expires: time.Now().Add(2 * time.Minute)})
+		h.promptTOTP(w, pendingLogin{cluster: clusterName, username: username, challenge: challenge, expires: time.Now().Add(2 * time.Minute), realmEpoch: pending.realmEpoch})
 		return cluster.Identity{}, false
 	}
 	if errors.Is(err, cluster.ErrUnsupportedTFA) {

@@ -6,6 +6,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"log/slog"
 	"maps"
 	"net/http"
 	"pvmss/server/internal/cluster"
@@ -30,29 +31,43 @@ func (h *Auth) realmPolicy(ctx context.Context, client cluster.Client, clusterNa
 		return policy, err
 	}
 
-	if err := discoverRealms(ctx, h.clusterStore, client, clusterName); err != nil {
+	ended, err := discoverRealms(ctx, h.clusterStore, client, clusterName)
+	if err != nil {
 		logctx.FromOr(ctx, h.log).WarnContext(ctx, "realm discovery failed", "component", "httpapi", "cluster", clusterName, "error", err)
 
 		return policy, nil
 	}
 
+	auditDiscovery(ctx, h.clusterStore, h.log, "system", "", clusterName, ended)
+
 	return h.clusterStore.RealmPolicy(ctx, clusterName)
 }
 
-func discoverRealms(ctx context.Context, st *store.Store, client cluster.Client, clusterName string) error {
+func discoverRealms(ctx context.Context, st *store.Store, client cluster.Client, clusterName string) (map[string]int, error) {
 	directory, ok := client.(cluster.Directory)
 	if !ok {
-		return errors.New("account directory unavailable")
+		return nil, errors.New("account directory unavailable")
 	}
 
 	found, err := directory.Realms(ctx)
 	if err != nil {
-		return err
+		return nil, err
 	}
 
-	_, err = st.ReconcileRealms(ctx, clusterName, found)
+	return st.ReconcileRealms(ctx, clusterName, found)
+}
 
-	return err
+// auditDiscovery records the realms a discovery closed. ReconcileRealms
+// reports one entry per closed realm.
+func auditDiscovery(ctx context.Context, st *store.Store, log *slog.Logger, actor, ip, clusterName string, ended map[string]int) {
+	for realm, sessions := range ended {
+		summary := fmt.Sprintf("closed realm %s on cluster %s after discovery", realm, clusterName)
+		detail := detailJSON(summary, []any{map[string]any{auditKeyCluster: clusterName, keyRealm: realm, keySessionsEnded: sessions}})
+
+		if err := st.RecordAdminAction(ctx, actor, "admin.clusters.realm_closed", "cluster", clusterName, detail, ip); err != nil {
+			logctx.FromOr(ctx, log).WarnContext(ctx, "realm audit failed", "component", "httpapi", "error", err)
+		}
+	}
 }
 
 // realmAccess reports whether username's realm is open, and its current epoch.
@@ -180,4 +195,16 @@ func (h *Auth) openSSORealm(ctx context.Context, clusterName, realm string) stri
 	}
 
 	return realm
+}
+
+// refuseEnrollment answers for an account that may not sign in: disabled,
+// ungranted, or in a closed realm.
+func (h *Auth) refuseEnrollment(w http.ResponseWriter, r *http.Request, client cluster.Client, clusterName string, id cluster.Identity) bool {
+	if h.rejectAccount(w, r, clusterName, id) {
+		return true
+	}
+
+	_, allowed, err := h.realmAccess(r.Context(), client, clusterName, id.Username)
+
+	return !h.admitRealm(w, r, id.Username, allowed, err)
 }
