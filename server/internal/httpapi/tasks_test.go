@@ -221,7 +221,7 @@ func newPinnedTasksFixture(t *testing.T, clients map[string]cluster.Client) (*ht
 	t.Helper()
 	t.Cleanup(cluster.ResetFake)
 
-	sessions, err := auth.NewSessionManager(newSessionRepository(), "a-session-secret-with-at-least-thirty-two-bytes", false)
+	sessions, err := auth.NewSessionManager(newSessionRepository(), testSessionSecret, false)
 	if err != nil {
 		t.Fatalf("NewSessionManager: %v", err)
 	}

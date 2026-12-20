@@ -16,10 +16,27 @@ import (
 func (s *Store) CreateSession(ctx context.Context, session auth.SessionRecord) error {
 	s.purgeDeadSessions(ctx)
 
-	_, err := s.db.ExecContext(ctx, `INSERT INTO sessions (token_hash, username, pool, cluster, is_admin, provider, expires_at, created_at, csrf_token) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)`,
-		session.Hash, session.Identity.Username, session.Identity.Pool, session.Identity.Cluster, session.Identity.IsAdmin, string(session.Identity.Provider), session.ExpiresAt.UTC().Format(time.RFC3339), session.CreatedAt.UTC().Format(time.RFC3339), session.CSRFToken)
+	id := session.Identity
+	realm := RealmOf(id.Username)
+	// Local and bootstrap accounts have no cluster, and pve is always open.
+	unguarded := id.Cluster == "" || realm == pveRealm || (id.Provider != auth.ProviderPVE && id.Provider != auth.ProviderOIDC)
+
+	// The policy is read by the insert itself, so a realm switched off while
+	// the login was in flight cannot gain a session.
+	result, err := s.db.ExecContext(ctx, `INSERT INTO sessions (token_hash, username, pool, cluster, is_admin, provider, expires_at, created_at, csrf_token)
+		SELECT ?, ?, ?, ?, ?, ?, ?, ?, ? WHERE ? OR EXISTS (
+			SELECT 1 FROM clusters WHERE name = ? AND removed_at IS NULL
+			AND json_extract(realm_policy, '$."' || ? || '".Enabled') = 1
+			AND json_extract(realm_policy, '$."' || ? || '".Unavailable') = 0
+			AND json_extract(realm_policy, '$."' || ? || '".Epoch') = ?)`,
+		session.Hash, id.Username, id.Pool, id.Cluster, id.IsAdmin, string(id.Provider), session.ExpiresAt.UTC().Format(time.RFC3339), session.CreatedAt.UTC().Format(time.RFC3339), session.CSRFToken,
+		unguarded, id.Cluster, realm, realm, realm, id.RealmEpoch)
 	if err != nil {
 		return fmt.Errorf("insert session: %w", err)
+	}
+
+	if n, err := result.RowsAffected(); err != nil || n != 1 {
+		return errors.Join(auth.ErrRealmClosed, err)
 	}
 
 	return nil

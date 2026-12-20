@@ -331,7 +331,7 @@ func (s *Store) SoftDeleteCluster(ctx context.Context, name string) error {
 	if active == 1 {
 		return ErrLastActiveCluster
 	}
-	result, err := tx.ExecContext(ctx, `UPDATE clusters SET removed_at = ?, token_secret_ciphertext = NULL, tls_client_key_ciphertext = NULL WHERE name = ? AND removed_at IS NULL`, time.Now().UTC().Format(time.RFC3339Nano), name)
+	result, err := tx.ExecContext(ctx, `UPDATE clusters SET removed_at = ?, realm_policy = '{}', token_secret_ciphertext = NULL, tls_client_key_ciphertext = NULL WHERE name = ? AND removed_at IS NULL`, time.Now().UTC().Format(time.RFC3339Nano), name)
 	if err != nil {
 		return fmt.Errorf("soft-delete cluster: %w", err)
 	}
@@ -340,6 +340,10 @@ func (s *Store) SoftDeleteCluster(ctx context.Context, name string) error {
 			return fmt.Errorf("count removed cluster: %w", err)
 		}
 		return sql.ErrNoRows
+	}
+	// The reset policy restarts review generations at zero.
+	if _, err := tx.ExecContext(ctx, `UPDATE managed_pools SET approved_generation = 0 WHERE cluster = ?`, name); err != nil {
+		return fmt.Errorf("reset grant reviews: %w", err)
 	}
 	// Sessions bound to the removed cluster can only fail: every request
 	// resolves the client through a registry that no longer has it. Revoke

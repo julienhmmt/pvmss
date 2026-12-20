@@ -22,7 +22,7 @@ func TestAuth_Login_NeedsAnAssignedPool(t *testing.T) {
 	_, st := newAuthHandlerWithStore(t)
 	client := cluster.Fake{}
 
-	sessions, err := auth.NewSessionManager(st, "a-session-secret-with-at-least-thirty-two-bytes", false)
+	sessions, err := auth.NewSessionManager(st, testSessionSecret, false)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -65,7 +65,7 @@ func TestAuth_Realms_PasswordRealmsOnly(t *testing.T) {
 	res := httptest.NewRecorder()
 	newAuthHandler(t).ServeRealms(res, httptest.NewRequestWithContext(t.Context(), http.MethodGet, "/api/v1/auth/realms", nil))
 
-	if got := strings.TrimSpace(res.Body.String()); res.Code != http.StatusOK || got != `["corp","pam","pve","staff"]` {
+	if got := strings.TrimSpace(res.Body.String()); res.Code != http.StatusOK || got != `[{"name":"corp","type":"ad"},{"name":"pam","type":"pam"},{"name":"pve","type":"pve"},{"name":"staff","type":"ldap"}]` {
 		t.Fatalf("realms = %d %s", res.Code, got)
 	}
 }
@@ -82,8 +82,9 @@ func (c *realmAttempts) Authenticate(_ context.Context, username, _ string) (clu
 
 func TestAuth_ExternalRealmUsesExactIdentity(t *testing.T) {
 	_, st := newAuthHandlerWithStore(t)
+	openRealms(t, st, auditTestCluster, "corp", "staff", "pam")
 
-	sessions, err := auth.NewSessionManager(st, "a-session-secret-with-at-least-thirty-two-bytes", false)
+	sessions, err := auth.NewSessionManager(st, testSessionSecret, false)
 	if err != nil {
 		t.Fatal(err)
 	}

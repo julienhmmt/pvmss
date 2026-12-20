@@ -101,10 +101,13 @@
 				{/snippet}
 			</FormField>
 			{#if realm && realms[realm] !== 'pve'}
-				<label class="flex items-center gap-2 text-sm">
-					<input type="checkbox" disabled={saving} bind:checked={register} onchange={() => (username = '')} />
-					{m['admin.pools.register']()}
-				</label>
+				<div>
+					<label class="flex items-center gap-2 text-sm">
+						<input type="checkbox" aria-describedby="register-hint" disabled={saving} bind:checked={register} onchange={() => (username = '')} />
+						{m['admin.pools.register']()}
+					</label>
+					<p id="register-hint" class="mt-1 pl-6 text-xs text-muted-foreground">{m['admin.pools.registerHint']()}</p>
+				</div>
 			{/if}
 			{#if loading}
 				<p role="status">{m['common.loading']()}</p>

@@ -12,9 +12,8 @@
 	import ButtonLink from '#lib/shared/ui/ButtonLink.svelte';
 	import ClusterSelector from '#lib/shared/ui/ClusterSelector.svelte';
 	import FormField from '#lib/shared/ui/FormField.svelte';
-	import Select from '#lib/shared/ui/Select.svelte';
+	import LoginMethod from './LoginMethod.svelte';
 	import TextField from '#lib/shared/ui/TextField.svelte';
-	import ChevronDownIcon from '#lib/shared/ui/icons/ChevronDownIcon.svelte';
 	import { LoginForm, oidcErrorMessage } from '#lib/features/auth/login.svelte.js';
 	import { getSessionContext } from '#lib/features/auth/session.svelte.js';
 	import { LOGIN_CODE_PATTERN } from './totp.js';
@@ -32,22 +31,17 @@
 	const status = getStatusContext();
 	let formEl: HTMLFormElement | null = $state(null);
 
-	function realmLabel(realm: string): string {
-		if (realm === 'pve') return m['login.realmPve']();
-		return realm === 'pam' ? m['login.realmPam']() : realm;
-	}
-
 	$effect(() => {
 		// Realms belong to a cluster: reload them when the choice changes.
-		if (mode === 'user' && form.cluster !== '') untrack(() => void form.loadRealms());
+		if (form.cluster !== '') untrack(() => void form.loadRealms(mode === 'user'));
 	});
 
 	$effect(() => {
-		form.provider = mode === 'admin' ? 'local' : 'pve';
 		form.setPveDisabled(mode === 'user' && status.allClustersDown);
 	});
 	onMount(() => {
-		if (mode === 'user') void form.loadClusters();
+		form.setMethod(mode === 'admin' ? 'local' : 'proxmox');
+		void form.loadClusters();
 		// The SSO callback lands here on failure: /login?oidc=error&reason=<code>.
 		if (mode === 'user' && page.url.searchParams.get('oidc') === 'error') {
 			form.error = oidcErrorMessage(page.url.searchParams.get('reason'));
@@ -96,7 +90,7 @@
 	<div class="flex flex-col justify-center px-6 py-10 sm:px-12 sm:py-14 lg:px-16 xl:px-24">
 		<div class="mx-auto w-full max-w-[26rem]">
 			<header class="mb-8">
-				<h1 id="page-heading" tabindex="-1" class="text-3xl font-semibold tracking-[-0.035em] outline-none">
+				<h1 id="page-heading" tabindex="-1" class="text-balance text-3xl font-semibold tracking-[-0.035em] outline-none">
 					{mode === 'admin' ? m['login.adminHeading']() : m['login.heading']()}
 				</h1>
 				<p class="mt-3 max-w-[42ch] text-sm leading-6 text-muted-foreground">
@@ -104,7 +98,7 @@
 				</p>
 			</header>
 
-			{#if mode === 'user' && form.clusters.length > 1 && !form.challengeId && !form.enrollSecret}
+			{#if (mode === 'user' || form.method === 'directory') && form.clusters.length > 1 && !form.challengeId && !form.enrollSecret}
 				<div class="mb-7 border-b border-border pb-5 [&>div]:w-full [&>div]:justify-between">
 					<ClusterSelector
 						options={form.clusters}
@@ -151,21 +145,9 @@
 						{/snippet}
 					</FormField>
 				{:else}
-					{#if mode === 'user'}
-						<FormField label={m['login.username']()} required>
-							{#snippet children({ id, describedBy, invalid })}
-								<TextField
-									{id}
-									describedBy={withError(describedBy)}
-									{invalid}
-									bind:value={form.username}
-									autocomplete="username"
-									disabled={form.pveDisabled}
-									required
-								/>
-							{/snippet}
-						</FormField>
-					{:else}
+					<LoginMethod {form} {mode} />
+
+					{#if form.method === 'local'}
 						<FormField label={m['login.localUsername']()} hint={m['login.localUsernameHint']()}>
 							{#snippet children({ id, describedBy })}
 								<TextField
@@ -175,6 +157,27 @@
 									autocomplete="username"
 									placeholder={m['login.usernamePlaceholder']()}
 								/>
+							{/snippet}
+						</FormField>
+					{:else}
+						{@const suffix = form.username.includes('@') ? '' : `@${form.realm}`}
+						<FormField label={m['login.username']()} required>
+							{#snippet children({ id, describedBy, invalid })}
+								<div class="relative">
+									<TextField
+										{id}
+										describedBy={withError(describedBy)}
+										{invalid}
+										bind:value={form.username}
+										autocomplete="username"
+										disabled={form.pveDisabled}
+										style={suffix ? `padding-right: calc(${suffix.length}ch + 1.75rem)` : undefined}
+										required
+									/>
+									{#if suffix}
+										<span class="pointer-events-none absolute inset-y-0 right-3 flex items-center font-mono text-xs text-muted-foreground" aria-hidden="true">{suffix}</span>
+									{/if}
+								</div>
 							{/snippet}
 						</FormField>
 					{/if}
@@ -195,27 +198,6 @@
 						{/snippet}
 					</FormField>
 
-					{#if mode === 'user'}
-						<details class="group -mt-1">
-							<summary class="pv-focus flex w-fit cursor-pointer list-none items-center gap-2 rounded-control text-xs font-medium text-muted-foreground transition-colors hover:text-foreground [&::-webkit-details-marker]:hidden">
-								{m['login.advanced']()}
-								<ChevronDownIcon class="h-3.5 w-3.5 transition-transform duration-150 group-open:rotate-180" />
-							</summary>
-							<div class="mt-4">
-								<FormField label={m['login.realm']()} hint={m['login.realmHint']()}>
-									{#snippet children({ id, describedBy })}
-										<Select
-											{id}
-											describedBy={describedBy}
-											bind:value={form.realm}
-											options={form.realms.map((realm) => ({ value: realm, label: realmLabel(realm) }))}
-											disabled={form.pveDisabled}
-										/>
-									{/snippet}
-								</FormField>
-							</div>
-						</details>
-					{/if}
 
 				{/if}
 				{#if form.notice}

@@ -7,13 +7,23 @@ a pool can no longer sign in with its password, even if it has its own pool and
 ACL in Proxmox. Proxmox administrators and users created from PVMSS are not
 affected as long as PVMSS still records their pool: after a database reset,
 adopt the orphan pools first. Give the others access with **Grant access** under Admin > Users.
-Open sessions last until they expire. An OIDC sign-in still creates its pool.
+Open sessions last until they expire. An OIDC sign-in no longer creates a pool: grant access first.
+
+**Sign-in realms become per cluster.** The first successful realm discovery
+after the upgrade keeps the previously usable realms enabled. Until then only
+`pve` accounts and local administrators can sign in on that cluster. Realms
+added later are off. See [realm policy](oidc.md#realm-policy-and-grant-review).
 
 Between 1.x releases PVMSS upgrades its own database in place at startup. Back
 up the SQLite file before updating the image.
 
 Schema version 1 adds quota decision fields. Version 2 adds
-`local_accounts.role`. A 1.0 database receives both upgrades in order.
+`local_accounts.role`. Version 3 adds `clusters.require_totp`. Version 4 adds
+`clusters.realm_policy` to store each cluster's realm settings. Existing clusters
+start with migration pending until their first successful realm discovery,
+and adds `managed_pools.approved_generation` for grant review.
+A 1.0 database receives all four upgrades in order.
+
 Accounts retain full admin access until the owner assigns a restricted role.
 No Proxmox ACL changes are needed. See [local roles](configuration.md#local-administrator-roles).
 

@@ -39,6 +39,8 @@ var (
 	ErrUnauthenticated = errors.New("unauthenticated")
 	// ErrForbidden indicates an authenticated identity without the required privilege.
 	ErrForbidden = errors.New("forbidden")
+	// ErrRealmClosed refuses a session whose realm closed during the login.
+	ErrRealmClosed = errors.New("realm is closed")
 )
 
 // Provider identifies where an identity's credentials came from.
@@ -79,6 +81,9 @@ type Identity struct {
 	// IsOwner is derived from Provider on every resolution (never persisted):
 	// the bootstrap administrator owns local account management.
 	IsOwner bool `json:"isOwner"`
+	// RealmEpoch is the realm epoch the login started under. It is only read
+	// when the session is created.
+	RealmEpoch int `json:"-"`
 }
 
 // Owner reports whether the identity may manage local administrator accounts.

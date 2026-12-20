@@ -14,7 +14,19 @@ créer des VM. **Utilisateurs PVMSS** crée les utilisateurs self-service
 **Accorder l’accès** donne à un compte Proxmox existant (`pve`, `pam`, LDAP, AD
 ou OpenID) son propre pool : choisissez le domaine puis le compte, ou
 enregistrez un nom externe. Le mot de passe reste inchangé, supprimer le pool
-conserve le compte, et l'utilisateur se connecte avec `nom@domaine`.
+conserve le compte, et l'utilisateur se connecte avec `nom@domaine`. Sur les pages de connexion, on
+choisit **Compte Proxmox** (`@pve`, ou `@pam` si ouvert) ou **Annuaire
+d'entreprise** ; la page admin propose **Annuaire d'entreprise** à côté du
+compte local.
+
+**Domaines** (dans un cluster, administrateurs locaux uniquement) choisit les
+domaines de connexion acceptés par PVMSS. Seul `pve` est actif par défaut.
+Désactiver un domaine ferme ses sessions ; les VM restent. Un domaine disparu,
+dont le type a changé, ou pour lequel vous avez **exigé la revalidation**
+demande d'approuver à nouveau chaque accès dans **Examiner les accès**, après
+avoir confirmé le propriétaire du compte. Un annuaire remplacé sous le même nom
+n'est pas détectable automatiquement. Les utilisateurs SSO ont besoin de
+**Accorder l'accès** avant leur première connexion.
 
 Avant d’activer **Exiger TOTP** sur un cluster, vérifiez l’accès local via [/admin/login](/admin/login). Les utilisateurs sans TOTP le configurent dans PVMSS à leur connexion suivante, y compris les administrateurs Proxmox. L’option exige la vérification du certificat Proxmox. Détails et téléphone perdu : [Guide de l'administrateur](/docs/admin-guide).
 

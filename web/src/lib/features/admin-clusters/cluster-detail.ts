@@ -7,13 +7,13 @@ import type { DashboardAlert } from '#lib/features/admin-dashboard/dashboard-ale
 import type { DashboardStorage, NodeSummary, VMStatusCounts } from '#lib/features/admin-dashboard/dashboard.svelte.js';
 import type { AdminCluster, ClusterTestResult } from './clusters.svelte.js';
 
-export type ClusterTab = 'status' | 'infrastructure' | 'connection';
+export type ClusterTab = 'status' | 'infrastructure' | 'connection' | 'realms';
 
-const CLUSTER_TABS: ReadonlySet<ClusterTab> = new Set(['infrastructure', 'connection']);
+const CLUSTER_TABS: ReadonlySet<ClusterTab> = new Set(['infrastructure', 'connection', 'realms']);
 
 /** Maps the ?tab= query value to a tab; absent or unknown values land on status. */
 export function parseClusterTab(raw: string | null): ClusterTab {
-	if (raw === 'infrastructure' || raw === 'connection') return raw;
+	if (raw === 'infrastructure' || raw === 'connection' || raw === 'realms') return raw;
 	return 'status';
 }
 

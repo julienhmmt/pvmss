@@ -4,9 +4,12 @@ package pools_test
 import (
 	"context"
 	"errors"
+	"path/filepath"
 	"pvmss/server/internal/auth"
 	"pvmss/server/internal/cluster"
+	"pvmss/server/internal/config"
 	"pvmss/server/internal/pools"
+	"pvmss/server/internal/store"
 	"testing"
 )
 
@@ -75,7 +78,7 @@ func TestLink_PartialFailureLeavesNoPoolAndCanRetry(t *testing.T) {
 			cluster.ResetFake()
 			t.Cleanup(cluster.ResetFake)
 
-			st := openAuditStore(t)
+			st := openGrantStore(t)
 			client := build(func() { _ = st.Close() })
 
 			var provision *pools.ProvisionError
@@ -87,7 +90,7 @@ func TestLink_PartialFailureLeavesNoPoolAndCanRetry(t *testing.T) {
 				t.Fatal("pool left behind")
 			}
 
-			if _, err := pools.Link(context.Background(), cluster.Fake{}, openAuditStore(t), "default", id, true); err != nil {
+			if _, err := pools.Link(context.Background(), cluster.Fake{}, openGrantStore(t), "default", id, true); err != nil {
 				t.Fatalf("retry: %v", err)
 			}
 		})
@@ -97,7 +100,7 @@ func TestLink_PartialFailureLeavesNoPoolAndCanRetry(t *testing.T) {
 // A pool deleted outside PVMSS leaves its ownership row: it must not block the user.
 func TestStaleOwnershipRowDoesNotBlock(t *testing.T) {
 	grants := map[string]func(context.Context, cluster.Client) error{}
-	st := openAuditStore(t)
+	st := openGrantStore(t)
 	grants["link"] = func(ctx context.Context, c cluster.Client) error {
 		_, err := pools.Link(ctx, c, st, "default", "sam@corp", true)
 		return err
@@ -187,4 +190,39 @@ func TestLink_SlugCollisionReverseOrder(t *testing.T) {
 	if err != nil || len(owners["pvmss-x-pve"]) != 1 || owners["pvmss-x-pve"][0] != "x@pve" {
 		t.Fatalf("owners = %v, %v", owners, err)
 	}
+}
+
+const grantCluster = "default"
+
+// openGrantStore has one cluster with the corp realm switched on.
+func openGrantStore(t *testing.T) *store.Store {
+	t.Helper()
+	ctx := t.Context()
+
+	st, err := store.Open(config.Configuration{DBPath: filepath.Join(t.TempDir(), "grants.db"), SessionSecret: "a-session-secret-with-at-least-thirty-two-bytes"})
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	t.Cleanup(func() { _ = st.Close() })
+
+	err = st.CreateCluster(ctx, store.ClusterRow{Name: grantCluster, URL: "https://pve.invalid:8006", TokenID: "pvmss@pve!test", TokenSecret: "secret"}) //nolint:gosec // G101: test fixture
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	found, err := cluster.Fake{}.Realms(ctx)
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	if _, err := st.ReconcileRealms(ctx, grantCluster, found); err != nil {
+		t.Fatal(err)
+	}
+
+	if _, err := st.SetRealmEnabled(ctx, grantCluster, "corp", true); err != nil {
+		t.Fatal(err)
+	}
+
+	return st
 }

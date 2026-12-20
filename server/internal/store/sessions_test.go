@@ -202,7 +202,7 @@ func TestFindSession_LocalAccountGate(t *testing.T) {
 	}
 
 	providerSession := func(provider auth.Provider) auth.SessionRecord {
-		session := sampleSessionRecord([]byte("session-"+string(provider)), "no-row-"+string(provider))
+		session := sampleSessionRecord([]byte("session-"+string(provider)), "no-row-"+string(provider)+"@pve")
 		session.Identity.Provider = provider
 
 		return session

@@ -165,7 +165,7 @@ func TestAdminDashboard_AlertsCarryClusterKey(t *testing.T) {
 
 	st, err := store.Open(config.Configuration{
 		DBPath:        filepath.Join(t.TempDir(), "dashboard-alerts.db"),
-		SessionSecret: "a-session-secret-with-at-least-thirty-two-bytes",
+		SessionSecret: testSessionSecret,
 	})
 	if err != nil {
 		t.Fatalf("store.Open: %v", err)

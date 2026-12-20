@@ -10,8 +10,12 @@ Choisissez votre cluster et utilisez vos identifiants Proxmox sur la
 [page de connexion](/login), ou cliquez sur « Continuer avec le SSO » quand le
 cluster propose l'authentification unique. Si le cluster sélectionné est
 injoignable, le formulaire l'indique - réessayez plus tard ou choisissez un
-autre cluster. Le realm par défaut est `pve` ; ouvrez **Options de connexion
-avancées** uniquement si votre administrateur vous a indiqué un autre realm.
+autre cluster. Si votre administrateur a ouvert
+plusieurs modes de connexion, choisissez le vôtre au-dessus du formulaire :
+**Compte Proxmox** (par défaut) ou **Annuaire d'entreprise**, puis saisissez
+seulement votre identifiant. La page indique sous quel compte vous vous
+connectez. Votre choix est mémorisé. Seuls les realms activés par votre
+administrateur sont proposés, et le SSO exige un accès accordé au préalable.
 Les administrateurs locaux utilisent **Connexion administrateur** pour ouvrir
 la [page de connexion admin dédiée](/admin/login).
 

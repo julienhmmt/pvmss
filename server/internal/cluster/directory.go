@@ -14,6 +14,8 @@ type Directory interface {
 	SelfServiceChecker
 	Realms(context.Context) (map[string]string, error)
 	AccountIDs(context.Context) ([]string, error)
+	// Accounts maps every account id to whether it is enabled.
+	Accounts(context.Context) (map[string]bool, error)
 	RegisterAccount(context.Context, string) error
 	PoolOwners(context.Context) (map[string][]string, error)
 	CreateNewPool(context.Context, string, string) error
@@ -43,8 +45,8 @@ func (p Proxmox) Realms(ctx context.Context) (map[string]string, error) {
 	return result, nil
 }
 
-// AccountIDs lists enabled Proxmox accounts.
-func (p Proxmox) AccountIDs(ctx context.Context) ([]string, error) {
+// Accounts maps Proxmox accounts to whether they are enabled.
+func (p Proxmox) Accounts(ctx context.Context) (map[string]bool, error) {
 	raw, err := p.rest().do(ctx, http.MethodGet, proxmoxUsersPath, nil)
 	if err != nil {
 		return nil, err
@@ -58,13 +60,30 @@ func (p Proxmox) AccountIDs(ctx context.Context) ([]string, error) {
 		return nil, err
 	}
 
+	accounts := make(map[string]bool, len(rows))
+	for _, r := range rows {
+		accounts[r.UserID] = r.Enable == 1
+	}
+
+	return accounts, nil
+}
+
+// AccountIDs lists enabled Proxmox accounts.
+func (p Proxmox) AccountIDs(ctx context.Context) ([]string, error) {
+	accounts, err := p.Accounts(ctx)
+	if err != nil {
+		return nil, err
+	}
+
 	var ids []string
 
-	for _, r := range rows {
-		if r.Enable == 1 {
-			ids = append(ids, r.UserID)
+	for id, enabled := range accounts {
+		if enabled {
+			ids = append(ids, id)
 		}
 	}
+
+	slices.Sort(ids)
 
 	return ids, nil
 }
@@ -109,6 +128,21 @@ func (p Proxmox) PoolOwners(ctx context.Context) (map[string][]string, error) {
 // Realms supplies directory fixtures for the demo cluster.
 func (Fake) Realms(context.Context) (map[string]string, error) {
 	return map[string]string{"pve": "pve", "pam": "pam", "corp": "ad", "staff": "ldap", "zitadel": "openid"}, nil
+}
+
+// Accounts reports every fake account as enabled.
+func (f Fake) Accounts(ctx context.Context) (map[string]bool, error) {
+	ids, err := f.AccountIDs(ctx)
+	if err != nil {
+		return nil, err
+	}
+
+	accounts := make(map[string]bool, len(ids))
+	for _, id := range ids {
+		accounts[id] = true
+	}
+
+	return accounts, nil
 }
 
 // AccountIDs lists fake accounts.

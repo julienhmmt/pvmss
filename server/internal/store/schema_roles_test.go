@@ -25,6 +25,8 @@ func TestInitializeSchema_UpgradesLocalRoles(t *testing.T) {
 					t.Fatal(err)
 				}
 			}
+			exec("ALTER TABLE clusters DROP COLUMN realm_policy")
+			exec("ALTER TABLE managed_pools DROP COLUMN approved_generation")
 			exec("ALTER TABLE clusters DROP COLUMN require_totp")
 			exec("ALTER TABLE local_accounts DROP COLUMN role")
 			exec("INSERT INTO local_accounts(username,password_hash,created_at,updated_at) VALUES ('staff','hash','','')")

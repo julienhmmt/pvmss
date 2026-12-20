@@ -5,9 +5,12 @@
 	import { onMount } from 'svelte';
 	import PoolDetailPage from '#lib/features/admin-pools/PoolDetailPage.svelte';
 	import { setAdminPoolDetailContext } from '#lib/features/admin-pools/pool-detail.svelte.js';
+	import { getToastContext } from '#lib/shared/ui/toast.svelte.js';
+	import { m } from '#lib/paraglide/messages.js';
 	import { onVisibleRefresh } from '#lib/shared/visibility-refresh.js';
 
 	const store = setAdminPoolDetailContext();
+	const toast = getToastContext();
 	const poolName: string = $derived(page.params.name ?? '');
 	const clusterHint: string = $derived(page.url.searchParams.get('cluster') ?? '');
 
@@ -34,8 +37,10 @@
 	onRemoveOverride={() => store.removeOverride()}
 	onUpdateComment={(comment) => store.updateComment(comment)}
 	onDelete={() => store.remove()}
-	onDeleted={(userDeleted) =>
-		void goto(userDeleted ? resolve('/admin/pools') : `${resolve('/admin/pools')}?userDeleteFailed=${encodeURIComponent(poolName)}`)}
+	onDeleted={(userDeleted) => {
+		if (userDeleted) toast.success(m['admin.pools.deleted']({ name: poolName }));
+		void goto(userDeleted ? resolve('/admin/pools') : `${resolve('/admin/pools')}?userDeleteFailed=${encodeURIComponent(poolName)}`);
+	}}
 	togglingDisabled={store.togglingDisabled}
 	disabledError={store.disabledError}
 	onSetDisabled={(disabled) => store.setDisabled(disabled)}

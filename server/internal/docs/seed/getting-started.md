@@ -8,8 +8,11 @@ This guide covers logging in, finding your VMs and creating a new one.
 Pick your cluster and use your Proxmox credentials on the [login page](/login),
 or click "Continue with SSO" when the cluster offers single sign-on.
 If the selected cluster is unreachable, the form says so - try again later or
-pick another cluster. The realm defaults to `pve`; open **Advanced sign-in
-options** only if your administrator gave you a different realm. Local
+pick another cluster. If your administrator opened more than one way to sign in, choose yours
+above the form: **Proxmox account** (the default) or **Company directory**,
+then enter only your username. The page shows who you will sign in as. Your
+choice is remembered. Only the realms your
+administrator enabled are offered, and SSO needs access granted first. Local
 administrators use **Administrator sign in** to open the dedicated
 [admin login page](/admin/login).
 

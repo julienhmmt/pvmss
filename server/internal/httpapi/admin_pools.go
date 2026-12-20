@@ -692,6 +692,12 @@ func (h *AdminPools) ServeCandidates(w http.ResponseWriter, r *http.Request) {
 		h.writeCreateError(w, err)
 		return
 	}
+	policy, err := h.store.RealmPolicy(r.Context(), key)
+	if err != nil {
+		h.writeCreateError(w, err)
+		return
+	}
+	maps.DeleteFunc(realms, func(name, _ string) bool { return !policy.Allows(name) })
 	realm := r.URL.Query().Get("realm")
 	if realm == "" {
 		writeAdminJSON(w, http.StatusOK, realms)

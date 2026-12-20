@@ -6,13 +6,14 @@ for the audience and [features and workflows](docs/FEATURES.md) for user actions
 ## Identity and access
 
 - **Realm** is the Proxmox authentication backend after `@`. The sign-in picker lists the cluster's password realms. A typed `user@realm` is forwarded to Proxmox and overrides it. Only the `pve` realm supports the generated `pvmss-` short-name shortcut.
+- **Realm policy** records which realms are available and enabled on one cluster. A disappearance or type change advances the realm's review generation so older grants can be identified for individual review.
 - **Assigned pool** is a managed pool recorded for one identity. Password sign-in needs it, except for Proxmox administrators; a Proxmox ACL alone is not enough.
 - **Linked account** is an existing Proxmox identity (any realm) that an administrator granted a personal managed pool. PVMSS never sets or resets its password, and never deletes it.
 - **TOTP challenge** is a pending password login. Proxmox verifies the time-based one-time password. PVMSS holds the challenge ticket for up to two minutes and issues a single-use ID per attempt.
 - **TOTP enrollment** adds the factor to a Proxmox account from PVMSS with that person's password. **TOTP reset** removes all their second factors with a Proxmox administrator's credentials.
 - **Recovery key** is one of ten single-use Proxmox codes that replace a TOTP code. PVMSS shows them once and never stores them. A new set cancels the old one.
 - **Require TOTP** blocks password-only sessions on a cluster, including for Proxmox administrators, until they enroll. It needs TLS certificate verification. Local administrators and OIDC use independent paths.
-- **OIDC realm** is the cluster's browser [SSO](docs/oidc.md) realm. Proxmox verifies the identity. First sign-in can provision a managed pool.
+- **OIDC realm** is the cluster's browser [SSO](docs/oidc.md) realm. Proxmox verifies the identity. Ordinary users need **Grant access** first.
 - **Handshake state** is the signed, single-use `pvmss_oidc` cookie binding the callback to a cluster, Proxmox state, return path and expiry.
 - **Provider** records the source of session credentials (`pve`, `local` or `bootstrap`). A realm belongs to Proxmox.
 - **Proxmox administrator** has `Permissions.Modify` on `/` at sign-in. The built-in `PVEAdmin` role alone lacks it. The session keeps this decision.

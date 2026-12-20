@@ -7,11 +7,8 @@ test.describe('T02 authentication', () => {
 		// US3: the sign-in route has no signed-in sidebar landmark.
 		await expect(page.getByRole('complementary')).toHaveCount(0);
 		await expect(page.getByTestId('app-sidebar')).toHaveCount(0);
-		const realm = page.getByLabel('Realm');
-		await expect(realm).toBeHidden();
-		await page.getByText('Advanced sign-in options').click();
-		await expect(realm).toBeVisible();
-		await page.getByText('Advanced sign-in options').click();
+		// Only pve is open on a fresh cluster, so there is nothing to choose.
+		await expect(page.getByRole('group', { name: 'How do you sign in?' })).toHaveCount(0);
 
 		await page.locator('input[autocomplete="username"]').fill('alice');
 		await page.locator('input[autocomplete="current-password"]').fill('pvmss-alice');

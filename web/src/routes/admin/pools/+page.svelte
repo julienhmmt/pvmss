@@ -4,9 +4,12 @@
 	import { replaceState } from '$app/navigation';
 	import PoolsPage from '#lib/features/admin-pools/PoolsPage.svelte';
 	import { setAdminPoolsContext } from '#lib/features/admin-pools/pools.svelte.js';
+	import { getToastContext } from '#lib/shared/ui/toast.svelte.js';
+	import { m } from '#lib/paraglide/messages.js';
 	import { onVisibleRefresh } from '#lib/shared/visibility-refresh.js';
 
 	const store = setAdminPoolsContext();
+	const toast = getToastContext();
 	const startCreating = page.url.searchParams.has('create');
 
 	onMount(() => {
@@ -37,7 +40,10 @@
 	onClusterChange={(v) => store.setCluster(v)}
 	onSearch={(value) => store.applySearch(value)}
 	onCreate={(name, comment, link) => store.create(name, comment, link)}
-	onDelete={(name) => store.remove(name)}
+	onDelete={async (name) => {
+		await store.remove(name);
+		if (!store.userDeleteWarning) toast.success(m['admin.pools.deleted']({ name }));
+	}}
 	onDismissCredentials={() => store.dismissCredentials()}
 	{startCreating}
 />

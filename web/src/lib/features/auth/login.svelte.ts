@@ -27,6 +27,7 @@ const OIDC_ERRORS: Partial<Record<string, () => string>> = {
 	cluster_unavailable: m['login.error.clusterUnavailable'],
 	oidc_cancelled: m['login.sso.error.cancelled'],
 	oidc_rejected: m['login.sso.error.rejected'],
+	no_pool_access: m['login.sso.error.noAccess'],
 	oidc_state_invalid: m['login.sso.error.expired'],
 	rate_limited: m['login.sso.error.rateLimited']
 };
@@ -47,7 +48,20 @@ export type LoginProvider = 'pve' | 'local';
 /** A Proxmox password realm id: pve, pam, or a directory realm. */
 export type LoginRealm = string;
 
-const DEFAULT_REALMS: readonly LoginRealm[] = ['pve', 'pam'];
+export interface RealmChoice {
+	name: LoginRealm;
+	/** Proxmox backend type: pve, pam, ad or ldap. */
+	type: string;
+}
+
+// Only pve is always open, so it alone is offered when the list is unknown.
+const DEFAULT_REALMS: readonly RealmChoice[] = [{ name: 'pve', type: 'pve' }];
+const LAST_REALM_KEY = 'pvmss-realm:';
+const SEPARATE_REALMS: readonly LoginRealm[] = ['pve', 'pam'];
+const DIRECTORY_TYPES: readonly string[] = ['ad', 'ldap'];
+
+/** How the person signs in: PVMSS admin account, Proxmox account or directory. */
+export type LoginMethod = 'local' | 'proxmox' | 'directory';
 
 export interface Principal {
 	username: string;
@@ -79,12 +93,48 @@ export class LoginForm {
 	realm = $state.raw<LoginRealm>('pve');
 	clusters = $state.raw<ClusterOption[]>([]);
 	realms = $state.raw(DEFAULT_REALMS);
+	/** True when the Proxmox-side account is a directory (AD or LDAP) one. */
+	directory = $state.raw(false);
 	cluster = $state.raw('');
 	pveDisabled = $state.raw(false);
 	loading = $state.raw(false);
 	error = $state.raw<string | null>(null);
 	/** Set when the credentials were right but an admin turned the account off. */
 	accountDisabled = $state.raw(false);
+
+	/** pve and pam: accounts that live in Proxmox itself. */
+	get proxmoxRealms(): RealmChoice[] {
+		const rank = (r: RealmChoice) => (r.name === 'pve' ? 0 : 1);
+		return this.realms.filter((r) => !DIRECTORY_TYPES.includes(r.type)).sort((a, b) => rank(a) - rank(b) || a.name.localeCompare(b.name));
+	}
+
+	get directoryRealms(): RealmChoice[] {
+		return this.realms.filter((r) => DIRECTORY_TYPES.includes(r.type));
+	}
+
+	get method(): LoginMethod {
+		if (this.provider === 'local') return 'local';
+		return this.directory ? 'directory' : 'proxmox';
+	}
+
+	/** Switches the sign-in method and lands on that method's default realm. */
+	setMethod(method: LoginMethod): void {
+		this.provider = method === 'local' ? 'local' : 'pve';
+		this.directory = method === 'directory';
+		this.error = null;
+		if (method === 'local') return;
+		const pool = method === 'directory' ? this.directoryRealms : this.proxmoxRealms;
+		const last = localStorage.getItem(LAST_REALM_KEY + this.cluster);
+		const pick = pool.find((r) => r.name === last) ?? pool.find((r) => r.name === 'pve') ?? pool[0];
+		if (pick) this.realm = pick.name;
+	}
+
+	/** The account name as Proxmox will see it, shown before sign-in. */
+	get accountPreview(): string {
+		const name = this.username.trim();
+		if (name === '') return '';
+		return name.includes('@') ? name : `${name}@${this.realm}`;
+	}
 
 	setPveDisabled(value: boolean): void {
 		this.pveDisabled = value;
@@ -100,26 +150,43 @@ export class LoginForm {
 		}
 	}
 
-	/** The selected cluster's password realms. pve and pam remain when unknown. */
-	async loadRealms(): Promise<void> {
+	/** The selected cluster's password realms. Only pve remains when unknown. */
+	async loadRealms(restoreMethod = true): Promise<void> {
 		const cluster = this.cluster;
 		this.realm = 'pve';
 		this.realms = DEFAULT_REALMS;
 		try {
 			const query = cluster === '' ? '' : `?cluster=${encodeURIComponent(cluster)}`;
-			const realms = await get<string[]>(`/api/v1/auth/realms${query}`);
+			const realms = await get<RealmChoice[]>(`/api/v1/auth/realms${query}`);
 			// A slower answer for a previously selected cluster is dropped.
-			if (cluster === this.cluster && Array.isArray(realms) && realms.length > 0) this.realms = realms;
+			if (cluster !== this.cluster || !Array.isArray(realms) || realms.length === 0) return;
+			this.realms = realms;
+			// A returning user finds the account type they chose last time.
+			const last = localStorage.getItem(LAST_REALM_KEY + cluster);
+			const known = realms.find((r) => r.name === last) ?? realms.find((r) => r.name === 'pve') ?? realms[0];
+			if (!known) return;
+			if (restoreMethod) this.directory = DIRECTORY_TYPES.includes(known.type);
+			// Otherwise the chosen method stays (admin page): pick a realm of that kind.
+			const pool = this.directory ? this.directoryRealms : this.proxmoxRealms;
+			if (pool.length === 0) this.directory = false;
+			this.realm = (pool.find((r) => r.name === last) ?? pool.find((r) => r.name === 'pve') ?? pool[0] ?? known).name;
 		} catch {
 			// The defaults stay, and a typed user@realm still works.
 		}
+	}
+
+	/** Picks a realm and remembers it for the next visit. */
+	selectRealm(realm: LoginRealm): void {
+		this.realm = realm;
+		this.directory = DIRECTORY_TYPES.includes(this.realms.find((r) => r.name === realm)?.type ?? '');
+		localStorage.setItem(LAST_REALM_KEY + this.cluster, realm);
 	}
 
 	/** An explicit @realm wins. pve and pam travel apart, others as a suffix. */
 	private identity(): { username: string; realm?: LoginRealm } {
 		const username = this.username;
 		if (username.includes('@')) return { username };
-		if (DEFAULT_REALMS.includes(this.realm)) return { username, realm: this.realm };
+		if (SEPARATE_REALMS.includes(this.realm)) return { username, realm: this.realm };
 		return { username: `${username}@${this.realm}` };
 	}
 

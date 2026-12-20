@@ -15,6 +15,8 @@ type ManagedPool struct {
 	CreatedAt string
 	// SSOUser stores the exact linked owner (including SSO). Empty means generated local.
 	SSOUser string
+	// ApprovedGeneration is compared with the realm's ReviewGeneration.
+	ApprovedGeneration int
 }
 
 // RegisterManagedPool records that PVMSS created the named pool on the cluster.
@@ -30,11 +32,24 @@ func (s *Store) RegisterManagedPool(ctx context.Context, cluster, name string) e
 // RegisterSSOPool records a managed pool created at a first SSO login, with
 // the realm user that owns it (it has no @pve user and no password).
 func (s *Store) RegisterSSOPool(ctx context.Context, cluster, name, user string) error {
+	// A new grant needs no review of its own.
+	policy, err := s.RealmPolicy(ctx, cluster)
+	if err != nil && !errors.Is(err, sql.ErrNoRows) {
+		return err
+	}
+
 	return execWrite(ctx, s.db,
-		`INSERT INTO managed_pools (cluster, name, created_at, sso_user) VALUES (?, ?, ?, ?)
-		 ON CONFLICT(cluster, name) DO UPDATE SET created_at = excluded.created_at, sso_user = excluded.sso_user`,
-		[]any{cluster, name, time.Now().UTC().Format(time.RFC3339), user},
+		`INSERT INTO managed_pools (cluster, name, created_at, sso_user, approved_generation) VALUES (?, ?, ?, ?, ?)
+		 ON CONFLICT(cluster, name) DO UPDATE SET created_at = excluded.created_at, sso_user = excluded.sso_user, approved_generation = excluded.approved_generation`,
+		[]any{cluster, name, time.Now().UTC().Format(time.RFC3339), user, policy.Realms[RealmOf(user)].ReviewGeneration},
 	)
+}
+
+// ApproveGrant records an administrator's review of one grant. Nothing else
+// about the grant changes.
+func (s *Store) ApproveGrant(ctx context.Context, cluster, pool string, generation int) error {
+	return execWrite(ctx, s.db, "UPDATE managed_pools SET approved_generation = ? WHERE cluster = ? AND name = ?",
+		[]any{generation, cluster, pool})
 }
 
 // UnregisterManagedPool removes the managed marker and the pool's quota
@@ -104,7 +119,7 @@ func (s *Store) ManagedPoolSSOUser(ctx context.Context, cluster, name string) (s
 // ManagedPools returns all managed pool names for the cluster.
 func (s *Store) ManagedPools(ctx context.Context, cluster string) ([]ManagedPool, error) {
 	rows, err := s.db.QueryContext(ctx,
-		`SELECT cluster, name, created_at, sso_user FROM managed_pools WHERE cluster = ? ORDER BY name`,
+		`SELECT cluster, name, created_at, sso_user, approved_generation FROM managed_pools WHERE cluster = ? ORDER BY name`,
 		cluster)
 	if err != nil {
 		return nil, fmt.Errorf("query managed pools: %w", err)
@@ -115,7 +130,7 @@ func (s *Store) ManagedPools(ctx context.Context, cluster string) ([]ManagedPool
 
 	for rows.Next() {
 		var row ManagedPool
-		if err := rows.Scan(&row.Cluster, &row.Name, &row.CreatedAt, &row.SSOUser); err != nil {
+		if err := rows.Scan(&row.Cluster, &row.Name, &row.CreatedAt, &row.SSOUser, &row.ApprovedGeneration); err != nil {
 			return nil, fmt.Errorf("scan managed pool: %w", err)
 		}
 

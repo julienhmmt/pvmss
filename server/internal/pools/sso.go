@@ -25,9 +25,9 @@ var ssoMu sync.Mutex
 
 var ssoNonSlug = regexp.MustCompile(`[^a-z0-9]+`)
 
-// EnsureForSSO provisions the pool of an SSO user at first login: a managed
-// pool named after the user, with the PVMSSUser role granted to the Proxmox
-// user the realm already created. No @pve user, no password.
+// EnsureForSSO creates a managed pool named after a realm user and grants them
+// PVMSSUser on it. Sign-in no longer calls it (access is granted through Link,
+// which shares grantPool); tests still use it to set up SSO-owned pools.
 //
 // The ACL is only ever granted on a pool this call created: an existing name
 // may belong to someone else (two usernames can share a slug), so the user
