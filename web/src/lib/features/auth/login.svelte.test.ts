@@ -125,7 +125,7 @@ describe('LoginForm', () => {
 			const form = await loaded();
 			expect(form.method).toBe('proxmox');
 			expect(form.realm).toBe('pve');
-			expect(form.proxmoxRealms.map((r) => r.name)).toEqual(['pam', 'pve']);
+			expect(form.proxmoxRealms.map((r) => r.name)).toEqual(['pve', 'pam']);
 			expect(form.directoryRealms.map((r) => r.name)).toEqual(['corp']);
 			form.username = 'alice';
 			expect(form.accountPreview).toBe('alice@pve');

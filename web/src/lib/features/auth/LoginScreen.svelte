@@ -90,7 +90,7 @@
 	<div class="flex flex-col justify-center px-6 py-10 sm:px-12 sm:py-14 lg:px-16 xl:px-24">
 		<div class="mx-auto w-full max-w-[26rem]">
 			<header class="mb-8">
-				<h1 id="page-heading" tabindex="-1" class="text-3xl font-semibold tracking-[-0.035em] outline-none">
+				<h1 id="page-heading" tabindex="-1" class="text-balance text-3xl font-semibold tracking-[-0.035em] outline-none">
 					{mode === 'admin' ? m['login.adminHeading']() : m['login.heading']()}
 				</h1>
 				<p class="mt-3 max-w-[42ch] text-sm leading-6 text-muted-foreground">
@@ -160,22 +160,26 @@
 							{/snippet}
 						</FormField>
 					{:else}
-						<FormField label={m['login.username']()} required hint={form.accountPreview ? m['login.signingInAs']({ account: form.accountPreview }) : m['login.usernameHint']({ suffix: '@' + form.realm })}>
+						{@const suffix = form.username.includes('@') ? '' : `@${form.realm}`}
+						<FormField label={m['login.username']()} required>
 							{#snippet children({ id, describedBy, invalid })}
-								<TextField
-									{id}
-									describedBy={withError(describedBy)}
-									{invalid}
-									bind:value={form.username}
-									autocomplete="username"
-									disabled={form.pveDisabled}
-									required
-								/>
+								<div class="relative">
+									<TextField
+										{id}
+										describedBy={withError(describedBy)}
+										{invalid}
+										bind:value={form.username}
+										autocomplete="username"
+										disabled={form.pveDisabled}
+										style={suffix ? `padding-right: calc(${suffix.length}ch + 1.75rem)` : undefined}
+										required
+									/>
+									{#if suffix}
+										<span class="pointer-events-none absolute inset-y-0 right-3 flex items-center font-mono text-xs text-muted-foreground" aria-hidden="true">{suffix}</span>
+									{/if}
+								</div>
 							{/snippet}
 						</FormField>
-						{#if mode === 'admin'}
-							<p class="-mt-2 text-xs text-muted-foreground">{m['login.admin.directoryHint']()}</p>
-						{/if}
 					{/if}
 
 					<FormField label={m['login.password']()} required>

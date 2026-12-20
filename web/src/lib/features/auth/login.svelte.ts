@@ -104,7 +104,8 @@ export class LoginForm {
 
 	/** pve and pam: accounts that live in Proxmox itself. */
 	get proxmoxRealms(): RealmChoice[] {
-		return this.realms.filter((r) => !DIRECTORY_TYPES.includes(r.type));
+		const rank = (r: RealmChoice) => (r.name === 'pve' ? 0 : 1);
+		return this.realms.filter((r) => !DIRECTORY_TYPES.includes(r.type)).sort((a, b) => rank(a) - rank(b) || a.name.localeCompare(b.name));
 	}
 
 	get directoryRealms(): RealmChoice[] {

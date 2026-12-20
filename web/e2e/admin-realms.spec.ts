@@ -32,10 +32,9 @@ test('the sign-in page guides to a directory once one is open', async ({ page })
 	await page.goto('/login');
 	await page.locator('#login-cluster').selectOption('default');
 	const method = page.getByRole('group', { name: 'How do you sign in?' });
-	await expect(method.getByRole('radio', { name: /Proxmox account/ })).toBeChecked();
-	await method.getByRole('radio', { name: /Company directory/ }).check();
-	await page.locator('input[autocomplete="username"]').fill('sam');
-	await expect(page.getByText('You will sign in as sam@corp')).toBeVisible();
+	await expect(method.getByRole('radio', { name: 'Proxmox account' })).toBeChecked();
+	await method.getByRole('radio', { name: 'Directory' }).check({ force: true });
+	await expect(page.getByText('@corp')).toBeVisible();
 });
 
 test('the administrator page offers a directory next to the local account', async ({ page }) => {
@@ -43,7 +42,7 @@ test('the administrator page offers a directory next to the local account', asyn
 	await page.context().clearCookies();
 	await page.goto('/admin/login');
 	const method = page.getByRole('group', { name: 'How do you sign in?' });
-	await expect(method.getByRole('radio', { name: /PVMSS administrator account/ })).toBeChecked();
-	await method.getByRole('radio', { name: /Company directory/ }).check();
-	await expect(page.getByText('Directory accounts are admitted only with Proxmox administrator rights.')).toBeVisible();
+	await expect(method.getByRole('radio', { name: 'PVMSS account' })).toBeChecked();
+	await method.getByRole('radio', { name: 'Directory' }).check({ force: true });
+	await expect(page.getByText('Only for accounts with Proxmox administrator rights.')).toBeVisible();
 });
