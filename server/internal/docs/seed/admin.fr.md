@@ -10,7 +10,7 @@ d'API, test de connexion). Chaque cluster a un identifiant (choisi à la créati
 créer des VM. **Utilisateurs PVMSS** crée les utilisateurs self-service
 (utilisateur Proxmox + pool + ACL en une étape).
 
-Avant d’activer **Exiger TOTP** sur un cluster, vérifiez l’accès local via [/admin/login](/admin/login) et configurez le TOTP dans Proxmox pour les utilisateurs qui se connectent par mot de passe. Cette option est désactivée par défaut. Une fois activée, elle impose le TOTP dès la prochaine connexion par mot de passe, même aux administrateurs Proxmox. Les sessions en cours, le SSO et les administrateurs locaux restent inchangés. PVMSS respecte toujours les demandes de second facteur de Proxmox et prend en charge uniquement le TOTP.
+Avant d’activer **Exiger TOTP** sur un cluster, vérifiez l’accès local via [/admin/login](/admin/login) et configurez le TOTP dans Proxmox pour les utilisateurs qui se connectent par mot de passe. Cette option est désactivée par défaut. Une fois activée, elle impose le TOTP dès la prochaine connexion par mot de passe, même aux administrateurs Proxmox. Les sessions en cours, le SSO et les administrateurs locaux restent inchangés. PVMSS respecte toujours les demandes de second facteur de Proxmox et prend en charge uniquement le TOTP. Détails : [Guide de l'administrateur](/docs/admin-guide).
 
 ### Les modèles de VM portent les accès
 
