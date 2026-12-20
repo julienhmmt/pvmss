@@ -254,7 +254,7 @@ services:
   # 50004: Nginx Proxy Manager (HTTPS, mTLS via advanced config). Admin UI on http://localhost:50081,
   # loopback only: it keeps the first-boot admin (admin@example.com/changeme).
   # dev/proxies/npm-setup.sh creates the proxy host localhost ->
-  # https pvmss-dev:50000 with WebSockets on (make proxy-e2e runs it). NPM keeps
+  # https pvmss-dev:50000 with WebSockets on (make e2e-proxies runs it). NPM keeps
   # "localhost" for its own default site: open https://pvmss.localhost:50004.
   proxy-npm:
     image: jc21/nginx-proxy-manager:2.16.0

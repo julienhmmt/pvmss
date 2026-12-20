@@ -25,7 +25,7 @@ If you'd like to contribute, here's how:
 ## Simple guidelines
 
 - Clear commit messages in English
-- Test your code before submitting: `make server-test` (Go, uses the `fake` cluster - no Proxmox needed), `make web-test` and `make web-check` (SvelteKit), `make lint` for both
+- Test your code before submitting: `make test` (Go uses the `fake` cluster - no Proxmox needed) and `make lint` (includes the web type-check)
 - Touching a user-facing feature? Update [features and workflows](docs/FEATURES.md) and the in-app pages under `server/internal/docs/seed/` (EN + FR) and the UI strings in `web/messages/` (EN, FR, DE, IT)
 - Follow existing code style. Read [AGENTS.md](AGENTS.md) for project rules before a non-trivial change.
 - Touching logging or the SIEM sink? Update `docs/observability.md` (and the `PVMSS_SYSLOG_*` rows in the READMEs)
@@ -89,18 +89,19 @@ a second caller needs it. Explain exceptions in the pull request.
   import `dev/proxies/certs/client.p12` (password `pvmss`) and trust `ca.crt`
   once. Traefik (`:50003`) alone also accepts a browser without the client
   certificate. Details in [docs/tls.md](docs/tls.md).
-- `make proxy-e2e` checks the VNC console WebSocket through each proxy
+- `make e2e-proxies` checks the VNC console WebSocket through each proxy
   (Playwright, fake cluster source, its own database).
-- `make web-e2e` runs the full Playwright suite in Docker against the fake
+- `make e2e` runs the full Playwright suite in Docker against the fake
   cluster. No browser is installed on the host; the first run downloads the
   pinned Playwright image and browser artifacts stay in Docker. The host-run
-  suites are `make web-e2e-pve` (read-only smoke against the real Proxmox
-  endpoint configured in `.env`), `make proxy-e2e`, and the `make web-e2e-host`
-  fallback; those need `make web-e2e-install` once. All Playwright tests run locally.
+  suites are `make e2e-pve` (read-only smoke against the real Proxmox
+  endpoint configured in `.env`), `make e2e-proxies`, and the
+  `cd web && bun run test:e2e` fallback; those need
+  `cd web && bun run test:e2e:install` once. All Playwright tests run locally.
   The fake-cluster suite includes the accessibility checks.
 - `make sonar` scans `pvmss-server` and `pvmss-web` into the shared local
-  SonarQube (`~/git/gh/sonarqube`); results at `http://localhost:9000/projects`,
-  stop it with `make sonar-down`.
+  SonarQube (`~/sonarqube`); results at `http://localhost:9000/projects`,
+  stop it with `make -C ~/sonarqube down`.
 
 ## Releases
 
