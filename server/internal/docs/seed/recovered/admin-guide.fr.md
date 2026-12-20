@@ -217,13 +217,15 @@ Autres solutions :
 
 ### Limites
 
-- Seul le TOTP est pris en charge. Un compte avec WebAuthn ou codes de récupération seuls est refusé.
+- Les codes TOTP et les clés de récupération sont pris en charge. Un compte avec WebAuthn seul est refusé.
+- L'enrôlement dans PVMSS donne dix clés de récupération, affichées une seule fois. Chacune remplace le code une seule fois. L'utilisateur en génère de nouvelles depuis son **Profil**, ce qui annule les anciennes.
 - L'utilisateur a deux minutes pour saisir le code de connexion. La demande est gardée en mémoire : après un redémarrage, il faut recommencer.
 - Un compte avec second facteur ne peut pas changer son mot de passe lui-même dans PVMSS. L'administrateur utilise **Réinitialiser le mot de passe** sur le pool, ce qui supprime aussi le TOTP.
 
 ### Dépannage
 
 - Code juste refusé : vérifiez l'heure du nœud et du téléphone.
+- Téléphone perdu ou TOTP verrouillé : une clé de récupération permet toujours de se connecter, et lève le verrou Proxmox.
 - Second facteur verrouillé après trop d'échecs : **Réinitialiser le TOTP** le déverrouille. Pour garder le TOTP actuel, lancez `pveum user tfa unlock <utilisateur>@pve` sur un nœud.
 - Le journal d'audit enregistre les enrôlements, les codes vérifiés et refusés, et les réinitialisations.
 

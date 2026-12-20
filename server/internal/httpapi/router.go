@@ -344,6 +344,7 @@ func registerAuthRoutes(mux routeRegistrar, cfg RouterConfig, protect protectFun
 
 	mux.Handle("POST /api/v1/auth/logout", protect(http.HandlerFunc(cfg.Auth.Logout), authWriteLimiter))
 	mux.Handle("POST /api/v1/auth/totp", protect(http.HandlerFunc(cfg.Auth.EnrollOwnTOTP), authWriteLimiter))
+	mux.Handle("POST /api/v1/auth/totp/recovery", protect(http.HandlerFunc(cfg.Auth.GenerateRecoveryKeys), authWriteLimiter))
 	mux.Handle("POST /api/v1/auth/password", protect(http.HandlerFunc(cfg.Auth.ChangePassword), authWriteLimiter))
 
 	// Unauthenticated SPA telemetry: errors must report even before login, so

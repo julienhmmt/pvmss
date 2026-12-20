@@ -55,6 +55,7 @@ type fakeState struct {
 	snapshots          map[fakeSnapshotKey][]VMSnapshot
 	identities         map[string]fakeIdentity
 	totp               map[string]string // enrolled through EnrollTOTP
+	recovery           map[string][]string
 	nextVMID           int
 	nextSnapshotTaskID uint64
 	tasks              map[string]*fakeTask
@@ -147,6 +148,7 @@ func (s *fakeState) reset(clusterName string) {
 	s.identMu.Lock()
 	s.identities = fresh.identities
 	s.totp = nil
+	s.recovery = nil
 	s.identMu.Unlock()
 }
 

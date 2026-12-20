@@ -82,7 +82,7 @@ func parseResetTOTP(w http.ResponseWriter, r *http.Request) (resetPoolTOTPReques
 
 	err := decodeJSON(w, r, &request)
 	typed := strings.TrimSpace(request.AdminUsername)
-	codeOK := request.AdminCode == "" || totpCode.MatchString(request.AdminCode)
+	codeOK := request.AdminCode == "" || loginCode.MatchString(request.AdminCode)
 
 	if err != nil || r.PathValue("name") == "" || typed == "" || !validPVEPassword(request.AdminPassword) || !codeOK {
 		writeAdminError(w, http.StatusBadRequest, "invalid_request", msgInvalidRequestBody)

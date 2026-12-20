@@ -118,6 +118,8 @@ const ACTION_LABELS: Record<string, () => string> = {
 	'admin.pools.totp_reset': () => m['activity.action.admin_pools_totp_reset'](),
 	'auth.totp_failed': () => m['activity.action.auth_totp_failed'](),
 	'auth.totp_verified': () => m['activity.action.auth_totp_verified'](),
+	'auth.recovery_key_used': () => m['activity.action.auth_recovery_key_used'](),
+	'auth.recovery_keys_generated': () => m['activity.action.auth_recovery_keys_generated'](),
 	'auth.totp_required': () => m['activity.action.auth_totp_required'](),
 	'auth.login_failed': () => m['activity.action.auth_login_failed'](),
 	'auth.admin_denied': () => m['activity.action.auth_admin_denied'](),

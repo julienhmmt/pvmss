@@ -16,6 +16,11 @@ func TestProxmox_EnrollTOTP(t *testing.T) {
 			_, _ = w.Write([]byte(`{"data":{"ticket":"PVE:bob@pve:x","CSRFPreventionToken":"c"}}`))
 		})
 		mux.HandleFunc("POST /api2/json/access/tfa/{user}", func(w http.ResponseWriter, r *http.Request) {
+			if r.FormValue("type") == "recovery" {
+				_, _ = w.Write([]byte(`{"data":{"id":"recovery","recovery":["1a2b-3c4d-5e6f-7a8b"]}}`))
+				return
+			}
+
 			sent = r.PathValue("user") + "|" + r.FormValue("type") + "|" + r.FormValue("value") + "|" + r.FormValue("totp")
 			if r.FormValue("value") != "123456" {
 				w.WriteHeader(http.StatusBadRequest)
@@ -27,7 +32,7 @@ func TestProxmox_EnrollTOTP(t *testing.T) {
 	})
 	p := Proxmox{BaseURL: srv.URL}
 
-	if err := p.EnrollTOTP(t.Context(), "bob@pve", "secret123", "ABCD", "123456"); err != nil {
+	if _, err := p.EnrollTOTP(t.Context(), "bob@pve", "secret123", "ABCD", "123456"); err != nil {
 		t.Fatal(err)
 	}
 
@@ -36,7 +41,7 @@ func TestProxmox_EnrollTOTP(t *testing.T) {
 		t.Fatalf("sent %q, want %q", sent, want)
 	}
 
-	if err := p.EnrollTOTP(t.Context(), "bob@pve", "secret123", "ABCD", "000000"); !errors.Is(err, ErrInvalidTOTPCode) {
+	if _, err := p.EnrollTOTP(t.Context(), "bob@pve", "secret123", "ABCD", "000000"); !errors.Is(err, ErrInvalidTOTPCode) {
 		t.Fatalf("wrong code: %v", err)
 	}
 }

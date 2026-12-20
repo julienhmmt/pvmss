@@ -2774,5 +2774,12 @@
 	"admin.poolDetail.enableConfirm": "{username} will be able to sign in to PVMSS again.",
 	"admin.poolDetail.disableError": "Could not change the account state.",
 	"activity.action.admin_pools_disable_user": "User disabled",
-	"activity.action.admin_pools_enable_user": "User enabled"
+	"activity.action.admin_pools_enable_user": "User enabled",
+  "login.totpOrRecovery": "Authenticator code or recovery key",
+  "totp.recovery.once": "Save these recovery keys now: they are shown only once. Each one replaces the app's code a single time.",
+  "totp.recovery.saved": "I saved them",
+  "totp.recovery.generate": "New recovery keys",
+  "totp.recovery.replaces": "The new keys replace all the old ones.",
+  "activity.action.auth_recovery_key_used": "Signed in with a recovery key",
+  "activity.action.auth_recovery_keys_generated": "Recovery keys generated"
 }

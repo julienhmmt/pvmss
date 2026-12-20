@@ -202,11 +202,10 @@ func (fake Fake) VerifyTOTP(_ context.Context, challenge *TOTPChallengeError, co
 		return Identity{}, ErrUnreachable
 	}
 	state := fake.stateOrDefault()
-	state.identMu.RLock()
-	defer state.identMu.RUnlock()
+	state.identMu.Lock()
+	defer state.identMu.Unlock()
 	user, ok := state.identities[challenge.Username]
-	want := fake.totpCodeFor(state, challenge.Username)
-	if !ok || want == "" || code != want {
+	if !ok || !fake.useCode(state, challenge.Username, code) {
 		return Identity{}, ErrNotFound
 	}
 	return Identity{Username: challenge.Username, Pool: user.pool, IsAdmin: user.isAdmin}, nil
