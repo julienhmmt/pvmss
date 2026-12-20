@@ -94,16 +94,39 @@ func (s *Store) changeRealmPolicy(ctx context.Context, cluster string, change fu
 		return nil, err
 	}
 
+	ended, err := endRealmSessions(ctx, tx, cluster, before, p.Realms)
+	if err != nil {
+		return nil, err
+	}
+
+	raw, err := json.Marshal(p.Realms)
+	if err != nil {
+		return nil, err
+	}
+
+	if _, err = tx.ExecContext(ctx, "UPDATE clusters SET realm_policy = ? WHERE name = ?", string(raw), cluster); err != nil {
+		return nil, err
+	}
+
+	return ended, tx.Commit()
+}
+
+// endRealmSessions deletes the sessions of every realm that closed or went
+// under review between before and after, and moves their epoch on.
+func endRealmSessions(ctx context.Context, tx *sql.Tx, cluster string, before, after map[string]RealmState) (map[string]int, error) {
 	ended := map[string]int{}
 
-	for name, r := range p.Realms {
+	for name, r := range after {
 		old, known := before[name]
 		if (r.Enabled || (known && !old.Enabled)) && r.ReviewGeneration == old.ReviewGeneration {
 			continue
 		}
 
-		r.Epoch++
-		p.Realms[name] = r
+		// A realm seen for the first time has no login in flight to outdate.
+		if known {
+			r.Epoch++
+			after[name] = r
+		}
 
 		result, err := tx.ExecContext(ctx, "DELETE FROM sessions WHERE "+realmSessions, cluster, name, name)
 		if err != nil {
@@ -118,16 +141,7 @@ func (s *Store) changeRealmPolicy(ctx context.Context, cluster string, change fu
 		ended[name] = int(n)
 	}
 
-	raw, err := json.Marshal(p.Realms)
-	if err != nil {
-		return nil, err
-	}
-
-	if _, err = tx.ExecContext(ctx, "UPDATE clusters SET realm_policy = ? WHERE name = ?", string(raw), cluster); err != nil {
-		return nil, err
-	}
-
-	return ended, tx.Commit()
+	return ended, nil
 }
 
 // realmSessions matches one realm's cluster sessions. Not LIKE: realm ids may

@@ -69,7 +69,7 @@ func (h *Auth) OIDCStart(w http.ResponseWriter, r *http.Request) {
 	}
 
 	expires := strconv.FormatInt(time.Now().Add(oidcHandshakeTTL).Unix(), 10)
-	payload := strings.Join([]string{clusterName, state, safeNextPath(query.Get("next")), expires, strconv.Itoa(epoch)}, "\n")
+	payload := strings.Join([]string{clusterName, state, safeNextPath(query.Get("next")), expires, strconv.Itoa(epoch), realm}, "\n")
 	http.SetCookie(w, h.sessions.HandshakeCookie(OIDCCookieName, h.sessions.Sign(payload), oidcCookiePath, int(oidcHandshakeTTL.Seconds())))
 	http.Redirect(w, r, authURL, http.StatusFound) //nolint:gosec // G710: authURL is the IdP URL returned by Proxmox for the admin-configured realm
 }
@@ -81,7 +81,7 @@ func (h *Auth) OIDCCallback(w http.ResponseWriter, r *http.Request) {
 	// One-shot: the handshake is cleared whatever happens next.
 	http.SetCookie(w, h.sessions.HandshakeCookie(OIDCCookieName, "", oidcCookiePath, -1))
 
-	clusterName, state, next, epoch, ok := h.readHandshake(r)
+	clusterName, state, next, epoch, realm, ok := h.readHandshake(r)
 	if !ok {
 		h.oidcFail(w, r, "oidc_state_invalid", nil)
 		return
@@ -107,7 +107,7 @@ func (h *Auth) OIDCCallback(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	if !h.handshakeStillOpen(w, r, client, clusterName, epoch) {
+	if !h.handshakeStillOpen(w, r, client, clusterName, realm, epoch) {
 		return
 	}
 
@@ -122,25 +122,21 @@ func (h *Auth) OIDCCallback(w http.ResponseWriter, r *http.Request) {
 
 	h.pveFailures.reset(failKey)
 
-	disabled, err := h.userDisabled(r.Context(), clusterName, result.Username)
-	if err != nil {
-		h.oidcFail(w, r, "internal_error", err)
+	if h.refuseDisabledSSO(w, r, clusterName, result.Username) {
 		return
 	}
 
-	if disabled {
-		logctx.FromOr(r.Context(), h.log).WarnContext(r.Context(), "oidc login refused", "component", "httpapi", "event", "auth", "result", "disabled", "user", result.Username)
-		http.Redirect(w, r, "/account-disabled", http.StatusFound)
-
+	current, ok := h.identityRealm(w, r, client, clusterName, result.Username)
+	if !ok {
 		return
 	}
 
 	// The realm is checked again: it may have been switched off meanwhile.
-	if !h.requireSSOGrant(w, r, clusterName, result) || !h.handshakeStillOpen(w, r, client, clusterName, epoch) {
+	if !h.requireSSOGrant(w, r, clusterName, result) || !h.handshakeStillOpen(w, r, client, clusterName, realm, epoch) {
 		return
 	}
 
-	identity := auth.Identity{Username: result.Username, DisplayName: userDisplayName(result.Username), Pool: result.Pool, IsAdmin: result.IsAdmin, Cluster: clusterName, ClusterDisplayName: h.clusterDisplayName(r, clusterName), Provider: auth.ProviderOIDC}
+	identity := auth.Identity{Username: result.Username, DisplayName: userDisplayName(result.Username), Pool: result.Pool, IsAdmin: result.IsAdmin, Cluster: clusterName, ClusterDisplayName: h.clusterDisplayName(r, clusterName), Provider: auth.ProviderOIDC, RealmEpoch: current}
 	if err := h.sessions.SetCookie(r.Context(), w, identity); err != nil {
 		h.oidcFail(w, r, "internal_error", err)
 		return
@@ -153,37 +149,53 @@ func (h *Auth) OIDCCallback(w http.ResponseWriter, r *http.Request) {
 }
 
 // readHandshake verifies the signed cookie, its expiry and the echoed state.
-func (h *Auth) readHandshake(r *http.Request) (clusterName, state, next string, epoch int, ok bool) {
+func (h *Auth) readHandshake(r *http.Request) (clusterName, state, next string, epoch int, realm string, ok bool) {
 	cookie, err := r.Cookie(OIDCCookieName)
 	if err != nil {
-		return "", "", "", 0, false
+		return "", "", "", 0, "", false
 	}
 
 	payload, ok := h.sessions.Verify(cookie.Value)
 	if !ok {
-		return "", "", "", 0, false
+		return "", "", "", 0, "", false
 	}
 
 	parts := strings.Split(payload, "\n")
-	if len(parts) != 5 {
-		return "", "", "", 0, false
+	if len(parts) != 6 {
+		return "", "", "", 0, "", false
 	}
 
 	expires, err := strconv.ParseInt(parts[3], 10, 64)
 	if err != nil || time.Now().Unix() > expires {
-		return "", "", "", 0, false
+		return "", "", "", 0, "", false
 	}
 
 	if subtle.ConstantTimeCompare([]byte(r.URL.Query().Get("state")), []byte(parts[1])) != 1 {
-		return "", "", "", 0, false
+		return "", "", "", 0, "", false
 	}
 
 	epoch, err = strconv.Atoi(parts[4])
 	if err != nil {
-		return "", "", "", 0, false
+		return "", "", "", 0, "", false
 	}
 
-	return parts[0], parts[1], parts[2], epoch, true
+	return parts[0], parts[1], parts[2], epoch, parts[5], true
+}
+
+// refuseDisabledSSO answers for an account an administrator turned off.
+func (h *Auth) refuseDisabledSSO(w http.ResponseWriter, r *http.Request, clusterName, username string) bool {
+	disabled, err := h.userDisabled(r.Context(), clusterName, username)
+	if err != nil {
+		h.oidcFail(w, r, "internal_error", err)
+		return true
+	}
+
+	if disabled {
+		logctx.FromOr(r.Context(), h.log).WarnContext(r.Context(), "oidc login refused", "component", "httpapi", "event", "auth", "result", "disabled", "user", username)
+		http.Redirect(w, r, "/account-disabled", http.StatusFound)
+	}
+
+	return disabled
 }
 
 // requireSSOGrant refuses an ordinary SSO user who was never granted access.
@@ -202,15 +214,28 @@ func (h *Auth) requireSSOGrant(w http.ResponseWriter, r *http.Request, clusterNa
 	return granted
 }
 
+// identityRealm requires the identity Proxmox returned to belong to an open
+// realm, and returns that realm's epoch.
+func (h *Auth) identityRealm(w http.ResponseWriter, r *http.Request, client cluster.Client, clusterName, username string) (int, bool) {
+	epoch, allowed, err := h.realmAccess(r.Context(), client, clusterName, username)
+	if err != nil || !allowed {
+		h.oidcFail(w, r, "oidc_rejected", errors.Join(errRealmClosed, err))
+		return 0, false
+	}
+
+	return epoch, true
+}
+
 // handshakeStillOpen refuses a callback whose realm was switched off since start.
-func (h *Auth) handshakeStillOpen(w http.ResponseWriter, r *http.Request, client cluster.Client, clusterName string, epoch int) bool {
-	current, allowed, err := h.realmAccess(r.Context(), client, clusterName, "@"+h.oidcRealm(r, clusterName))
+func (h *Auth) handshakeStillOpen(w http.ResponseWriter, r *http.Request, client cluster.Client, clusterName, realm string, epoch int) bool {
+	current, allowed, err := h.realmAccess(r.Context(), client, clusterName, "@"+realm)
 	if err != nil {
 		h.oidcFail(w, r, "internal_error", err)
 		return false
 	}
 
-	if !allowed || current != epoch {
+	// The cluster may have been pointed at another realm since start.
+	if !allowed || current != epoch || realm != h.oidcRealm(r, clusterName) {
 		h.oidcFail(w, r, "oidc_rejected", errRealmClosed)
 		return false
 	}

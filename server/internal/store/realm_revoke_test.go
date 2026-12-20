@@ -1,6 +1,7 @@
 package store_test
 
 import (
+	"errors"
 	"pvmss/server/internal/auth"
 	"testing"
 	"time"
@@ -26,7 +27,9 @@ func TestRealmDisableEndsOnlyItsSessions(t *testing.T) {
 		{"sam@a_b", "", auth.ProviderLocal},
 	}
 	for i, s := range sessions {
-		realmOK(t, db.CreateSession(ctx, auth.SessionRecord{Hash: []byte{byte(i)}, Identity: auth.Identity{Username: s.user, Cluster: s.cluster, Provider: s.provider}, CreatedAt: time.Now(), ExpiresAt: time.Now().Add(time.Hour)}))
+		// Inserted directly: CreateSession refuses closed realms.
+		_, err := db.DB().ExecContext(ctx, "INSERT INTO sessions (token_hash, username, cluster, is_admin, provider, expires_at, created_at) VALUES (?, ?, ?, 0, ?, '', '')", []byte{byte(i)}, s.user, s.cluster, string(s.provider))
+		realmOK(t, err)
 	}
 
 	ended, err := db.SetRealmEnabled(ctx, realmEast, "a_b", false)
@@ -38,4 +41,34 @@ func TestRealmDisableEndsOnlyItsSessions(t *testing.T) {
 	if ended["a_b"] != 2 || left != 3 {
 		t.Fatalf("ended=%v left=%d", ended, left)
 	}
+}
+
+func TestRealmClosedSessionCannotBeCreated(t *testing.T) {
+	t.Parallel()
+	ctx := t.Context()
+	db := openClusterStore(t)
+	realmOK(t, db.CreateCluster(ctx, realmCluster(realmEast)))
+	realmChange(t)(db.ReconcileRealms(ctx, realmEast, map[string]string{testPVE: testPVE, testDirectory: ldapKind}))
+	realmChange(t)(db.SetRealmEnabled(ctx, realmEast, testDirectory, true))
+
+	create := func(hash byte, epoch int) error {
+		identity := auth.Identity{Username: "sam@corp", Cluster: realmEast, Provider: auth.ProviderPVE, RealmEpoch: epoch}
+
+		return db.CreateSession(ctx, auth.SessionRecord{Hash: []byte{hash}, Identity: identity, CreatedAt: time.Now(), ExpiresAt: time.Now().Add(time.Hour)})
+	}
+
+	realmOK(t, create(1, 0))
+	realmChange(t)(db.SetRealmEnabled(ctx, realmEast, testDirectory, false))
+
+	if err := create(2, 0); !errors.Is(err, auth.ErrRealmClosed) {
+		t.Errorf("disabled realm: %v", err)
+	}
+
+	realmChange(t)(db.SetRealmEnabled(ctx, realmEast, testDirectory, true))
+
+	if err := create(3, 0); !errors.Is(err, auth.ErrRealmClosed) {
+		t.Errorf("stale epoch after re-enable: %v", err)
+	}
+
+	realmOK(t, create(4, 1))
 }

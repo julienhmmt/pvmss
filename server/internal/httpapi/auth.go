@@ -209,8 +209,6 @@ func (h *Auth) finishLogin(w http.ResponseWriter, r *http.Request, client cluste
 	clusterName, verified := pending.cluster, pending.challenge != nil
 
 	// Checked again: the realm may have been switched off during the login.
-	// shortcut: a switch committing between here and SetCookie leaves that one
-	// session alive, check the epoch in CreateSession if it matters.
 	epoch, allowed, err := h.realmAccess(r.Context(), client, clusterName, username)
 	if !h.admitRealm(w, r, username, allowed && epoch == pending.realmEpoch, err) {
 		return
@@ -238,7 +236,7 @@ func (h *Auth) finishLogin(w http.ResponseWriter, r *http.Request, client cluste
 			displayName = row.DisplayName
 		}
 	}
-	h.startSession(w, r, auth.Identity{Username: result.Username, DisplayName: userDisplayName(username), Pool: result.Pool, IsAdmin: result.IsAdmin, Cluster: clusterName, ClusterDisplayName: displayName, Provider: auth.ProviderPVE})
+	h.startSession(w, r, auth.Identity{Username: result.Username, DisplayName: userDisplayName(username), Pool: result.Pool, IsAdmin: result.IsAdmin, Cluster: clusterName, ClusterDisplayName: displayName, Provider: auth.ProviderPVE, RealmEpoch: pending.realmEpoch})
 }
 
 // rejectAccount stops a disabled or unassigned account before any session.
@@ -478,6 +476,11 @@ func (h *Auth) startSession(w http.ResponseWriter, r *http.Request, identity aut
 	h.setCreationAccess(r.Context(), &identity)
 
 	if err := h.sessions.SetCookie(r.Context(), w, identity); err != nil {
+		if errors.Is(err, auth.ErrRealmClosed) {
+			h.admitRealm(w, r, identity.Username, false, nil)
+			return
+		}
+
 		SetErrorMsg(w, "failed to create session", err)
 		writeAuthError(w, http.StatusInternalServerError, "internal_error", msgInternalServerError)
 

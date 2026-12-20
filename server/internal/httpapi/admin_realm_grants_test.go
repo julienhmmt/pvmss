@@ -151,6 +151,7 @@ func TestRealmGrantApprovalIsIndividual(t *testing.T) {
 }
 
 const (
+	fakeRealmPVE  = "pve"
 	poolOK        = "pool-ok"
 	statusPending = "pending"
 	confirmed     = `{"confirmOwnership":true}`
@@ -187,7 +188,7 @@ func TestRecreatedRealmKeepsGrantSuspendedUntilApproved(t *testing.T) {
 	}
 
 	// The realm disappears, comes back, and is switched on again.
-	if _, err := st.ReconcileRealms(t.Context(), auditTestCluster, map[string]string{"pve": "pve"}); err != nil {
+	if _, err := st.ReconcileRealms(t.Context(), auditTestCluster, map[string]string{fakeRealmPVE: fakeRealmPVE}); err != nil {
 		t.Fatal(err)
 	}
 

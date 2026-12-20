@@ -126,6 +126,16 @@ func TestAdminPools_DeleteSSOPoolPreservesAccountsAndEndsOwnerSessions(t *testin
 	if err != nil {
 		t.Fatal(err)
 	}
+	openRealms(t, st, auditTestCluster)
+
+	if _, err := st.ReconcileRealms(t.Context(), auditTestCluster, map[string]string{fakeRealmPVE: fakeRealmPVE, "oidc": "openid"}); err != nil {
+		t.Fatal(err)
+	}
+
+	if _, err := st.SetRealmEnabled(t.Context(), auditTestCluster, "oidc", true); err != nil {
+		t.Fatal(err)
+	}
+
 	session := auth.SessionRecord{
 		Hash:      []byte("sso-pool-session"),
 		Identity:  auth.Identity{Username: owner, Cluster: auditTestCluster, Provider: auth.ProviderOIDC},
