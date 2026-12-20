@@ -347,7 +347,7 @@ func proxmoxAuthFixture(t *testing.T, isAdmin bool, username, password string) *
 			}
 		})
 		mux.HandleFunc("GET /api2/json/access/acl", func(w http.ResponseWriter, _ *http.Request) {
-			writeJSONFixture(t, w, `{"data":[]}`)
+			writeJSONFixture(t, w, `{"data":[{"path":"/pool/pvmss-alice","ugid":"`+username+`","type":"user","roleid":"PVMSSUser"}]}`)
 		})
 		mux.HandleFunc("GET /api2/json/pools", func(w http.ResponseWriter, _ *http.Request) {
 			writeJSONFixture(t, w, `{"data":[{"poolid":"alice","comment":"Alice's pool"}]}`)
@@ -382,8 +382,8 @@ func TestProxmox_Authenticate_NonAdminOwnsPool(t *testing.T) {
 		t.Fatalf("Authenticate: %v", err)
 	}
 
-	if identity.IsAdmin || identity.Pool != FakePoolAliceShort {
-		t.Fatalf("identity = %+v, want non-admin pool=alice", identity)
+	if identity.IsAdmin || identity.Pool != "pvmss-alice" {
+		t.Fatalf("identity = %+v, want non-admin pool=pvmss-alice", identity)
 	}
 }
 
