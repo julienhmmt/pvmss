@@ -1,6 +1,9 @@
 import { m } from '#lib/paraglide/messages.js';
 import { ApiRequestError } from '#lib/shared/api/client.js';
 
+/** A TOTP code, or a recovery key in any case (lowercased before sending). */
+export const LOGIN_CODE_PATTERN = '\\s*([0-9]{6,8}|[0-9a-fA-F]{4}(-[0-9a-fA-F]{4}){3})\\s*';
+
 const BASE32 = 'ABCDEFGHIJKLMNOPQRSTUVWXYZ234567';
 
 /** 32 base32 characters (160 bits), the secret shape the Proxmox GUI generates. */

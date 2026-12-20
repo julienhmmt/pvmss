@@ -211,13 +211,15 @@ Other ways:
 
 ### Limits
 
-- Only TOTP is supported. An account with only WebAuthn or recovery codes is refused.
+- TOTP codes and recovery keys are supported. An account with only WebAuthn is refused.
+- Enrolling in PVMSS gives ten recovery keys, shown once. Each replaces the code a single time. Users generate new ones from their **Profile**, which cancels the old ones.
 - The user has two minutes to type the sign-in code. The pending request is held in memory: after a restart, they start again.
 - An account with a second factor cannot change its own password in PVMSS. The administrator uses **Reset password** on the pool, which also removes TOTP.
 
 ### Troubleshooting
 
 - Correct code refused: check the time on the node and the phone.
+- Lost phone or locked TOTP: a recovery key still signs in, and clears the Proxmox lock.
 - Second factor locked after too many failures: **Reset TOTP** unlocks it. To keep the current TOTP, run `pveum user tfa unlock <user>@pve` on a node.
 - The audit log records enrollments, verified and refused codes, and resets.
 

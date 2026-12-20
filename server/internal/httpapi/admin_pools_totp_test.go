@@ -36,7 +36,7 @@ func TestAdminPools_ResetTOTP(t *testing.T) {
 		t.Fatalf("password status = %d: %s", rec.Code, rec.Body.String())
 	}
 
-	if err := (cluster.Fake{}).EnrollTOTP(context.Background(), "pvmss-team-r@pve", "supplied-secret-1", "", "123456"); err != nil {
+	if _, err := (cluster.Fake{}).EnrollTOTP(context.Background(), "pvmss-team-r@pve", "supplied-secret-1", "", "123456"); err != nil {
 		t.Fatal(err)
 	}
 

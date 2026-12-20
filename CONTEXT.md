@@ -9,6 +9,7 @@ for the audience and [features and workflows](docs/FEATURES.md) for user actions
 - **Linked account** is an existing Proxmox identity (any realm) that an administrator granted a personal managed pool. PVMSS never sets or resets its password, and never deletes it.
 - **TOTP challenge** is a pending password login. Proxmox verifies the time-based one-time password. PVMSS holds the challenge ticket for up to two minutes and issues a single-use ID per attempt.
 - **TOTP enrollment** adds the factor to a Proxmox account from PVMSS with that person's password. **TOTP reset** removes all their second factors with a Proxmox administrator's credentials.
+- **Recovery key** is one of ten single-use Proxmox codes that replace a TOTP code. PVMSS shows them once and never stores them. A new set cancels the old one.
 - **Require TOTP** blocks password-only sessions on a cluster, including for Proxmox administrators, until they enroll. It needs TLS certificate verification. Local administrators and OIDC use independent paths.
 - **OIDC realm** is the cluster's browser [SSO](docs/oidc.md) realm. Proxmox verifies the identity. First sign-in can provision a managed pool.
 - **Handshake state** is the signed, single-use `pvmss_oidc` cookie binding the callback to a cluster, Proxmox state, return path and expiry.
@@ -22,6 +23,7 @@ for the audience and [features and workflows](docs/FEATURES.md) for user actions
 ## Clusters and inventory
 
 - **Setup mode** serves a reduced set of routes when a live installation has no cluster or seed credentials. Registering the first cluster enables the full portal without a restart.
+- **PVMSS user** is a managed VM pool `pvmss-<name>` plus its `pvmss-<name>@pve` login. The UI says "user", not "pool"; code, routes and `/admin/pools` keep `pool`.
 - **Adoption** rebuilds local records for orphan pools and tags from a live cluster. Loose tagged VMs are informational. [Recovery](docs/FEATURES.md#adopt-leftovers-from-a-previous-install) leaves Proxmox tags unchanged.
 - **Cluster id** (`clusters.name`) identifies a connection in URLs, settings and audit history. Use `^[a-z0-9-]+$`. The seeded id is `default`. Renaming moves history and breaks old links.
 - **Cluster display label** (`clusters.display_name`) is the editable UI name. It falls back to the id. A connection test fills only an empty label.

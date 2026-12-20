@@ -13,7 +13,7 @@ func TestFake_ResetTOTP(t *testing.T) {
 	fake := Fake{}
 	ctx := t.Context()
 
-	if err := fake.EnrollTOTP(ctx, "alice@pve", "pvmss-alice", "", "123456"); err != nil {
+	if _, err := fake.EnrollTOTP(ctx, "alice@pve", "pvmss-alice", "", "123456"); err != nil {
 		t.Fatal(err)
 	}
 

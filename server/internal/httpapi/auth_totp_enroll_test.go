@@ -48,7 +48,7 @@ func TestEnrollTOTPThenSignIn(t *testing.T) {
 	expect(h.Login, login, http.StatusUnauthorized, "totp_required")
 	expect(h.EnrollTOTP, strings.Replace(enroll, "pvmss-alice", "wrong-password", 1), http.StatusUnauthorized, "invalid_credentials")
 	expect(h.EnrollTOTP, strings.Replace(enroll, "ABCDEF", "abcdef", 1), http.StatusBadRequest, "invalid_request")
-	expect(h.EnrollTOTP, enroll, http.StatusNoContent, "")
+	expect(h.EnrollTOTP, enroll, http.StatusOK, "recoveryKeys")
 	expect(h.EnrollTOTP, enroll, http.StatusConflict, "totp_already_enabled")
 	expect(h.Login, login, http.StatusAccepted, "challengeId")
 
@@ -68,5 +68,36 @@ func TestEnrollTOTPThenSignIn(t *testing.T) {
 
 	if status.Code != http.StatusOK || !strings.Contains(status.Body.String(), `"enabled":true`) {
 		t.Fatalf("status = %d %s", status.Code, status.Body.String())
+	}
+
+	regenerate := func(body string) *httptest.ResponseRecorder {
+		req := httptest.NewRequestWithContext(t.Context(), http.MethodPost, "/api/v1/auth/totp/recovery", strings.NewReader(body))
+		req.Header.Set("Content-Type", "application/json")
+		req.AddCookie(signedIn.Result().Cookies()[0])
+
+		res := httptest.NewRecorder()
+		h.GenerateRecoveryKeys(res, req)
+
+		return res
+	}
+
+	if res := regenerate(`{"password":"pvmss-alice","code":"000000"}`); res.Code != http.StatusUnauthorized {
+		t.Fatalf("wrong code = %d %s", res.Code, res.Body.String())
+	}
+
+	var added struct {
+		RecoveryKeys []string `json:"recoveryKeys"`
+	}
+	if err := json.Unmarshal(regenerate(`{"password":"pvmss-alice","code":"123456"}`).Body.Bytes(), &added); err != nil || len(added.RecoveryKeys) != 10 {
+		t.Fatalf("keys = %v %v", added.RecoveryKeys, err)
+	}
+
+	if err := json.Unmarshal(serveJSON(h.Login, "/api/v1/auth/login", login).Body.Bytes(), &challenge); err != nil {
+		t.Fatal(err)
+	}
+
+	res := serveJSON(h.Login, "/api/v1/auth/login", `{"challengeId":"`+challenge.ChallengeID+`","code":"`+added.RecoveryKeys[0]+`"}`)
+	if res.Code != http.StatusOK {
+		t.Fatalf("recovery sign-in = %d %s", res.Code, res.Body.String())
 	}
 }

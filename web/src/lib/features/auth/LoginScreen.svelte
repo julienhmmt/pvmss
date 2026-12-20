@@ -1,6 +1,7 @@
 <script lang="ts">
 	import { onMount, tick } from 'svelte';
 	import TotpSetupFields from './TotpSetupFields.svelte';
+	import RecoveryKeys from './RecoveryKeys.svelte';
 	import { page } from '$app/state';
 	import { goto } from '$app/navigation';
 	import { resolve } from '$app/paths';
@@ -15,6 +16,7 @@
 	import ChevronDownIcon from '#lib/shared/ui/icons/ChevronDownIcon.svelte';
 	import { LoginForm, oidcErrorMessage } from '#lib/features/auth/login.svelte.js';
 	import { getSessionContext } from '#lib/features/auth/session.svelte.js';
+	import { LOGIN_CODE_PATTERN } from './totp.js';
 	import { getStatusContext } from '#lib/features/chrome/status.svelte.js';
 	import { m } from '#lib/paraglide/messages.js';
 
@@ -115,10 +117,15 @@
 				class="grid gap-5"
 				onsubmit={(event) => { event.preventDefault(); void submit(); }}
 			>
-				{#if form.enrollSecret}
+				{#if form.recoveryKeys.length > 0}
+					<div>
+						<RecoveryKeys keys={form.recoveryKeys} />
+						<Button type="button" block class="mt-4" onclick={() => (form.recoveryKeys = [])}>{m['totp.recovery.saved']()}</Button>
+					</div>
+				{:else if form.enrollSecret}
 					<TotpSetupFields account={form.username} secret={form.enrollSecret} bind:code={form.code} disabled={form.loading} />
 				{:else if form.challengeId}
-					<FormField label={m['login.totp']()} required>
+					<FormField label={m['login.totpOrRecovery']()} required>
 						{#snippet children({ id, describedBy })}
 							<TextField
 								{id}
@@ -126,8 +133,7 @@
 								invalid={!!form.error}
 								bind:value={form.code}
 								autocomplete="one-time-code"
-								inputmode="numeric"
-								pattern={'[0-9]{6,8}'}
+								pattern={LOGIN_CODE_PATTERN}
 								disabled={form.loading || form.pveDisabled}
 								required
 							/>
@@ -210,9 +216,11 @@
 				{#if form.error}
 					<Alert id={ERROR_ID} tabindex={-1}>{form.error}</Alert>
 				{/if}
-				<Button type="submit" size="lg" block loading={form.loading} disabled={mode === 'user' && form.pveDisabled} class="mt-1">
-					{form.loading ? m['login.signingIn']() : m['login.signIn']()}
-				</Button>
+				{#if form.recoveryKeys.length === 0}
+					<Button type="submit" size="lg" block loading={form.loading} disabled={mode === 'user' && form.pveDisabled} class="mt-1">
+						{form.loading ? m['login.signingIn']() : m['login.signIn']()}
+					</Button>
+				{/if}
 				{#if form.enrollSecret}
 					<Button type="button" variant="secondary" disabled={form.loading} onclick={() => form.cancelEnrollment()}>
 						{m['common.cancel']()}

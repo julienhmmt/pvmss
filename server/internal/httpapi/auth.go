@@ -982,7 +982,12 @@ func (h *Auth) verifyLogin(w http.ResponseWriter, r *http.Request, client cluste
 		expiredTOTP(w, errChallengeExpired)
 		return cluster.Identity{}, false
 	}
-	h.auditTOTP(r, pending, "auth.totp_verified")
+	action := "auth.totp_verified"
+	if !totpCode.MatchString(code) {
+		action = "auth.recovery_key_used"
+	}
+
+	h.auditTOTP(r, pending, action)
 
 	return result, true
 }
@@ -994,5 +999,5 @@ func (request loginRequest) validChallengeResponse() bool {
 	if request.Cancel {
 		return request.Code == ""
 	}
-	return totpCode.MatchString(request.Code)
+	return loginCode.MatchString(request.Code)
 }

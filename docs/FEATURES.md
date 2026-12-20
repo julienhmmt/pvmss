@@ -42,15 +42,15 @@ Sign out from the account menu (`POST /api/v1/auth/logout`).
 - **API** Cluster create and update accept `requireTotp`. A login challenge returns HTTP 202. Post the returned `challengeId` and `code` to the same login endpoint, or send `cancel: true` with that ID.
 - **Steps** Check emergency access at `/admin/login`, enable **Require TOTP** and confirm the warning.
 - **States** Off by default. PVMSS always honors a Proxmox challenge. When enabled, an account without TOTP, Proxmox administrators included, must enroll before its first session. Refused when the cluster skips TLS verification. Existing sessions, local administrators and SSO are unaffected.
-- **Safety nets** Only TOTP is supported. Proxmox stores the factor and handles verification and lockouts. Each attempt consumes its ID. A rejected code may return a new ID within the original two minutes. Challenges live in one server process, so a restart or change of instance requires a fresh login. The audit log records verification outcomes, policy rejections and cluster settings.
+- **Safety nets** TOTP codes and recovery keys are supported, WebAuthn is not. Proxmox stores the factor and handles verification and lockouts. Each attempt consumes its ID. A rejected code may return a new ID within the original two minutes. Challenges live in one server process, so a restart or change of instance requires a fresh login. The audit log records verification outcomes, policy rejections and cluster settings.
 
 ### Set up or reset TOTP
 
 - **Audience** Proxmox account holders; administrators for resets
 - **Entry** The login screen on a cluster that requires TOTP, or `/profile`. Reset: a pool page under **Admin**.
 - **Route** `/login`, `/profile`, `/admin/pools/{name}`
-- **API** `POST /api/v1/auth/totp/enroll` (no session, only with Require TOTP), `GET /api/v1/auth/totp` (session, service token, returns `enabled` so the profile hides the setup), `POST /api/v1/auth/totp` (session) with `password`, `secret`, `code`; `POST /api/v1/admin/pools/{name}/reset-totp` with `adminUsername`, `adminPassword`, `adminCode`.
-- **Steps** 1. Scan the QR code. 2. Enter the code and password. 3. Sign in with the next code.
+- **API** `POST /api/v1/auth/totp/enroll` (no session, only with Require TOTP), `GET /api/v1/auth/totp` (session, service token, returns `enabled` so the profile hides the setup), `POST /api/v1/auth/totp` (session) with `password`, `secret`, `code`; both enrollment calls return `recoveryKeys`; `POST /api/v1/auth/totp/recovery` (session) with `password`, `code` replaces them; `POST /api/v1/admin/pools/{name}/reset-totp` with `adminUsername`, `adminPassword`, `adminCode`.
+- **Steps** 1. Scan the QR code. 2. Enter the code and password. 3. Save the recovery keys, shown once. 4. Sign in with the next code. A recovery key replaces the code once; `/profile` generates new ones.
 - **Safety nets** The browser draws the secret and PVMSS stores neither it nor any password. Proxmox refuses API tokens for second factors, so every change uses a person's credentials. All three need TLS certificate verification.
 
 ### Sign in with SSO
@@ -308,10 +308,10 @@ A signed-in user without the required permission receives 403. Navigation comes 
 | Group | Routes | What it does |
 | -------------- | ---------------------------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | Dashboard | `/admin` | Overview (`GET /api/v1/admin/dashboard`), with an onboarding checklist until the catalog, a profile and a user (or SSO) exist - steps can also be marked done by hand, individually or all at once (`PUT /api/v1/admin/onboarding`) |
-| Infrastructure | `/admin/nodes`, `/admin/clusters`, `/admin/pools`, `/admin/vms` | Approve nodes; cluster CRUD with connection tests and the latest 100 results per cluster; provision PVMSS sign-in users with dedicated VM pools and cascade delete; every PVMSS machine of every user and pool with power actions |
+| Infrastructure | `/admin/nodes`, `/admin/clusters`, `/admin/vms` | Approve nodes; cluster CRUD with connection tests and the latest 100 results per cluster; every PVMSS machine of every user and pool with power actions |
 | Resources | `/admin/storages`, `/admin/isos`, `/admin/templates`, `/admin/bridges` | Toggle what users may pick; remove orphaned approvals for every discovered kind. Templates also show CPU, memory, disk and NIC details, a health badge per warning, and an optional admin-pinned description (never written to Proxmox) |
 | Provisioning | `/admin/profiles`, `/admin/tags` | CRUD for hardware profiles (label, sizing, bus, optional description) and curated tags |
-| Policy | `/admin/policy`, `/admin/policy/nodes`, `/admin/quota-requests` | Quotas, gabarit limits and per-pool overrides; per-node capacity; pending quota increase requests |
+| Policy | `/admin/pools`, `/admin/policy`, `/admin/policy/nodes`, `/admin/quota-requests` | PVMSS sign-in users with dedicated VM pools and cascade delete; quotas, gabarit limits and per-pool overrides; per-node capacity; pending quota increase requests |
 | System | `/admin/appinfo`, `/admin/docs`, `/admin/recovery`, `/admin/settings` | App info; documentation CMS; recovery assistant; audit log with retention (`GET/PUT /api/v1/admin/audit/config`, `GET …/audit/prune-preview`); DB export/import |
 
 ### Admin dashboard
@@ -361,7 +361,7 @@ profiles. Descriptions support up to 500 characters of sanitized Markdown.
 ### Manage PVMSS users
 
 - **Audience** admin
-- **Entry** Sidebar → Administration → Infrastructure → PVMSS users
+- **Entry** Sidebar → Administration → Users & limits → Users
 - **Route** `/admin/pools`
 - **API** `GET /api/v1/auth/clusters` → `GET /api/v1/admin/pools?cluster=` → `POST /api/v1/admin/pools?cluster=` → `DELETE /api/v1/admin/pools/{name}?cluster=`
 - **Steps** 1. Choose a cluster. 2. Create a user with a short name and optional VM-pool comment. PVMSS provisions a Proxmox account (`pvmss-{name}@pve`) and matching VM pool (`pvmss-{name}`). 3. Copy and securely share the generated sign-in credentials with the user. 4. Search existing users and review each account's VM count, or click an account to inspect it. 5. Delete a user only after reviewing the confirmation that its VM pool and VMs are permanently removed.
@@ -473,7 +473,7 @@ remove it from the catalog. Existing Proxmox VMs keep the tag.
 ### Set a per-pool quota override
 
 - **Audience** admin
-- **Entry** Administration -> Infrastructure -> PVMSS users -> pool row (`/admin/pools/[name]?cluster=`), allowance section; overrides listed on `/admin/policy`
+- **Entry** Administration -> Users & limits -> Users -> user row (`/admin/pools/[name]?cluster=`), allowance section; overrides listed on `/admin/policy`
 - **Route** `/admin/pools/[name]?cluster=`
 - **API** `GET /api/v1/admin/quota-overrides` (list) → `PUT /api/v1/admin/quota-overrides/{cluster}/{pool}` (set) or `DELETE /api/v1/admin/quota-overrides/{cluster}/{pool}` (remove)
 - **Steps** 1. Open the pool's details page: the allowance meter shows the effective allowance and whether it comes from the cluster policy or an override. 2. Set a different allowance: the pool gets its own cap, independent of the cluster policy. 3. Remove the override: the pool falls back to the cluster quota.
