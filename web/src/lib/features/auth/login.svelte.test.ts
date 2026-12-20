@@ -184,4 +184,36 @@ describe('LoginForm', () => {
 		expect(oidcErrorMessage('cluster_unavailable')).toBe(m['login.error.clusterUnavailable']());
 		expect(oidcErrorMessage('whatever')).toBe(m['login.sso.error.generic']());
 	});
+
+	it('rotates the challenge on retry and sends only the code and challenge', async () => {
+		const fetchMock = vi.fn()
+			.mockResolvedValueOnce(jsonResponse(202, { challengeId: 'first' }))
+			.mockResolvedValueOnce(jsonResponse(202, { challengeId: 'second' }))
+			.mockResolvedValueOnce(jsonResponse(200, { username: 'alice@pve' }));
+		vi.stubGlobal('fetch', fetchMock);
+		const form = new LoginForm();
+		form.username = 'alice';
+		form.password = 'secret';
+		expect(await form.submit()).toBeNull();
+		expect(form.password).toBe('');
+		form.code = '000000';
+		expect(await form.submit()).toBeNull();
+		expect(form.code).toBe('');
+		expect(form.error).toBeTruthy();
+		form.code = '012345';
+		expect((await form.submit())?.username).toBe('alice@pve');
+		expect(fetchMock.mock.calls[2]?.[1]).toMatchObject({ body: JSON.stringify({ challengeId: 'second', code: '012345' }) });
+	});
+
+	it('cancels the challenge and clears the code', () => {
+		const fetchMock = vi.fn().mockResolvedValueOnce(new Response(null, { status: 204 }));
+		vi.stubGlobal('fetch', fetchMock);
+		const form = new LoginForm();
+		form.challengeId = 'pending';
+		form.code = '012345';
+		form.cancelChallenge();
+		expect(form.challengeId).toBe('');
+		expect(form.code).toBe('');
+		expect(fetchMock.mock.calls[0]?.[1]).toMatchObject({ body: JSON.stringify({ challengeId: 'pending', cancel: true }) });
+	});
 });

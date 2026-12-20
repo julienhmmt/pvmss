@@ -34,6 +34,8 @@
 	}: Props = $props();
 	let name = $state('');
 	let displayName = $state('');
+	let requireTotp = $state(false);
+	let confirmTotp = $state(false);
 	let oidcRealm = $state('');
 	let url = $state('');
 	let tokenId = $state('');
@@ -90,6 +92,8 @@
 		untrack(() => {
 			name = editing?.name ?? '';
 			displayName = editing?.displayName ?? '';
+			requireTotp = editing?.requireTotp ?? false;
+			confirmTotp = false;
 			oidcRealm = editing?.oidcRealm ?? '';
 			url = editing?.url ?? '';
 			tokenId = editing?.tokenId ?? '';
@@ -120,7 +124,17 @@
 	}
 
 	function submit(): void {
+		if (requireTotp && !editing?.requireTotp) {
+			confirmTotp = true;
+			return;
+		}
+		save();
+	}
+
+	function save(): void {
+		confirmTotp = false;
 		onSubmit({
+			requireTotp,
 			name: name.trim(),
 			displayName: displayName.trim(),
 			oidcRealm: oidcRealm.trim(),
@@ -154,6 +168,7 @@
 						<TextField {id} {describedBy} {invalid} bind:value={oidcRealm} pattern={"[a-z][a-z0-9_\\-]{0,31}"} />
 					{/snippet}
 				</FormField>
+				<Checkbox label={m['admin.clusters.requireTotp']()} checked={requireTotp} onToggle={(checked) => (requireTotp = checked)} />
 				{#if editing && onRename}
 					<FormField label={m['admin.clusters.newId']()} hint={m['admin.clusters.newIdHint']()}>
 						{#snippet children({ id, describedBy, invalid })}
@@ -258,3 +273,14 @@
 		onClose={() => (renameConfirmOpen = false)}
 	/>
 {/if}
+
+<ConfirmDialog
+	open={confirmTotp}
+	title={m['admin.clusters.requireTotp']()}
+	message={m['admin.clusters.confirmTotp']()}
+	confirmLabel={m['common.save']()}
+	cancelLabel={m['common.cancel']()}
+	testId="cluster-totp-confirm"
+	onConfirm={save}
+	onClose={() => (confirmTotp = false)}
+/>

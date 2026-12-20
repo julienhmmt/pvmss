@@ -9,6 +9,8 @@
 	import ConfirmDialog from '#lib/shared/ui/ConfirmDialog.svelte';
 	import DeletePoolConfirm from './DeletePoolConfirm.svelte';
 	import ResetPoolPasswordDialog from './ResetPoolPasswordDialog.svelte';
+	import ResetPoolTotpDialog from './ResetPoolTotpDialog.svelte';
+	import type { ProxmoxAdmin } from './pool-detail.svelte';
 	import PoolQuotaOverride from './PoolQuotaOverride.svelte';
 	import type { QuotaOverride } from '#lib/features/quota-overrides/quota-overrides.js';
 	import Alert from '#lib/shared/ui/Alert.svelte';
@@ -55,6 +57,7 @@
 		onSetDisabled: (disabled: boolean) => Promise<void>;
 		resetting: boolean;
 		onResetPassword: (password: string) => Promise<ResetPoolCredentials>;
+		onResetTotp: (admin: ProxmoxAdmin) => Promise<void>;
 	}
 
 	let {
@@ -79,7 +82,8 @@
 		disabledError,
 		onSetDisabled,
 		resetting,
-		onResetPassword
+		onResetPassword,
+		onResetTotp
 	}: Props = $props();
 
 	let editingComment = $state(false);
@@ -102,6 +106,7 @@
 
 	let showDelete = $state(false);
 	let showReset = $state(false);
+	let showResetTotp = $state(false);
 	let showToggleDisabled = $state(false);
 
 	async function confirmToggleDisabled(): Promise<void> {
@@ -288,6 +293,11 @@
 												data-testid="pool-reset-open"
 											>
 												{m['admin.poolDetail.resetPassword']()}
+											</Button>
+										</dd>
+										<dd class="mt-2">
+											<Button size="sm" variant="secondary" onclick={() => (showResetTotp = true)} data-testid="pool-totp-open">
+												{m['totp.reset.button']()}
 											</Button>
 										</dd>
 									{/if}
@@ -478,6 +488,10 @@
 		onClose={() => (showDelete = false)}
 		onConfirm={confirmDelete}
 	/>
+{/if}
+
+{#if showResetTotp && detail}
+	<ResetPoolTotpDialog username={detail.username} onClose={() => (showResetTotp = false)} onReset={onResetTotp} />
 {/if}
 
 {#if showReset && detail}

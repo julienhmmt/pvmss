@@ -41,4 +41,5 @@
 	onSetDisabled={(disabled) => store.setDisabled(disabled)}
 	resetting={store.resetting}
 	onResetPassword={(password) => store.resetPassword(password)}
+	onResetTotp={(admin) => store.resetTotp(admin)}
 />

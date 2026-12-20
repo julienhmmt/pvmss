@@ -2,6 +2,7 @@ package cluster
 
 import (
 	"context"
+	"encoding/json"
 	"errors"
 	"fmt"
 	"net/http"
@@ -27,9 +28,30 @@ const proxmoxFormPassword = "password"
 // personal pool PVMSS provisioned for them (EnsurePoolUser's own
 // "<pool>@pve" convention, mirrored here in reverse).
 func (p Proxmox) Authenticate(ctx context.Context, username, password string) (Identity, error) {
+	return p.authenticate(ctx, username, password, "")
+}
+
+// VerifyTOTP submits the original signed ticket to the issuing cluster.
+func (p Proxmox) VerifyTOTP(ctx context.Context, challenge *TOTPChallengeError, code string) (Identity, error) {
+	if challenge.ticket == "" || challenge.issuer != p.httpClient || challenge.base != p.rest().base {
+		return Identity{}, ErrUnsupportedTFA
+	}
+
+	return p.authenticate(ctx, challenge.Username, "totp:"+code, challenge.ticket)
+}
+
+func (p Proxmox) authenticate(ctx context.Context, username, password, challenge string) (Identity, error) {
+	issuer := p.httpClient
 	rest := p.rest()
 
-	ticket, csrf, err := proxmoxTicketAuth(ctx, rest, username, password)
+	ticket, csrf, err := proxmoxTicketAuth(ctx, rest, username, password, challenge)
+	if pending, ok := errors.AsType[*TOTPChallengeError](err); ok {
+		pending.issuer = issuer
+		pending.base = rest.base
+
+		return Identity{}, pending
+	}
+
 	if err != nil {
 		return Identity{}, err
 	}
@@ -58,8 +80,12 @@ func (p Proxmox) Authenticate(ctx context.Context, username, password string) (I
 // proxmoxRESTClient.do: this call must not carry any prior authentication
 // (it IS the credential check), and a rejected login is a 401 that must map
 // to ErrNotFound (wrong credentials), not the generic wrapped-error path.
-func proxmoxTicketAuth(ctx context.Context, rest proxmoxRESTClient, username, password string) (ticket, csrf string, err error) {
-	form := url.Values{"username": {username}, proxmoxFormPassword: {password}}
+func proxmoxTicketAuth(ctx context.Context, rest proxmoxRESTClient, username, password, challenge string) (ticket, csrf string, err error) {
+	form := url.Values{"username": {username}, proxmoxFormPassword: {password}, "new-format": {"1"}}
+
+	if challenge != "" {
+		form.Set("tfa-challenge", challenge)
+	}
 
 	req, err := http.NewRequestWithContext(ctx, http.MethodPost, rest.base+"/access/ticket", strings.NewReader(form.Encode()))
 	if err != nil {
@@ -95,20 +121,35 @@ func proxmoxTicketAuth(ctx context.Context, rest proxmoxRESTClient, username, pa
 	}
 
 	var envelope struct {
-		Data struct {
-			Ticket              string `json:"ticket"`
-			CSRFPreventionToken string `json:"CSRFPreventionToken"`
-		} `json:"data"`
+		Data ticketResponse `json:"data"`
 	}
 	if err := decodeJSONBody(resp, &envelope); err != nil {
 		return "", "", err
 	}
 
-	if envelope.Data.Ticket == "" {
-		return "", "", ErrNotFound
+	return envelope.Data.validate(username, challenge)
+}
+
+type ticketResponse struct {
+	NeedTFA             json.RawMessage `json:"NeedTFA"`
+	Ticket              string          `json:"ticket"`
+	CSRFPreventionToken string          `json:"CSRFPreventionToken"`
+}
+
+func (data ticketResponse) validate(username, challenge string) (string, string, error) {
+	if data.NeedTFA != nil || strings.HasPrefix(data.Ticket, "PVE:!tfa!") {
+		if challenge != "" || (string(data.NeedTFA) != "1" && string(data.NeedTFA) != "true") || !offersTOTP(data.Ticket) {
+			return "", "", ErrUnsupportedTFA
+		}
+
+		return "", "", &TOTPChallengeError{Username: username, ticket: data.Ticket}
 	}
 
-	return envelope.Data.Ticket, envelope.Data.CSRFPreventionToken, nil
+	if data.Ticket == "" || data.CSRFPreventionToken == "" || (challenge != "" && !strings.HasPrefix(data.Ticket, "PVE:"+username+":")) {
+		return "", "", ErrUnsupportedTFA
+	}
+
+	return data.Ticket, data.CSRFPreventionToken, nil
 }
 
 // proxmoxHasPermission checks one privilege at one path for the ticket's own
@@ -220,7 +261,7 @@ func proxmoxACLPool(ctx context.Context, rest proxmoxRESTClient, username string
 func (p Proxmox) ChangePassword(ctx context.Context, username, oldPassword, newPassword string) error {
 	rest := p.rest()
 
-	ticket, csrf, err := proxmoxTicketAuth(ctx, rest, username, oldPassword)
+	ticket, csrf, err := proxmoxTicketAuth(ctx, rest, username, oldPassword, "")
 	if err != nil {
 		return err
 	}
@@ -243,4 +284,37 @@ func isNodeUnavailable(err error) bool {
 	var rejection *RejectionError
 
 	return errors.As(err, &rejection) && rejection.Status == 595
+}
+
+// TOTPChallengeError carries a pending login. Its error text must never include the ticket.
+type TOTPChallengeError struct {
+	issuer   *http.Client
+	base     string
+	Username string
+	ticket   string
+}
+
+func (*TOTPChallengeError) Error() string { return "totp challenge pending" }
+
+// ErrUnsupportedTFA rejects incomplete or unsupported authentication responses.
+var ErrUnsupportedTFA = errors.New("unsupported proxmox authentication response")
+
+func offersTOTP(ticket string) bool {
+	payload, ok := strings.CutPrefix(ticket, "PVE:!tfa!")
+	if !ok {
+		return false
+	}
+
+	encoded, signature, ok := strings.Cut(payload, ":")
+	if !ok || signature == "" {
+		return false
+	}
+
+	raw, err := url.PathUnescape(encoded)
+
+	var factors struct {
+		TOTP bool `json:"totp"`
+	}
+
+	return err == nil && json.Unmarshal([]byte(raw), &factors) == nil && factors.TOTP
 }

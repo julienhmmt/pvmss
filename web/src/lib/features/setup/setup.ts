@@ -127,6 +127,7 @@ export function createSetupCluster(input: ClusterInput): Promise<AdminCluster> {
 export function clusterInputFromSetup(name: string, displayName: string, input: SetupClusterInput): ClusterInput {
 	const tls: ClusterTlsInput = {};
 	return {
+		requireTotp: false,
 		name: name.trim(),
 		displayName: displayName.trim(),
 		url: input.url.trim(),

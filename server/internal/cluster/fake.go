@@ -22,6 +22,7 @@ const (
 // Writes mutate the dataset under a mutex and are recorded for assertions.
 // Prefer NewFake for isolated state; tests that mutate the shared zero-value Fake must defer ResetFake.
 type Fake struct {
+	TOTPCode    string // Optional second factor for isolated test clusters.
 	ClusterName string
 	state       *fakeState
 }
@@ -116,6 +117,9 @@ func (fake Fake) Authenticate(_ context.Context, username, password string) (Ide
 		return Identity{}, ErrNotFound
 	}
 
+	if fake.totpCodeFor(state, username) != "" {
+		return Identity{}, &TOTPChallengeError{Username: username}
+	}
 	return Identity{Username: username, Pool: identity.pool, IsAdmin: identity.isAdmin}, nil
 }
 
@@ -131,6 +135,9 @@ func (fake Fake) ChangePassword(_ context.Context, username, oldPassword, newPas
 	identity, ok := state.identities[username]
 	if !ok || oldPassword != identity.password {
 		return ErrNotFound
+	}
+	if fake.totpCodeFor(state, username) != "" {
+		return &TOTPChallengeError{Username: username}
 	}
 
 	state.identities[username] = fakeIdentity{password: newPassword, pool: identity.pool, isAdmin: identity.isAdmin}
@@ -187,4 +194,20 @@ func fakeUsage(vm VM) (float64, int64) {
 	share := float64((vm.VMID*37)%spread+1) / 100
 
 	return share, int64(float64(vm.MemoryTotal) * (1 - share/2))
+}
+
+// VerifyTOTP completes a fake login without retaining the password.
+func (fake Fake) VerifyTOTP(_ context.Context, challenge *TOTPChallengeError, code string) (Identity, error) {
+	if fake.unavailable() {
+		return Identity{}, ErrUnreachable
+	}
+	state := fake.stateOrDefault()
+	state.identMu.RLock()
+	defer state.identMu.RUnlock()
+	user, ok := state.identities[challenge.Username]
+	want := fake.totpCodeFor(state, challenge.Username)
+	if !ok || want == "" || code != want {
+		return Identity{}, ErrNotFound
+	}
+	return Identity{Username: challenge.Username, Pool: user.pool, IsAdmin: user.isAdmin}, nil
 }

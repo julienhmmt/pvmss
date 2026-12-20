@@ -180,6 +180,53 @@ et conserve le compte SSO externe. Si PVMSS a créé le compte Proxmox associé
 au pool, il tente aussi de le supprimer. PVMSS refuse de supprimer les pools
 non gérés.
 
+## Double authentification (TOTP)
+
+### Quoi et pourquoi
+
+Le TOTP ajoute un code à usage unique, généré par une application d'authentification, à la connexion par mot de passe. Proxmox enregistre le second facteur et vérifie les codes. PVMSS relaie les demandes et ne stocke ni secret ni code.
+
+### Exiger TOTP
+
+L'option se trouve dans **Clusters**, à la modification d'un cluster. Elle est désactivée par défaut.
+
+- Compte avec TOTP : le code est demandé, que l'option soit activée ou non.
+- Compte sans TOTP, option désactivée : mot de passe seul.
+- Compte sans TOTP, option activée : PVMSS fait configurer le TOTP avant la première session.
+
+L'option vaut pour tout le cluster, administrateurs Proxmox compris, et ne peut pas viser un seul utilisateur. Avant de l'activer, vérifiez l'accès local via [/admin/login](/admin/login). Elle prend effet à la connexion suivante. Les sessions en cours, le SSO et les administrateurs locaux ne changent pas.
+
+### Certificat Proxmox obligatoire
+
+PVMSS refuse **Exiger TOTP**, l'enrôlement et la réinitialisation si le cluster ignore la vérification du certificat TLS : le secret et les mots de passe pourraient être interceptés. Fournissez l'autorité de certification ou l'empreinte dans les réglages du cluster.
+
+### Enrôler un utilisateur
+
+L'utilisateur n'a pas besoin d'accéder à Proxmox. Avec **Exiger TOTP**, PVMSS affiche un QR code après le mot de passe. Sans l'option, l'utilisateur peut l'activer depuis son **Profil**. Après l'enrôlement, il se connecte avec le code suivant de son application.
+
+Qui connaît le mot de passe d'un compte sans TOTP peut y enrôler son propre téléphone : transmettez les mots de passe par un canal sûr.
+
+### Téléphone perdu
+
+Dans **Utilisateurs PVMSS**, ouvrez le pool et choisissez **Réinitialiser le TOTP**. Saisissez les identifiants d'un administrateur Proxmox (`root@pam`, ou un compte avec `User.Modify` sur `/access/groups`). PVMSS supprime tous les seconds facteurs du compte et ne conserve pas ces identifiants. Le mot de passe de l'utilisateur ne change pas.
+
+Autres solutions :
+
+- **Réinitialiser le mot de passe** du pool recrée l'utilisateur Proxmox, ce qui supprime aussi son TOTP.
+- Pour un compte qui n'est pas géré par PVMSS, supprimez l'entrée dans **Datacenter > Permissions > Two Factor** de Proxmox.
+
+### Limites
+
+- Seul le TOTP est pris en charge. Un compte avec WebAuthn ou codes de récupération seuls est refusé.
+- L'utilisateur a deux minutes pour saisir le code de connexion. La demande est gardée en mémoire : après un redémarrage, il faut recommencer.
+- Un compte avec second facteur ne peut pas changer son mot de passe lui-même dans PVMSS. L'administrateur utilise **Réinitialiser le mot de passe** sur le pool, ce qui supprime aussi le TOTP.
+
+### Dépannage
+
+- Code juste refusé : vérifiez l'heure du nœud et du téléphone.
+- Second facteur verrouillé après trop d'échecs : **Réinitialiser le TOTP** le déverrouille. Pour garder le TOTP actuel, lancez `pveum user tfa unlock <utilisateur>@pve` sur un nœud.
+- Le journal d'audit enregistre les enrôlements, les codes vérifiés et refusés, et les réinitialisations.
+
 ## Politique (limites)
 
 `/admin/policy` est par cluster et comporte deux parties :

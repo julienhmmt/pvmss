@@ -683,3 +683,66 @@ func TestProxmox_ListBridges_SkipsOfflineNodes(t *testing.T) {
 		t.Fatalf("bridges = %+v, want vmbr0 on pve1 only", bridges)
 	}
 }
+
+func TestProxmoxTOTP(t *testing.T) {
+	t.Parallel()
+
+	const ticket = "PVE:!tfa!%7B%22totp%22%3Atrue%7D:12345678::signature"
+
+	srv := newProxmoxTestServer(t, func(mux *http.ServeMux) {
+		mux.HandleFunc("POST /api2/json/access/ticket", func(w http.ResponseWriter, r *http.Request) {
+			if r.FormValue("username") != "admin@pve" || r.FormValue("new-format") != "1" {
+				w.WriteHeader(http.StatusBadRequest)
+				return
+			}
+
+			if r.FormValue("password") == "first" {
+				writeJSONFixture(t, w, `{"data":{"NeedTFA":1,"ticket":"`+ticket+`"}}`)
+				return
+			}
+
+			if r.FormValue("tfa-challenge") != ticket || r.FormValue("password") != "totp:012345" {
+				w.WriteHeader(http.StatusUnauthorized)
+				return
+			}
+
+			writeJSONFixture(t, w, `{"data":{"ticket":"PVE:admin@pve:12345678::final","CSRFPreventionToken":"csrf"}}`)
+		})
+		mux.HandleFunc("GET /api2/json/access/permissions", func(w http.ResponseWriter, r *http.Request) {
+			if c, err := r.Cookie("PVEAuthCookie"); err != nil || c.Value != "PVE:admin@pve:12345678::final" {
+				w.WriteHeader(http.StatusUnauthorized)
+				return
+			}
+
+			writeJSONFixture(t, w, `{"data":{"/":{"Permissions.Modify":1}}}`)
+		})
+	})
+	p := Proxmox{BaseURL: srv.URL, httpClient: srv.Client()}
+	_, err := p.Authenticate(t.Context(), "admin@pve", "first")
+
+	challenge, ok := errors.AsType[*TOTPChallengeError](err)
+	if !ok || strings.Contains(err.Error(), ticket) {
+		t.Fatal("expected redacted TOTP challenge")
+	}
+
+	changed := Proxmox{BaseURL: srv.URL, httpClient: &http.Client{}}
+	if _, err := changed.VerifyTOTP(t.Context(), challenge, "012345"); !errors.Is(err, ErrUnsupportedTFA) {
+		t.Fatal("accepted changed issuer")
+	}
+
+	result, err := p.VerifyTOTP(t.Context(), challenge, "012345")
+	if err != nil || !result.IsAdmin {
+		t.Fatalf("verification: %v, %v", result, err)
+	}
+}
+
+func TestUnsupportedTOTP(t *testing.T) {
+	t.Parallel()
+
+	for _, ticket := range []string{"", "PVE:!tfa!%zz:bad", "PVE:!tfa!%7B%22yubico%22%3Atrue%7D:stamp::signature"} {
+		data := ticketResponse{Ticket: ticket, NeedTFA: []byte("1")}
+		if _, _, err := data.validate("alice@pve", ""); !errors.Is(err, ErrUnsupportedTFA) {
+			t.Fatal("accepted unsupported challenge")
+		}
+	}
+}

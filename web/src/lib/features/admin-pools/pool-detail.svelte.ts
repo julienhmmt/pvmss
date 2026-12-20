@@ -1,5 +1,5 @@
 import type { DeletePoolResponse } from './pools.svelte';
-import { del, get, patch, put, ApiRequestError } from '#lib/shared/api/client.js';
+import { del, get, patch, put, ApiRequestError, post } from '#lib/shared/api/client.js';
 import { fetchClusterOptions } from '#lib/shared/clusters.js';
 import { getContext, setContext } from 'svelte';
 import { STALE_REFRESH_MS } from '#lib/shared/visibility-refresh.js';
@@ -12,6 +12,12 @@ import {
 } from '#lib/features/quota-overrides/quota-overrides.js';
 
 /** PoolMemberVM is one member VM row on the pool detail page. */
+export interface ProxmoxAdmin {
+	adminUsername: string;
+	adminPassword: string;
+	adminCode: string;
+}
+
 export interface PoolMemberVM {
 	vmid: number;
 	name: string;
@@ -223,6 +229,15 @@ export class PoolDetailStore {
 		} finally {
 			this.resetting = false;
 		}
+	}
+
+	/** Removes the pool user's second factors, signed in as a Proxmox administrator. */
+	async resetTotp(admin: ProxmoxAdmin): Promise<void> {
+		if (!this.detail) throw new Error('pool detail not loaded');
+		await post<void>(
+			`/api/v1/admin/pools/${encodeURIComponent(this.detail.name)}/reset-totp?cluster=${encodeURIComponent(this.cluster)}`,
+			admin
+		);
 	}
 
 	/** Blocks or unblocks the pool's user in PVMSS; throws so the dialog stays open. */

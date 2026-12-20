@@ -6,6 +6,9 @@ for the audience and [features and workflows](docs/FEATURES.md) for user actions
 ## Identity and access
 
 - **Realm** is the Proxmox authentication backend after `@`. Password sign-in accepts `pve` and `pam`. A typed suffix overrides the picker.
+- **TOTP challenge** is a pending password login. Proxmox verifies the time-based one-time password. PVMSS holds the challenge ticket for up to two minutes and issues a single-use ID per attempt.
+- **TOTP enrollment** adds the factor to a Proxmox account from PVMSS with that person's password. **TOTP reset** removes all their second factors with a Proxmox administrator's credentials.
+- **Require TOTP** blocks password-only sessions on a cluster, including for Proxmox administrators, until they enroll. It needs TLS certificate verification. Local administrators and OIDC use independent paths.
 - **OIDC realm** is the cluster's browser [SSO](docs/oidc.md) realm. Proxmox verifies the identity. First sign-in can provision a managed pool.
 - **Handshake state** is the signed, single-use `pvmss_oidc` cookie binding the callback to a cluster, Proxmox state, return path and expiry.
 - **Provider** records the source of session credentials (`pve`, `local` or `bootstrap`). A realm belongs to Proxmox.
