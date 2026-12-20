@@ -89,6 +89,14 @@ func parseResetTOTP(w http.ResponseWriter, r *http.Request) (resetPoolTOTPReques
 		return request, "", false
 	}
 
+	// No default realm: "root" would silently become root@pve.
+	if !strings.Contains(typed, "@") {
+		SetError(w, errors.New("proxmox administrator name has no realm"))
+		writeAdminError(w, http.StatusBadRequest, "realm_required", "add @pam or @pve to the administrator name")
+
+		return request, "", false
+	}
+
 	admin, err := normalizePVEUsername(typed, "")
 	if err != nil {
 		writeAdminError(w, http.StatusBadRequest, "invalid_request", "invalid proxmox administrator name")

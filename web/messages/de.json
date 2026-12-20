@@ -439,6 +439,7 @@
 	"totp.error.codeRequired": "Dieser Proxmox-Administrator hat TOTP: Geben Sie den Code ein.",
 	"totp.error.notEnabled": "Dieses Konto hat keinen zweiten Faktor.",
 	"totp.error.invalidCredentials": "Name oder Passwort falsch.",
+	"totp.error.realmRequired": "Ergänzen Sie den Administratornamen um @pam oder @pve, zum Beispiel root@pam.",
 	"totp.error.generic": "Die Anfrage ist fehlgeschlagen. Versuchen Sie es erneut oder wenden Sie sich an Ihren Administrator.",
 	"totp.setup.heading": "Zwei-Faktor-Authentifizierung",
 	"totp.setup.body": "Ergänzen Sie die Anmeldung um einen Code aus einer Authentifizierungs-App. Zum Entfernen wenden Sie sich an einen Administrator.",

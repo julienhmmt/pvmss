@@ -18,6 +18,7 @@ const ENROLL_ERRORS: Partial<Record<string, () => string>> = {
 	totp_invalid_code: m['totp.error.invalidCode'],
 	totp_already_enabled: m['totp.error.alreadyEnabled'],
 	totp_requires_tls: m['totp.error.requiresTls'],
+	realm_required: m['totp.error.realmRequired'],
 	totp_code_required: m['totp.error.codeRequired'],
 	totp_not_enabled: m['totp.error.notEnabled'],
 	invalid_credentials: m['totp.error.invalidCredentials'],

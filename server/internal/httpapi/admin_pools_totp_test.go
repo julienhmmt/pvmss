@@ -28,6 +28,7 @@ func TestAdminPools_ResetTOTP(t *testing.T) {
 
 	const admin = `{"adminUsername":"admin@pve","adminPassword":"pvmss-admin"}`
 
+	reset(`{"adminUsername":"admin","adminPassword":"pvmss-admin"}`, http.StatusBadRequest, "realm_required")
 	reset(admin, http.StatusConflict, "totp_not_enabled")
 
 	rec := adminPoolsRequest(t, handler.ServeResetPassword, http.MethodPut, "/api/v1/admin/pools/pvmss-team-r/password?cluster=default", cookie, `{"password":"supplied-secret-1"}`)
