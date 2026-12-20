@@ -1,8 +1,10 @@
 # Observability
 
-For operators. What PVMSS logs, how to read it, how to turn on traces and
-metrics, and three alerts worth having. Conventions for people changing the
-code are in the "Logging and observability" section of `AGENTS.md`.
+Start with JSON logs on stdout at `info`. Use a request ID to
+[follow a failure](#reading-the-logs). For centralized logs, choose a
+[collector](#logs-to-an-opentelemetry-collector) or the
+[SIEM sink](#ship-logs-to-a-siem). [Traces](#traces) and [metrics](#metrics)
+can be enabled independently.
 
 ## Configuration
 
@@ -20,10 +22,8 @@ code are in the "Logging and observability" section of `AGENTS.md`.
 | `OTEL_EXPORTER_OTLP_[TRACES_]CERTIFICATE` | CA file that trusts the collector's TLS certificate. Read for the trace exporter and the browser trace proxy (`TRACES_` wins). Unreadable files disable the browser proxy with a warning. |
 | `OTEL_EXPORTER_OTLP_[TRACES_]CLIENT_CERTIFICATE` / `_CLIENT_KEY` | Client certificate and key (PEM) for mutual TLS to the collector, same precedence as above. |
 
-The first four rows are validated at startup by `server/internal/config/load.go`
-(the server refuses to boot on a bad value). The `OTEL_*` variables are the
-standard OpenTelemetry ones and are read by the SDK itself. With no OTLP
-endpoint there is no exporter, no extra goroutine and no network traffic.
+Invalid log settings or metrics ports prevent startup. OTLP export stays
+off until you configure an endpoint.
 
 ### Changing the level without a restart
 
@@ -49,16 +49,11 @@ handler attached a cause. Every audit-log row is also logged (`message` =
 `audit event`, `event` = `audit`) with `actor`, `action`, `cluster`, `vmid`,
 `targetType`, `targetId`. Request bodies, headers and secrets are never logged.
 
-VM migration (admin) adds two lines. `vm.migrate` is an audited action: one
-`audit event` line at `info` (`actor`, `cluster`, `vmid`, `targetType` = `vm`,
-`targetId` = `<cluster>:<vmid>`), written only after Proxmox accepts the
-dispatch; the audit row's `detail` JSON carries the source and target node
-(`{"summary":"migrate <source> -> <target>","changes":[{"field":"node",...}]}`).
-It is counted in `pvmss_vm_actions_total` under `action="vm.migrate"`, with no
-new label. A migration PVMSS refuses before dispatching (invalid target,
-locked VM, live-migration blocker) logs one `vm migration refused` line at
-`warn` with `component`, `cluster`, `vmid` and `reason` (`invalid_target`,
-`vm_locked` or `migration_blocked`) and writes no audit row.
+For VM migrations, look for an `audit event` with `action=vm.migrate` after
+Proxmox accepts the request. The audit detail records both nodes and
+`pvmss_vm_actions_total` counts the action. A refusal logs `vm migration refused`
+at `warn` with `invalid_target`, `vm_locked` or `migration_blocked` and creates
+no audit row.
 
 The response header `X-Request-Id` carries the request ID, so a user can quote
 it. A valid inbound `X-Request-Id` (1-64 characters of `A-Za-z0-9._-`) is kept.
@@ -198,20 +193,10 @@ rising. On shutdown the sink drains for up to 2 seconds.
 Connections are dialed lazily and redialed after a failure, with backoff from
 1 second up to 30 seconds.
 
-### Volume and level
-
-Expect one line per write request and per audited action, plus one per login,
-logout and cluster state change at `info`. Inventory refreshes and GETs appear
-only at `debug`. Size the receiver for the `info` rate of your user count, and
-keep `LOG_LEVEL=info` in production.
-
 ### Kubernetes
 
-On Kubernetes, a collector that reads the pod's stdout is still the
-recommended path: it keeps the pod free of network dependencies and the
-Helm chart defaults to `LOG_FORMAT: json`. The stdout records have the JSON
-keys `timestamp`, `level`, `message`, plus the attributes. Both snippets
-below parse those keys and send them on.
+Prefer collecting JSON from pod stdout. The following examples parse
+`timestamp`, `level`, `message` and the remaining attributes.
 
 Vector (`sources.pvmss` reads the container logs, `transforms.parse` decodes
 the JSON):
@@ -312,21 +297,8 @@ make down             # stops everything, receiver included
 `dev/victorialogs/gen-cert.sh` on first start. The server certificate has the
 SANs `victorialogs`, `localhost` and `127.0.0.1`.
 
-The service runs `victoriametrics/victoria-logs:v1.53.0` with these flags
-(from the [VictoriaLogs syslog docs](https://docs.victoriametrics.com/victorialogs/data-ingestion/syslog/)):
-
-| Flag                     | Value in the dev stack          |
-| ------------------------ | ------------------------------- |
-| `-syslog.listenAddr.tcp` | `:6514`                         |
-| `-syslog.tls`            | enables TLS on that listener    |
-| `-syslog.tlsCertFile`    | `/tls/server.crt` (the dev PKI) |
-| `-syslog.tlsKeyFile`     | `/tls/server.key`               |
-
-PVMSS sends RFC 5425 octet-counted frames over TLS, and the live test below
-stored them. The container drops all capabilities. The image runs as root,
-because a non-root user cannot lock a fresh named volume (tested).
-
-#### Fields
+See [the dev Compose file](../docker-compose.dev.yml) for listener flags
+and volume settings. The receiver runs as root with all capabilities dropped.
 
 VictoriaLogs maps the header and the structured data into fields:
 
@@ -340,9 +312,7 @@ VictoriaLogs maps the header and the structured data into fields:
 
 #### Example queries
 
-Run in the UI, or with `curl`. The output below is the real result of these
-queries after a login, a VM action and a request to an unknown route, on the
-fake cluster:
+Run these queries in the VictoriaLogs UI or with `curl`.
 
 ```sh
 curl -s http://127.0.0.1:9428/select/logsql/query --data-urlencode \
@@ -354,18 +324,6 @@ curl -s http://127.0.0.1:9428/select/logsql/query --data-urlencode \
 curl -s http://127.0.0.1:9428/select/logsql/query --data-urlencode \
   'query=* | stats by (msg_id) count() n | sort by (n desc) | limit 5'
 ```
-
-```text
-{"_time":"2026-10-30T23:17:18.519386Z","msg_id":"auth","_msg":"login succeeded","pvmss@32473.user":"admin@pve","pvmss@32473.result":"success"}
-{"_time":"2026-10-30T23:17:18.54797Z","msg_id":"audit","_msg":"audit event","pvmss@32473.actor":"admin@pve","pvmss@32473.action":"shutdown","pvmss@32473.vmid":"100"}
-{"_time":"2026-10-30T23:18:34.823777Z","level":"warning","_msg":"http request","pvmss@32473.method":"GET","pvmss@32473.route":"/api/","pvmss@32473.status":"404"}
-{"n":"35","msg_id":"-"}
-{"n":"1","msg_id":"auth"}
-{"n":"1","msg_id":"audit"}
-```
-
-A query that uses `event:audit` returns nothing, because `event` is not a
-top-level field. Use `msg_id:audit`.
 
 ### Receiver example (rsyslog)
 
@@ -387,19 +345,11 @@ action(type="omfile" file="/var/log/siem/pvmss.log" template="raw")
 
 ## Logs to an OpenTelemetry collector
 
-PVMSS does not export logs over OTLP, and it does not need to. A collector can
-ship the records PVMSS already writes. Routes, in order of preference:
+PVMSS exports traces and metrics over OTLP. For logs, choose one receiver.
 
-1. **Stdout scrape (recommended).** The collector's `filelog` receiver reads
-   the container log files and parses the JSON lines. No PVMSS change.
-2. **Syslog receiver.** Point the existing SIEM sink at the collector's
-   `syslog` receiver. No PVMSS change. Use it when the collector cannot read
-   the node's container logs.
-3. **In-app OTLP log export.** Not built. It would add a dependency and a
-   second log path. Routes 1 and 2 cover the need.
-
-Route 1 needs the chart defaults, `LOG_FORMAT: json` and `LOG_OUTPUT: stdout`.
-Route 2 always sends RFC 5424 whatever `LOG_FORMAT` is set to.
+1. Prefer `filelog` with the chart defaults (`LOG_FORMAT=json`, `LOG_OUTPUT=stdout`).
+2. If the collector cannot read container logs, use the SIEM sink with the
+   `syslog` receiver. It always receives RFC 5424 regardless of `LOG_FORMAT`.
 
 ### Route 1: filelog on stdout
 
@@ -481,14 +431,8 @@ collector-side transform that this section does not provide.
   `Info`, `Warn` and `Error` calls get none.
 - **File output bypasses stdout.** With `LOG_OUTPUT` set to a file path,
   nothing reaches stdout, so route 1 must read that file instead.
-- **Redaction applies to both routes.** Secret-looking values are masked before
-  they reach stdout or the syslog copy, so the collector never sees them.
-- **Line size.** PVMSS caps each syslog frame at 8192 bytes (`syslogMaxLine`),
-  the same default as the receiver's `max_octets`. Longer records are cut and
-  marked `truncated="true"`.
-- **No collector config exists in this repo.** The only collector snippet is the
-  trace example below. The dev VictoriaLogs service is a syslog receiver, not an
-  OpenTelemetry collector.
+- **Syslog limits.** Match `max_octets` to the [sink limit](#what-is-sent)
+  of 8192 bytes. The sink applies the same redaction as stdout.
 
 ## Traces
 
@@ -524,8 +468,7 @@ With a trace endpoint configured, `GET /api/v1/public/version` reports
 The route is unauthenticated (a page view must export before login), CSRF
 checked when a session exists, per-IP rate limited at 60/min, and its body is
 capped at 64 KiB and never logged. With no endpoint configured the route is
-not registered and answers 404, so the browser stays silent. The decision and
-its alternatives are in `docs/adr/0002-browser-telemetry.md`.
+not registered and answers 404, so the browser stays silent.
 
 A minimal OpenTelemetry Collector that receives it and forwards to a backend:
 

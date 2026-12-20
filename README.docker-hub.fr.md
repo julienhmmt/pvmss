@@ -29,7 +29,7 @@ L'inventaire complet, route par route, est dans [docs/FEATURES.md](https://githu
 - **Politiques et quotas** : limites de gabarit par cluster (sockets, cœurs, mémoire, disque par VM, NIC, snapshots, VLAN d'isolation), quotas de VM par pool avec dérogations par pool, plafonds de capacité par nœud. Approuver une demande de quota écrit une dérogation pour le pool de l'utilisateur.
 - **Système et exploitation** : tableau de bord admin avec liste de démarrage et alertes à traiter, vue de toutes les machines, pages de détail de nœud, informations d'exécution, changement du niveau de log à chaud, journal d'audit exportable en CSV avec rétention et aperçu de purge, export de sauvegarde SQLite et import en deux phases, `/metrics` Prometheus, traces OpenTelemetry, sortie syslog SIEM et CMS de documentation bilingue intégré.
 
-> **Note sur cloud-init** : l'écriture cloud-init (formulaires natifs, import d'images cloud, templates de snippets) a été supprimée de PVMSS le 2026-10-31 ; seul subsiste un point d'accès de lecture seule. Les VM clonées héritent des accès intégrés à leur template Proxmox, et les installations ISO utilisent le compte créé pendant l'installation. Voir [docs/cloud-init.md](https://github.com/julienhmmt/pvmss/blob/main/docs/cloud-init.md).
+> Les clones héritent des accès du template Proxmox. Pour une installation ISO, créez un compte pendant l’installation. Voir [cloud-init et accès aux VM](https://github.com/julienhmmt/pvmss/blob/main/docs/upgrade.md#cloud-init-and-vm-access).
 
 ## Démarrage
 

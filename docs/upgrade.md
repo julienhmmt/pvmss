@@ -1,4 +1,6 @@
-# Installing PVMSS 1.0.0 alongside an earlier installation
+# Upgrading PVMSS
+
+## Between 1.x releases
 
 Between 1.x releases PVMSS upgrades its own database in place at startup. Back
 up the SQLite file before updating the image.
@@ -12,12 +14,17 @@ No Proxmox ACL changes are needed. See [local roles](configuration.md#local-admi
 administrators as full admins. Before rolling back, disable restricted accounts
 and revoke their sessions, or restore a backup from before their creation.
 
-1. Stop the old instance. Back up the SQLite file first, including any
+## From 0.3.0 or a pre-1.0 development build
+
+Install 1.x alongside the old installation with a fresh database. Existing
+VMs stay in Proxmox. PVMSS cannot import the old database.
+
+1. Stop the old instance. Back up the SQLite file, including any
    remaining WAL and SHM files. Save the previous image reference, settings
    and secrets separately for rollback.
 2. Choose a new volume or an unused `PVMSS_DB_PATH`. Leave
    `PVMSS_DB_RESET_ON_INCOMPATIBLE=false`. PVMSS creates the full schema
-   in one transaction. It refuses older databases. Development Compose
+   in one transaction. It refuses incompatible databases. Development Compose
    enables automatic quarantine and can move an incompatible file aside.
 3. Configure [the environment](configuration.md) and start one replica.
    Set `PVMSS_CLUSTER_SOURCE=proxmox` for a real cluster. Seed the first
@@ -28,5 +35,18 @@ and revoke their sessions, or restore a backup from before their creation.
 5. Check cluster connectivity and VM visibility as an administrator and a
    pool user. Restart with the same volume and verify the settings persist.
 
-To roll back, stop 1.0 and start the previous image with its own database
+To roll back, stop 1.x and start the previous image with its own database
 and settings. Restoring SQLite does not undo changes made in Proxmox.
+
+## Cloud-init and VM access
+
+PVMSS removed cloud-init authoring, cloud-image imports and console password
+resets in 2026. Clones inherit template credentials. For ISO installs, create
+an account during installation. PVMSS adds no password or SSH key.
+
+The Overview tab can still display the SSH username from the VM's live
+configuration via the read-only `GET /api/v1/vms/{cluster}/{vmid}/cloudinit`.
+
+Check each node for legacy `pvmss-*.yml` snippets. PVMSS no longer tracks
+these files or warns about them when deleting a VM. **Before removing a file
+manually, verify that no VM or template still references it.**

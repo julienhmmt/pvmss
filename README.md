@@ -145,7 +145,7 @@ Then, from the Admin area: approve nodes, storages, ISOs, templates and bridges,
 
 ## VM templates carry the sign-in
 
-PVMSS adds no SSH key and no password to the VMs it creates (cloud-init authoring was removed, see [docs/cloud-init.md](docs/cloud-init.md)). A clone keeps exactly what its Proxmox template carries, so build every template you approve with the sign-in users need:
+PVMSS adds no SSH key and no password to the VMs it creates (cloud-init authoring was removed, see [cloud-init](docs/upgrade.md#cloud-init-and-vm-access)). A clone keeps exactly what its Proxmox template carries, so build every template you approve with the sign-in users need:
 
 1. In the template's **Cloud-Init** tab in Proxmox, set the user and an SSH public key or a password (or bake an account into the image).
 2. Install and enable `qemu-guest-agent`, so VMs report their address.

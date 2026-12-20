@@ -1,248 +1,60 @@
-# AGENTS.md
+# PVMSS agent guide
 
-The single guide for every AI agent in this repo (Claude Code, Devin, Cursor,
-Codex, ...). `CLAUDE.md` only imports this file. Read it fully before doing
-anything.
+PVMSS lets users manage Proxmox VMs. The Go API (`server/`, SQLite) and
+SvelteKit SPA (`web/`, Svelte 5 runes, Bun) build separately.
 
-## What This Project Is
+## Before editing
 
-**PVMSS** (Proxmox VM Self-Service) = lightweight web portal. Users manage
-Proxmox VMs without direct Proxmox UI access. Stack: Go REST API (`server/`) +
-SvelteKit SPA (`web/`, Svelte 5 runes, `adapter-static`). Deploy via
-Docker/Kubernetes/Helm.
+- Use [tools/pq](tools/pq) before grep or globs. Start with `tools/pq def Foo`,
+  then `tools/pq callers Foo`. Use `tree`, `api` and `file` to narrow the scope.
+  Search text last with `tools/pq grep 'pattern' path`. Avoid repo-wide searches.
+- Read recent relevant notes in `.agents/memory/`. Use the matching local skill,
+  especially `diagnosing-bugs` for bugs and `svelte-code-writer` for Svelte files.
+- Use the [glossary](CONTEXT.md). Flag conflicts and record agreed decisions there.
+  See [engineering rules](CONTRIBUTING.md#engineering-rules) and [known limitations](ROADMAP.md).
 
-The legacy v0.3 stack (`backend/` + `frontend/`) is gone. Any reference to
-those paths is stale.
+## Change rules
 
-## Repository Layout
+- Write code and docs in English. Use `-` instead of em dashes.
+- For user-facing changes, check [product goals](PRODUCT.md) and [design](DESIGN.md).
+  Reuse [shared UI](web/src/lib/shared/ui). Admin handlers in `server/internal/httpapi/`
+  must return all data their pages need.
+- Update [features and workflows](docs/FEATURES.md),
+  [in-app docs](server/internal/docs/seed) (EN/FR) and [UI messages](web/messages)
+  (EN/FR/DE/IT) as applicable. Leave generated Paraglide files alone.
+- For deployment changes, check [configuration](docs/configuration.md),
+  [TLS](docs/tls.md) and [upgrades](docs/upgrade.md).
 
-| Path              | Role                                                                                                                      |
-| ----------------- | ------------------------------------------------------------------------------------------------------------------------- |
-| `server/`         | Go REST API - module `pvmss/server`, own `go.mod`                                                                         |
-| `web/`            | SvelteKit SPA - app `pvmss-web`, own `package.json` (bun)                                                                 |
-| `helm/`           | Helm chart                                                                                                                |
-| `docs/`           | `FEATURES.md`, `configuration.md`, `observability.md`, `tls.md`, `cloud-init.md`, `constitution.md`, `design/`, `agents/` |
-| `sonar-projects/` | Per-project SonarScanner `.properties` files                                                                              |
-| `tools/`          | Helper scripts (`pq`, sonar, superlint)                                                                                   |
-| `.devin/`         | Project rules + skills (gitignored - not in a fresh clone)                                                                |
-| `.agents/`        | Agent-local files - `skills/`, `memory/` (gitignored)                                                                     |
-| `.scratch/`       | Issues and specs as markdown (see `docs/agents/issue-tracker.md`)                                                         |
+## Server logging
 
-`server/` and `web/` are separate build units; the root `Makefile` exposes them
-via `server-*` / `web-*` targets.
+- Use existing logging and metrics libraries. Follow [log levels](docs/observability.md#what-each-level-shows).
+  Use `logctx.From(ctx)` or `FromOr` with context methods, static lowercase
+  messages without trailing periods, and camelCase attributes.
+- Log once. For 4xx/5xx, call `SetError` or `SetErrorMsg` and let the access log
+  report it. Warn on errors handled with a 2xx. Audit rows log automatically.
+- Never log secrets, bodies, headers, raw URLs or query strings. Syslog adds no fields.
+- Limit metric labels to `route`, `method`, `status_class`, `cluster`, `action`,
+  `result`, `status` and otelhttp conventions. Never label by VM, user or node.
 
-Product context - read the relevant one before building a user-facing feature:
+## Verification
 
-| File               | Answers                                                      |
-| ------------------ | ------------------------------------------------------------ |
-| `PRODUCT.md`       | Who the users are, why the product exists, design principles |
-| `docs/FEATURES.md` | Route-by-route inventory of shipped features                 |
-| `WORKFLOWS.md`     | What a user does, end to end, per workflow                   |
-| `DESIGN.md`        | Design tokens - colors, typography, spacing                  |
-| `ROADMAP.md`       | History and what's next                                      |
-| `TECH_DEBT.md`     | What's lingering or half-finished                            |
-| `CONTEXT.md`       | Domain glossary (projection, live status, UPID, lock...)     |
-| `CONTRIBUTING.md`  | How to contribute; docs to update with a user-facing change  |
+Run relevant checks from the root. See [Contributing](CONTRIBUTING.md) for
+local setup and end-to-end tests, and the [Makefile](Makefile) for other targets.
 
-`WORKFLOWS.md` opens with a seven-field template (audience, entry, route, API,
-steps, states, safety nets). A new user-facing workflow gets a complete entry
-there. Domain decisions go in `CONTEXT.md` + `docs/adr/` (created lazily, see
-`docs/agents/domain.md`).
+- Go: `make server-test` (fake cluster) and `make server-lint`.
+- Web: `make web-test`, `make web-check` and `make web-lint`.
+  Run `make web-check` and `cd web && bun run build` sequentially. Both regenerate
+  shared files and concurrent runs can produce a blank SPA.
 
-## Commands
+## Local planning and notes
 
-```bash
-# server/ (Go)
-make server-test      # go test -race -timeout=5m ./...
-make server-lint      # golangci-lint (config server/.golangci.yml)
-make server-fmt       # golangci-lint fmt
-make server-vet       # go vet
-
-# web/ (SvelteKit + TypeScript)
-make web-install      # bun install --frozen-lockfile
-make web-test         # vitest run
-make web-check        # svelte-check
-make web-lint         # eslint (web-lint-fix to fix)
-
-make lint             # server-lint + web-lint
-
-# Local e2e only (GitHub Actions skips Playwright)
-make web-e2e          # full fake-cluster suite in Docker (mock)
-make web-e2e-pve      # read-only smoke against PROXMOX_* in .env (host Chromium)
-make web-e2e-host     # full suite with host Chromium (fallback)
-make web-e2e-install  # once, for the host-Chromium suites
-
-# Images / deploy
-make docker-build     # multi-arch build + push, tag via PVMSS_TAG
-make buildkit-start / buildkit-stop / buildkit-status
-make helm-package / helm-upgrade
-
-# Dev stack (docker-compose.dev.yml: pvmss-dev Go server + proxies)
-make up / down / restart / logs / up-siem
-make server-reset    # wipe the dev database and restart pvmss-dev
-
-# SonarQube (shared server in ~/git/gh/sonarqube; projects pvmss-server, pvmss-web)
-make sonar              # full pipeline
-make sonar-up / sonar-down
-make sonar-scan         # also sonar-scan-server, sonar-scan-web
-make sonar-query CMD="summary"   # also: projects, issues, metrics, gate, file
-```
-
-## MANDATORY: Locate Before You Read
-
-**An unanchored `rg NAME` across the tree is a workflow violation.** It costs
-~230x more tokens than a targeted lookup. Use `tools/pq` (ripgrep with
-declaration-aware patterns, no index, never stale) before any grep/glob.
-
-| Question                       | Command                     |
-| ------------------------------ | --------------------------- |
-| Where is `Foo` defined?        | `pq def Foo`                |
-| What does this package expose? | `pq api server/internal/vm` |
-| Who uses `Foo`?                | `pq callers Foo`            |
-| What is in this file?          | `pq file path/to/x.go`      |
-| How is this area organised?    | `pq tree server/internal`   |
-| Free-text, last resort         | `pq grep 'pattern' [path]`  |
-
-Procedure: `pq def` first; `pq callers` before any grep, then `pq grep NAME
-<path>`; orient top-down (`tree` -> `api` -> `file` -> read one function).
-Reading a whole package is a last resort. Do not reintroduce a code index
-(graph, embeddings) without measuring it against `pq` first.
-
-## Architecture
-
-### Server (`server/`)
-
-Go REST API over the Proxmox API + SQLite. Module `pvmss/server`, Go 1.27.
-Stdlib `net/http` + `log/slog`; deps in `server/go.mod`. Do not add another
-logging or metrics library.
-
-The HTTP server entry point is `server/cmd/pvmss/`.
-
-Packages under `server/internal/`:
-
-| Package        | Role                                                            |
-| -------------- | --------------------------------------------------------------- |
-| `httpapi/`     | HTTP handlers + routing for `/api/v1/*`, SPA serving, VNC WS    |
-| `vm/`          | VM domain logic - resolve, query, actions, cross-cluster        |
-| `cluster/`     | Cluster clients (`proxmox` and `fake` sources), multi-cluster   |
-| `store/`       | SQLite persistence                                              |
-| `inventory/`   | Background inventory refresh + cache                            |
-| `catalog/`     | Approved nodes/ISOs/storages/bridges, templates, profiles, tags |
-| `policy/`      | Limits, quotas, authorization policy                            |
-| `pools/`       | Proxmox pool handling                                           |
-| `adoption/`    | `/admin/recovery` assistant: scan + adopt leftover pools/tags   |
-| `auth/`        | Sessions, password hashing, admin auth                          |
-| `docs/`        | `docs/seed/` - embedded in-app doc pages seeded at startup      |
-| `config/`      | Env-based configuration, validation, slog logger, redaction     |
-| `telemetry/`   | OTel tracing and metrics, Prometheus `/metrics`                 |
-| `logctx/`      | Request-scoped log attributes (requestId, user, span IDs)       |
-| `testfixture/` | Shared hermetic demo catalog fixtures                           |
-
-Cloud-init authoring was removed 2026-10-31. Kept on purpose: read-only
-`GET …/cloudinit` (the VM page reads the SSH user from live config). The
-`vm_cloudinit_*` tables and the VM-delete warning about leftover files were
-dropped 2026-11-04 (existing databases keep the inert tables).
-
-### Web (`web/`)
-
-SvelteKit SPA: Svelte 5 runes, TypeScript, Tailwind CSS v4, `adapter-static`,
-built with bun and served by the Go binary (catch-all to `index.html`).
-
-- `src/routes/` - pages: `vms/`, `nodes/`, `activity/`, `search/`, `docs/`, `about/`, `admin/`, `profile/`, `login/`, `setup/`
-- `src/lib/features/` - feature modules (stores + components per domain)
-- `src/lib/shared/` - API client and utilities; `shared/ui/` - in-house UI components (no shadcn/bits-ui)
-- `messages/` (`en.json`, `fr.json`) + `project.inlang/` - i18n via Paraglide; `src/lib/paraglide/` is generated
-- `src/test/` - vitest setup; `e2e/`, `e2e-proxies/`, `e2e-pve/` - Playwright specs
-
-### Deployment
-
-- Port 50000 (`PVMSS_PORT`)
-- Image `gcr.io/distroless/static-debian13:nonroot` (uid 65532), entrypoint
-  `/app/pvmss`, web dir from `PVMSS_WEB_DIR` (default `/app/web/build`)
-- Multi-stage build: `golang:1.27.5-alpine` + `oven/bun:1.4.3-alpine`
-- Helm chart: `helm/`
-
-## Configuration
-
-Env vars only, validated by `server/internal/config/load.go` (fails fast). Full
-reference, admin sign-in paths and retired variables: `docs/configuration.md`.
-Gotchas: `LOG_LEVEL` is lowercase only; `PVMSS_CLUSTER_SOURCE` (`fake` |
-`proxmox`) has no default on purpose (`fake` ships demo credentials); the three
-`PROXMOX_*` vars are all-or-nothing and only seed the first cluster (none set =
-`/setup` flow).
-
-## Logging and observability
-
-Binding for all server code. Operator detail lives in `docs/observability.md`.
-
-| Level   | Meaning                                                       | Examples                                                 |
-| ------- | ------------------------------------------------------------- | -------------------------------------------------------- |
-| `Error` | Broken, needs a human                                         | a 5xx, a DB failure, a cluster becoming unreachable      |
-| `Warn`  | Degraded, or an expected refusal worth noticing               | failed login, 403, CSRF reject, 429, deprecated env var  |
-| `Info`  | App lifecycle, user actions (audit mirror), state transitions | startup banner, login, VM action, cluster recovered      |
-| `Debug` | Diagnostics                                                   | each Proxmox call, each successful refresh, GET requests |
-
-- **Log once, where the error is handled.** A handler that returns a 4xx/5xx
-  calls `httpapi.SetError(w, err)` / `SetErrorMsg(w, msg, err)` and does not
-  log; the access log carries `error`
-  (`TestHandlersDoNotLogErrorThenFailTheRequest` enforces it). A handler that
-  swallows an error and still answers 2xx logs it at `Warn`.
-- **In request code use `logctx.From(ctx)`** (or `logctx.FromOr`) with the
-  `*Context` log methods.
-- **Never log** request bodies, headers, raw URLs or query strings. Secret keys
-  are masked centrally as a safety net only.
-- **Messages**: lowercase, no trailing period, object + verb, static; variable
-  data goes in attrs.
-- **Fields (camelCase):** `component`, `event`, `cluster`, `node`, `vmid`,
-  `user`, `clientIp`, `requestId`, `traceId`, `spanId`, `method`, `route`,
-  `status`, `bytes`, `durationMs`, `error`, `action`, `result` (domain extras
-  allowed).
-- **Audit rows are logged automatically** by `store.insertAuditRow`; don't add
-  a second line.
-- **Metric labels**: only `route`, `method`, `status_class`, `cluster`,
-  `action`, `result`, `status` (+ otelhttp semconv). Never `vmid`, `user`,
-  `node`.
-- Enforced by `sloglint` in `server/.golangci.yml`.
-
-The syslog sink (`server/internal/config/syslog*.go`) reuses the records above,
-so it must not add fields: a new attribute reaches stdout and the SIEM together.
-
-## Testing Notes
-
-- `make server-test` needs no Proxmox: tests use the `fake` cluster source.
-- `cd web && bun run test:coverage` for web coverage.
-- Run `make web-check` and `bun run build` **sequentially**: both regenerate
-  SvelteKit/Paraglide artifacts, and concurrent runs can produce a blank SPA.
-
-## Workflow
-
-- **Planning/TDD/review**: use the skills flow `/grill-with-docs` ->
-  `/to-spec` -> `/to-tickets` -> `/implement` (which drives `/tdd` and
-  `/code-review` per ticket). Do not also run generic planner / tdd-guide /
-  code-reviewer agents on top. Use `/diagnosing-bugs` for bug reports.
-- **Skills** live in `.devin/skills/` (golang-\*, svelte-code-writer,
-  tailwind-design-system, typescript-advanced-types, todo-planning, ...).
-  Invoke the matching one at the start of matching work, e.g.
-  `svelte-code-writer` for any `.svelte` file.
-- **Rules**: `.devin/rules/coding-style.md` (Go/TS) and
-  `.devin/rules/ui-quality.md` (admin pages, forms).
-
-## Project Conventions
-
-- Admin features are SvelteKit routes under `web/src/routes/admin/`, backed by
-  the `admin_*.go` handlers in `server/internal/httpapi/`, which must return
-  the complete payload the admin UI needs.
-- English for code and docs. UI translations: EN, FR, DE, IT (in-app docs: EN + FR).
-- **No em-dash (U+2014)** in authored source or docs; use `-`. Generated
-  trees (node_modules, paraglide, build, .svelte-kit) are exempt.
-
-## Agent Memory
-
-- `.agents/memory/` (gitignored): one append-only file per work session,
-  `YYYY-MM-DD-<slug>.md` (suffix `-2`, `-3` for same day), with sections
-  **What**, **Where**, **Why**, **Key insight**, **Verification performed**,
-  **Verdict**. Read recent entries before working in an area.
-- Obsidian vault (outside the repo):
-  `~/Library/Mobile Documents/iCloud~md~obsidian/Documents/JhoBoxes/Projets/PVMSS`
-  (start at `PVMSS Home.md`). Mirrors architecture, API, data model and
-  workflows; cheaper than re-deriving an unfamiliar area.
+- For planned features use `/grill-with-docs` → `/to-spec` → `/to-tickets` →
+  `/implement`. Implementation includes TDD and review. Avoid duplicate agents.
+- Never commit `.scratch/`. Use `.scratch/<feature>/spec.md` and one
+  `issues/NN-<slug>.md` per ticket starting at `01`. Put `Status:` near the top
+  and append discussion under `## Comments`.
+- For `/wayfinder`, track `Type:` and `Blocked by:`. Mark the first unblocked
+  open ticket `claimed`, add `## Answer`, mark it `resolved` and link it in `map.md`.
+- Append session notes to `.agents/memory/YYYY-MM-DD-<slug>.md` (suffix duplicates
+  with `-2`, `-3`, etc.). Include What, Where, Why, Key insight, Verification
+  performed and Verdict.

@@ -29,7 +29,7 @@ The complete, route-by-route inventory lives in [docs/FEATURES.md](https://githu
 - **Policies & quotas**: Configure per-cluster gabarit limits (sockets, cores, memory, disk per VM, NICs, snapshots, isolation VLAN), per-pool VM quotas with per-pool overrides, and per-node capacity caps. Approving a user's quota request writes an override for that user's pool.
 - **System & operations**: Admin dashboard with first-run checklist and needs-attention alerts, all-machines view, node detail pages, runtime app info, runtime log-level switch, audit log with CSV export, retention and prune preview, SQLite backup export and two-phase import, Prometheus `/metrics`, OpenTelemetry tracing, SIEM syslog output, and in-app bilingual documentation CMS.
 
-> **Note on cloud-init**: Cloud-init authoring (native forms, cloud-image imports, cloud-init snippet templates) was removed from PVMSS on 2026-10-31; only a read-only cloud-init inspection endpoint remains. Cloned VMs inherit the sign-in baked into their Proxmox VM template, and ISO installs use the account created during installation. See [docs/cloud-init.md](https://github.com/julienhmmt/pvmss/blob/main/docs/cloud-init.md).
+> Clones inherit Proxmox template credentials. For ISO installs, create an account during installation. See [cloud-init and VM access](https://github.com/julienhmmt/pvmss/blob/main/docs/upgrade.md#cloud-init-and-vm-access).
 
 ## Getting started
 

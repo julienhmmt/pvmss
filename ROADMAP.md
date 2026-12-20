@@ -1,87 +1,52 @@
-# Roadmap
+# Roadmap and known limitations
 
-PVMSS 1.0.0 is the current release (2026-12-13). The previous one is `0.3.0`.
+PVMSS 1.x supports one replica. See the [changelog](CHANGELOG.md) for release
+history and the [upgrade guide](docs/upgrade.md) for database compatibility.
 
-## History
+## Open work
 
-### v0.1 - v0.3.0 (2025-10-13 to 2025-12-07): the original stack
+- **Template clones.** Closing the browser can interrupt hardware changes,
+  disk resizing, extra disk creation or startup after the clone succeeds.
+  `server/internal/vm/create_template.go` waits for these steps before returning
+  HTTP 202. Move them to a resumable server task that can safely retry each step.
+- **SSO behind a load balancer.** Test whether the callback must reach the
+  Proxmox node that issued the OIDC state. Document any routing requirements
+  in the [SSO guide](docs/oidc.md).
 
-First commit `3296f56d` ("pvmss 0.1"), 2025-10-13. Seven tags across the
-original `backend/` + `frontend/` codebase:
+## Before running multiple replicas
 
-| Tag     | Date       | Shape                                                                                                                                                                                                   |
-| ------- | ---------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `0.1`   | 2025-10-13 | initial release                                                                                                                                                                                         |
-| `0.1.1` | 2025-10-17 | first post-install fixes                                                                                                                                                                                |
-| `0.1.2` | 2025-10-19 | VM detail page redesign                                                                                                                                                                                 |
-| `0.1.3` | 2025-10-23 | node name shown next to VMBR name, plus fixes                                                                                                                                                           |
-| `0.2`   | 2025-11-11 | 139 commits: VM resource editing, TPM/UEFI support, auto-start on create, cluster detection, app-info page, consolidation of the Proxmox API client (`resty_*.go` files merged into their domain files) |
-| `0.2.1` | 2025-11-22 | 32 commits, mostly dependency updates                                                                                                                                                                   |
-| `0.3.0` | 2025-12-07 | 78 commits since `0.2.1`                                                                                                                                                                                |
+- Coordinate first-login pool creation and ACL grants across processes.
+  The mutex in `server/internal/pools/sso.go` protects only one process.
+- Share VM name reservations through SQLite. Today the in-memory map in
+  `server/internal/policy/reserve.go` can hold a name for up to 15 minutes
+  after an external rename or deletion. Inventory refresh could release it sooner.
 
-### Continued v0.3 development (2025-12-07 to 2026-07-21): 361 commits
+## Accepted limitations
 
-The original stack kept growing for over seven months after the `0.3.0` tag,
-before the rewrite branched off. Breakdown by commit type in that window:
-68 `feat`, 67 `chore`, 54 `refactor`, 23 `docs`, 11 `fix`, 5 `test`. Notable
-work in this period: server-side pagination/sorting/facets on the search
-page, admin bulk VM actions and owner VM clone, a multi-cluster read-only
-foundation, documentation UX (TOC, search, reading time), network card
-management UI, and the removal of the legacy Telmate Proxmox client in favor
-of a resty-based one.
+These are deliberate rulings, documented so they are not reopened accidentally.
 
-### The v0.4 rewrite (2026-08-01 to 2026-08-12): 108 commits, 12 days
-
-The `v0.4` branch forked from main on 2026-07-21 (commit `5216ebb0`). The
-rewrite itself - the Go REST API (`server/`) and the SvelteKit SPA (`web/`)
-replacing `backend/` + `frontend/` - was built in 108 commits over twelve
-days, 2026-08-01 to 2026-08-12. In parallel, only 2 more commits landed on
-the old stack before the cutover.
-
-### T16 cutover (2026-08-12): the legacy tree deleted
-
-Commit `a7a26f7a` ("cutover v0.4 -> main (T16) - delete legacy
-backend/frontend"), 2026-08-12, removed `backend/` and `frontend/` on the
-`v0.4` branch. From this point on, `server/` + `web/` is the only codebase;
-`main` has since been updated and now carries this tree end to end.
-
-### Post-cutover hardening (2026-08-12 to 2026-09-27): 472 commits
-
-Since the cutover: the em-dash ban enforced across the whole tree, the
-SonarQube quality gate cleared for both `server` and `web` projects, the
-`graphify` / code-review-graph tooling removed in favor of `tools/pq` (a
-stateless ripgrep-based locator, no index to go stale), personal API tokens
-removed (schema V37, 2026-10-01), OIDC stubs deleted (2026-10-04), and a run of
-cloud-init work ending with the removal of SSH publishing (2026-09-28): admins
-paste a per-template command on each node, and PVMSS never writes on the nodes. Then the
-"calm workspace" UI pass: admin dashboard with node alerts, node capacity
-page, node and pool detail pages, page widths normalized, and lint/CodeQL
-findings cleaned up.
-
-## Current state
-
-The Go API, SvelteKit portal and Helm chart target 1.0.0. The v0.4
-development series had no release tag. Version 1.0 starts with a fresh
-SQLite schema and supports one replica. See [the changelog](CHANGELOG.md)
-and [installation guide](docs/upgrade.md).
-
-## Now / next
-
-- Keep multi-replica support out of 1.0. See [technical debt](TECH_DEBT.md).
-
-## How this file gets updated
-
-Re-derive the history section from git, not from prose memory:
-
-```bash
-git tag --sort=creatordate
-git log <tagA>..<tagB> --oneline | wc -l
-git log --format='%ad' --date=short <tagA>..<tagB> | tail -1   # earliest date in range
-```
-
-Update after a tagged release or another cutover-scale event, not on every
-commit.
-
-## Related
-
-`TECH_DEBT.md` · `AGENTS.md` · `docs/FEATURES.md`
+- **`Identity.IsAdmin` is a login-time snapshot.** It is read from Proxmox once
+  at login and stored in the session. A user whose admin rights are revoked
+  keeps them until the session ends - at most `auth.MaxSessionAge` (24h; the
+  idle TTL is 8h). Re-checking live would need broader service-token rights on
+  a timer, and 8h is short enough.
+- **The SSH connection card shows agent-reported info only - no probe.** It
+  does not test sshd liveness. A TCP probe would trust guest-reported addresses
+  (SSRF risk); a guest-agent probe is intrusive. The card presents the reported
+  address and user without claiming liveness.
+- **OIDC logout is local only.** The IdP session stays open, as documented in
+  `docs/oidc.md`. Proxmox owns the SSO session semantics.
+- **Pool password reset recreates the Proxmox user.** PVE refuses
+  `PUT /access/password` to API tokens, so `SetUserPassword` deletes and
+  recreates the pool user and re-grants the ACL (`cluster/proxmox_pools.go`,
+  `pools/reset.go`). The managed pool user carries no settings worth preserving.
+- **Template clones keep secondary volumes where the template has them.** A
+  template disk such as `efidisk0` on unapproved storage stays there; PVMSS only
+  places the boot disk on approved storage. Operators are expected to keep
+  templates on approved storage (`vm/create_template.go`).
+- **Template disk fallback is count-only when discovery is down.** The catalog
+  stores how many disks a template has, not their per-bus distribution or total
+  bytes. Clone-time validation uses the live layout when discovery works. If
+  discovery is down, bus-slot validation deliberately becomes over-strict,
+  while server size checks and wizard GB hints omit secondary-disk bytes. Add
+  persistent layout columns if that fallback becomes too coarse.

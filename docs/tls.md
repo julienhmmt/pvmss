@@ -1,23 +1,11 @@
 # TLS and mutual TLS
 
-PVMSS can serve plain HTTP, HTTPS, or HTTPS with mutual TLS (mTLS). Nothing is
-forced, so it fits behind any reverse proxy, ingress or Gateway. **Mutual TLS
-between your proxy and PVMSS is strongly recommended.**
-
-This guide is for the people who run PVMSS. It covers:
-
-1. [Which setup to pick](#which-setup-to-pick)
-2. [How it works](#how-it-works)
-3. [Reference: variables and behaviour](#reference)
-4. [Quick start with Docker Compose](#quick-start-docker-compose)
-5. [Building the certificates](#building-the-certificates)
-6. [Kubernetes with the Helm chart](#kubernetes-with-the-helm-chart)
-7. [Proxy recipes, proxy to PVMSS](#proxy-recipes-proxy-to-pvmss)
-8. [Client certificates for users (optional)](#client-certificates-for-users-optional)
-9. [Renewal, rotation and monitoring](#renewal-rotation-and-monitoring)
-10. [Checking a deployment](#checking-a-deployment)
-11. [Troubleshooting](#troubleshooting)
-12. [FAQ](#faq)
+For production, use mutual TLS between the reverse proxy and PVMSS.
+Start with [Docker Compose](#quick-start-docker-compose) or
+[Helm](#kubernetes-with-the-helm-chart), configure the
+[proxy](#proxy-recipes-proxy-to-pvmss), then
+[check the deployment](#checking-a-deployment).
+See the [variable reference](#reference) and [rotation procedure](#renewal-rotation-and-monitoring).
 
 ## Which setup to pick
 
@@ -25,17 +13,15 @@ This guide is for the people who run PVMSS. It covers:
 browser --(1)--> reverse proxy --(2)--> PVMSS --> Proxmox API
 ```
 
-- **Hop 2, proxy to PVMSS.** This is what `PVMSS_TLS_*` protects. The "client"
-  here is your reverse proxy (or Gateway), so you need **one client
-  certificate per proxy**, not one per user. Without it,
-  anything that can reach the PVMSS port (another pod, a compromised host on
-  the VLAN) talks to the API directly and skips your
-  proxy, its access rules and its logs.
-- **Hop 1, browser to proxy.** Users already sign in to PVMSS with their
-  Proxmox or local account. Requiring a client certificate in the browser as
-  well limits access to managed devices. It is handled by the proxy, not by
-  PVMSS, and it needs a PKI that can issue and revoke one certificate per user
-  or device. See [Client certificates for users](#client-certificates-for-users-optional).
+- **Hop 1** connects browsers to the proxy. The proxy can require
+  [device certificates](#client-certificates-for-users-optional).
+- **Hop 2** uses `PVMSS_TLS_*`. Issue one client certificate per proxy so
+  other hosts cannot bypass proxy access rules by contacting PVMSS directly.
+- Configure outbound Proxmox trust per cluster in **Admin > Clusters**.
+  Restrict the separate plain HTTP metrics port at the network level.
+
+PVMSS can terminate TLS directly in `tls` or `mtls` mode. Without a proxy,
+plan for certificate renewal and any edge access controls yourself.
 
 | Your situation                                                      | Recommended                                                                    |
 | ------------------------------------------------------------------- | ------------------------------------------------------------------------------ |
@@ -48,9 +34,7 @@ browser --(1)--> reverse proxy --(2)--> PVMSS --> Proxmox API
 
 ## How it works
 
-- PVMSS checks the client certificate against a **CA bundle**, not against a
-  list of certificates. The number of clients has no effect on PVMSS: 1, 342 or
-  10 000 certificates signed by the same CA cost the same.
+- PVMSS validates client certificates against a CA bundle.
 - A client certificate must carry `extendedKeyUsage=clientAuth`. A certificate
   with only `serverAuth` is refused.
 - PVMSS does **not** check revocation (no CRL, no OCSP) and does **not** map a
@@ -354,34 +338,21 @@ the site over HTTP/1.1 on that hop (HAProxy: `alpn http/1.1` on the `bind`).
 
 ## Proxy recipes, proxy to PVMSS
 
-Each recipe is a complete working block, verified by `make proxy-e2e` in this
-repository (`dev/proxies/`). Replace:
+The [nginx example](#nginx) matches the Compose mounts above. Replace
+`pvmss:50000`, the certificate paths and the server name with your values.
+The server name must match a SAN on the PVMSS certificate.
 
-- `pvmss:50000` by the PVMSS address,
-- `pvmss` in the server-name settings by a SAN of the PVMSS certificate,
-- the `/tls/...` paths by yours: `proxy.crt`/`proxy.key` (client certificate),
-  `server-ca.crt` (CA of the PVMSS server certificate).
+For other proxies, adapt the upstream section of the integration test configs.
+Replace `pvmss-dev`, Docker DNS, ports and development certificates. The test
+frontends also configure browser certificates, which are optional in production.
 
-Every recipe keeps the hop on HTTP/1.1 and raises the idle timeout, which the
-console WebSocket needs.
+| Proxy | Upstream settings |
+| --- | --- |
+| [HAProxy](../dev/proxies/haproxy/haproxy.cfg) | Keep `verify required`, SNI, `verifyhost` and the tunnel timeout. Combine the proxy certificate and key with `cat proxy.crt proxy.key > proxy.pem`. |
+| [Caddy](../dev/proxies/caddy/Caddyfile) | Copy the `reverse_proxy` transport with client credentials, trust pool and TLS server name. |
+| [Traefik](../dev/proxies/traefik/dynamic.yml) | Reference the mTLS `serversTransport` from the service. In Kubernetes, reference a `ServersTransport` from the `IngressRoute` service. |
 
-### HAProxy
-
-```text
-frontend https
-  bind :443 ssl crt /etc/haproxy/site.pem alpn h2,http/1.1
-  default_backend pvmss
-
-backend pvmss
-  timeout tunnel 1h
-  http-request set-header X-Forwarded-Proto https
-  # proxy.pem = client certificate followed by its key
-  server pvmss pvmss:50000 ssl verify required ca-file /tls/server-ca.crt crt /tls/proxy.pem sni str(pvmss) verifyhost pvmss alpn http/1.1
-```
-
-```bash
-cat proxy.crt proxy.key > proxy.pem
-```
+Run `make proxy-e2e` to test console connections through the five local proxies.
 
 ### nginx
 
@@ -424,47 +395,6 @@ server {
 }
 ```
 
-### Caddy
-
-```caddy
-pvmss.example.com {
-  reverse_proxy https://pvmss:50000 {
-    transport http {
-      tls_client_auth /tls/proxy.crt /tls/proxy.key
-      tls_trust_pool file /tls/server-ca.crt
-      tls_server_name pvmss
-      versions 1.1
-    }
-  }
-}
-```
-
-### Traefik (file provider)
-
-```yaml
-http:
-  routers:
-    pvmss:
-      rule: Host(`pvmss.example.com`)
-      entryPoints: [websecure]
-      service: pvmss
-      tls: {}
-  services:
-    pvmss:
-      loadBalancer:
-        serversTransport: pvmss-mtls
-        servers: [{ url: https://pvmss:50000 }]
-  serversTransports:
-    pvmss-mtls:
-      serverName: pvmss
-      rootCAs: [/tls/server-ca.crt]
-      certificates: [{ certFile: /tls/proxy.crt, keyFile: /tls/proxy.key }]
-      disableHTTP2: true
-```
-
-With the Kubernetes CRD provider, the same settings go in a `ServersTransport`
-resource referenced by the `IngressRoute` service.
-
 ### Nginx Proxy Manager
 
 1. Mount the certificates into the NPM container (`/tls`, read-only).
@@ -484,22 +414,9 @@ proxy_ssl_name pvmss;
 
 ## Client certificates for users (optional)
 
-### Should you?
-
-Do it when access must be limited to **managed devices** and you already have
-a way to issue, install and revoke one certificate per user or device. It adds
-a device check before the PVMSS sign-in; it does not replace it.
-
-### Sizing
-
-| Users / devices | What changes                                                                                         |
-| --------------- | ---------------------------------------------------------------------------------------------------- |
-| any number      | Nothing on PVMSS or on the proxy: validation is against the CA, the cost of a handshake is constant. |
-| about 10        | Manual issuance with OpenSSL and a shared `.p12` procedure is workable.                              |
-| 50 and more     | Manual issuance is not: use auto-enrollment or an MDM (below). Track who holds which certificate.    |
-
-For example, 342 users means 342 certificates (or one per device), issued and
-renewed automatically, and **one** CA file on the proxy.
+For managed devices, issue and track one certificate per user or device.
+The proxy trusts the issuing CA. Use manual enrollment for small groups
+and automated enrollment for larger fleets. PVMSS still requires sign-in.
 
 ### Distributing certificates
 
@@ -659,33 +576,3 @@ mTLS hop, which plain HTTP checks do not.
 | Browser: `400 No required SSL certificate was sent` (nginx) or `ERR_BAD_SSL_CLIENT_AUTH_CERT` | Hop 1 mTLS is on and the browser has no valid user certificate (not imported, expired, revoked, CRL out of date).   |
 | Pods never become ready in Kubernetes                                                         | An `httpGet` probe under strict mTLS. The chart uses `tcpSocket` for `clientAuth: require`; check custom probes.    |
 | Everything works except the VM console (black screen, WebSocket `1006`)                       | The hop to PVMSS uses HTTP/2 or a short idle timeout. Force HTTP/1.1 and a 1 h tunnel/read timeout (recipes above). |
-
-## FAQ
-
-**Do I need one certificate per user for mTLS?** No. PVMSS's mTLS is between
-the proxy and PVMSS: one client certificate per proxy. Per-user certificates
-are only for the optional hop 1, see [above](#client-certificates-for-users-optional).
-
-**Can PVMSS sign users in with their certificate?** No. The certificate gates
-the connection; the PVMSS sign-in (Proxmox or local account) identifies the
-user.
-
-**Does mTLS slow PVMSS down?** No measurably. A full handshake happens when the
-proxy opens a connection; keep-alive and session reuse
-(`proxy_ssl_session_reuse on`) avoid repeating it per request.
-
-**Can I terminate TLS on PVMSS without a proxy?** Yes, `tls` or `mtls` mode
-exposes PVMSS directly. You then lose what the proxy provides (public
-certificate automation, access logs, rate limiting in front, WAF). A proxy in
-front is the recommended layout.
-
-**Is the metrics port protected?** No, `PVMSS_METRICS_PORT` is plain HTTP.
-Restrict it at the network level.
-
-**Does PVMSS-to-Proxmox use this?** No. That connection is configured per
-cluster in _Admin > Clusters_ (CA, fingerprint).
-
-**How do I test all of this locally?** `make proxy-e2e` starts five proxies in
-front of PVMSS with mTLS on both hops and runs the console test through each
-one. The dev PKI is in `dev/proxies/certs/` (see the README, "Behind a reverse
-proxy").

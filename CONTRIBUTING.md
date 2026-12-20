@@ -26,12 +26,59 @@ If you'd like to contribute, here's how:
 
 - Clear commit messages in English
 - Test your code before submitting: `make server-test` (Go, uses the `fake` cluster - no Proxmox needed), `make web-test` and `make web-check` (SvelteKit), `make lint` for both
-- Touching a user-facing feature? Update `WORKFLOWS.md`, `docs/FEATURES.md`, and the in-app pages under `server/internal/docs/seed/` (EN + FR) and the UI strings in `web/messages/` (EN, FR, DE, IT)
-- Follow existing code style; conventions, commands and architecture are in [AGENTS.md](AGENTS.md) (read it before a non-trivial change)
+- Touching a user-facing feature? Update [features and workflows](docs/FEATURES.md) and the in-app pages under `server/internal/docs/seed/` (EN + FR) and the UI strings in `web/messages/` (EN, FR, DE, IT)
+- Follow existing code style. Read [AGENTS.md](AGENTS.md) for project rules before a non-trivial change.
 - Touching logging or the SIEM sink? Update `docs/observability.md` (and the `PVMSS_SYSLOG_*` rows in the READMEs)
 - Avoid the em-dash character (U+2014) in code and docs: use a spaced hyphen `-`
 - Be respectful and constructive
 - AI-generated code is welcome, but must be reviewed by a human before merging
+
+## Engineering rules
+
+Organize Go by domain and the web app by feature. Keep route files thin.
+Prefer platform features and the standard library. Extract shared code when
+a second caller needs it. Explain exceptions in the pull request.
+
+### API and VM access
+
+- Expose UI operations through the same API and permissions as automation.
+  Validate input and enforce policy on the server. Load [limits](CONTEXT.md#policy-and-provisioning)
+  from the API.
+- Identify a VM by cluster and VMID. Keep service credentials per cluster.
+  Before changing an existing VM, use [vm.Resolve](server/internal/vm/resolve.go)
+  for cluster scope, the `pvmss` tag and pool ownership. Admins bypass only
+  the pool check. Use the returned source node, even during migration.
+- Use the inventory projection for lists and live status for transitions.
+  Refresh the affected cluster after writes. Keep persistent state in SQLite
+  with WAL enabled and avoid mutable global state.
+- Implement cluster operations through `cluster.Client` for both real and fake
+  clusters. Select the client at startup. Keep offline branches out of
+  handlers, services and components.
+- Wrap Go errors with context and use sentinel errors for expected cases.
+  Show actionable errors to users and keep sensitive details out of responses.
+
+### Svelte and UI
+
+- Use Svelte 5 runes. Provide state classes via `createContext` and replace
+  API snapshots held in `$state.raw` as a whole. Use the [shared API client](web/src/lib/shared/api/client.ts)
+  and its error model.
+- Prefer `load`, `$derived`, window or document events and `{@attach}` before
+  reaching for `$effect`. Avoid legacy stores, slots and event directives.
+- Follow the [design system](DESIGN.md) for tokens, shared controls, icons,
+  accessibility and Paraglide. Announce asynchronous results in live regions.
+
+### Review and tests
+
+- Keep pages within 150 lines, files within 400, functions within 50 and
+  nesting within four levels. Document exceptions in the pull request.
+- Test Go business rules without HTTP or Proxmox and Svelte state without the
+  DOM. Keep `svelte-check` free of errors and warnings. For security fixes,
+  include a regression test that fails before the fix.
+- Document each workflow with audience, entry, route, API calls, steps,
+  states and safety nets. Check routes against the server routers.
+- Deliver each user workflow end to end. Describe how to try it on the fake
+  cluster and cover that path in Playwright against the built app. Keep edge
+  cases in unit tests.
 
 ## Development stack
 

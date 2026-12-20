@@ -145,7 +145,7 @@ Ensuite, depuis l'espace Admin : approuvez nœuds, stockages, ISO, templates et 
 
 ## Les modèles de VM portent les accès
 
-PVMSS n'ajoute ni clé SSH ni mot de passe aux VM qu'il crée (l'écriture cloud-init a été supprimée, voir [docs/cloud-init.md](docs/cloud-init.md)). Un clone garde exactement ce que porte son template Proxmox : préparez chaque template approuvé avec les accès dont les utilisateurs ont besoin.
+PVMSS n'ajoute ni clé SSH ni mot de passe aux VM qu'il crée (l'écriture cloud-init a été supprimée, voir [cloud-init](docs/upgrade.md#cloud-init-and-vm-access)). Un clone garde exactement ce que porte son template Proxmox : préparez chaque template approuvé avec les accès dont les utilisateurs ont besoin.
 
 1. Dans l'onglet **Cloud-Init** du template dans Proxmox, définissez l'utilisateur et une clé SSH publique ou un mot de passe (ou intégrez un compte à l'image).
 2. Installez et activez `qemu-guest-agent`, pour que les VM remontent leur adresse.

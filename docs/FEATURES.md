@@ -1,195 +1,555 @@
-# PVMSS feature inventory
+# PVMSS features and workflows
 
-Every user-facing capability of PVMSS 1.0.0, grouped by audience. Each line
-names the SPA route and the API it relies on so the list can be checked
-against `server/internal/httpapi/router.go` / `router_admin.go`.
+| Task | Start here |
+| --- | --- |
+| Access | [First setup](#first-run-setup) · [Sign in](#sign-in) · [SSO](#sign-in-with-sso) · [Local administrators](#manage-local-administrators) |
+| Machines | [Dashboard](#dashboard) · [Browse](#browse-my-vms) · [Create](#create-a-vm) · [Operate](#operate-a-single-vm) · [Console](#open-the-console) |
+| Maintenance | [Snapshots](#schedule-automatic-snapshots) · [Leases](#extend-a-vm-lease) · [Activity](#follow-activity) · [Quota](#request-a-quota-increase) |
+| Infrastructure | [Nodes](#browse-nodes) · [Administration](#administration) · [Clusters](#cluster-management) · [Catalog](#approve-a-catalog-item) · [Migration](#migrate-a-vm-to-another-node) |
+| Support | [Documentation](#documentation) · [Users](#manage-pvmss-users) · [Settings](#audit-and-settings) · [Recovery](#adopt-leftovers-from-a-previous-install) |
 
-Legend: ✅ shipped · 🧪 partial / behind a toggle · 🚧 planned (toggle
-exists, backend not implemented).
+## Authentication
 
----
+The home link follows the signed-in role. Pool users land on `/dashboard`,
+operators on `/admin/vms`, administrators and auditors on `/admin`.
+Sign out from the account menu (`POST /api/v1/auth/logout`).
 
-## 1. Authentication & identity
+### First-run setup
 
-| Feature                                                                                                                                                                                                             | Route                          | API                                                                                              | Status |
-| ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ------------------------------ | ------------------------------------------------------------------------------------------------ | ------ |
-| Sign in with Proxmox credentials, per cluster, on the `pve` or `pam` realm (typed `@realm` wins), or SSO through the cluster's Proxmox OpenID realm, with the user's pool created at first sign-in (`docs/oidc.md`) | `/login`                       | `GET /api/v1/auth/clusters`, `POST /api/v1/auth/login`, `GET /api/v1/auth/oidc/{start,callback}` | ✅     |
-| Proxmox administrator detected by `Permissions.Modify` on `/` (`PVMSS_Admin` role; `PVEAdmin` does not grant it)                                                                                                    | -                              | login-time Proxmox privilege read                                                                | ✅     |
-| Local administrator sign-in on a dedicated page linked from user sign-in: bootstrap account (`ADMIN_PASSWORD_HASH`) or a DB account (username + password)                                                           | `/admin/login`                 | `POST /api/v1/auth/admin-login`                                                                  | ✅     |
-| Owner-managed local accounts (create, assign Administrator, Operator or Auditor, reset, disable/enable, delete, cap)                                                                                                            | `/admin/settings?tab=accounts` | `GET/POST /api/v1/admin/accounts`, `PUT …/{id}/role`, `PUT …/{id}/password`, `POST …/{id}/toggle`, `DELETE …/{id}`  | ✅     |
-| Session cookie (`SESSION_SECRET`), CSRF token, secure cookie flag                                                                                                                                                   | -                              | all writes                                                                                       | ✅     |
-| Sign out                                                                                                                                                                                                            | header menu                    | `POST /api/v1/auth/logout`                                                                       | ✅     |
-| Change own password (Proxmox through the cluster, local through PVMSS)                                                                                                                                              | `/profile`                     | `POST /api/v1/auth/password`                                                                     | ✅     |
-| Proxmox sign-in blocked while the selected cluster is unreachable; admin sign-in stays available                                                                                                                    | `/login`, `/admin/login`       | `cluster_unavailable` error                                                                      | ✅     |
-| Per-IP rate limit on auth endpoints (10 req/min)                                                                                                                                                                    | -                              | `router.go`                                                                                      | ✅     |
+- **Audience** admin
+- **Entry** any page while `GET /api/v1/setup` reports `required` - the layout guard redirects to `/setup`
+- **Route** `/setup`
+- **API** `GET /api/v1/setup` → `POST /api/v1/setup/admin` (when `needsAdmin`) → `POST /api/v1/auth/admin-login` → `POST /api/v1/admin/clusters/probe` → `POST /api/v1/admin/clusters`
+- **Steps** 1. Read the setup status: `needsAdmin` (no bootstrap hash and no local account) and `needsCluster` (no active cluster). 2. Create the first local administrator, or sign in instead when only a cluster is missing (empty username means the bootstrap `admin`). 3. Enter the Proxmox API URL, token id and secret, and test the connection - the probe reports the discovered cluster name, version, node and VM counts. 4. Pick the cluster id (pre-filled from the discovered name, `[a-z0-9-]` only; it can be renamed later from the cluster edit form) and the display label. 5. Register the cluster; the status flips to configured, the guard sends the admin to `/admin`, where the onboarding checklist lists the remaining steps, and the full router replaces the setup one.
+- **States** Loading while the status is undecided (a failed fetch never strands the app); inline translated errors per step (`invalid_username`, `weak_password`, `username_taken`, `setup_complete`, `invalid_credentials`, `invalid_cluster_name`, `duplicate_cluster`); a failed probe shows the connection message while still allowing the cluster to be saved.
+- **Safety nets** `setup/admin` is open only while `needsAdmin` holds and answers `setup_complete` afterwards; it is anonymous only while no cluster exists, then requires a Proxmox administrator session and CSRF token (`admin_required`); it shares the per-IP sign-in rate limit (10/min); it requires `Content-Type: application/json` (415 otherwise), which blocks cross-site form posts without a preflight; the status endpoint is bounded separately (120/min); the probe is session-admin only; the cluster id is validated on both ends (`^[a-z0-9-]+$`); the setup-created account is owner only when no `ADMIN_PASSWORD_HASH` exists (`created_by = 'setup'`); every mutation is audited (`setup.admin.create`, `admin.clusters.create`).
 
-## 2. My VMs
+### Sign in
 
-| Feature                                                                                                                                                                | Route               | API                                                         | Status |
-| ---------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ------------------- | ----------------------------------------------------------- | ------ |
-| Signed-in landing by role (pool users at `/dashboard`, operators at `/admin/vms`, administrators and auditors at `/admin`); the top bar brand links each role's home                            | `/`, `/dashboard`   | -                                                           | ✅     |
-| User dashboard: quick actions (create, allowance card with meter and embedded quota request when full), fleet status breakdown linking to the filtered list, pinned machines, first-run card when no machine exists; assembled client-side | `/dashboard`        | `GET /api/v1/vms`                                           | ✅     |
-| Calm workspace shell: My machines / Activity / Help & guides with count chips, context header, account link                                                            | all signed-in pages | `GET /api/v1/vms?pageSize=1` (count)                        | ✅     |
-| Card-row machine list: 7 display states (running, stopped, paused, provisioning, starting, stopping, failed), hint lines, allowance meter, teaching first-visit state | `/vms`              | `GET /api/v1/vms`                                           | ✅     |
-| VM list: an admin sees all clusters or one (`ClusterSelector`); a user sees only the cluster they signed in to                                                         | `/vms`              | `GET /api/v1/vms`                                           | ✅     |
-| Search and status filter mirrored into the URL (linkable views)                                                                                                        | `/vms`, `/search`   | `GET /api/v1/vms`                                           | ✅     |
-| Live status refresh for the visible rows                                                                                                                               | `/vms`              | `POST /api/v1/vms/status`                                   | ✅     |
-| Bulk power actions with per-VM result (`start`, `stop`, `shutdown`, `reboot`, `reset`, `pause`, `resume`), behind the Select toggle                                    | `/vms`              | `POST /api/v1/vms/bulk-action`                              | ✅     |
-| Activity: operations in progress + merged recent audit of my machines                                                                                                  | `/activity`         | `GET /api/v1/vms`, `GET /api/v1/vms/{cluster}/{vmid}/audit` | ✅     |
-| Account: identity, sign-in source, appearance, language, password change                                                                                               | `/profile`          | `POST /api/v1/auth/password`                                | ✅     |
-| Just-deleted VM hidden until inventory catches up                                                                                                                      | `/vms`              | client side                                                 | ✅     |
-| Pinned machines sort first in the sidebar machine drawer (pins stored per browser)                                                                                     | all signed-in pages | client side                                                 | ✅     |
-| Ownership enforced server-side (`vm.Resolve()`), not by the list filter                                                                                                | -                   | every VM route                                              | ✅     |
+- **Audience** end user
+- **Entry** `/login`, or any guarded page via `AuthRequired`
+- **Route** `/login`
+- **API** `GET /api/v1/auth/clusters` → `POST /api/v1/auth/login` → `GET /api/v1/auth/me`
+- **Steps** 1. When several clusters exist, pick one from the compact context row. 2. Type a Proxmox username. The realm defaults to `pve`; open **Advanced sign-in options** to choose `pam`, or type `user@realm`, which wins over the picker. 3. Submit Proxmox credentials. 4. Session cookie is set; redirect to the requested page (`/login?next=`, set by `AuthRequired` and the admin guard; only an in-app path is honoured, otherwise the role home). A signed-in user opening `/login` is sent on the same way. A session that expires mid-use (any API 401 while signed in) shows one toast and sends the user to `/login?next=<current page>`.
+- **States** Empty cluster list when no cluster is configured; inline credential error (focus moves to the first empty field, or to the error, which the fields reference with `aria-describedby`); a rejected realm answers `realm_unsupported`; Proxmox sign-in is disabled when every configured cluster is unreachable, while local admin sign-in remains available at `/admin/login`
+- **Safety nets** Requires `Content-Type: application/json` (415 otherwise), so cross-site form posts are refused without a preflight. Per-IP rate limits: 10 requests / minute shared by login, admin-login and first-run setup (`authRateLimitMaxRequests`, `router.go:20`); the cluster list has its own bucket of 120 requests / minute (`clusterListRateLimitMaxRequests`, `router.go:24`), so page loads cannot lock sign-in out, yet it is bounded because it is unauthenticated and discloses cluster names; the backend rejects `POST /api/v1/auth/login` with `cluster_unavailable` when the selected cluster is down, so the restriction cannot be bypassed by calling the API directly; only `pve` and `pam` are accepted as password realms (OIDC goes through "Sign in with SSO")
 
-## 3. Create a VM
+### Sign in with SSO
 
-Page at `/vms/create` - **Simple** mode is a single page with a live summary
-rail (starting point, size, name and access); **Detailed** mode keeps five
-steps (Base, Disk, Hardware, Network, Review), with the Disk step taking a
-layout - boot disk first, optional extra disks after it - rather than a single
-disk. A name already used by one of the user's machines is refused before
-submit. Catalog from
-`GET /api/v1/vm-create/catalog`, submit with `POST /api/v1/vms`, progress via
-`GET /api/v1/tasks/{upid}` in the task tray.
+- **Audience** end user or Proxmox administrator whose cluster has an OIDC realm
+- **Entry** "Continue with SSO" on `/login` (shown only when the selected cluster has an SSO realm and is reachable)
+- **Route** `/login` → IdP → `/api/v1/auth/oidc/callback` → `next` or `/`
+- **API** `GET /api/v1/auth/clusters` (`oidcRealm`) → `GET /api/v1/auth/oidc/start?cluster=&next=` → `GET /api/v1/auth/oidc/callback?code=&state=`
+- **Steps** 1. Pick the cluster. 2. Click "Continue with SSO". 3. Sign in at the IdP. 4. Proxmox exchanges the code; PVMSS opens a session (`provider=oidc`), creating the user's pool on a first login, and sends the user to `next`. See [SSO configuration](oidc.md).
+- **States** Failures return to `/login?oidc=error&reason=<code>` with a translated, focused error; `/profile` shows "Single sign-on" and no password form
+- **Safety nets** Same per-IP login budget; signed, one-shot, 10-minute Lax handshake cookie checked against the echoed `state`; `next` limited to in-app paths; failed callbacks hit the login failure limiter, IdP cancels do not; a first-login pool is only granted when that login created it; a failed pool lookup refuses the login; logout is local
 
-| Feature                                                                                                                                                                                                                                                                                                  | Status |
-| -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ------ |
-| Two sources: **ISO** (admin-approved) or **Proxmox template** clone (linked or full - the wizard says which)                                                                                                                                                                                             | ✅     |
-| Hardware profiles (admin-curated CPU/RAM/disk shapes, each with an optional admin description) or custom values                                                                                                                                                                                          | ✅     |
-| Node auto-placement with capacity scoring on the total disk size + live free-space checks per storage (summing the disks placed on it); node fixed to the template's node for clones                                                                                                                     | ✅     |
-| Node picker offers only ready nodes (approved storage and bridge, plus an approved ISO still present in Proxmox or a template on that node); ready nodes the cluster does not report online are shown greyed out as "temporarily unavailable"; a catalog read failure is an error, never an unchecked list| ✅     |
-| Disk layout: the first row is the boot disk (storage + size, plus the bus on a detailed ISO create); detailed creates can add extra disks, each with its own bus, approved storage and size. Simple mode stays a single disk                                                                             | ✅     |
-| Disk limits: `maxDisksPerVM` caps the count (boot disk and template-inherited disks included, 0 = no cap) and `maxDiskPerVMGB` caps the total size; both apply at create and when adding a disk later. Per-bus slots are enforced (virtio 16, scsi 31, sata 6, ide 2)                                    | ✅     |
-| Template clone disks: the boot row shows the inherited bus, template storage and minimum size read-only; the disk can grow, never shrink. Extras are added after the clone and before the start; if one cannot be added, the clone is kept stopped and the accepted response carries a warning           | ✅     |
-| Network: one or more NICs, bridge + model (VirtIO, E1000, RTL8139 at create; VMXNet3 joins the choice on the NIC edit dialog); Proxmox firewall always on; optional admin-wide isolation VLAN tag                                                                                                        | ✅     |
-| Firmware: UEFI (default on, empty EFI key store - no Secure Boot), TPM 2.0                                                                                                                                                                                                                               | ✅     |
-| OS type on ISO create: Linux (default), Windows 10 / Server 2016-2019, Windows 11 / Server 2022+; Windows 11 turns UEFI and TPM 2.0 on. A Windows install pins every disk to SATA (also over a profile's bus) and gets an e1000 NIC unless one is chosen, since Setup has no SCSI or virtio drivers      | ✅     |
-| CPU type on ISO create: the richest model every online node supports (`x86-64-v3`, then `x86-64-v2-AES`, else `host`); `x86-64-v2-AES` when node flags cannot be read. Clones keep their source CPU type; never `kvm64`                                                                                  | ✅     |
-| Sign-in: PVMSS adds no SSH key or password - a template clone keeps the sign-in built into the template, an ISO install gets the account created during installation                                                                                                                                     | ✅     |
-| Boot from disk first, then the ISO: an empty disk falls through to the installer                                                                                                                                                                                                                         | ✅     |
-| Tags from the admin-curated list (`pvmss` tag always added)                                                                                                                                                                                                                                              | ✅     |
-| Start after create, in simple and detailed modes                                                                                                                                                                                                                                                         | ✅     |
-| VM name validated as a hostname and unique in the pool; VMID collision retry; rollback on failure                                                                                                                                                                                                        | ✅     |
-| Request a quota increase from the create page when the allowance is used up: one open request per pool, a reason is required, the admin approves (optionally with another number, which writes a quota override for the requester's pool) or denies it. See "Request a quota increase" in `WORKFLOWS.md` | ✅     |
-| Quotas and gabarit limits checked server-side before any Proxmox call                                                                                                                                                                                                                                    | ✅     |
+### Sign in as admin
 
-## 4. Operate a VM - `/vms/[cluster]/[vmid]`
+- **Audience** admin
+- **Entry** `/admin/login`, or the **Administrator sign in** link at the bottom of `/login`
+- **Route** `/admin/login`
+- **API** `POST /api/v1/auth/admin-login`
+- **Steps** 1. Optionally type the local account name (empty means the bootstrap `admin`). 2. Submit the password. 3. Session cookie is set with an admin identity.
+- **States** Bootstrap form works whenever `ADMIN_PASSWORD_HASH` is set; DB accounts work while enabled and unlocked. Wrong password, unknown, disabled and locked accounts all answer the same generic `invalid_credentials`.
+- **Safety nets** bcrypt hashes only (the env hash is validated at startup, `config/load.go`); five consecutive failures lock a DB account for 15 minutes, cleared by a success, a password reset or a disable; unknown usernames still pay a dummy bcrypt comparison, so timing does not reveal which accounts exist; same per-IP rate limit as sign-in
 
-Connection-first: the header carries the status pill, the state-appropriate
-power action (Start machine, or Shut down with an inline graceful-shutdown
-confirmation) and one overflow menu with the other applicable power actions,
-Duplicate, Delete and, for admins, the SeaBIOS retrofit; state banners cover
-provisioning, failed and starting / stopping.
-The subtitle under the name ends with the cluster and node the VM runs on.
-Flat tabs (`?tab=` deep links): Overview (default), Disks, Network, Hardware,
-Snapshots, Activity.
+### Manage local administrators
 
-| Tab                 | Actions                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                               | API                                                                                                                      | Status |
-| ------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------ | ------ |
-| Overview            | SSH command from the address the guest agent reports (never guessed, never port-probed) - an RDP card (address + port 3389) on Windows ostypes; "Installation in progress" while an ISO is mounted and the machine either boots from it or reports no address yet, with "Eject the ISO"; agent-specific hints; "Open the console" in the page header (new tab; disabled with a "start the machine" hint when not running); a stopped machine gets a compact card with Start; Details rail (size, disk, VM id, cluster, node/pool for admins, lease + extend) and editable description | `GET …/{vmid}`, `GET …/cloudinit`, `PATCH …/{vmid}`, `PUT …/lease`                                                       | ✅     |
-| Header              | power actions (shutdown = guest/ACPI only, stop = hard; stop/reset confirm first) in one overflow menu, rename, Duplicate, Delete (dialog), SeaBIOS retrofit (admin)                                                                                                                                                                                                                                                                                                                                                                                                                  | `POST …/actions`, `POST …/clone`, `PATCH …/{vmid}`, `DELETE …/{vmid}`, `POST …/retrofit-seabios`                         | ✅     |
-| Overview            | Metrics history (hour / day / week, CPU/RAM/disk/net SVG charts, refreshed every minute) and, on the hour range, a live stream (disk and network as rates); a single muted note while the machine is not running                                                                                                                                                                                                                                                                                                                                                                                                                                                | `GET …/metrics/history`, `GET …/metrics/stream`                                                                          | ✅     |
-| Disks               | add, resize (grow), detach, CD-ROM mount/eject and one-time boot from CD-ROM; start auto-ejects an ISO deleted from storage or disabled in the catalog (audited, notice to the starter)                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                          | `POST …/disks`, `PUT …/disks/{key}/resize`, `DELETE …/disks/{key}`, `PATCH …/cdrom`, `POST …/boot-cdrom`                 | ✅     |
-| Network             | edit each NIC: bridge, model, VLAN tag, rate limit (Mbps)                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                             | `PUT …/network`                                                                                                          | ✅     |
-| Hardware            | sockets/cores, memory, tags (curated picker), CD-ROM load/eject                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                       | `GET …/hardware-options`, `PUT …/hardware`, `PATCH …/cdrom`                                                              | ✅     |
-| Snapshots           | create (with/without RAM), rollback, delete, view a snapshot's config; per-VM max enforced by policy                                                                                                                                                                                                                                                                                                                                                                                                                                                                                  | `GET/POST …/snapshots`, `POST …/snapshots/{name}/rollback`, `DELETE …/snapshots/{name}`, `GET …/snapshots/{name}/config` | ✅     |
-| Duplicate VM        | full clone of an owned VM under a new name, on the source node; the copy reuses the create quota, name uniqueness and VMID path; the source may be running (crash-consistent copy); snapshots are not copied; administrators are refused; a NIC on a bridge no longer approved refuses the clone                                                                                                                                                                                                                                                                                      | `POST …/clone`                                                                                                           | ✅     |
-| Scheduled snapshots | per-VM daily or weekly automatic snapshot (named `pvmss-auto-YYYYMMDD-HHMM`, badged `auto`), keeps the newest N and prunes older auto snapshots; manual snapshots are never pruned; swept every 15 minutes, the VM may be stopped, a locked VM is retried later                                                                                                                                                                                                                                                                                                                       | `PUT`/`DELETE …/snapshot-schedule` (schedule read with `GET …/snapshots`)                                                | ✅     |
-| Activity            | per-VM audit trail (who did what, when) with CSV export: checkbox selection across pages, or every entry in a 24h / 7d / 30d / all range fetched client-side                                                                                                                                                                                                                                                                                                                                                                                                                          | `GET …/audit`                                                                                                            | ✅     |
-| Status              | polled status/lock/uptime                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                             | `GET …/status`                                                                                                           | ✅     |
-| Overview            | lease expiry date in the Details rail (when the cluster has leases on); Extend lease (+30 days, capped at the cluster's lease length); admin removal of a lease via the API only (exempts the VM)                                                                                                                                                                                                                                                                                                                                                                                     | `PUT …/lease`, `DELETE …/lease` (admin)                                                                                  | ✅     |
+- **Audience** owner (bootstrap or active setup owner)
+- **Entry** Admin > Settings > Accounts (tab hidden for every other identity)
+- **Route** `/admin/settings?tab=accounts`
+- **API** `GET /api/v1/admin/accounts` → `POST /api/v1/admin/accounts`, `PUT /api/v1/admin/accounts/{id}/role`, `PUT /api/v1/admin/accounts/{id}/password`, `POST /api/v1/admin/accounts/{id}/toggle`, `DELETE /api/v1/admin/accounts/{id}`
+- **Steps** 1. Read the table: username, status (active / disabled / locked until), last sign-in, created date, and the cap usage. 2. Choose a username, password and role. Select the role in the row to change it later. 3. Reset a password, disable or enable, or delete an account from its row; each action asks for confirmation where it has an effect beyond the form.
+- **States** Skeleton on first load; empty state when no account exists yet; lock state shown with its expiry; translated inline errors per mutation (`account_limit_reached`, `username_taken`, `invalid_username`, `weak_password`, `not_found`, `owner_only`); success toast.
+- **Safety nets** Owner-only server guard; `PVMSS_MAX_LOCAL_ADMINS` caps creation; `admin` is reserved for the bootstrap account; passwords are 8+ characters and at most 72 bytes; reset, disable and delete revoke that account's sessions immediately; every mutation is audited (`admin.accounts.*`).
 
-## 5. Consoles
+Choose [Operator or Auditor](configuration.md#local-administrator-roles)
+at creation for restricted access. To change a role, select the current role
+in the Accounts table, choose the new role and save. The server rejects unknown
+roles with `invalid_role` and protects the active setup owner with
+`protected_owner`. After a role change the account must sign in again.
+Operators land on `/admin/vms` and use the VM action menu for support and
+migration. They can decide requests at `/admin/quota-requests`. Auditors
+land on `/admin`, can inspect VM details and export audit logs from
+`/admin/settings`. Direct links to unavailable pages return to the VM list.
 
-| Feature                                                                                                                                                               | Route                           | API                                                                         | Status |
-| --------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ------------------------------- | --------------------------------------------------------------------------- | ------ |
-| noVNC graphical console, WebSocket proxied by PVMSS with a single-use ticket                                                                                          | `/vms/[cluster]/[vmid]/console` | `POST …/vnc-ticket`, `GET …/console/websocket`                              | ✅     |
-| Power actions on the console page                                                                                                                                     | same                            | `POST …/actions`                                                            | ✅     |
-| Serial (xterm.js) console; enable a serial port on a VM that has none                                                                                                 | same page                       | `POST …/serial`, `POST …/serial-ticket`, `GET …/serial/websocket`           | ✅     |
-| Switch a UEFI VM to SeaBIOS so its graphical console is readable; refuses TPM / Secure Boot, a running VM needs confirmation (admin only)                             | same page                       | `POST …/retrofit-seabios`                                                   | ✅     |
-| An open console (VNC or serial) and the metrics stream end when the session ends (logout, password reset, account disable, pool delete, expiry), re-checked every 30s | same page                       | `GET …/console/websocket`, `GET …/serial/websocket`, `GET …/metrics/stream` | ✅     |
+Password change on `/profile` (`ProfilePasswordSection`) goes through `POST /api/v1/auth/password`: Proxmox accounts rotate the cluster password, DB local accounts rotate the hash stored in PVMSS, and the bootstrap account is told to use `ADMIN_PASSWORD_HASH` and a restart. The setup-created account is protected from delete and disable while it is the only owner (`protected_owner`); if it loses access, setting `ADMIN_PASSWORD_HASH` and restarting transfers ownership to `admin`, which can then reset or recreate the account.
 
-## 6. Cloud-init documents
+## VM lifecycle
 
-**Removed 2026-10-31**: the paused cloud-init feature (admin templates, baseline, per-VM writes, cloud images, snippet storage) is deleted; see [cloud-init.md](cloud-init.md) for what remains.
+### Dashboard
 
-| Feature                                                                                                                                                                          | Route | API | Status |
-| -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ----- | --- | ------ |
-| Legacy per-VM files (`pvmss-<vmid>.yml`) a pre-removal deployment left on the nodes: no longer tracked and no delete warning - remove them by hand; PVMSS never creates new ones | -     | -   | ✅     |
+- **Audience** end user
+- **Entry** The signed-in landing page (a pool user opening `/` or completing sign-in is sent here), the top bar brand
+- **Route** `/dashboard`
+- **API** `GET /api/v1/vms` (the quota rides in the response; pinned machines come from the per-browser pins - no aggregate endpoint)
+- **Steps** 1. Read the quick actions: Create a machine, and the allowance card (used/allowed with the segmented meter, "Unlimited machines" when the pool is unlimited). 2. Scan the fleet card: the count strip (running / paused / stopped) links to the machine list pre-filtered by that status, and below it the powered-on machines lead while the stopped ones trail greyed - when every machine is off the list says so. 3. Open a machine row or a pinned machine straight to its detail page.
+- **States** Skeletons on first load; an error alert when the list cannot be read; zero machines hands the page to the first-run card shared with the machine list (Create your first machine, the guide, the quota request when the allowance is 0); a full allowance embeds the quota-request panel in place.
+- **Safety nets** Full admins opening `/dashboard` go to `/admin`. Restricted roles go to `/admin/vms`. Counts are exact up to 100 machines per user (pool allowances keep real fleets far below). Nothing here mutates anything - the worst case of stale data is a refresh away.
 
-## 7. Cluster visibility
+### Browse my VMs
 
-| Feature                                                                                      | Route      | API                                                         | Status |
-| -------------------------------------------------------------------------------------------- | ---------- | ----------------------------------------------------------- | ------ |
-| Node list with capacity/status from the inventory cache; manual refresh throttled            | `/nodes`   | `GET /api/v1/cluster/nodes`, `POST /api/v1/cluster/refresh` | ✅     |
-| Graceful degradation when a cluster is down (banner, actions disabled, no crash)             | everywhere | -                                                           | ✅     |
-| Multi-cluster: every VM addressed by `cluster` + `vmid`; same VMID may exist on two clusters | everywhere | -                                                           | ✅     |
+- **Audience** end user
+- **Entry** Sidebar → My machines, or a fleet-status row on the dashboard (pre-filtered by status)
+- **Route** `/vms`
+- **API** `GET /api/v1/vms` (scope `mine`) → `POST /api/v1/vms/{cluster}/{vmid}/actions` (Start) → `POST /api/v1/vms/status` (convergence)
+- **Steps** 1. The list covers the cluster the user signed in to (pool names are per cluster). 2. Search, or filter All / Running / Stopped - state is mirrored into the URL query, so a filtered list is linkable. 3. Read each card row (`MachineList.svelte`): OS mark, name, resources, the 7-state status pill and a hint line when the state needs one. 4. Start a stopped machine from its row, or open a machine with View details.
+- **States** Three skeleton rows on first load; teaching first-visit empty state (`FirstRunCard.svelte`: "Your first machine starts here", the allowance with the sign-in cluster named when several exist, Create your first machine, Read the getting-started guide; "Your workspace is ready" with Request machines when the allowance is 0; the wizard's "catalog isn't ready" copy and no create button when no size or template is approved), replaced by "`<name>` is being prepared" while a first create is still running; "No matching machines" with Clear filters; error-toned "We can't reach your workspace" with Try again on `inventory_not_ready`; a warning notice when the allowance is full, with Request an increase; the allowance meter footer. Display states come from `displayStatus()`: running, stopped, paused, provisioning (vm_create in the task tray), starting / stopping (power action in `PowerActionRegistry`), failed (session outcome ledger).
+- **Safety nets** Ownership (pool and sign-in cluster) is enforced by `vm.Resolve()`, not the list filter. The list DTO carries no address, so a row never offers Connect (no readiness claim without connection data).
 
-## 8. Documentation (in-app CMS)
+Search and status filters persist in the URL on `/vms` and `/search`.
+The sidebar puts pinned machines first on this browser. Deleted machines
+stay hidden while inventory catches up.
 
-| Feature                                                                                                                                         | Route                 | API                                         | Status |
-| ----------------------------------------------------------------------------------------------------------------------------------------------- | --------------------- | ------------------------------------------- | ------ |
-| Public docs index + reader, Markdown rendered server-side, EN + FR per page                                                                     | `/docs`, `/docs/[id]` | `GET /api/v1/docs`, `GET /api/v1/docs/{id}` | ✅     |
-| Admin-audience pages hidden from users and 401/403 on direct access                                                                             | -                     | -                                           | ✅     |
-| Seeded system pages (getting-started, user guide, VM guidelines, admin guide, Proxmox permissions) - inserted once, admin edits never clobbered | `/admin/docs`         | `/api/v1/admin/docs`                        | ✅     |
-| About page                                                                                                                                      | `/about`              | `GET /api/v1/public/version`                | ✅     |
+### Bulk power actions
 
-## 9. Administration - `/admin`
+- **Audience** end user
+- **Entry** The Select toggle in the `/vms` toolbar (rows show checkboxes only in select mode)
+- **Route** `/vms`
+- **API** `POST /api/v1/vms/bulk-action`
+- **Steps** 1. Turn on Select, then pick machines across one or more clusters (or select the whole page). 2. Pick an action in the bar that appears. 3. Read the per-VM result - each entry is `ok` or `error` with its own message. Done leaves select mode and clears the selection.
+- **States** Per-row result, not a single global success/failure
+- **Safety nets** Only the valid power actions are accepted (`validActions`, `server/internal/vm/actions.go`): `start`, `stop`, `shutdown`, `reboot`, `reset`, `pause`, `resume`. A partial failure never rolls back the successes - it reports them.
 
-[Local roles](configuration.md#local-administrator-roles) determine which routes and controls are available. Operators handle VM support, migration and quota decisions. Auditors have read-only access including audit CSV export. The server checks every request. Admin and user lists paginate in the browser (10, 25 (default), 50, 100 or All rows).
+### Create a VM
 
-| Area                          | Route                                           | What it does                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                     | Status |
-| ----------------------------- | ----------------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ------ |
-| Dashboard                     | `/admin`                                        | first-run onboarding checklist (approve nodes, storages, bridges, a template or ISO, a profile, a user or SSO; optional policy review), derived from stored state, each step also markable done by hand as a bypass (including a mark-all-done action, persisted via PUT /api/v1/admin/onboarding) and hidden once the required steps are done; needs-attention block (unreachable cluster; per listed node: offline, CPU/RAM >= 90%, incomplete (enabled but missing an approved storage, bridge or ISO/template, linked to that catalog page), unadopted PVMSS VMs (linked to `/admin/recovery`); storage >= 85%/95%, pool at quota, failing automatic snapshots, pending quota requests, each linked), VM status split, busiest running PVMSS VMs (top 5 by live CPU % and top 5 by RAM % of allocated, any cluster, node or pool, linked to the admin VM page), nodes PVMSS uses (enabled in the catalog or hosting PVMSS VMs; enabled nodes missing from inventory shown offline), grouped by cluster and sorted worst first, each with a state badge (offline, incomplete with what is missing, disabled with N PVMSS VMs remaining, ready, enabled with no VMs yet), host CPU/RAM (capacity unknown when not online), the PVMSS share (VMs, allocated RAM), node policy limits when set and the unadopted count; other nodes collapse into one line linking to `/admin/nodes`; when the catalog cannot be read, a banner and only nodes hosting PVMSS VMs; storage limited to catalog-approved datastores or ones holding PVMSS disks (shared counted once), last 8 audit entries                                  | ✅     |
-| Quota requests                | `/admin/quota-requests`                         | pending quota increase requests from users (requester, pool, current and requested allowance, reason); approve (optionally with another number above the current allowance - either way it writes a quota override for the requester's pool, never the cluster policy cap) or deny, each with an optional comment shown to the user; each decision audited (`quota.request_approved` / `quota.request_denied`); pending count shown in the admin sidebar and dashboard alerts. API: `GET /api/v1/admin/quota-requests`, `POST …/{id}/approve`, `POST …/{id}/deny`                                                                                                                                                                                                                                             | ✅     |
-| Pool quota overrides          | `/admin/pools/[name]?cluster=`, `/admin/policy` | a per-pool allowance that replaces the cluster quota for that pool only: set or remove it on the pool details page, review all overrides on the limits page; removing a managed pool removes its override, and a pending request whose pool is no longer managed is denied. API: `GET /api/v1/admin/quota-overrides`, `PUT/DELETE …/{cluster}/{pool}`                                                                                                                                                                                                                                                                                                                                                                            | ✅     |
-| Clusters                      | `/admin/clusters`                               | add / edit / remove connections (URL, token, TLS: CA certificate, pinned node SHA-256 fingerprints, client certificate and key for mTLS, or skip-verify), **Test** connectivity (version, node & VM count, TLS status), **rename the id** from the edit form (`PUT /api/v1/admin/clusters/{name}/rename`, confirmed; rewrites every cluster-keyed row including audit history, old `?cluster=` links stop working), **VM creation switch** per cluster (`PUT /api/v1/admin/clusters/{name}/vm-creation`, audited): off hides the cluster from the create form and refuses create and clone with 403 `vm_creation_disabled`; existing VMs keep every action,                                                                      | ✅     |
-| Cluster details               | `/admin/clusters/[name]`                        | Three deep-linkable tabs (`?tab=`): **Status** shows the cluster's alerts (same computation as the dashboard, scoped to this cluster), the last connection test with a **Test** action that runs a live probe, the connection test history (newest first: when, status, message, Proxmox version, who ran it, duration; 5/10/25/50/100 rows via `?tests=`, served by `GET /api/v1/admin/clusters/{name}/tests?limit=N`, newest 100 kept per cluster), and inventory counts; **Infrastructure** lists every node (zero-VM nodes included, each linked to its detail page) and datastores with usage meters; **Connection** shows the settings with real TLS detail (CA subject and expiry, pinned fingerprints, client certificate) and the edit/rename form. One endpoint `GET /api/v1/admin/clusters/{name}` returns the cluster DTO plus its inventory slice - no fleet dashboard request                                                                             | ✅     |
-| Nodes                         | `/admin/nodes`                                  | approve/disable per cluster; confirm when disabling a node with running VMs; search/filter/sort; orphan cleanup                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                  | ✅     |
-| Node details                  | `/admin/nodes/[cluster]/[node]`                 | Three deep-linkable tabs (`?tab=`): **Health** shows auto-refreshing live meters, an uptime/load/kernel/version strip, a workload summary and datastore pressure; **Workloads** lists the node's cached QEMU inventory and gives each PVMSS-managed VM a **Migrate...** action (see the next row); **Hardware** shows the CPU spec, network interfaces and PCI devices fetched on demand                                                                                                                                                                                                                                                                                                                                         | ✅     |
-| VM migration                  | `/admin/vms/[cluster]/[vmid]`, `/admin/nodes/[cluster]/[node]` | Administrators and operators via VM details, administrators also via node details. Same cluster, PVMSS-managed (`pvmss`-tagged) VMs. A preflight lists approved, online target nodes; a locked VM, or a running VM with local resources (PCI/USB passthrough), is refused; per-node capacity caps are warnings, not blocks; Proxmox carries local disks when needed (no target-storage picker); one VM at a time, confirmed explicitly, followed in the task tray. API: `GET`/`POST /api/v1/admin/vms/{cluster}/{vmid}/migrate`, progress via `GET /api/v1/tasks/{upid}?cluster=`. HA-managed VMs and cross-cluster migration stay in Proxmox                                                                                                                                                           | ✅     |
-| Storages                      | `/admin/storages`                               | approve per node/cluster (a shared storage such as Ceph, NFS or CephFS is approved once per cluster); usage bars; orphan cleanup                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                 | ✅     |
-| ISOs                          | `/admin/isos`                                   | approve discovered ISOs (an ISO on shared storage is one row, approved for every node that sees it, new nodes included); orphan cleanup                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                          | ✅     |
-| VM templates                  | `/admin/templates`                              | approve Proxmox templates for cloning, per-template overrides and description; CPU, memory, disk and NIC details; health warnings (disk off approved storage, no description, no guest agent); orphan cleanup                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                    | ✅     |
-| Bridges                       | `/admin/bridges`                                | approve VMBRs (OVS not listed); orphan cleanup                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                   | ✅     |
-| Profiles                      | `/admin/profiles`                               | CRUD + enable/disable hardware profiles; an Expert mode button swaps the create/edit form for a validated JSON editor for one profile (export field names, server rules checked in the browser); reorder with up/down arrows (same order on the create-VM size step); export selected or all to JSON and retain profile IDs on import after a rename; import one or all from a file into one, several or all clusters (skip or overwrite existing) (label, sockets, cores, memory, disk, bus; vCPU shown as sockets x cores; optional limited Markdown description (rendered and escaped server-side, raw HTML never runs), up to 500 characters, shown on the create-VM size step); created VMs always get the `virtio-scsi-single` SCSI controller; no default profile shipped | ✅     |
-| Tags                          | `/admin/tags`                                   | System (`pvmss`, reserved) and Custom groups of tag cards; one drawer creates or edits a tag (12 preset colors + hex), lists the VMs carrying it (from `GET /api/v1/vms?scope=all`) and deletes it after the name is typed (catalog only, VMs keep the tag in Proxmox)                                                                                                                                                                                                                                                                                                                                                                                                                                                           | ✅     |
-| Pools                         | `/admin/pools`                                  | create a Proxmox user, pool and ACL together. Deleting a managed pool deletes member VMs and ends portal sessions. External SSO accounts are retained.                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                           | ✅     |
-| Pool details                  | `/admin/pools/[name]?cluster=`                  | pool/user aggregate in three tabs (`?tab=` deep-links): Overview - usage stats, account card with editable pool comment and sign-in **password reset** for managed pools (server-generated or admin-chosen, shown once, revokes the user's open sessions, recreates a deleted Proxmox user; `PUT /api/v1/admin/pools/{name}/password`), VM allowance meter with quota override set/remove; Members - member VMs linked to their pages; Activity - recent activity (user + admin audit) and delete for managed pools only                                                                                                                                                                                                         | ✅     |
-| Disable a user | `/admin/pools/[name]?cluster=`, `/account-disabled` | block or unblock a pool user in PVMSS only (the Proxmox account is untouched): disabling ends the user's open sessions, and their next sign-in (password or SSO) lands on a dedicated "account disabled" page instead of a session; an admin cannot disable themselves; both actions are audited (`admin.pools.disable_user` / `enable_user`); the block list is part of the settings export/import | `PUT /api/v1/admin/pools/{name}/disabled`, `POST /api/v1/auth/login` answers 403 `account_disabled` | ✅ |
-| All machines                  | `/admin/vms`                                    | every PVMSS VM of every user and pool, across clusters; search, cluster/pool/status filters, sort, pagination; per-row start, force stop, reset, console; row opens the owner's detail view under `/admin/vms/[cluster]/[vmid]`. API: `GET /api/v1/vms?scope=all&pool=` (pool filter and `availablePools` facet)                                                                                                                                                                                                                                                                                                                                                                                                                 | ✅     |
-| Policy                        | `/admin/policy`                                 | per-cluster gabarit (max sockets, cores, memory, total disk GB per VM, disks per VM, NICs, snapshots, isolation VLAN) + quota (max VMs per pool) + VMID range (both 0 = Proxmox next free ID; otherwise the lowest free ID between first and last, skipping IDs in use on the cluster); per-pool quota overrides listed ; export to JSON and import one file into one, several or all clusters (per-cluster report: updated, already identical, refused)                                                                                                                                                                                                                                                                                                    | ✅     |
-| Node capacity                 | `/admin/policy/nodes`                           | per-node PVMSS ceilings (VMs, vCPUs, RAM, disk) as usage/cap meters, live all-VMs node load (CPU/RAM/storage), node status, catalog-approval badge, inline cap editing ; export the configured caps to JSON (shown cluster, all clusters as one bundle, or a single row) and import them back (per-node checkboxes, an overwrite toggle for nodes that already have caps, bundle sections write to their own cluster, per-node report: updated, already identical, skipped, node not found, refused)                                                                                                                                                                                                                             | ✅     |
-| Documentation                 | `/admin/docs`                                   | CMS for the in-app docs (EN/FR, stable page IDs, audience, toggle, system pages protected). Create, update, delete, toggle and reorder actions are audited; drag and drop to reorder (saved as one full order; needs search, filters and sorting cleared)                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                         | ✅     |
-| App info                      | `/admin/appinfo`                                | build, runtime, masked configuration with audited owner-only reveal, cluster status                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                  | ✅     |
-| Recovery                      | `/admin/recovery`                               | one-shot assistant for a fresh install pointing at a cluster a previous PVMSS instance already used: lists orphan `pvmss-*` pools with member VMs, stray `pvmss`-tagged VMs outside managed pools, and catalog tags lost with the old database; the admin checks pools and tags to adopt (pools re-marked managed, tags recreated with an automatic color) or hides items left alone (kept in a collapsed list per cluster, unhide or adopt later); a filter box and per-list select-all ease bulk triage. The scan is cached per cluster (5 min, pinned once nothing is adoptable); `POST /api/v1/admin/recovery/scan` forces a fresh read. API: `GET/POST /api/v1/admin/recovery`, `POST …/hide`, `POST …/unhide`              | ✅     |
-| Settings                      | `/admin/settings`                               | audit log (paged, filterable by action label, severity and from/to dates typed in the interface locale order, e.g. `mm/dd/yyyy` in English; actions and targets in plain language, unknown codes shown raw and muted), **CSV export** of the filtered log (`GET /api/v1/admin/audit/export`, up to 50 000 rows, `X-PVMSS-Truncated: 1` beyond), retention days + prune preview, **log level** (debug/info/warn/error, live, audited, reset to the startup default), **local accounts** (owner-only: create/change role/reset/disable/delete, cap + lock state; API `GET/POST /api/v1/admin/accounts`, `PUT …/{id}/role`, `PUT …/{id}/password`, `POST …/{id}/toggle`, `DELETE …/{id}`), DB export, **two-phase** DB import (upload → preview → confirm)         | ✅     |
-| Live discovery reconciliation | all catalog pages                               | stale approvals flagged and removable when the resource vanished from Proxmox                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                    | ✅     |
+- **Audience** Pool users
+- **Entry** Dashboard, machine list or a failed machine's review action
+- **Route** `/vms/create`
+- **API** `GET /api/v1/vm-create/catalog` and `GET /api/v1/vms?pageSize=100` → `POST /api/v1/vms` → `GET /api/v1/tasks/{upid}`
+- **Steps** Choose an approved ISO or template. In Simple mode select a size, name, tags and startup options beside the live summary. Detailed mode walks through Base, Disk, Hardware, Network and Review. Submit and follow the task tray.
+- **States** A loading skeleton gives way to the form, a catalog retry, an empty catalog notice or a [quota request](#request-a-quota-increase). Incomplete steps block submission. Inputs survive mode changes and recoverable errors until reload.
+- **Safety nets** The server checks catalog approvals, hostname uniqueness within the pool (`name_taken`), quota, size limits and live free space per storage. It retries VMID collisions and always adds the `pvmss` tag.
 
-Clusters have two names. The **id** (`clusters.name`, e.g. `default` for the env-seeded cluster) is chosen at creation and used in URLs, the API, audit history and per-cluster settings; the edit form can rename it - one transaction rewrites every cluster-keyed table, `audit_log` included, so history follows the new id and links under the old one stop working. The **label** (display name) is editable and is what the interface shows; a connection test fills it from Proxmox only while it is empty.
+#### Installation choices
 
-## 10. Platform & operations
+| Choice | Behavior |
+| --- | --- |
+| Sign-in | Clones inherit template credentials. ISO users create an account during installation. PVMSS adds no password or SSH key. See [cloud-init](upgrade.md#cloud-init-and-vm-access). |
+| Placement | Ready nodes need approved storage, a bridge and a source. Offline nodes are disabled. Automatic placement scores total disk demand. Clones stay on the template node. |
+| Template | The wizard indicates linked or full copy. Inherit CPU and memory unless a profile overrides them. The boot disk can grow. If adding a disk fails, the clone stays stopped with a warning and remaining steps are skipped. |
+| Disks | Simple mode uses one boot disk. Detailed mode adds disks with individual bus, storage and size. Count inherited disks toward `maxDisksPerVM` (0 means unlimited) and all sizes toward `maxDiskPerVMGB`. Bus limits are VirtIO 16, SCSI 31, SATA 6 and IDE 2. |
+| ISO | Boot disk first, installer second. Linux is the default. Windows uses SATA and defaults to E1000. Windows 11 enables UEFI and TPM 2.0. UEFI starts with an empty key store. |
+| CPU | ISO installs prefer the highest common model across online nodes, in order `x86-64-v3`, `x86-64-v2-AES`, `host`. Unreadable flags default to `x86-64-v2-AES`. Clones retain the source model. |
+| Network | Choose bridges and VirtIO, E1000 or RTL8139 per NIC. VMXNet3 is also available when editing. The Proxmox firewall stays enabled and policy may impose an isolation VLAN. |
 
-| Feature                                                                                                                                        | Detail                                                                        | Status |
-| ---------------------------------------------------------------------------------------------------------------------------------------------- | ----------------------------------------------------------------------------- | ------ |
-| Single static binary + SPA, distroless non-root image, port 50000                                                                              | `Dockerfile`                                                                  | ✅     |
-| Env-only configuration validated at boot (fail fast)                                                                                           | `server/internal/config`                                                      | ✅     |
-| SQLite (pure Go, CGO-free) with single-pass schema creation; one file to back up                                                                                | `PVMSS_DB_PATH`                                                               | ✅     |
-| Structured `slog` logging, console or JSON, stdout/stderr/file                                                                                 | `LOG_*`                                                                       | ✅     |
-| SIEM syslog sink (RFC 5424 over TLS, RFC 5425 framing), optional                                                                               | `PVMSS_SYSLOG_*`, `make up-siem`, see [observability.md](observability.md)    | ✅     |
-| Health endpoint                                                                                                                                | `GET /health`                                                                 | ✅     |
-| Public version endpoint                                                                                                                        | `GET /api/v1/public/version`                                                  | ✅     |
-| Prometheus metrics (optional separate listener) and OpenTelemetry tracing / OTLP export                                                        | `PVMSS_METRICS_PORT`, `OTEL_*`, see [observability.md](observability.md)      | ✅     |
-| SPA error reporting (uncaught errors, unhandled rejections, SvelteKit `handleError`)                                                           | `POST /api/v1/client-errors`                                                  | ✅     |
-| Background inventory refresh with configurable interval/timeout                                                                                | `PVMSS_INVENTORY_*`                                                           | ✅     |
-| Security headers (CSP, HSTS, frame/content-type options), CSRF, rate limiting, trusted proxy hops for client IP                                | `security_headers.go`, `csrf.go`, `ratelimit.go`, `PVMSS_TRUSTED_PROXY_HOPS`  | ✅     |
-| `fake` cluster source for demos/tests (no Proxmox needed)                                                                                      | `PVMSS_CLUSTER_SOURCE=fake`                                                   | ✅     |
-| Docker, Docker Compose, Kubernetes manifest, Helm chart                                                                                        | repo root, `helm/`                                                            | ✅     |
-| Command palette (Cmd/Ctrl+K or the header button): jump to a permitted page, a machine by name or a documentation article, recent destinations | `chrome/CommandPalette.svelte`, `GET /api/v1/vms?search=`, `GET /api/v1/docs` | ✅     |
-| i18n EN + FR + DE + IT, WCAG 2.1 AA target, keyboard-first, reduced-motion                                                                     | `web/messages`                                                                | ✅     |
+### Operate a single VM
 
-## Not in scope (done in Proxmox)
+- **Audience** end user
+- **Entry** View details / the name link on a `/vms` row, an Activity row, the sidebar machines drawer
+- **Route** `/vms/[cluster]/[vmid]`
+- **API** `GET /api/v1/vms/{cluster}/{vmid}` → `GET /api/v1/vms/{cluster}/{vmid}/cloudinit` (SSH user, when connectable) → `POST .../actions` + `GET .../status` (header power action) plus the per-tab endpoints below
+- **Steps** 1. The header shows the OS mark, name (click to rename), identity line (size, VM id, cluster), status pill, "Open the console" (disabled with a hint unless running), the state-appropriate power action (Start machine, or Shut down with an inline confirmation) and one overflow menu with the other applicable power actions, Duplicate, Delete and, for admins, the SeaBIOS retrofit. 2. Overview (default tab): the SSH command built from the address the guest agent reports, with Copy; a stopped machine gets a compact card with Start; a Details rail (size, disk, VM id, cluster, node/pool for admins, lease + extend) and the editable description; usage charts. 3. Disks, Network, Hardware, Snapshots: one flat tab per panel. 4. Activity: the per-machine audit trail, paged newest first; rows carry checkboxes with a per-page select-all, and Export CSV downloads either the checked rows or, when nothing is checked, every entry inside the chosen range (24h / 7d / 30d / All - fetched page by page client-side, stopping once an entry is older than the range).
+- **States** Detail skeleton on first load. Banners above the tabs, in priority order: shutdown confirmation; provisioning (4-step panel, "Back to my workspace"); failed ("Review the request"); starting / stopping. Overview tab (`connectState()` in `connection.ts`): "SSH isn't available right now" with an inline Start button when not running; "Installation in progress" while an ISO is mounted and the machine boots from it or reports no address yet; new machines boot disk-first, so a reboot after the install lands on the disk even with the ISO still mounted (console as primary action, "Eject the ISO" calls `PATCH .../cdrom` with `disconnect`); otherwise "Connect with SSH" only with a reported address, else "The address isn't available yet" with a hint per guest-agent state (disabled, unreachable: install `qemu-guest-agent`, answering without an address: network not configured yet). PVMSS never probes port 22 (the address is guest-reported, so a probe would be an SSRF vector). The console opens in a new tab and is offered only while running. The History charts collapse to a single muted note while the machine is not running. The Snapshots and Activity panels mount lazily.
+- **Safety nets** Starting a VM automatically ejects an ISO deleted from storage or disabled in the catalog and records the ejection in the audit log. Every write is gated by `vm.Resolve()` inside the handler; destructive actions each get their own dialog. The address is never guessed and the user is a visible `USER` placeholder when PVMSS does not know it. Shut down is a graceful shutdown (named as such in the confirmation), never a forced power-off.
 
-LXC containers · backups · HA (HA-managed VMs are left to Proxmox) ·
-cross-cluster migration · SDN and firewall rules · Proxmox user management
-beyond `/admin/pools`.
+| Tab | Actions | API |
+| --------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------ | ------------------------------------------------------------------------------------------------------------------------------------- |
+| Overview | copy the SSH command or read the Windows RDP address and port 3389, open the console in a new tab, start a stopped machine, edit the description, extend the lease | `GET .../cloudinit`, `PATCH .../{vmid}`, `PUT .../lease` |
+| Header | power actions (shutdown = guest-agent/ACPI only, no auto force-stop; stop/reset confirm first), rename, Duplicate, Delete (dialog), SeaBIOS retrofit (admin) | `POST .../actions`, `POST .../clone`, `PATCH .../{vmid}`, `DELETE .../{vmid}`, `POST .../retrofit-seabios` |
+| Disks | add, grow, detach or boot once from CD-ROM | `POST .../disks`, `PUT .../disks/{diskKey}/resize`, `DELETE .../disks/{diskKey}`, `POST .../boot-cdrom` |
+| Network | edit bridge, model, VLAN and rate limit | `PUT .../network` |
+| Hardware | CPU/RAM, tags (admin-curated picker), CDROM | `GET .../hardware-options`, `PUT .../hardware`, `PATCH .../cdrom` |
+| Snapshots | create with or without RAM, inspect configuration, rollback, delete, automatic schedule (daily or weekly, keep N) | `GET`/`POST .../snapshots`, `POST .../snapshots/{name}/rollback`, `DELETE .../snapshots/{name}`, `GET .../snapshots/{name}/config`, `PUT`/`DELETE .../snapshot-schedule` |
+
+Dialogs: `DeleteVmDialog`, `CreateSnapshotDialog`, `RollbackSnapshotDialog`,
+`DeleteSnapshotDialog`, `CloneVmDialog`. A destructive action without a
+dialog is a bug.
+
+Rename validates as a hostname (lowercase, ≤63 chars, `hostnameRe` in
+`vm/actions.go`) because the name becomes a DNS label on the guest.
+
+### Duplicate a VM
+
+- **Audience** end user
+- **Entry** "Duplicate" item in the VM detail header overflow menu (`VmActionBar.svelte`)
+- **Route** `/vms/[cluster]/[vmid]` (dialog on the same page), then `/vms` once the task finishes
+- **API** `POST /api/v1/vms/{cluster}/{vmid}/clone` `{name}` (202 with UPID), then `GET /api/v1/tasks/{upid}` polled by the task tray
+- **Steps** 1. Click Duplicate. 2. The dialog suggests `<name>-copy` (editable, DNS-label rules). 3. Confirm. 4. The task tray tracks the clone like a creation; the copy appears in the list once the task is done. The copy keeps the source's hardware, disks, NICs, tags and pool.
+- **States** Button disabled while another action is in flight. Dialog shows the server message for a taken name (`name_taken`) or an unapproved bridge (names it). A failed clone surfaces as a task error toast. Cloning a running VM is allowed and is documented as crash-consistent.
+- **Safety nets** `vm.Resolve()` gates the source (pool scoping); quota and name uniqueness reuse the create reservation; node capacity is checked on the source node; full clone only (a linked clone would share the source disks); the clone stays on the source node; administrators cannot clone (no personal pool).
+
+### Extend a VM lease
+
+- **Audience** end user (owner), admin
+- **Entry** The "Lease" row in the Details rail of the Overview tab (`/vms/[cluster]/[vmid]`), shown only for a leased VM
+- **Route** `/vms/[cluster]/[vmid]`
+- **API** `GET /api/v1/vms/{cluster}/{vmid}` (`expiresAt`) → `PUT /api/v1/vms/{cluster}/{vmid}/lease` with `{"days": 30}`
+- **Steps** 1. Open the VM. 2. If the expiry is under 7 days the date is highlighted. 3. Click "Extend lease": the expiry becomes now + 30 days, capped at the cluster's lease length. 4. The new date replaces the old one.
+- **States** The date turns to the warning colour inside 7 days. A refused extension shows an inline alert and keeps the old date. No lease line at all means the VM does not expire.
+- **Safety nets** `vm.Resolve()` gates the extension (owner or admin only). Refused with 409 `lease_disabled` when the cluster's lease length is 0, 404 `lease_not_found` when the VM has no lease. Each extension writes a `vm.lease_extended` audit row. Extensions are unbounded in count; the audit trail is the control.
+
+Admins can exempt a VM from expiry through the API with
+`DELETE /api/v1/vms/{cluster}/{vmid}/lease`.
+
+### Schedule automatic snapshots
+
+- **Audience** end user
+- **Entry** Snapshots tab of a machine (schedule form above the list)
+- **Route** `/vms/[cluster]/[vmid]?tab=snapshots`
+- **API** `GET .../snapshots` (returns the schedule), `PUT .../snapshot-schedule`, `DELETE .../snapshot-schedule`
+- **Steps** 1. Choose Daily or Weekly (Off removes the schedule). 2. Set how many snapshots to keep. 3. Save. Every 15 minutes the sweeper takes a snapshot once the interval has passed since the last one, even when the machine is stopped. Automatic snapshots are named `pvmss-auto-YYYYMMDD-HHMM` and show an `auto` badge; beyond the number kept, the oldest automatic snapshots are deleted.
+- **States** The form mirrors the stored policy. Below it: "No automatic snapshot taken yet" or "Last run `<date>`". A save, or turning the schedule off, shows a toast. A save error is shown under the form. A failed automatic snapshot (limit reached, task failed, cluster unreachable when due) or a failed cleanup of old ones shows an alert under the form until a later pass succeeds. While the page is open it refreshes every minute and toasts a new run or a new failure. A machine locked by another task is skipped and retried on the next pass; an unreachable cluster is skipped with a warning.
+- **Safety nets** Keep must stay below the machine's snapshot limit (rejected on save, and the sweeper refuses to create when manual snapshots fill the cap). Manual snapshots are never pruned. Off keeps the snapshots already taken. A machine deleted outside PVMSS has its schedule removed by the sweeper.
+
+### Open the console
+
+- **Audience** end user
+- **Entry** "Open the console" in the detail Overview tab (offered only while running)
+- **Route** `/vms/[cluster]/[vmid]/console`
+- **API** `POST /api/v1/vms/{cluster}/{vmid}/vnc-ticket` → `GET /api/v1/vms/{cluster}/{vmid}/console/websocket`
+- **Steps** 1. Request a short-lived VNC ticket. 2. Upgrade to a WebSocket proxied to Proxmox. 3. The same `VmActionBar` power actions are available on the console page (delete stays details-only). A **serial** client (xterm.js) runs the parallel path `POST …/serial-ticket` → `GET …/serial/websocket`; `POST …/serial` adds a serial port to a VM that has none.
+- **States** Connection failure surfaces as a console error, not a blank frame
+- **Safety nets** Tickets are per-VM, single-use, and issued only after the ownership check; CSWSH origin check on the upgrade; dev note - the Vite dev server must run under Node, not bun, or the WebSocket breaks with a 1006
+
+Console and metrics streams recheck the session every 30 seconds and close
+when it ends. Admins can switch UEFI to SeaBIOS (`POST …/retrofit-seabios`)
+after confirmation for running VMs. TPM or Secure Boot blocks the switch.
+
+### View VM metrics history
+
+- **Audience** end user
+- **Entry** `VmMetricsRow` in the detail page's Overview tab
+- **Route** `/vms/[cluster]/[vmid]`
+- **API** `GET /api/v1/vms/{cluster}/{vmid}/metrics/history?range=hour\|day\|week`
+- **Steps** 1. Row loads history for the default "hour" range on mount. 2. User toggles hour/day/week; each toggle re-fetches and re-renders only the four charts.
+- **States** Skeleton cards while loading; an inline error banner on fetch failure; a single muted note ("History is recorded while the machine runs.") while the machine is not running; charts render via hand-rolled SVG (`LineChart.svelte`), no charting library
+- **Safety nets** Resolved and ownership-checked the same way as every other VM read (`vm.Resolve()`); a stale in-flight response from a prior range switch is discarded, never overwrites the current one
+
+### Follow activity
+
+- **Audience** end user
+- **Entry** Sidebar → Activity (its count chip shows operations in flight)
+- **Route** `/activity`
+- **API** `GET /api/v1/vms?pageSize=20` → `GET /api/v1/vms/{cluster}/{vmid}/audit` per machine (merged client-side, newest first, 25 rows); in-progress rows come from the task tray and the power-action registry, no extra call
+- **Steps** 1. In progress: creations, snapshot work and power actions running now, each linking to its machine. 2. Recent updates: the merged audit trail of the user's machines (plain-language action, actor, time), each row linking to the machine. 3. The timeline reloads when a tracked task finishes.
+- **States** "In progress" only renders while something runs; skeleton lines while the timeline loads; "All quiet for now" with Go to my machines when there is no history; an error state with Try again. One machine whose audit read fails is skipped, the rest still render.
+- **Safety nets** Read-only. Every row is a recorded audit entry or a tracked operation, nothing is inferred; audit reads go through the per-VM endpoint, so ownership is checked by `vm.Resolve()` for each machine.
+
+### Account and preferences
+
+- **Audience** end user
+- **Entry** The account menu in the top bar, then the name entry
+- **Route** `/profile`
+- **API** none - identity comes from the session (`GET /api/v1/auth/me`, already loaded by the shell); preferences persist in `localStorage` (`pvmss-theme-v1`, `pvmss-locale`)
+- **Steps** 1. See who is signed in and on which cluster. 2. Switch between light and dark. 3. Pick the interface language.
+- **States** None beyond the shell's own loading; both preferences apply immediately and survive a reload
+- **Safety nets** Nothing destructive. Sign-in is the user's Proxmox account; the page says so and there is no API-token screen: PVMSS has no personal API tokens.
+
+### Request a quota increase
+
+- **Audience** end user
+- **Entry** "Request an increase" in the quota-reached block of `/vms/create` or the allowance-full notice on `/vms`; "Request machines" on the `/vms` first-visit card when the allowance is 0
+- **Route** `/vms/create`
+- **API** `GET /api/v1/quota-requests/mine` (on page load) → `POST /api/v1/quota-requests` (409 `quota_request_pending` with the open request's id when one is already open)
+- **Steps** 1. Open the create page while the pool allowance is used up. 2. Choose "Request an increase". 3. Enter the number of machines needed (above the current allowance) and a one-line reason. 4. Send. The button becomes a "Request pending" chip. 5. After an admin decides, the next visit shows "Approved" or "Declined"; a declined request can be filed again.
+- **States** Loading: nothing until the latest request is read. Pending: chip with the requested number. Approved or declined: one line with the outcome. Error: the dialog shows the server message and Send stays disabled until the form is valid.
+- **Safety nets** Cluster and pool come from the session, never from the request body. One open request per user and pool (database index). Reason required, 500 characters maximum. Requested number above the current allowance and at most 100000. Rate limited with the VM write limiter and CSRF protected.
+
+## Cluster visibility
+
+### Browse nodes
+
+- **Audience** end user
+- **Entry** Sidebar → Nodes
+- **Route** `/nodes`
+- **API** `GET /api/v1/cluster/nodes`, `POST /api/v1/cluster/refresh`
+- **Steps** 1. Read node capacity and status from the cached inventory. 2. Optionally force a refresh.
+- **States** Data is served from the inventory cache, refreshed in the background every `PVMSS_INVENTORY_REFRESH_INTERVAL` (default 30s)
+- **Safety nets** Manual refresh is throttled by `PVMSS_INVENTORY_MANUAL_REFRESH_MIN_INTERVAL` (default 5s) so a click loop cannot hammer Proxmox
+
+## Documentation
+
+- **Audience** end user and admin - same pages, different visibility
+- **Entry** Sidebar → Help & guides (pool users), Documentation (admins), the list's "Open the guide", the home page (signed out)
+- **Route** `/docs` ("Help & guides"), `/docs/[id]`
+- **API** `GET /api/v1/docs` → `GET /api/v1/docs/{id}?lang=` (per article, on first open)
+- **Steps** 1. The index lists pages filtered by audience and language as numbered accordions ("01 - …"), the first one open. 2. Opening an article fetches its server-rendered markdown into the accordion. 3. "Open as a page" deep-links to `/docs/[id]?lang=`. An aside explains the few concepts a beginner needs (size, SSH, console, allowance).
+- **States** Loading line; "No documentation pages yet"; per-article loading and error lines; bilingual (EN + FR) per page with a language selector
+- **Safety nets** Admin-audience pages are hidden from the list _and_ return 401/403 on direct access - the handler resolves the caller itself rather than relying on the list filter
+
+The system seeds articles once and preserves admin edits. The public
+`/about` page reads `GET /api/v1/public/version`.
+
+## Administration
+
+The server checks admin access and applies local role permissions to both
+admin and shared VM routes. Requests without a valid session receive 401.
+A signed-in user without the required permission receives 403. Navigation comes from
+`web/src/lib/features/chrome/admin-nav-items.svelte.ts`.
+
+| Group | Routes | What it does |
+| -------------- | ---------------------------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Dashboard | `/admin` | Overview (`GET /api/v1/admin/dashboard`), with an onboarding checklist until the catalog, a profile and a user (or SSO) exist - steps can also be marked done by hand, individually or all at once (`PUT /api/v1/admin/onboarding`) |
+| Infrastructure | `/admin/nodes`, `/admin/clusters`, `/admin/pools`, `/admin/vms` | Approve nodes; cluster CRUD with connection tests and the latest 100 results per cluster; provision PVMSS sign-in users with dedicated VM pools and cascade delete; every PVMSS machine of every user and pool with power actions |
+| Resources | `/admin/storages`, `/admin/isos`, `/admin/templates`, `/admin/bridges` | Toggle what users may pick; remove orphaned approvals for every discovered kind. Templates also show CPU, memory, disk and NIC details, a health badge per warning, and an optional admin-pinned description (never written to Proxmox) |
+| Provisioning | `/admin/profiles`, `/admin/tags` | CRUD for hardware profiles (label, sizing, bus, optional description) and curated tags |
+| Policy | `/admin/policy`, `/admin/policy/nodes`, `/admin/quota-requests` | Quotas, gabarit limits and per-pool overrides; per-node capacity; pending quota increase requests |
+| System | `/admin/appinfo`, `/admin/docs`, `/admin/recovery`, `/admin/settings` | App info; documentation CMS; recovery assistant; audit log with retention (`GET/PUT /api/v1/admin/audit/config`, `GET …/audit/prune-preview`); DB export/import |
+
+### Admin dashboard
+
+On `/admin`, complete onboarding or mark steps done (`PUT /api/v1/admin/onboarding`).
+Alerts link to offline or incomplete nodes, unreachable clusters, unmanaged
+VMs, quota pressure, pending requests and failed snapshots. Check CPU or RAM
+at 90% and storage at 85% or 95%. The dashboard groups nodes by cluster,
+counts shared storage once and shows the busiest VMs and eight latest audit entries.
+
+### Cluster management
+
+Add, test, edit or remove connections at `/admin/clusters`.
+Open `/admin/clusters/[name]` for Status, Infrastructure and Connection.
+The detail API is `GET /api/v1/admin/clusters/{name}`.
+`GET /api/v1/admin/clusters/{name}/tests?limit=N` returns the latest 100 connection tests per cluster.
+
+- Change the display label without affecting URLs. Confirming an ID rename
+  (`PUT /api/v1/admin/clusters/{name}/rename`) moves settings and audit history to the new ID.
+  Old links stop working.
+- Disable creation with `PUT /api/v1/admin/clusters/{name}/vm-creation`. Create and clone return
+  403 `vm_creation_disabled`. Existing machines remain operable.
+
+### Audit and settings
+
+Filter the audit log at `/admin/settings` by action, severity and dates.
+`GET /api/v1/admin/audit/export` exports up to 50,000 matching rows as CSV.
+`X-PVMSS-Truncated: 1` means the range needs narrowing. Preview pruning
+before changing retention. [Log level changes](observability.md#changing-the-level-without-a-restart)
+last until restart. Only the owner can reveal masked configuration on
+`/admin/appinfo`, and the reveal is audited.
+
+### Create or edit a VM profile (expert mode)
+
+- **Audience** admin
+- **Entry** Sidebar → Administration → Provisioning → VM profiles → New profile / Edit, then **Expert mode** in the dialog
+- **Route** `/admin/profiles`
+- **API** `GET /api/v1/admin/profiles` → `POST /api/v1/admin/profiles` (create) or `PUT /api/v1/admin/profiles/{id}` (edit)
+- **Steps** 1. Open the create or edit dialog. 2. Click **Expert mode**: the editor is seeded with the current values as one JSON object (`label`, `sockets`, `cpuCores`, `memoryMB`, `diskGB`, `bus`, optional `description`). 3. Edit the JSON. 4. Submit: the browser validates field names, types and ranges against the PVMSS rules, then sends the same payload as the form. 5. Click **Form mode** at any time to return to the fields: the editor draft is discarded and the form values kept while it was open are restored, even when the JSON is invalid.
+- **States** Invalid JSON or a rule violation shows an `Alert` inside the dialog and leaves the draft intact; a failed API save keeps the dialog open with the store's `saveError`; a successful save closes it and refreshes the table.
+- **Safety nets** Unknown and missing fields are rejected before any request; sizing ranges, bus choices and the 500-rune description cap mirror the server checks; the server still validates on save. The profile id is derived from the label and enable/disable remains a separate list action, so expert mode cannot silently change those.
+
+Profile ordering controls the size picker. JSON export and import preserve
+IDs across renames. Choose target clusters and whether to overwrite existing
+profiles. Descriptions support up to 500 characters of sanitized Markdown.
+
+### Manage PVMSS users
+
+- **Audience** admin
+- **Entry** Sidebar → Administration → Infrastructure → PVMSS users
+- **Route** `/admin/pools`
+- **API** `GET /api/v1/auth/clusters` → `GET /api/v1/admin/pools?cluster=` → `POST /api/v1/admin/pools?cluster=` → `DELETE /api/v1/admin/pools/{name}?cluster=`
+- **Steps** 1. Choose a cluster. 2. Create a user with a short name and optional VM-pool comment. PVMSS provisions a Proxmox account (`pvmss-{name}@pve`) and matching VM pool (`pvmss-{name}`). 3. Copy and securely share the generated sign-in credentials with the user. 4. Search existing users and review each account's VM count, or click an account to inspect it. 5. Delete a user only after reviewing the confirmation that its VM pool and VMs are permanently removed.
+- **States** `TableSkeleton` while loading; `EmptyState` before the first account; inline validation and API errors in the create dialog; a credentials banner after creation; an error if a cluster cannot be reached; a deletion warning if PVMSS cannot remove the Proxmox account.
+- **Safety nets** Admin-only API authorization; names are validated and duplicate pools rejected server-side; passwords are randomly generated, shown only once, and never stored; deletion confirms the destructive VM cascade and reports if account cleanup fails.
+
+Disabling access (`PUT /api/v1/admin/pools/{name}/disabled`) revokes sessions
+and sends password and SSO users to `/account-disabled`. The Proxmox account
+is unchanged. Admins cannot disable themselves. Export includes these blocks.
+Deleting a managed pool ends sessions and removes member VMs but retains
+external SSO identities.
+
+### Inspect a PVMSS user
+
+- **Audience** admin
+- **Entry** `/admin/pools` -> account name link
+- **Route** `/admin/pools/[name]?cluster=`
+- **API** `GET /api/v1/admin/pools/{name}?cluster=`
+- **Steps** 1. Open a user from the pools list. 2. Overview tab (default): the usage stats, the account card (sign-in username, pool, cluster, provisioning date, comment), the VM allowance meter and the quota override. 3. Members tab: member VMs (status, uptime, vCPU/RAM/disk, IPs), each linked to its VM page. 4. Activity tab: recent activity - the user's own actions plus admin actions on the pool - and the danger zone for managed pools. `?tab=` deep-links each view.
+- **States** Skeleton cards on first load; `EmptyState` when the pool has no VMs; "no recorded activity" when the audit log is empty; 404 alert for an unknown pool; unmanaged pools render read-only (no danger zone) with a "Proxmox" badge.
+- **Safety nets** Both route and API require admin. VM rows are read-only links - power actions stay on the VM page. Delete is gated on the `managed` flag and reuses the cascade confirmation; audit failures degrade to an empty feed rather than failing the page.
+
+### Reset a PVMSS user's password
+
+- **Audience** admin
+- **Entry** `/admin/pools/[name]?cluster=` → "Reset password" under the sign-in username on the Overview tab's account card
+- **Route** `/admin/pools/[name]?cluster=`
+- **API** `PUT /api/v1/admin/pools/{name}/password?cluster=`
+- **Steps** 1. Open a managed user's detail page. 2. Click "Reset password". 3. Read the warning: the current password stops working and signed-in sessions end. 4. Leave generation to the server (default), or tick "choose the new password myself" and type it twice. 5. Confirm: the dialog swaps to the new sign-in username and password, shown once with copy buttons. 6. Share the credentials and dismiss.
+- **States** The button is absent on unmanaged pools; weak or mismatched custom passwords are blocked in the dialog before any request; an API failure keeps the dialog open with the translated error; on success the form is replaced by the one-time credentials view, which cannot be reopened.
+- **Safety nets** Admin-only API plus the `managed` marker enforced server-side (`not_managed`, 409); the old secret stops working immediately and the user's PVMSS sessions on that cluster are revoked - the dialog warns before confirming; the new password is never stored, crosses the wire once in the response and stays out of the audit detail; a pool user deleted directly in Proxmox is recreated with its ACL instead of failing.
+
+### Browse every machine
+
+- **Audience** Administrator and Operator, Auditor for viewing only
+- **Entry** Sidebar -> Administration -> Overview -> All machines
+- **Route** `/admin/vms`, `/admin/vms/[cluster]/[vmid]`
+- **API** `GET /api/v1/auth/clusters` -> `GET /api/v1/vms?scope=all&pool=&status=&search=&cluster=` -> `POST /api/v1/vms/{cluster}/{vmid}/actions` -> `POST /api/v1/vms/status` (convergence) -> `GET /api/v1/vms/{cluster}/{vmid}` on the detail route
+- **Steps** 1. Pick one cluster or All clusters. 2. Search by name, tag, or ID, filter by pool and status, sort, and page through the list. 3. Start, force stop, or reset a machine from its row, or open its console in a new tab. 4. Click the row or its name to open the same detail view the owner sees (summary, disks, network, hardware, snapshots, activity); Back returns to All machines.
+- **States** `TableSkeleton` while loading; `EmptyState` for "no PVMSS machine yet" (distinct from a filtered no-match); inline `Alert` on a load failure; `MachineStatusPill` with the in-flight power state; `ConfirmDialog` before force stop and reset; success/failure toast per action.
+- **Safety nets** Admin-only API authorization; `scope=all` is re-derived from the identity server-side, so a non-admin gets their own pool; every row action and the detail page go through `vm.Resolve()` (unchanged 403/404 semantics); the pool filter narrows a list that is already admin-scoped; forced power cuts confirm first.
+
+### Approve or disable a node
+
+- **Audience** admin
+- **Entry** Sidebar → Administration → Infrastructure → Nodes
+- **Route** `/admin/nodes`
+- **API** `GET /api/v1/admin/nodes` → `POST /api/v1/admin/nodes/toggle`
+- **Steps** 1. Pick a cluster from the selector. 2. Search, filter by status or enabled state, and sort by name, status, usage, or VM count. 3. Toggle a node on or off. 4. If disabling a node that has running VMs, confirm the action. 5. A toast confirms the change.
+- **States** `TableSkeleton` while loading; `EmptyState` with a link to `/admin/clusters` when no nodes are discovered; a second `EmptyState` with a reset-filters action when filters exclude every row; `ConfirmDialog` when disabling a node with running VMs; usage bars and sortable columns in the table.
+- **Safety nets** Disabling a node with running VMs requires confirmation and explains that existing VMs are unaffected; success and error toasts give feedback after the API call; toggling a node off only removes it from the create-VM catalog, never from existing VMs. Enabling a node does not make it usable on its own: the admin dashboard marks it incomplete, with a warning, until an approved storage, bridge and ISO or template exist on it, and the create form hides it meanwhile.
+
+### Inspect a Proxmox node
+
+- **Audience** admin
+- **Entry** Admin dashboard node card, or Administration -> Infrastructure -> Nodes -> node name
+- **Route** `/admin/nodes/[cluster]/[node]` (`?tab=` health / workloads / hardware, deep-linkable)
+- **API** `GET /api/v1/admin/nodes/{cluster}/{name}` (cached inventory only), `GET .../health` (live, plus the ~20 s poll), `GET .../network` (on Hardware tab open), `GET .../pci` (on demand)
+- **Steps** 1. Open a node from the dashboard - it lands on the Health tab. 2. Review live meters, uptime/load/kernel/version strip, workload summary and datastore pressure; the tab re-fetches every ~20 s while visible. 3. Open Workloads to review the node's cached QEMU inventory and migrate managed VMs. 4. Open Hardware for CPU spec and network interfaces; expand PCI hardware to fetch the device list on demand.
+- **States** Skeleton on first load and per live section (health, network); stale-health warning when live status fails; independent unavailable states for health, network and PCI; empty states when no devices, workloads or datastores are reported; API error alert on load failure.
+- **Safety nets** Both route and API require admin. The page offers no VM creation, node changes, PCI scan, or power actions; its only write action is Migrate... (see "Migrate a VM to another node"). Failed live sections do not hide cached inventory or other successful sections; health polling pauses on hidden browser tabs and on the other tab panels.
+
+### Migrate a VM to another node
+
+- **Audience** Administrator and Operator
+- **Entry** Open a managed VM and choose **Migrate** from the action menu. Full administrators can also start from a managed VM row on a node detail page.
+- **Route** `/admin/vms/[cluster]/[vmid]` or `/admin/nodes/[cluster]/[node]`
+- **API** `GET /api/v1/admin/nodes/{cluster}/{name}` (row list, `managed` flag) → `GET /api/v1/admin/vms/{cluster}/{vmid}/migrate` (preflight) → `POST /api/v1/admin/vms/{cluster}/{vmid}/migrate` (`{"target"}`, 202 with `upid`) → `GET /api/v1/tasks/{upid}?cluster={cluster}` (poll)
+- **Steps** 1. Click **Migrate...** on a VM. 2. The dialog runs the preflight and shows the current node, the mode (live if the VM runs, offline if stopped), any lock or blocker, local disks, and the candidate nodes. 3. Pick a target (candidates above a node cap carry a warning badge but stay selectable). 4. Click **Migrate...**, review the summary (VM, source, target, live or offline) and click **Confirm migration**. 5. The dialog shows progress and then the result, with Proxmox's reason on failure; the dialog can be closed and the task tray keeps following the task. 6. On success the node list reloads and the VM leaves this node.
+- **States** Skeleton while the preflight loads; inline alert with Retry when it fails; alerts for a lock or a live-migration blocker (target choice disabled); "no node can receive this VM" message when there is no candidate; approved nodes that are offline or refused by Proxmox listed as not available with the reason; inline alert when the start request is refused; `role="status"` progress text while the task runs; final success or error message from the task tray toast.
+- **Safety nets** Only administrators and operators can migrate. The POST is CSRF-protected and rate limited with the other admin writes. Only approved, online nodes accepted by Proxmox's own precheck are valid targets, and the server re-checks the target at start (same cluster, never the current node). A locked VM, or a running VM with local resources (PCI/USB passthrough), is refused with 409. Explicit confirmation step. One audit row (`vm.migrate`, source and target in the detail) is written only after Proxmox accepts the dispatch; a refused request writes a Warn log line, not an audit row. A failed task leaves the VM on its source node.
+
+### Approve a catalog item
+
+- **Audience** admin
+- **Entry** Any catalog page under `/admin`
+- **Route** `/admin/nodes`, `/admin/storages`, `/admin/isos`, `/admin/templates`, `/admin/bridges`
+- **API** `GET /api/v1/admin/{kind}` → `POST /api/v1/admin/{kind}/toggle`
+- **Steps** 1. Pick a cluster from the selector. 2. Search, filter by node/state/type, and sort by the available columns. 3. Toggle an item on or off (a shared storage, or an ISO on one, is approved once per cluster and enabled for every node that lists it). 4. A toast confirms the change. 5. It appears in, or disappears from, the create-VM catalog.
+- **States** `TableSkeleton` while loading; `EmptyState` with a link to `/admin/clusters` when no items are discovered; a second `EmptyState` with a reset-filters action when filters exclude every row; sortable columns, usage bars for storages, and active-state dots for bridges.
+- **Safety nets** Toggling off does not touch existing VMs - it only removes the item from future choices; success and error toasts give feedback after the API call.
+
+Clean up stale approvals after discovery. Templates flag unapproved storage,
+missing descriptions and absent guest agents. Bridges exclude OVS.
+At `/admin/tags`, the system tag is reserved. Confirm a custom tag's name to
+remove it from the catalog. Existing Proxmox VMs keep the tag.
+
+### Configure cluster TLS
+
+- **Audience** admin
+- **Entry** Administration -> Infrastructure -> Clusters -> Add or Edit a cluster -> "TLS certificates" section
+- **Route** `/admin/clusters` (dialog, no page of its own)
+- **API** `GET /api/v1/admin/clusters` (summaries: CA subject and expiry, pinned fingerprints, client certificate subject, `clientKeySet`) → `POST /api/v1/admin/clusters` or `PUT /api/v1/admin/clusters/{name}` (`tls`: `caPem`, `nodeFingerprints`, `clientCertPem`, `clientKeyPem`; an omitted field keeps the stored value) → `POST /api/v1/admin/clusters/{name}/test` (returns `tlsStatus`)
+- **Steps** 1. Paste the cluster CA certificate (Proxmox: `/etc/pve/pve-root-ca.pem`) into the CA field, or pin the node SHA-256 fingerprints (one per line or comma-separated, colons allowed). 2. Optionally add a client certificate and its key for mTLS. 3. Save; the dialog shows the subject and expiry of each stored certificate. 4. Run **Test**: `verified`, `skipped` (verification disabled) or `failed` with a reason (unknown CA, host name mismatch, expired, fingerprint mismatch).
+- **States** Stored certificates shown as summaries (no PEM echoed back); the Test result says "TLS certificate verified", "verification is disabled" or "verification failed" with the reason; the cluster detail page (`/admin/clusters/{name}?tab=connection`) shows the verification state plus the CA subject and expiry, pinned fingerprints and client certificate state.
+- **Safety nets** Each PEM field is capped at 64 KiB; a CA field holding anything but CERTIFICATE blocks (a private key, for example) is refused; the client certificate and key must be sent together and must match (400 `invalid_tls`, messages never echo key material). The client key is encrypted at rest and never returned (only `clientKeySet`). Changing the URL, skip-verify or any trust anchor without re-entering the token secret is refused (400 `token_secret_required`), so the stored token never reaches a different peer. Pinned fingerprints replace the chain and host name checks by design.
+
+### Decide a quota request
+
+- **Audience** Administrator and Operator, Auditor for viewing only
+- **Entry** "Quota requests waiting" row in the dashboard needs-attention block, or the "Quota requests" entry of the overview group in the admin sidebar (`/admin/quota-requests`)
+- **Route** `/admin/quota-requests`
+- **API** `GET /api/v1/admin/quota-requests?status=pending` → `POST /api/v1/admin/quota-requests/{id}/approve` (optional `quota`, `comment`) or `POST /api/v1/admin/quota-requests/{id}/deny` (optional `comment`)
+- **Steps** 1. Open the pending list: one row per request with requester, pool, current and requested allowance, and reason. 2. Optionally type a different allowance to grant and a comment for the user. 3. Approve: the allowance must be above the current one (400 `quota_not_increased`); a quota override for the requester's pool is written and the request is marked approved. Or deny: the allowance is left unchanged.
+- **States** Empty: "No pending requests". A load error line. A decision another admin already made returns 409 and the list reloads.
+- **Safety nets** Administrators and operators can decide requests. Auditors can only view them. Decisions require CSRF validation. Approval writes a per-pool override through the same validation as `/admin/policy` (400 `invalid_policy`), committed atomically with the decision - the cluster-wide cap is never touched, so other pools are unaffected. Each decision writes an audit row: `quota.request_approved` (pool allowance old and new, requested number) or `quota.request_denied`. A pending request for a pool that is no longer managed is denied.
+
+### Set a per-pool quota override
+
+- **Audience** admin
+- **Entry** Administration -> Infrastructure -> PVMSS users -> pool row (`/admin/pools/[name]?cluster=`), allowance section; overrides listed on `/admin/policy`
+- **Route** `/admin/pools/[name]?cluster=`
+- **API** `GET /api/v1/admin/quota-overrides` (list) → `PUT /api/v1/admin/quota-overrides/{cluster}/{pool}` (set) or `DELETE /api/v1/admin/quota-overrides/{cluster}/{pool}` (remove)
+- **Steps** 1. Open the pool's details page: the allowance meter shows the effective allowance and whether it comes from the cluster policy or an override. 2. Set a different allowance: the pool gets its own cap, independent of the cluster policy. 3. Remove the override: the pool falls back to the cluster quota.
+- **States** "Cluster default" when no override exists; the override value and who set it otherwise; the policy page lists every override on the cluster.
+- **Safety nets** Admin-only routes behind the admin guard and CSRF; the value is validated like the policy allowance (400 `invalid_policy`). An override never changes the cluster policy - it scopes to one pool. Deleting a managed pool removes its override; the write is compare-and-swapped so a concurrent override update is retried rather than lost. Changes are audited.
+
+### Set the VMID range
+
+- **Audience** admin
+- **Entry** Administration -> Policy (`/admin/policy`), "VM ID range" fields in the gabarit section
+- **Route** `/admin/policy`
+- **API** `GET /api/v1/admin/policy` → `PUT /api/v1/admin/policy` (gabarit `vmidMin`, `vmidMax`) → `POST /api/v1/vms` (409 `vmid_range_exhausted` when the range is full)
+- **Steps** 1. Pick the cluster on the Policy page. 2. Enter the first and last ID. Both 0 means Proxmox's next free ID; otherwise use 100 <= first <= last <= 999999999 (for example 9000 and 9999). 3. Save. 4. New VMs take the lowest ID in the range that no VM or container on the cluster uses, whoever created it.
+- **States** Inline range error under the first ID field when the range is invalid (same rule as the server); a hint explains the 0/0 default; a server error is shown on the field it names.
+- **Safety nets** The range is validated on both sides (400 `invalid_policy` from the server). Existing VMs are never renumbered; the range only chooses ids for new VMs. Each changed bound writes an audit row (`gabarit.vmidMin`, `gabarit.vmidMax`). A full range refuses the create with 409 before the Proxmox create call.
+
+### Set the lease length
+
+- **Audience** admin
+- **Entry** Administration -> Policy (`/admin/policy`), "Leases" section
+- **Route** `/admin/policy`
+- **API** `GET /api/v1/admin/policy` → `PUT /api/v1/admin/policy` (gabarit `leaseDays`)
+- **Steps** 1. Pick the cluster. 2. Enter the lease length in days (0 turns leases off, max 3650). 3. Save. 4. VMs created from now on get an expiry of that many days. Owners can extend up to that length at a time.
+- **States** A server error is shown on the field it names. Changing the value marks the form dirty.
+- **Safety nets** Validated on the server (400 `invalid_policy`). Each change writes an audit row (`gabarit.leaseDays`). Only VMs created while the length is above 0 get a lease: VMs created earlier have no lease and never expire. A lease is never added to an existing VM (no endpoint does it). The sweeper runs once at startup and then daily.
+
+### Export / import policy and node capacity
+
+- **Audience** admin
+- **Entry** Administration -> Policy (`/admin/policy`), Export / Import in the page header; Administration -> Policy -> Node capacity (`/admin/policy/nodes`), same two buttons
+- **Route** `/admin/policy`, `/admin/policy/nodes`
+- **API** `GET /api/v1/admin/policy?cluster=` (export source) → `POST /api/v1/admin/policy/import` (`{clusters, gabarit, quota}`, one outcome per cluster); `GET /api/v1/admin/policy/nodes?cluster=` (export source) → `POST /api/v1/admin/policy/nodes/import` (`{cluster, overwrite, nodes}`)
+- **Steps** 1. Export writes a JSON file: `pvmss-policy` (gabarit + quota) or `pvmss-node-capacity` (the nodes carrying at least one cap; the page exports the cluster on screen or every cluster as one bundle, a row exports only its node). 2. Import: choose a file or paste the JSON, then pick the target clusters (limits, one/several/all) or the nodes to write (node capacity writes each bundle section to its own cluster, optional overwrite of nodes that already have caps). 3. Submit; the dialog replaces the form with a per-row report.
+- **States** A file that is not the expected kind/version, or that misses a field, is refused in the browser before any request ("not a PVMSS policy export"). Import disables submit until a file and a target are chosen. After a successful import the page reloads the values it just wrote; a failed request shows the server message in the dialog.
+- **Safety nets** Admin-only routes behind the admin guard and CSRF. Every field is required, so a hand-edited file cannot silently uncap a dimension (400 `invalid_request`); the server re-validates ranges, the VMID rule and the node rules (cap >= current usage, cap <= physical) and reports refusals per row instead of stopping. Node caps are never created, only matched: an unknown node is reported `not_found`, and a node that already has caps is skipped unless overwrite is ticked. Each import writes one audit row (`admin.policy.import`, `admin.policy.nodes.import`) with the per-result counts.
+
+### Edit and preview documentation
+
+Open **Documentation** under Administration and select the article and language.
+The server derives the page ID from the original title. Renaming a page keeps
+its URL. **Save & View** opens the saved language. If saving fails, the
+editor keeps the draft and shows the error beside the save controls. Retry
+after correcting the problem.
+
+### Reorder documentation pages
+
+- **Audience** admin
+- **Entry** Administration -> System -> Documentation (`/admin/docs`), drag handle at the start of a row
+- **Route** `/admin/docs`
+- **API** `GET /api/v1/admin/docs` → `PUT /api/v1/admin/docs/order` (`{"ids": [...]}`, first = top)
+- **Steps** 1. Clear search, filters and sorting (the handles are disabled otherwise, with a hint). 2. Drag a page's handle onto another row. 3. The new order is saved as one full list; the public docs index follows the same order.
+- **States** The table shows the new order after a successful save; a failed save shows "failed to save the page order".
+- **Safety nets** The list must name every page exactly once, else 400 `invalid_order` and nothing changes. The save is audited (`docs.reorder`) and the docs cache is invalidated. Admin-only route and API.
+
+### Export / import the database
+
+- **Audience** admin
+- **Entry** `/admin/settings`
+- **Route** `/admin/settings`
+- **API** `GET /api/v1/admin/db/export`; `POST /api/v1/admin/db/import` → `POST /api/v1/admin/db/import/confirm`
+- **Steps** 1. Export downloads the current SQLite state. 2. Import uploads a candidate and returns a preview. 3. A second, explicit confirm call applies it.
+- **States** Preview between upload and apply
+- **Safety nets** Review the preview before confirming. Only one confirmation can apply a staged upload. After a rollback, retry before the original expiry or upload again.
+
+### Adopt leftovers from a previous install
+
+- **Audience** admin
+- **Entry** sidebar Administration > System > Recovery - used after a fresh PVMSS install (new database) points at a cluster an older instance already managed
+- **Route** `/admin/recovery`
+- **API** `GET /api/v1/admin/recovery?cluster=` → `POST /api/v1/admin/recovery` (adopt) → `POST /api/v1/admin/recovery/hide` + `POST /api/v1/admin/recovery/unhide` (dismiss/restore, same body shape) → `POST /api/v1/admin/recovery/scan` (forced rescan)
+- **Steps** 1. Pick the cluster. 2. Read the report: orphan `pvmss-*` pools with their member VMs (collapsed per pool), stray `pvmss`-tagged VMs outside managed pools, and catalog tags lost with the old database (each with a suggested color and its VM count). 3. Optionally filter all three lists at once (pools also match on member VM names). 4. Uncheck the pools and tags to leave as-is - everything is pre-selected; loose VMs are hide-only and start unchecked. 5. "Adopt" re-marks pools managed and recreates the checked tags with the suggested color; "Hide selected" or a row's eye icon moves items to a collapsed Hidden section where they can be unhidden or adopted later. 6. "Rescan" forces a fresh Proxmox read when the admin knows leftovers changed.
+- **States** Table skeleton while scanning; `cluster_not_found`, `cluster_unreachable`, `inventory_not_ready` and generic errors in an Alert; `nothingSelected` when adopt is clicked with an empty selection; `nothingToHide` when hide is clicked with an empty selection; "no match" when the filter empties every visible list; hidden items listed in a collapsed section; empty state once nothing remains; success announced in an aria-live region (`{pools} pools, {tags} tags`)
+- **Safety nets** Read endpoints are cached per cluster (5-minute cooldown) and pinned forever once nothing adoptable and nothing hidden remains - hidden entries keep tracking cluster-side presence within the cooldown so a deleted leftover drops out of the list; the forced rescan is a POST so it gets CSRF and the mutation rate limit; adoption writes PVMSS-local rows only (`managed_pools`, `catalog_tags`) and never touches VM tags on the cluster, so declined tags stay exactly as they are; hide/unhide write `recovery_dismissals` rows only and change nothing cluster-side either; unknown names are ignored on adopt and stored anyway on hide, so a stale report cannot corrupt another cluster; hidden items stay adoptable and adoption clears their dismissal; adopt, hide and unhide are audited (`admin.recovery.adopt`, `admin.recovery.hide`, `admin.recovery.unhide`)
+
+### Jump to a page or a machine (command palette)
+
+- **Audience** end user and admin (signed in)
+- **Entry** Cmd/Ctrl+K anywhere, even in a text field; the "Search or jump to" button in the header (search icon on phones)
+- **Route** any; selecting navigates to the page or to `/vms/[cluster]/[vmid]`
+- **API** `GET /api/v1/vms?search=&scope=all&pageSize=8` (debounced, latest query wins); `GET /api/v1/docs` (once per session, on first open); pages need no call
+- **Steps** 1. Open. 2. Type: pages filter as you type, matching documentation articles and machines appear below. 3. Arrows/Home/End to pick, Enter to go.
+- **States** Empty query shows the last five destinations (per browser) and every page; "Nothing matches."; "Machines could not be searched."
+- **Safety nets** Navigation only, no actions; pages are the sidebar's own destinations, so admin pages never reach a pool user; Escape returns focus
+
+## Cross-cutting
+
+These apply to every workflow above; a new workflow inherits them.
+
+| Concern | Where |
+| ----------------- | -------------------------------------------------------------------------------------------------------------- |
+| i18n | Paraglide, EN + FR + DE + IT, `m['...']()` message keys - no bare user-facing strings |
+| Background work | Task tray polls `GET /api/v1/tasks/{upid}` and refreshes the affected list on completion |
+| Loading | `TableSkeleton` and per-feature skeletons, never a blank page |
+| Quotas | `Meter` / `quota-meter` components fed by `policy/` |
+| Accessibility | `role="tabpanel"` panels, focus trap in dialogs, skip-to-content link, visible focus rings |
+| Security headers | `withSecurityHeaders` wraps the whole mux - CSP, HSTS, frame and content-type options, cache-control on `/api` |
+| Unknown API paths | Return a JSON `{"detail": "unknown API path"}` 404, never the SPA shell |
+
+## Platform and scope
+
+See [configuration](configuration.md), [TLS](tls.md), [observability](observability.md)
+and [installation](upgrade.md). Use `GET /health` for liveness.
+The SPA reports uncaught errors to `POST /api/v1/client-errors`.
+
+Manage LXC, backups, HA, cross-cluster migration, SDN, firewall rules and
+accounts outside managed pools directly in Proxmox.
