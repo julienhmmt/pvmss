@@ -923,6 +923,7 @@
 	"vms.create.reviewRequest": "Rivedi la richiesta",
 	"vms.create.errorCatalog": "impossibile caricare il catalogo",
 	"vms.create.errorCreation": "creazione non riuscita",
+	"vms.create.unavailable": "Creazione e clonazione delle VM non disponibili. Se il problema persiste, contatta il tuo amministratore.",
 	"vms.create.adminBlocked": "Gli amministratori non possono creare VM tramite il portale self-service.",
 	"vms.create.errorNoPool": "Questo account non può possedere VM.",
 	"vms.create.errorInvalidName": "Il nome deve essere un hostname valido (lettere minuscole, cifre e trattini, nessun trattino iniziale o finale, massimo 63 caratteri).",

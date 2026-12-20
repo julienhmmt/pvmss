@@ -121,13 +121,10 @@ func (h *Auth) OIDCCallback(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	// First SSO login: the realm just created the Proxmox user with no pool.
 	if !result.IsAdmin && result.Pool == "" {
-		result.Pool, err = pools.EnsureForSSO(r.Context(), client, h.clusterStore, clusterName, result.Username)
-		if err != nil {
-			logctx.FromOr(r.Context(), h.log).WarnContext(r.Context(), "sso pool provisioning failed", "component", "httpapi", "event", "auth", "cluster", clusterName, "user", result.Username, "error", err)
-		} else {
-			h.recordSSOPool(r, clusterName, result.Username, result.Pool)
+		if err := h.provisionSSO(r, client, clusterName, &result); err != nil {
+			h.oidcFail(w, r, "internal_error", err)
+			return
 		}
 	}
 
@@ -280,4 +277,21 @@ func oidcLoginReason(err error) string {
 	}
 
 	return "oidc_unavailable"
+}
+
+func (h *Auth) provisionSSO(r *http.Request, client cluster.Client, clusterName string, result *cluster.Identity) error {
+	blocked, err := creationBlocked(r.Context(), client, result.Username)
+	if err != nil || blocked {
+		return err
+	}
+
+	result.Pool, err = pools.EnsureForSSO(r.Context(), client, h.clusterStore, clusterName, result.Username)
+	if err != nil {
+		logctx.FromOr(r.Context(), h.log).WarnContext(r.Context(), "sso pool provisioning failed", "component", "httpapi", "event", "auth", "cluster", clusterName, "user", result.Username, "error", err)
+		return nil
+	}
+
+	h.recordSSOPool(r, clusterName, result.Username, result.Pool)
+
+	return nil
 }

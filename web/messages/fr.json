@@ -923,6 +923,7 @@
 	"vms.create.reviewRequest": "Réviser la requête",
 	"vms.create.errorCatalog": "Échec du chargement du catalogue",
 	"vms.create.errorCreation": "Échec de la création",
+	"vms.create.unavailable": "La création et le clonage de VM sont indisponibles. Si le problème persiste, contactez votre administrateur.",
 	"vms.create.adminBlocked": "Les administrateurs ne peuvent pas créer de VM via le portail libre-service.",
 	"vms.create.errorNoPool": "Ce compte ne peut pas posséder de VM.",
 	"vms.create.errorInvalidName": "Le nom doit être un nom d'hôte valide (minuscules alphanumériques et tirets, sans tiret en début ou fin, 63 caractères max).",

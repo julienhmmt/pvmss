@@ -34,9 +34,11 @@
 				<ButtonLink href={resolve('/vms')}>
 					{m['home.cta.my_vms']()}
 				</ButtonLink>
-				<ButtonLink href={resolve('/vms/create')} variant="secondary">
-					{m['home.cta.create_vm']()}
-				</ButtonLink>
+				{#if !session.creationBlocked}
+					<ButtonLink href={resolve('/vms/create')} variant="secondary">
+						{m['home.cta.create_vm']()}
+					</ButtonLink>
+				{/if}
 			{/if}
 			<ButtonLink href={documentationHref()} variant="secondary">
 				{m['home.cta.documentation']()}

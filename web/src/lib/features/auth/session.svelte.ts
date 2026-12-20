@@ -60,6 +60,10 @@ export class SessionStore {
 		return this.principal?.isAdmin ?? false;
 	}
 
+	get creationBlocked(): boolean {
+		return this.isAdmin || this.principal?.creationBlocked === true;
+	}
+
 	get role(): AdminRole | undefined {
 		if (!this.isAdmin) return undefined;
 		return this.principal?.provider === 'local' && !this.isOwner ? this.principal.role ?? 'admin' : 'admin';

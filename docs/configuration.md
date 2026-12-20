@@ -65,6 +65,15 @@ collector and `GET /api/v1/public/version` advertises it to the client, so an
 unset endpoint means the browser sends nothing. `LOG_LEVEL` is only the
 startup level; admins can change it at runtime (Admin > Settings).
 
+**VM creation permissions.** Give the cluster service token effective
+`Sys.Audit` on `/access`, propagated to `/access/groups`. PVMSS reads
+[effective permissions](https://github.com/proxmox/pve-access-control/blob/master/src/PVE/API2/AccessControl.pm)
+for the signed-in user at the root, checks [role assignments](https://github.com/proxmox/pve-access-control/blob/master/src/PVE/API2/ACL.pm)
+and reads [group membership](https://github.com/proxmox/pve-access-control/blob/master/src/PVE/API2/User.pm)
+when a group holds an administrative role. Verify these reads before rollout.
+If verification fails, creation and cloning return HTTP 503. First-time SSO
+pool provisioning also requires a successful check.
+
 **Administrator sign-in.** There are two paths. A Proxmox user is an
 administrator when their ACL grants `Permissions.Modify` on `/` (the
 `Administrator` or `PVMSS_Admin` role; the built-in `PVEAdmin` role lacks

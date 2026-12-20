@@ -3,6 +3,8 @@
 Seuls les administrateurs voient cette page. La procédure complète est dans le
 [Guide administrateur](/docs/admin-guide).
 
+Les administrateurs locaux et les utilisateurs disposant du rôle Administrator ou PVEAdmin ou du droit Permissions.Modify à la racine du cluster ne peuvent ni créer ni cloner de VM. Les droits de groupe comptent aussi. En cas d’échec de la vérification, contrôlez le droit Sys.Audit du jeton de service sur /access et ses descendants.
+
 ## Infrastructure
 
 **Clusters** connecte un ou plusieurs environnements Proxmox (URL, token

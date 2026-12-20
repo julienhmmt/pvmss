@@ -17,7 +17,13 @@ import (
 type caplessClient struct{ cluster.Client }
 
 // creatorOnlyClient implements cluster.Creator but not the write interfaces.
-type creatorOnlyClient struct{ cluster.Client }
+type creatorOnlyClient struct {
+	cluster.Client
+}
+
+func (creatorOnlyClient) SelfServiceBlocked(context.Context, string) (bool, error) {
+	return false, nil
+}
 
 func (creatorOnlyClient) NextVMID(context.Context) (int, error) { return 0, nil }
 func (creatorOnlyClient) CreateVM(context.Context, cluster.VMSpec) (string, error) {

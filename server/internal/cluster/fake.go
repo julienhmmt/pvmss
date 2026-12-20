@@ -188,3 +188,14 @@ func fakeUsage(vm VM) (float64, int64) {
 
 	return share, int64(float64(vm.MemoryTotal) * (1 - share/2))
 }
+
+// SelfServiceBlocked reads the current fake account role.
+func (fake Fake) SelfServiceBlocked(_ context.Context, username string) (bool, error) {
+	if fake.unavailable() {
+		return false, ErrUnreachable
+	}
+	state := fake.stateOrDefault()
+	state.identMu.RLock()
+	defer state.identMu.RUnlock()
+	return state.identities[username].isAdmin, nil
+}

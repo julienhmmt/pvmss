@@ -57,3 +57,14 @@ it('retains the last principal through a connection failure until the server con
 		vi.unstubAllGlobals();
 	}
 });
+
+it('blocks creation without granting an administrator session', () => {
+	const session = new SessionStore();
+	session.principal = principal;
+	expect(session.creationBlocked).toBe(false);
+	session.principal = { ...principal, creationBlocked: true };
+	expect(session.creationBlocked).toBe(true);
+	expect(session.isAdmin).toBe(false);
+	session.principal = { ...principal, isAdmin: true };
+	expect(session.creationBlocked).toBe(true);
+});

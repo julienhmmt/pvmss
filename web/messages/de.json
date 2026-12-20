@@ -923,6 +923,7 @@
 	"vms.create.reviewRequest": "Anfrage prüfen",
 	"vms.create.errorCatalog": "Katalog konnte nicht geladen werden",
 	"vms.create.errorCreation": "Erstellung fehlgeschlagen",
+	"vms.create.unavailable": "Das Erstellen und Klonen von VMs ist nicht verfügbar. Wenden Sie sich bei anhaltenden Problemen an die Administration.",
 	"vms.create.adminBlocked": "Administratoren können über das Self-Service-Portal keine VMs erstellen.",
 	"vms.create.errorNoPool": "Dieses Konto kann keine VMs besitzen.",
 	"vms.create.errorInvalidName": "Der Name muss ein gültiger Hostname sein (Kleinbuchstaben, Ziffern und Bindestriche, kein Bindestrich am Anfang oder Ende, max. 63 Zeichen).",

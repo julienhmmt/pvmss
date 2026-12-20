@@ -114,6 +114,13 @@ stay hidden while inventory catches up.
 
 ### Create a VM
 
+PVMSS checks current permissions before creating or cloning a VM, including
+template creation. Local administrative accounts and users with root
+`Administrator`, `PVEAdmin` or `Permissions.Modify` cannot perform these actions
+(403). Group assignments count. Promotion leaves existing VMs and pools intact.
+If privileges cannot be verified, retry after service recovery (503).
+See [service token permissions](configuration.md).
+
 - **Audience** Pool users
 - **Entry** Dashboard, machine list or a failed machine's review action
 - **Route** `/vms/create`

@@ -100,19 +100,21 @@
 	{:else}
 		<section class="space-y-6">
 			<div class="grid grid-cols-1 gap-3 md:grid-cols-2">
-				<a
-					href={resolve('/vms/create')}
-					class="flex min-h-24 items-center gap-3 rounded-xl border border-primary/40 bg-card p-4 transition-colors duration-150 hover:border-primary/70 hover:shadow-raised pv-focus"
-					data-testid="dashboard-create-machine"
-				>
-					<span class="grid h-10 w-10 shrink-0 place-items-center rounded-lg bg-primary-solid text-primary-foreground">
-						<MonitorIcon class="h-5 w-5" />
-					</span>
-					<span class="flex min-w-0 flex-col">
-						<span class="text-sm font-semibold text-foreground">{m['dashboard.createMachine']()}</span>
-						<span class="text-xs text-muted-foreground">{m['dashboard.createMachineHint']()}</span>
-					</span>
-				</a>
+				{#if !session.creationBlocked}
+					<a
+						href={resolve('/vms/create')}
+						class="flex min-h-24 items-center gap-3 rounded-xl border border-primary/40 bg-card p-4 transition-colors duration-150 hover:border-primary/70 hover:shadow-raised pv-focus"
+						data-testid="dashboard-create-machine"
+					>
+						<span class="grid h-10 w-10 shrink-0 place-items-center rounded-lg bg-primary-solid text-primary-foreground">
+							<MonitorIcon class="h-5 w-5" />
+						</span>
+						<span class="flex min-w-0 flex-col">
+							<span class="text-sm font-semibold text-foreground">{m['dashboard.createMachine']()}</span>
+							<span class="text-xs text-muted-foreground">{m['dashboard.createMachineHint']()}</span>
+						</span>
+					</a>
+				{/if}
 
 				{#if store.quota}
 					<div class="flex min-h-24 flex-col justify-center gap-2 rounded-xl border border-border bg-card p-4" data-testid="dashboard-quota">

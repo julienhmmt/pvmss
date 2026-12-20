@@ -3,6 +3,8 @@
 Only administrators can see this page. The full walkthrough is in the
 [Administrator guide](/docs/admin-guide).
 
+Local administrators and users with Administrator, PVEAdmin or Permissions.Modify at the cluster root cannot create or clone VMs. Group assignments count. If verification fails, check that the service token has Sys.Audit on /access and its children.
+
 ## Infrastructure
 
 **Clusters** connects one or more Proxmox environments (URL, API token,

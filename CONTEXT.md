@@ -10,6 +10,8 @@ for the audience and [features and workflows](docs/FEATURES.md) for user actions
 - **Handshake state** is the signed, single-use `pvmss_oidc` cookie binding the callback to a cluster, Proxmox state, return path and expiry.
 - **Provider** records the source of session credentials (`pve`, `local` or `bootstrap`). A realm belongs to Proxmox.
 - **Proxmox administrator** has `Permissions.Modify` on `/` at sign-in. The built-in `PVEAdmin` role alone lacks it. The session keeps this decision.
+- **Self-service exclusion** blocks VM creation, cloning and automatic pool grants for local administrators, root Administrator or PVEAdmin assignments (including groups), and effective root Permissions.Modify. It grants no portal privileges.
+
 - **Local administrator** signs in against SQLite. The [local role](docs/configuration.md#local-administrator-roles) grants administrator, operator or auditor permissions. Ownership is separate.
 - **Bootstrap administrator (owner)** is the environment-defined `admin`. Rotate `ADMIN_PASSWORD_HASH` and restart to change its password. It cannot be locked and does not count toward the local account limit. Without that hash, the setup account is owner. Only the owner manages local accounts.
 

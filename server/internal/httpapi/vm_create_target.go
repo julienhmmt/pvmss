@@ -170,7 +170,7 @@ func catalogBridgeDTOs(bridges []catalog.Bridge, live []cluster.Bridge) []catalo
 // status codes and error codes.
 func (h *VMCreate) writeCreateFailure(w http.ResponseWriter, err error) {
 	if status, code, message, ok := mapCreateError(err); ok {
-		if code == "cluster_error" {
+		if code == "cluster_error" || errors.Is(err, vm.ErrPrivilegeLookup) {
 			SetErrorMsg(w, "cluster create failed", err)
 		}
 
@@ -196,6 +196,7 @@ type createErrorMapping struct {
 // createErrorMappings is the table writeCreateFailure consults. Order matters
 // only for errors.Is precedence, which is identity-based here.
 var createErrorMappings = []createErrorMapping{
+	{vm.ErrPrivilegeLookup, http.StatusServiceUnavailable, "privileges_unavailable", "cannot verify VM creation privileges"},
 	{vm.ErrAdminCannotCreate, http.StatusForbidden, "admin_cannot_create", "administrators cannot create VMs"},
 	{vm.ErrNoPool, http.StatusForbidden, "no_pool", "this account cannot own VMs"},
 	{policy.ErrInventoryNotReady, http.StatusServiceUnavailable, "inventory_not_ready", "inventory is still loading, retry in a few seconds"},

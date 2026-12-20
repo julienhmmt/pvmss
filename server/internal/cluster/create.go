@@ -4,6 +4,7 @@ import "context"
 
 // Creator allocates VMs and tracks the asynchronous tasks that materialize them.
 type Creator interface {
+	SelfServiceChecker
 	// NextVMID delegates allocation to GET /cluster/nextid.
 	// Proxmox does not reserve the id, so concurrent creations can collide and callers must retry ErrVMIDTaken.
 	NextVMID(ctx context.Context) (int, error)

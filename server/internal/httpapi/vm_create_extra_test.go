@@ -156,3 +156,40 @@ func TestVMCreateCatalog_DefaultClusterWhenOmitted(t *testing.T) {
 		t.Errorf("body = %s, want cluster=default (the fallback)", rec.Body.String())
 	}
 }
+
+type privilegeCreator struct {
+	cluster.Fake
+	blocked bool
+	err     error
+}
+
+func (c *privilegeCreator) SelfServiceBlocked(context.Context, string) (bool, error) {
+	return c.blocked, c.err
+}
+
+//nolint:paralleltest // shared fake cluster
+func TestVMCreate_LivePrivileges(t *testing.T) {
+	client := &privilegeCreator{}
+	handler, login := newVMCreateHandlerWithCreator(t, client)
+	cookie := loginCookie(t, login, `{"username":"alice","password":"pvmss-alice"}`)
+	client.blocked = true
+
+	for _, body := range []string{
+		`{"cluster":"default","name":"web-04","profileId":"medium"}`,
+		`{"cluster":"default","name":"web-04","profileId":"medium","templateId":9000}`,
+		`{"cluster":"default","name":"web-04","profileId":"medium","iso":{}}`,
+	} {
+		res := postVMCreate(t, handler, body, cookie)
+		if res.Code != http.StatusForbidden {
+			t.Errorf("%s: %d %s", body, res.Code, res.Body.String())
+		}
+	}
+
+	client.blocked = false
+	client.err = cluster.ErrUnreachable
+
+	res := postVMCreate(t, handler, `{"cluster":"default","name":"web-04","profileId":"medium"}`, cookie)
+	if res.Code != http.StatusServiceUnavailable {
+		t.Errorf("lookup failure: %d %s", res.Code, res.Body.String())
+	}
+}

@@ -47,6 +47,7 @@ export interface Principal {
 	displayName: string;
 	pool: string;
 	isAdmin: boolean;
+	creationBlocked?: boolean;
 	role?: AdminRole;
 	cluster: string;
 	clusterDisplayName: string;
