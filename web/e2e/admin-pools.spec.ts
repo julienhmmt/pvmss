@@ -34,6 +34,7 @@ test.describe('PVMSS user administration', () => {
 		// The confirm names the account it will delete, not a bare "Delete user".
 		await deleteDialog.getByRole('button', { name: 'Delete user “e2eteam”' }).click();
 		await expect(page.getByRole('row', { name: /pvmss-e2eteam@pve/ })).toHaveCount(0);
+		await expect(page.getByTestId('toast').filter({ hasText: /PVMSS user .*e2eteam deleted/ })).toBeVisible();
 	});
 });
 
