@@ -346,6 +346,9 @@ func proxmoxAuthFixture(t *testing.T, isAdmin bool, username, password string) *
 				writeJSONFixture(t, w, `{"data":{"/":{"Sys.Audit":1}}}`)
 			}
 		})
+		mux.HandleFunc("GET /api2/json/access/acl", func(w http.ResponseWriter, _ *http.Request) {
+			writeJSONFixture(t, w, `{"data":[]}`)
+		})
 		mux.HandleFunc("GET /api2/json/pools", func(w http.ResponseWriter, _ *http.Request) {
 			writeJSONFixture(t, w, `{"data":[{"poolid":"alice","comment":"Alice's pool"}]}`)
 		})

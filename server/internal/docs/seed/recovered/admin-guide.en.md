@@ -87,7 +87,7 @@ For full deployment instructions (Docker, Kubernetes, Helm), see the project REA
 
 There are three administrator sign-in methods.
 
-- **Proxmox administrator** - sign in with a Proxmox account whose ACL grants `Permissions.Modify` on `/` (use the dedicated `PVMSS_Admin` role; the built-in `PVEAdmin` role does not grant it). Pick the `pve` or `pam` realm, or type `user@realm` - the password form refuses OIDC realms (`realm_unsupported`), but a privileged account can also sign in through SSO when the cluster has an SSO realm. The privilege is read once at login, so grant it before the user signs in.
+- **Proxmox administrator** - sign in with a Proxmox account whose ACL grants `Permissions.Modify` on `/` (use the dedicated `PVMSS_Admin` role; the built-in `PVEAdmin` role does not grant it). Pick the `pve` or `pam` realm, or type `user@realm` for any other password realm - the password form refuses OIDC realms (`realm_unsupported`), but a privileged account can also sign in through SSO when the cluster has an SSO realm. The privilege is read once at login, so grant it before the user signs in.
 - **Bootstrap local administrator** - the `admin` account seeded by `ADMIN_PASSWORD_HASH`. It is immutable, never locked, and not counted against `PVMSS_MAX_LOCAL_ADMINS`.
 - **DB local administrators** - accounts stored in PVMSS and created by the owner under **Settings > Accounts**. They work without any Proxmox connection.
 
@@ -171,6 +171,8 @@ cluster and member list before confirming. PVMSS stops and deletes the VMs
 before removing the pool. It ends the owner’s portal sessions and keeps an
 external SSO account. For a pool with a PVMSS-created Proxmox user, it also
 attempts to delete that user. PVMSS refuses to delete unmanaged pools.
+
+**Grant access** (same page) gives an existing Proxmox account (`pve`, `pam`, LDAP, AD or OpenID) its own pool: pick the realm, then the account, or register an external name. PVMSS never touches its password, deleting the pool keeps the account, and the user signs in as `name@realm`.
 
 ## Policy (limits)
 
@@ -264,7 +266,7 @@ bulk.
 ## Known limitations
 
 - PVMSS targets Proxmox VE 9.x and newer (and standalone nodes); PVE 8 and earlier are not supported due to the role and permission changes in PVE 9.
-- Proxmox accounts sign in with a password on the `pve` and `pam` realms, or through SSO when the cluster has an SSO realm (**Admin > Clusters**, edit the cluster). A first-time SSO user gets a pool automatically, so restrict who may use the client at the identity provider. To revoke an SSO user, disable it in Proxmox or at the identity provider.
+- Proxmox accounts sign in with a password (picker: `pve`, `pam`; other password realms typed as `user@realm`), or through SSO when the cluster has an SSO realm (**Admin > Clusters**, edit the cluster). A first-time SSO user gets a pool automatically, so restrict who may use the client at the identity provider. To revoke an SSO user, disable it in Proxmox or at the identity provider.
 - User accounts are provisioned through `/admin/pools` on the Proxmox side.
 - Operators and administrators can migrate one VM at a time from the VM action menu. Administrators can also use **Infrastructure > Nodes**. HA, cross-cluster migration and backup orchestration are performed directly in Proxmox.
 - Administrators cannot create VMs through the portal (they own no pool); they create them directly in Proxmox.

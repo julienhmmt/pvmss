@@ -160,3 +160,31 @@ func TestLink_SlugCollision(t *testing.T) {
 		t.Fatalf("same Proxmox grant on a second key: %v", err)
 	}
 }
+
+// Creating the local user after the link must not take over the linked pool.
+func TestLink_SlugCollisionReverseOrder(t *testing.T) {
+	cluster.ResetFake()
+	t.Cleanup(cluster.ResetFake)
+
+	ctx := context.Background()
+	client := cluster.Fake{}
+	st := openAuditStore(t)
+
+	if _, err := client.EnsurePoolUser(ctx, "x", "secret"); err != nil {
+		t.Fatal(err)
+	}
+
+	if _, err := pools.Link(ctx, client, st, "default", "x@pve", false); err != nil {
+		t.Fatal(err)
+	}
+
+	actor := auth.Identity{Username: "operator", IsAdmin: true}
+	if _, err := pools.CreateManaged(ctx, actor, client, st, "default", "x-pve", ""); !errors.Is(err, pools.ErrAlreadyExists) {
+		t.Fatalf("err = %v, want ErrAlreadyExists", err)
+	}
+
+	owners, err := client.PoolOwners(ctx)
+	if err != nil || len(owners["pvmss-x-pve"]) != 1 || owners["pvmss-x-pve"][0] != "x@pve" {
+		t.Fatalf("owners = %v, %v", owners, err)
+	}
+}
