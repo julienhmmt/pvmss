@@ -301,10 +301,10 @@ A signed-in user without the required permission receives 403. Navigation comes 
 | Group | Routes | What it does |
 | -------------- | ---------------------------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | Dashboard | `/admin` | Overview (`GET /api/v1/admin/dashboard`), with an onboarding checklist until the catalog, a profile and a user (or SSO) exist - steps can also be marked done by hand, individually or all at once (`PUT /api/v1/admin/onboarding`) |
-| Infrastructure | `/admin/nodes`, `/admin/clusters`, `/admin/pools`, `/admin/vms` | Approve nodes; cluster CRUD with connection tests and the latest 100 results per cluster; provision PVMSS sign-in users with dedicated VM pools and cascade delete; every PVMSS machine of every user and pool with power actions |
+| Infrastructure | `/admin/nodes`, `/admin/clusters`, `/admin/vms` | Approve nodes; cluster CRUD with connection tests and the latest 100 results per cluster; every PVMSS machine of every user and pool with power actions |
 | Resources | `/admin/storages`, `/admin/isos`, `/admin/templates`, `/admin/bridges` | Toggle what users may pick; remove orphaned approvals for every discovered kind. Templates also show CPU, memory, disk and NIC details, a health badge per warning, and an optional admin-pinned description (never written to Proxmox) |
 | Provisioning | `/admin/profiles`, `/admin/tags` | CRUD for hardware profiles (label, sizing, bus, optional description) and curated tags |
-| Policy | `/admin/policy`, `/admin/policy/nodes`, `/admin/quota-requests` | Quotas, gabarit limits and per-pool overrides; per-node capacity; pending quota increase requests |
+| Policy | `/admin/pools`, `/admin/policy`, `/admin/policy/nodes`, `/admin/quota-requests` | PVMSS sign-in users with dedicated VM pools and cascade delete; quotas, gabarit limits and per-pool overrides; per-node capacity; pending quota increase requests |
 | System | `/admin/appinfo`, `/admin/docs`, `/admin/recovery`, `/admin/settings` | App info; documentation CMS; recovery assistant; audit log with retention (`GET/PUT /api/v1/admin/audit/config`, `GET …/audit/prune-preview`); DB export/import |
 
 ### Admin dashboard
@@ -354,7 +354,7 @@ profiles. Descriptions support up to 500 characters of sanitized Markdown.
 ### Manage PVMSS users
 
 - **Audience** admin
-- **Entry** Sidebar → Administration → Infrastructure → PVMSS users
+- **Entry** Sidebar → Administration → Users & limits → Users
 - **Route** `/admin/pools`
 - **API** `GET /api/v1/auth/clusters` → `GET /api/v1/admin/pools?cluster=` → `POST /api/v1/admin/pools?cluster=` → `DELETE /api/v1/admin/pools/{name}?cluster=`
 - **Steps** 1. Choose a cluster. 2. Create a user with a short name and optional VM-pool comment. PVMSS provisions a Proxmox account (`pvmss-{name}@pve`) and matching VM pool (`pvmss-{name}`). 3. Copy and securely share the generated sign-in credentials with the user. 4. Search existing users and review each account's VM count, or click an account to inspect it. 5. Delete a user only after reviewing the confirmation that its VM pool and VMs are permanently removed.
@@ -465,7 +465,7 @@ remove it from the catalog. Existing Proxmox VMs keep the tag.
 ### Set a per-pool quota override
 
 - **Audience** admin
-- **Entry** Administration -> Infrastructure -> PVMSS users -> pool row (`/admin/pools/[name]?cluster=`), allowance section; overrides listed on `/admin/policy`
+- **Entry** Administration -> Users & limits -> Users -> user row (`/admin/pools/[name]?cluster=`), allowance section; overrides listed on `/admin/policy`
 - **Route** `/admin/pools/[name]?cluster=`
 - **API** `GET /api/v1/admin/quota-overrides` (list) → `PUT /api/v1/admin/quota-overrides/{cluster}/{pool}` (set) or `DELETE /api/v1/admin/quota-overrides/{cluster}/{pool}` (remove)
 - **Steps** 1. Open the pool's details page: the allowance meter shows the effective allowance and whether it comes from the cluster policy or an override. 2. Set a different allowance: the pool gets its own cap, independent of the cluster policy. 3. Remove the override: the pool falls back to the cluster quota.

@@ -19,6 +19,7 @@ for the audience and [features and workflows](docs/FEATURES.md) for user actions
 ## Clusters and inventory
 
 - **Setup mode** serves a reduced set of routes when a live installation has no cluster or seed credentials. Registering the first cluster enables the full portal without a restart.
+- **PVMSS user** is a managed VM pool `pvmss-<name>` plus its `pvmss-<name>@pve` login. The UI says "user", not "pool"; code, routes and `/admin/pools` keep `pool`.
 - **Adoption** rebuilds local records for orphan pools and tags from a live cluster. Loose tagged VMs are informational. [Recovery](docs/FEATURES.md#adopt-leftovers-from-a-previous-install) leaves Proxmox tags unchanged.
 - **Cluster id** (`clusters.name`) identifies a connection in URLs, settings and audit history. Use `^[a-z0-9-]+$`. The seeded id is `default`. Renaming moves history and breaks old links.
 - **Cluster display label** (`clusters.display_name`) is the editable UI name. It falls back to the id. A connection test fills only an empty label.
