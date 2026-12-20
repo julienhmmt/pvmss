@@ -15,7 +15,7 @@ avancées** uniquement si votre administrateur vous a indiqué un autre realm.
 Les administrateurs locaux utilisent **Connexion administrateur** pour ouvrir
 la [page de connexion admin dédiée](/admin/login).
 
-Si Proxmox demande un code TOTP, saisissez le code actuel de votre application d’authentification dans les deux minutes. Réessayez avec un nouveau code ou annulez pour recommencer. La configuration du TOTP, la récupération du compte et le changement de mot de passe se font dans Proxmox. Contactez votre administrateur si vous ne pouvez pas accéder à Proxmox.
+Si Proxmox demande un code TOTP, saisissez le code actuel de votre application d’authentification dans les deux minutes. Réessayez avec un nouveau code ou annulez pour recommencer. Si votre administrateur exige le TOTP, PVMSS affiche un QR code à scanner avec votre application. Vous pouvez aussi l’activer depuis votre **Profil**. Téléphone perdu : contactez votre administrateur.
 
 ## Retrouver ses VM
 

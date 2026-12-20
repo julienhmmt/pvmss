@@ -13,7 +13,7 @@ options** only if your administrator gave you a different realm. Local
 administrators use **Administrator sign in** to open the dedicated
 [admin login page](/admin/login).
 
-If Proxmox asks for TOTP, enter the current code from your authenticator app. You have two minutes. Retry with a fresh code or cancel to restart. Set up TOTP, recover access and change your password in Proxmox. Contact your administrator if you cannot access Proxmox.
+If Proxmox asks for TOTP, enter the current code from your authenticator app. You have two minutes. Retry with a fresh code or cancel to restart. If your administrator requires TOTP, PVMSS shows a QR code to scan with your app. You can also turn it on from your **Profile**. Lost phone: contact your administrator.
 
 ## Finding your VMs
 

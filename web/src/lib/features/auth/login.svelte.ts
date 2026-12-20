@@ -2,13 +2,13 @@ import type { AdminRole } from './roles.js';
 import { post, ApiRequestError } from '#lib/shared/api/client.js';
 import { fetchClusterOptions, type ClusterOption } from '#lib/shared/clusters.js';
 import { m } from '#lib/paraglide/messages.js';
+import { newTotpSecret, totpErrorMessage } from './totp.js';
 
 /** Server error codes (server/internal/httpapi/auth.go) mapped to translated
  * copy. Falls back to a generic translated message for unknown codes so the
  * raw English server message (e.g. "invalid credentials") is never shown. */
 const KNOWN_ERROR_CODES: Partial<Record<string, () => string>> = {
 	totp_expired: m['login.error.totpExpired'],
-	totp_required: m['login.error.totpRequired'],
 	totp_unsupported: m['login.error.totpUnsupported'],
 	invalid_credentials: m['login.error.invalidCredentials'],
 	rate_limited: m['error.rate_limited'],
@@ -61,6 +61,9 @@ export class LoginForm {
 	username = $state.raw('');
 	password = $state.raw('');
 	challengeId = $state.raw('');
+	/** Set while the cluster requires TOTP and this account has none yet. */
+	enrollSecret = $state.raw('');
+	notice = $state.raw<string | null>(null);
 	code = $state.raw('');
 	// Local mode: an empty username means the bootstrap administrator ("admin"),
 	// which keeps the previous single-password form working.
@@ -110,11 +113,43 @@ export class LoginForm {
 		void post<void>('/api/v1/auth/login', { challengeId, cancel: true }).catch(() => undefined);
 	}
 
+	cancelEnrollment(): void {
+		this.enrollSecret = '';
+		this.code = '';
+		this.password = '';
+		this.error = null;
+	}
+
+	private async enroll(): Promise<void> {
+		try {
+			await post<void>('/api/v1/auth/totp/enroll', {
+				username: this.username,
+				password: this.password,
+				...(this.cluster !== '' && { cluster: this.cluster }),
+				...(!this.username.includes('@') && { realm: this.realm }),
+				secret: this.enrollSecret,
+				code: this.code
+			});
+			this.cancelEnrollment();
+			this.notice = m['totp.setup.signIn']();
+		} catch (error: unknown) {
+			this.code = '';
+			// Only a mistyped code keeps the same QR code on screen.
+			if (!(error instanceof ApiRequestError && error.code === 'totp_invalid_code')) this.cancelEnrollment();
+			this.error = totpErrorMessage(error);
+		}
+	}
+
 	async submit(): Promise<Principal | null> {
 		this.loading = true;
 		this.error = null;
 		this.accountDisabled = false;
+		this.notice = null;
 		try {
+			if (this.enrollSecret) {
+				await this.enroll();
+				return null;
+			}
 			if (this.provider === 'local') {
 				const request: { username?: string; password: string } = { password: this.password };
 				const username = this.localUsername.trim();
@@ -149,6 +184,10 @@ export class LoginForm {
 			this.challengeId = '';
 			return result;
 		} catch (error: unknown) {
+			if (error instanceof ApiRequestError && error.code === 'totp_required') {
+				this.enrollSecret = newTotpSecret();
+				return null;
+			}
 			this.challengeId = '';
 			this.code = '';
 			this.accountDisabled = error instanceof ApiRequestError && error.code === 'account_disabled';

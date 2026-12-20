@@ -40,9 +40,18 @@ Sign out from the account menu (`POST /api/v1/auth/logout`).
 - **Entry** Edit a cluster under **Admin > Clusters**.
 - **Route** `/admin/clusters`
 - **API** Cluster create and update accept `requireTotp`. A login challenge returns HTTP 202. Post the returned `challengeId` and `code` to the same login endpoint, or send `cancel: true` with that ID.
-- **Steps** Enroll users in Proxmox, check emergency access at `/admin/login`, enable **Require TOTP** and confirm the warning.
-- **States** Off by default. PVMSS always honors a Proxmox challenge. When enabled, password-only logins fail for everyone including Proxmox administrators. Existing sessions, local administrators and SSO are unaffected.
-- **Safety nets** Only TOTP is supported. Proxmox handles enrollment, verification, lockouts and recovery. Each attempt consumes its ID. A rejected code may return a new ID within the original two minutes. Challenges live in one server process, so a restart or change of instance requires a fresh login. The audit log records verification outcomes, policy rejections and cluster settings.
+- **Steps** Check emergency access at `/admin/login`, enable **Require TOTP** and confirm the warning.
+- **States** Off by default. PVMSS always honors a Proxmox challenge. When enabled, an account without TOTP, Proxmox administrators included, must enroll before its first session. Refused when the cluster skips TLS verification. Existing sessions, local administrators and SSO are unaffected.
+- **Safety nets** Only TOTP is supported. Proxmox stores the factor and handles verification and lockouts. Each attempt consumes its ID. A rejected code may return a new ID within the original two minutes. Challenges live in one server process, so a restart or change of instance requires a fresh login. The audit log records verification outcomes, policy rejections and cluster settings.
+
+### Set up or reset TOTP
+
+- **Audience** Proxmox account holders; administrators for resets
+- **Entry** The login screen on a cluster that requires TOTP, or `/profile`. Reset: a pool page under **Admin**.
+- **Route** `/login`, `/profile`, `/admin/pools/{name}`
+- **API** `POST /api/v1/auth/totp/enroll` (no session, only with Require TOTP), `POST /api/v1/auth/totp` (session) with `password`, `secret`, `code`; `POST /api/v1/admin/pools/{name}/reset-totp` with `adminUsername`, `adminPassword`, `adminCode`.
+- **Steps** 1. Scan the QR code. 2. Enter the code and password. 3. Sign in with the next code.
+- **Safety nets** The browser draws the secret and PVMSS stores neither it nor any password. Proxmox refuses API tokens for second factors, so every change uses a person's credentials. All three need TLS certificate verification.
 
 ### Sign in with SSO
 

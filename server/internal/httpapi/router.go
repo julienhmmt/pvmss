@@ -325,6 +325,7 @@ func registerAuthRoutes(mux routeRegistrar, cfg RouterConfig, protect protectFun
 	// The JSON content-type guard sits outermost so refused cross-site posts
 	// do not spend the per-IP login budget.
 	mux.Handle("POST /api/v1/auth/login", requireJSONContentType(authLimiter.middleware(http.HandlerFunc(cfg.Auth.Login))))
+	mux.Handle("POST /api/v1/auth/totp/enroll", requireJSONContentType(authLimiter.middleware(http.HandlerFunc(cfg.Auth.EnrollTOTP))))
 	mux.Handle("POST /api/v1/auth/admin-login", requireJSONContentType(authLimiter.middleware(http.HandlerFunc(cfg.Auth.AdminLogin))))
 	mux.HandleFunc("GET /api/v1/auth/me", cfg.Auth.Me)
 	// SSO handshake (browser navigations): same per-IP budget as login.
@@ -341,6 +342,7 @@ func registerAuthRoutes(mux routeRegistrar, cfg RouterConfig, protect protectFun
 	}
 
 	mux.Handle("POST /api/v1/auth/logout", protect(http.HandlerFunc(cfg.Auth.Logout), authWriteLimiter))
+	mux.Handle("POST /api/v1/auth/totp", protect(http.HandlerFunc(cfg.Auth.EnrollOwnTOTP), authWriteLimiter))
 	mux.Handle("POST /api/v1/auth/password", protect(http.HandlerFunc(cfg.Auth.ChangePassword), authWriteLimiter))
 
 	// Unauthenticated SPA telemetry: errors must report even before login, so

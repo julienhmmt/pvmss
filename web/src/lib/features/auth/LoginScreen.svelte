@@ -1,5 +1,6 @@
 <script lang="ts">
 	import { onMount, tick } from 'svelte';
+	import TotpSetupFields from './TotpSetupFields.svelte';
 	import { page } from '$app/state';
 	import { goto } from '$app/navigation';
 	import { resolve } from '$app/paths';
@@ -90,7 +91,7 @@
 				</p>
 			</header>
 
-			{#if mode === 'user' && form.clusters.length > 1 && !form.challengeId}
+			{#if mode === 'user' && form.clusters.length > 1 && !form.challengeId && !form.enrollSecret}
 				<div class="mb-7 border-b border-border pb-5 [&>div]:w-full [&>div]:justify-between">
 					<ClusterSelector
 						options={form.clusters}
@@ -114,7 +115,9 @@
 				class="grid gap-5"
 				onsubmit={(event) => { event.preventDefault(); void submit(); }}
 			>
-				{#if form.challengeId}
+				{#if form.enrollSecret}
+					<TotpSetupFields account={form.username} secret={form.enrollSecret} bind:code={form.code} disabled={form.loading} />
+				{:else if form.challengeId}
 					<FormField label={m['login.totp']()} required>
 						{#snippet children({ id, describedBy })}
 							<TextField
@@ -201,20 +204,27 @@
 					{/if}
 
 				{/if}
+				{#if form.notice}
+					<Alert tone="info">{form.notice}</Alert>
+				{/if}
 				{#if form.error}
 					<Alert id={ERROR_ID} tabindex={-1}>{form.error}</Alert>
 				{/if}
 				<Button type="submit" size="lg" block loading={form.loading} disabled={mode === 'user' && form.pveDisabled} class="mt-1">
 					{form.loading ? m['login.signingIn']() : m['login.signIn']()}
 				</Button>
-				{#if form.challengeId}
+				{#if form.enrollSecret}
+					<Button type="button" variant="secondary" disabled={form.loading} onclick={() => form.cancelEnrollment()}>
+						{m['common.cancel']()}
+					</Button>
+				{:else if form.challengeId}
 					<Button type="button" variant="secondary" disabled={form.loading} onclick={() => form.cancelChallenge()}>
 						{m['common.cancel']()}
 					</Button>
 				{/if}
 			</form>
 
-			{#if ssoUrl && !form.challengeId}
+			{#if ssoUrl && !form.challengeId && !form.enrollSecret}
 				<div class="my-6 flex items-center gap-3" aria-hidden="true">
 					<span class="h-px flex-1 bg-border"></span>
 					<span class="text-xs text-muted-foreground">{m['login.sso.or']()}</span>

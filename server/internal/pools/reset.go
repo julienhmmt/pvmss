@@ -52,6 +52,23 @@ func ResetManagedPassword(ctx context.Context, actor auth.Identity, client clust
 	return GeneratedCredentials{PoolName: name, Username: username, Password: password}, nil
 }
 
+// ManagedUsername returns the Proxmox login of a managed, local-password pool.
+func ManagedUsername(ctx context.Context, actor auth.Identity, client cluster.Client, registry *store.Store, clusterName, name string) (string, error) {
+	if !actor.IsAdmin {
+		return "", ErrForbidden
+	}
+	if err := ensurePoolExists(ctx, client, name); err != nil {
+		return "", err
+	}
+	if _, err := requireManaged(ctx, registry, clusterName, name); err != nil {
+		return "", err
+	}
+	if err := refuseSSOPool(ctx, registry, clusterName, name); err != nil {
+		return "", err
+	}
+	return name + "@pve", nil
+}
+
 // refuseSSOPool stops a reset on an SSO pool: it would create a local @pve
 // user with access to the SSO user's pool.
 func refuseSSOPool(ctx context.Context, registry *store.Store, clusterName, name string) error {

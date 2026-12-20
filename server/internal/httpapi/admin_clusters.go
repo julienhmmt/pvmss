@@ -274,6 +274,10 @@ func (handler *AdminClusters) ServeCreate(w http.ResponseWriter, r *http.Request
 		writeAdminError(w, http.StatusBadRequest, "invalid_tls", err.Error())
 		return
 	}
+	if request.RequireTOTP && request.TLSInsecureSkipVerify {
+		writeAdminError(w, http.StatusBadRequest, "totp_requires_tls", msgTOTPNeedsTLS)
+		return
+	}
 	row := store.ClusterRow{Name: request.Name, RequireTOTP: request.RequireTOTP, DisplayName: request.DisplayName, URL: request.URL, TLSInsecureSkipVerify: request.TLSInsecureSkipVerify, TokenID: request.TokenID, TokenSecret: request.TokenSecret}
 	if err := handler.store.CreateCluster(r.Context(), row); err != nil {
 		handler.writeStoreFailure(w, err)
@@ -326,7 +330,7 @@ func (handler *AdminClusters) ServeUpdate(w http.ResponseWriter, r *http.Request
 		writeAdminError(w, http.StatusBadRequest, "invalid_tls", err.Error())
 		return
 	}
-	if !handler.secretKeptSafely(w, current, request, tlsMaterial) {
+	if !handler.updateIsSafe(w, current, request, tlsMaterial) {
 		return
 	}
 	row := store.ClusterRow{Name: name, URL: request.URL, TLSInsecureSkipVerify: request.TLSInsecureSkipVerify, TokenID: request.TokenID, TokenSecret: request.TokenSecret}
@@ -440,6 +444,24 @@ func (handler *AdminClusters) ServeVMCreation(w http.ResponseWriter, r *http.Req
 		"vm creation "+state+" on cluster "+name,
 		[]any{map[string]any{"enabled": *request.Enabled}})
 	writeAdminJSON(w, http.StatusOK, handler.clusterDTO(stored))
+}
+
+// updateIsSafe applies the guards on a connection change.
+func (handler *AdminClusters) updateIsSafe(w http.ResponseWriter, current store.ClusterRow, request updateClusterRequest, newTLS store.ClusterTLS) bool {
+	return totpKeepsTLS(w, current, request) && handler.secretKeptSafely(w, current, request, newTLS)
+}
+
+// totpKeepsTLS refuses Require TOTP on a link that skips certificate checks.
+func totpKeepsTLS(w http.ResponseWriter, current store.ClusterRow, request updateClusterRequest) bool {
+	required := current.RequireTOTP
+	if request.RequireTOTP != nil {
+		required = *request.RequireTOTP
+	}
+	if required && request.TLSInsecureSkipVerify {
+		writeAdminError(w, http.StatusBadRequest, "totp_requires_tls", msgTOTPNeedsTLS)
+		return false
+	}
+	return true
 }
 
 // secretKeptSafely refuses an update that keeps the stored token secret while

@@ -117,7 +117,7 @@ func (fake Fake) Authenticate(_ context.Context, username, password string) (Ide
 		return Identity{}, ErrNotFound
 	}
 
-	if fake.TOTPCode != "" {
+	if fake.totpCodeFor(state, username) != "" {
 		return Identity{}, &TOTPChallengeError{Username: username}
 	}
 	return Identity{Username: username, Pool: identity.pool, IsAdmin: identity.isAdmin}, nil
@@ -136,7 +136,7 @@ func (fake Fake) ChangePassword(_ context.Context, username, oldPassword, newPas
 	if !ok || oldPassword != identity.password {
 		return ErrNotFound
 	}
-	if fake.TOTPCode != "" {
+	if fake.totpCodeFor(state, username) != "" {
 		return &TOTPChallengeError{Username: username}
 	}
 
@@ -205,7 +205,8 @@ func (fake Fake) VerifyTOTP(_ context.Context, challenge *TOTPChallengeError, co
 	state.identMu.RLock()
 	defer state.identMu.RUnlock()
 	user, ok := state.identities[challenge.Username]
-	if !ok || fake.TOTPCode == "" || code != fake.TOTPCode {
+	want := fake.totpCodeFor(state, challenge.Username)
+	if !ok || want == "" || code != want {
 		return Identity{}, ErrNotFound
 	}
 	return Identity{Username: challenge.Username, Pool: user.pool, IsAdmin: user.isAdmin}, nil

@@ -9,6 +9,7 @@
 	import Card from '#lib/shared/ui/Card.svelte';
 	import Select from '#lib/shared/ui/Select.svelte';
 	import ProfilePasswordSection from '#lib/features/auth/ProfilePasswordSection.svelte';
+	import ProfileTotpSection from '#lib/features/auth/ProfileTotpSection.svelte';
 	import { accountInitials } from '#lib/shared/initials.js';
 	import { m } from '#lib/paraglide/messages.js';
 
@@ -93,5 +94,6 @@
 		<p class="text-sm text-muted-foreground" data-testid="profile-sso-note">{m['profile.password.ssoNote']()}</p>
 	{:else}
 		<ProfilePasswordSection />
+		<ProfileTotpSection />
 	{/if}
 </section>

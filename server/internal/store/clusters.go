@@ -154,14 +154,16 @@ type ClusterSummary struct {
 	OIDCRealm         string
 	VMCreationEnabled bool
 	RequireTOTP       bool
+	// TLSInsecureSkipVerify blocks TOTP setup: the peer is not authenticated.
+	TLSInsecureSkipVerify bool
 }
 
-const clusterSummaryQuery = `SELECT name, COALESCE(display_name, ''), oidc_realm, vm_creation_enabled, require_totp
+const clusterSummaryQuery = `SELECT name, COALESCE(display_name, ''), oidc_realm, vm_creation_enabled, require_totp, tls_insecure_skip_verify
 	FROM clusters WHERE removed_at IS NULL`
 
 func scanClusterSummary(scanner clusterScanner) (ClusterSummary, error) {
 	var row ClusterSummary
-	err := scanner.Scan(&row.Name, &row.DisplayName, &row.OIDCRealm, &row.VMCreationEnabled, &row.RequireTOTP)
+	err := scanner.Scan(&row.Name, &row.DisplayName, &row.OIDCRealm, &row.VMCreationEnabled, &row.RequireTOTP, &row.TLSInsecureSkipVerify)
 	return row, err
 }
 

@@ -396,6 +396,18 @@ func TestAdminClusters_UpdateSetsDisplayName(t *testing.T) {
 	}
 }
 
+//nolint:paralleltest // serial: shared fake cluster dataset
+func TestAdminClusters_RequireTOTPNeedsVerifiedTLS(t *testing.T) {
+	fixture := newAdminClusterFixture(t)
+	cookie := adminClusterCookie(t, fixture.auth)
+
+	response := adminClusterRequest(t, fixture, cookie, clusterRequestSpec{Method: fixture.handler.ServeUpdate, HTTPMethod: http.MethodPut, Path: adminClustersSecondaryPath, Name: crossSecondaryCluster, Body: `{"requireTotp":true,"tlsInsecureSkipVerify":true,"url":"https://pve-b.example.com:8006/api2/json","tokenId":"pvmss@pve!service","tokenSecret":"s"}`})
+	if response.Code != http.StatusBadRequest {
+		t.Fatalf("status = %d, want 400: %s", response.Code, response.Body.String())
+	}
+	assertClusterErrorBody(t, response, "totp_requires_tls")
+}
+
 // TestAdminClusters_UpdateRequiresSecretToRedirect: the stored token secret is
 // sent to whatever URL the cluster points at, so moving the URL or dropping TLS
 // verification without re-entering it would hand the secret to a new host.
