@@ -1,6 +1,6 @@
 /// <reference types="node" />
 // Read-only smoke test against the real Proxmox endpoint configured in ../.env.
-// Run with `make web-e2e-pve`: the server uses a throwaway SQLite database,
+// Run with `make e2e-pve`: the server uses a throwaway SQLite database,
 // never the dev database.
 import { readFileSync } from 'node:fs';
 import { parseEnv } from 'node:util';

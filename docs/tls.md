@@ -352,7 +352,7 @@ frontends also configure browser certificates, which are optional in production.
 | [Caddy](../dev/proxies/caddy/Caddyfile) | Copy the `reverse_proxy` transport with client credentials, trust pool and TLS server name. |
 | [Traefik](../dev/proxies/traefik/dynamic.yml) | Reference the mTLS `serversTransport` from the service. In Kubernetes, reference a `ServersTransport` from the `IngressRoute` service. |
 
-Run `make proxy-e2e` to test console connections through the five local proxies.
+Run `make e2e-proxies` to test console connections through the five local proxies.
 
 ### nginx
 

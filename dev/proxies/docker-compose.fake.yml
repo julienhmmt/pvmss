@@ -1,4 +1,4 @@
-# Overlay for `make proxy-e2e`: pvmss-dev on the fake cluster source (demo
+# Overlay for `make e2e-proxies`: pvmss-dev on the fake cluster source (demo
 # users and VMs, no Proxmox needed) with its own database.
 services:
   pvmss-dev:
