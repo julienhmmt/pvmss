@@ -18,7 +18,7 @@ func TestWithPoolPrefix(t *testing.T) {
 	}{
 		{name: "bare pool user", username: "jho@pve", want: "pvmss-jho@pve", wantOK: true},
 		{name: "already prefixed", username: "pvmss-jho@pve", want: "", wantOK: false},
-		{name: "other realm preserved", username: "jho@pam", want: "pvmss-jho@pam", wantOK: true},
+		{name: "no alias outside pve", username: "jho@pam"},
 	}
 
 	for _, tc := range cases {

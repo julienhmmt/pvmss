@@ -875,7 +875,7 @@ func decodeJSONLimit(w http.ResponseWriter, r *http.Request, dest any, maxBytes 
 
 // authenticatePVE tries the typed username and the "pvmss-" pool name, the
 // second only on a not-found rejection. Self-service pool users are
-// provisioned as "pvmss-{pool}@{realm}" (pools.CreateManaged) but only ever
+// provisioned as "pvmss-{pool}@pve" (pools.CreateManaged) but only ever
 // told their pool name, so a bare "jho" must resolve to "pvmss-jho@pve"
 // without the user needing to know the internal naming convention.
 // poolFirst flips the order: Proxmox delays every failed login (~3 s), so a
@@ -952,12 +952,11 @@ func normalizePVEUsername(username, realm string) (string, error) {
 	return username + "@" + realm, nil
 }
 
-// withPoolPrefix inserts pools.PoolPrefix before the realm, e.g.
-// "jho@pve" -> "pvmss-jho@pve". ok is false when the local part already
-// carries the prefix, since there is then nothing new to retry with.
+// The short-name fallback is limited to the pve realm. In other realms
+// the prefixed name could identify an unrelated account.
 func withPoolPrefix(username string) (prefixed string, ok bool) {
 	local, realm, _ := strings.Cut(username, "@")
-	if strings.HasPrefix(local, pools.PoolPrefix) {
+	if realm != "pve" || strings.HasPrefix(local, pools.PoolPrefix) {
 		return "", false
 	}
 
