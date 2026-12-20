@@ -44,7 +44,7 @@ test('grants a realm user access without issuing credentials', async ({ page }) 
 	await page.goto('/admin/pools');
 	await page.getByRole('button', { name: 'Grant access' }).click();
 	await page.getByLabel('Proxmox realm').selectOption('corp');
-	await page.getByLabel('Register an external identity in Proxmox').check();
+	await page.getByLabel('The user is not in the list: type their name').check();
 	await page.getByLabel('External user name').fill('sam');
 	await page.getByRole('dialog').getByRole('button', { name: 'Grant access' }).click();
 	await expect(page.getByRole('link', { name: 'sam@corp' })).toBeVisible();

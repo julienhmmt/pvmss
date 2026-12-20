@@ -48,8 +48,15 @@ export type LoginProvider = 'pve' | 'local';
 /** A Proxmox password realm id: pve, pam, or a directory realm. */
 export type LoginRealm = string;
 
+export interface RealmChoice {
+	name: LoginRealm;
+	/** Proxmox backend type: pve, pam, ad or ldap. */
+	type: string;
+}
+
 // Only pve is always open, so it alone is offered when the list is unknown.
-const DEFAULT_REALMS: readonly LoginRealm[] = ['pve'];
+const DEFAULT_REALMS: readonly RealmChoice[] = [{ name: 'pve', type: 'pve' }];
+const LAST_REALM_KEY = 'pvmss-realm:';
 const SEPARATE_REALMS: readonly LoginRealm[] = ['pve', 'pam'];
 
 export interface Principal {
@@ -110,12 +117,23 @@ export class LoginForm {
 		this.realms = DEFAULT_REALMS;
 		try {
 			const query = cluster === '' ? '' : `?cluster=${encodeURIComponent(cluster)}`;
-			const realms = await get<string[]>(`/api/v1/auth/realms${query}`);
+			const realms = await get<RealmChoice[]>(`/api/v1/auth/realms${query}`);
 			// A slower answer for a previously selected cluster is dropped.
-			if (cluster === this.cluster && Array.isArray(realms) && realms.length > 0) this.realms = realms;
+			if (cluster !== this.cluster || !Array.isArray(realms) || realms.length === 0) return;
+			this.realms = realms;
+			// A returning user finds the account type they chose last time.
+			const last = localStorage.getItem(LAST_REALM_KEY + cluster);
+			const known = realms.find((r) => r.name === last) ?? realms.find((r) => r.name === 'pve') ?? realms[0];
+			if (known) this.realm = known.name;
 		} catch {
 			// The defaults stay, and a typed user@realm still works.
 		}
+	}
+
+	/** Picks a realm and remembers it for the next visit. */
+	selectRealm(realm: LoginRealm): void {
+		this.realm = realm;
+		localStorage.setItem(LAST_REALM_KEY + this.cluster, realm);
 	}
 
 	/** An explicit @realm wins. pve and pam travel apart, others as a suffix. */

@@ -117,22 +117,21 @@ func (h *Auth) recordRealmRefused(r *http.Request, username string) {
 	_ = h.clusterStore.RecordAdminAction(r.Context(), username, "auth.login_failed", "auth", username, string(detail), clientIP(r, h.trustedProxyHops))
 }
 
-// loginRealms lists the password realms offered by the sign-in picker.
-func (h *Auth) loginRealms(ctx context.Context, client cluster.Client, clusterName string) ([]string, error) {
+// loginRealm is one choice of the sign-in picker.
+type loginRealm struct {
+	Name string `json:"name"`
+	Type string `json:"type"`
+}
+
+// offeredRealms maps the realms accounts may sign in with to their type.
+func (h *Auth) offeredRealms(ctx context.Context, client cluster.Client, clusterName string) (map[string]string, error) {
 	if h.clusterStore == nil {
 		directory, ok := client.(cluster.Directory)
 		if !ok {
 			return nil, errors.New("account directory unavailable")
 		}
 
-		realms, err := directory.Realms(ctx)
-		if err != nil {
-			return nil, err
-		}
-
-		maps.DeleteFunc(realms, func(_, kind string) bool { return kind == openIDKind })
-
-		return slices.Sorted(maps.Keys(realms)), nil
+		return directory.Realms(ctx)
 	}
 
 	policy, err := h.realmPolicy(ctx, client, clusterName)
@@ -140,15 +139,33 @@ func (h *Auth) loginRealms(ctx context.Context, client cluster.Client, clusterNa
 		return nil, err
 	}
 
-	names := []string{}
+	kinds := map[string]string{}
 
-	for _, name := range slices.Sorted(maps.Keys(policy.Realms)) {
-		if policy.Allows(name) && policy.Realms[name].Type != openIDKind {
-			names = append(names, name)
+	for name, state := range policy.Realms {
+		if policy.Allows(name) {
+			kinds[name] = state.Type
 		}
 	}
 
-	return names, nil
+	return kinds, nil
+}
+
+// loginRealms lists the password realms offered by the sign-in picker.
+func (h *Auth) loginRealms(ctx context.Context, client cluster.Client, clusterName string) ([]loginRealm, error) {
+	kinds, err := h.offeredRealms(ctx, client, clusterName)
+	if err != nil {
+		return nil, err
+	}
+
+	realms := []loginRealm{}
+
+	for _, name := range slices.Sorted(maps.Keys(kinds)) {
+		if kinds[name] != openIDKind {
+			realms = append(realms, loginRealm{Name: name, Type: kinds[name]})
+		}
+	}
+
+	return realms, nil
 }
 
 // grantSuspended reports a grant still waiting for review after its realm was

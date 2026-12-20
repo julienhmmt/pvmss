@@ -104,6 +104,7 @@
 		{#snippet actions()}
 			<Button variant="secondary" size="sm" loading={busy} onclick={() => void load()}>{m['common.refresh']()}</Button>
 		{/snippet}
+		<p class="px-5 pt-4 text-sm text-muted-foreground">{m['admin.realms.help']()}</p>
 		<div class="overflow-x-auto">
 			<table class="pv-table pv-responsive-table">
 				<caption class="sr-only">{m['admin.realms.tab']()}</caption>

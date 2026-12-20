@@ -12,9 +12,8 @@
 	import ButtonLink from '#lib/shared/ui/ButtonLink.svelte';
 	import ClusterSelector from '#lib/shared/ui/ClusterSelector.svelte';
 	import FormField from '#lib/shared/ui/FormField.svelte';
-	import Select from '#lib/shared/ui/Select.svelte';
+	import RadioCard from '#lib/shared/ui/RadioCard.svelte';
 	import TextField from '#lib/shared/ui/TextField.svelte';
-	import ChevronDownIcon from '#lib/shared/ui/icons/ChevronDownIcon.svelte';
 	import { LoginForm, oidcErrorMessage } from '#lib/features/auth/login.svelte.js';
 	import { getSessionContext } from '#lib/features/auth/session.svelte.js';
 	import { LOGIN_CODE_PATTERN } from './totp.js';
@@ -32,10 +31,12 @@
 	const status = getStatusContext();
 	let formEl: HTMLFormElement | null = $state(null);
 
-	function realmLabel(realm: string): string {
-		if (realm === 'pve') return m['login.realmPve']();
-		return realm === 'pam' ? m['login.realmPam']() : realm;
-	}
+	const REALM_KINDS: Partial<Record<string, () => string>> = {
+		pve: m['login.realmPve'],
+		pam: m['login.realmPam'],
+		ad: m['login.realmAd'],
+		ldap: m['login.realmLdap']
+	};
 
 	$effect(() => {
 		// Realms belong to a cluster: reload them when the choice changes.
@@ -151,6 +152,18 @@
 						{/snippet}
 					</FormField>
 				{:else}
+					{#if mode === 'user' && form.realms.length > 1}
+						<fieldset class="grid gap-2" disabled={form.pveDisabled}>
+							<legend class="mb-2 text-sm font-medium">{m['login.realm']()}</legend>
+							{#each form.realms as realm (realm.name)}
+								<RadioCard value={realm.name} name="login-realm" size="sm" selected={form.realm === realm.name} onSelect={(value) => form.selectRealm(value)} disabled={form.pveDisabled}>
+									{#snippet header()}<span class="text-sm font-medium">{REALM_KINDS[realm.type]?.() ?? realm.type}</span>{/snippet}
+									<span class="font-mono text-xs text-muted-foreground">{realm.name}</span>
+								</RadioCard>
+							{/each}
+						</fieldset>
+					{/if}
+
 					{#if mode === 'user'}
 						<FormField label={m['login.username']()} required>
 							{#snippet children({ id, describedBy, invalid })}
@@ -195,27 +208,6 @@
 						{/snippet}
 					</FormField>
 
-					{#if mode === 'user'}
-						<details class="group -mt-1">
-							<summary class="pv-focus flex w-fit cursor-pointer list-none items-center gap-2 rounded-control text-xs font-medium text-muted-foreground transition-colors hover:text-foreground [&::-webkit-details-marker]:hidden">
-								{m['login.advanced']()}
-								<ChevronDownIcon class="h-3.5 w-3.5 transition-transform duration-150 group-open:rotate-180" />
-							</summary>
-							<div class="mt-4">
-								<FormField label={m['login.realm']()} hint={m['login.realmHint']()}>
-									{#snippet children({ id, describedBy })}
-										<Select
-											{id}
-											describedBy={describedBy}
-											bind:value={form.realm}
-											options={form.realms.map((realm) => ({ value: realm, label: realmLabel(realm) }))}
-											disabled={form.pveDisabled}
-										/>
-									{/snippet}
-								</FormField>
-							</div>
-						</details>
-					{/if}
 
 				{/if}
 				{#if form.notice}

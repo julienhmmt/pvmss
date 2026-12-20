@@ -25,3 +25,13 @@ test('a realm switch stays on its cluster', async ({ page }) => {
 	await page.goto('/admin/clusters/secondary?tab=realms');
 	await expect(page.getByTestId('realm-staff')).toContainText('Disabled');
 });
+
+test('the sign-in page shows the account types once several are open', async ({ page }) => {
+	await enableRealm(page.request, 'default', 'corp');
+	await page.context().clearCookies();
+	await page.goto('/login');
+	await page.locator('#login-cluster').selectOption('default');
+	const choice = page.getByRole('group', { name: 'Which account do you use?' });
+	await expect(choice).toContainText('Company account (Active Directory)');
+	await expect(choice.getByRole('radio', { name: /Proxmox account/ })).toBeChecked();
+});

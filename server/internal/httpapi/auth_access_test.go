@@ -65,7 +65,7 @@ func TestAuth_Realms_PasswordRealmsOnly(t *testing.T) {
 	res := httptest.NewRecorder()
 	newAuthHandler(t).ServeRealms(res, httptest.NewRequestWithContext(t.Context(), http.MethodGet, "/api/v1/auth/realms", nil))
 
-	if got := strings.TrimSpace(res.Body.String()); res.Code != http.StatusOK || got != `["corp","pam","pve","staff"]` {
+	if got := strings.TrimSpace(res.Body.String()); res.Code != http.StatusOK || got != `[{"name":"corp","type":"ad"},{"name":"pam","type":"pam"},{"name":"pve","type":"pve"},{"name":"staff","type":"ldap"}]` {
 		t.Fatalf("realms = %d %s", res.Code, got)
 	}
 }

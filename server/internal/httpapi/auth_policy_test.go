@@ -73,7 +73,7 @@ func TestRealmPolicyHidesAndRefusesDisabledRealm(t *testing.T) {
 	list := httptest.NewRecorder()
 	handler.ServeRealms(list, httptest.NewRequestWithContext(t.Context(), http.MethodGet, "/api/v1/auth/realms?cluster="+auditTestCluster, nil))
 
-	if got := list.Body.String(); got != `["corp","pve"]` {
+	if got := list.Body.String(); got != `[{"name":"corp","type":"ad"},{"name":"pve","type":"pve"}]` {
 		t.Fatalf("realms = %s", got)
 	}
 

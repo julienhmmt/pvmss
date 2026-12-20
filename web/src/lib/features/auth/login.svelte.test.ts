@@ -77,7 +77,7 @@ describe('LoginForm', () => {
 		vi.stubGlobal('fetch', fetchMock);
 		const form = new LoginForm();
 		await form.loadRealms();
-		expect(form.realms).toEqual(['pve']);
+		expect(form.realms).toEqual([{ name: 'pve', type: 'pve' }]);
 
 		form.username = 'sam';
 		form.realm = 'corp';
@@ -86,6 +86,22 @@ describe('LoginForm', () => {
 
 		const [, init] = fetchMock.mock.calls[1] as [string, RequestInit];
 		expect(JSON.parse(init.body as string)).toEqual({ username: 'sam@corp', password: 'secret' });
+	});
+
+	it('restores the realm chosen last time on that cluster', async () => {
+		const list = [{ name: 'corp', type: 'ad' }, { name: 'pve', type: 'pve' }];
+		vi.stubGlobal('fetch', vi.fn(() => Promise.resolve(jsonResponse(200, list))));
+		const form = new LoginForm();
+		form.cluster = 'east';
+		await form.loadRealms();
+		expect(form.realm).toBe('pve');
+		form.selectRealm('corp');
+
+		const next = new LoginForm();
+		next.cluster = 'east';
+		await next.loadRealms();
+		expect(next.realm).toBe('corp');
+		localStorage.clear();
 	});
 
 	it('does not send a realm when the user already typed one', async () => {
