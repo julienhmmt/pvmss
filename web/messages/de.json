@@ -452,7 +452,7 @@
 	"totp.reset.button": "TOTP zurücksetzen",
 	"totp.reset.title": "TOTP von {username} zurücksetzen",
 	"totp.reset.warning": "Alle zweiten Faktoren dieses Kontos werden entfernt. Bestätigen Sie als Proxmox-Administrator.",
-	"totp.reset.done": "Zweite Faktoren entfernt.",
+	"totp.reset.done": "Entfernung von TOTP bestätigt.",
 	"totp.reset.adminUsername": "Proxmox-Administrator",
 	"totp.reset.adminUsernameHint": "Zum Beispiel root@pam",
 	"totp.reset.adminPassword": "Proxmox-Passwort",

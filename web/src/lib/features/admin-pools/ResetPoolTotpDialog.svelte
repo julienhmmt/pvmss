@@ -44,7 +44,7 @@
 	{#if done}
 		<Alert tone="info" class="mb-4">{m['totp.reset.done']()}</Alert>
 		<div class="flex justify-end">
-			<Button onclick={onClose}>{m['admin.poolDetail.resetDoneDismiss']()}</Button>
+			<Button onclick={onClose}>{m['common.close']()}</Button>
 		</div>
 	{:else}
 		<Alert tone="warning" class="mb-4">{m['totp.reset.warning']()}</Alert>

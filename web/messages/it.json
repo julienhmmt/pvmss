@@ -452,7 +452,7 @@
 	"totp.reset.button": "Reimposta TOTP",
 	"totp.reset.title": "Reimposta il TOTP di {username}",
 	"totp.reset.warning": "Tutti i secondi fattori di questo account vengono rimossi. Conferma come amministratore Proxmox.",
-	"totp.reset.done": "Secondi fattori rimossi.",
+	"totp.reset.done": "Rimozione del TOTP confermata.",
 	"totp.reset.adminUsername": "Amministratore Proxmox",
 	"totp.reset.adminUsernameHint": "Per esempio root@pam",
 	"totp.reset.adminPassword": "Password Proxmox",
