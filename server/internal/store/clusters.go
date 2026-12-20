@@ -646,7 +646,7 @@ func (s *Store) ensureEnvCluster(ctx context.Context, url, tokenID, tokenSecret 
 		return nil
 	}
 	return s.CreateCluster(ctx, ClusterRow{
-		Name:        "default",
+		Name:        defaultClusterName,
 		URL:         url,
 		TokenID:     tokenID,
 		TokenSecret: tokenSecret,

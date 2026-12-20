@@ -1,5 +1,5 @@
 import type { AdminRole } from './roles.js';
-import { post, ApiRequestError } from '#lib/shared/api/client.js';
+import { get, post, ApiRequestError } from '#lib/shared/api/client.js';
 import { fetchClusterOptions, type ClusterOption } from '#lib/shared/clusters.js';
 import { m } from '#lib/paraglide/messages.js';
 import { newTotpSecret, totpErrorMessage } from './totp.js';
@@ -16,7 +16,8 @@ const KNOWN_ERROR_CODES: Partial<Record<string, () => string>> = {
 	cluster_required: m['login.error.clusterRequired'],
 	invalid_cluster: m['login.error.invalidCluster'],
 	cluster_unavailable: m['login.error.clusterUnavailable'],
-	realm_unsupported: m['login.error.realmUnsupported']
+	realm_unsupported: m['login.error.realmUnsupported'],
+	no_pool_access: m['login.error.noPoolAccess']
 };
 
 /** Reasons the server's SSO callback puts in /login?oidc=error&reason=. */
@@ -43,7 +44,10 @@ function translateError(error: unknown, fallback: () => string): string {
 }
 
 export type LoginProvider = 'pve' | 'local';
-export type LoginRealm = 'pve' | 'pam';
+/** A Proxmox password realm id: pve, pam, or a directory realm. */
+export type LoginRealm = string;
+
+const DEFAULT_REALMS: readonly LoginRealm[] = ['pve', 'pam'];
 
 export interface Principal {
 	username: string;
@@ -74,6 +78,7 @@ export class LoginForm {
 	provider = $state.raw<LoginProvider>('pve');
 	realm = $state.raw<LoginRealm>('pve');
 	clusters = $state.raw<ClusterOption[]>([]);
+	realms = $state.raw(DEFAULT_REALMS);
 	cluster = $state.raw('');
 	pveDisabled = $state.raw(false);
 	loading = $state.raw(false);
@@ -93,6 +98,29 @@ export class LoginForm {
 		} catch {
 			this.clusters = [];
 		}
+	}
+
+	/** The selected cluster's password realms. pve and pam remain when unknown. */
+	async loadRealms(): Promise<void> {
+		const cluster = this.cluster;
+		this.realm = 'pve';
+		this.realms = DEFAULT_REALMS;
+		try {
+			const query = cluster === '' ? '' : `?cluster=${encodeURIComponent(cluster)}`;
+			const realms = await get<string[]>(`/api/v1/auth/realms${query}`);
+			// A slower answer for a previously selected cluster is dropped.
+			if (cluster === this.cluster && Array.isArray(realms) && realms.length > 0) this.realms = realms;
+		} catch {
+			// The defaults stay, and a typed user@realm still works.
+		}
+	}
+
+	/** An explicit @realm wins. pve and pam travel apart, others as a suffix. */
+	private identity(): { username: string; realm?: LoginRealm } {
+		const username = this.username;
+		if (username.includes('@')) return { username };
+		if (DEFAULT_REALMS.includes(this.realm)) return { username, realm: this.realm };
+		return { username: `${username}@${this.realm}` };
 	}
 
 	get selectedCluster(): ClusterOption | undefined {
@@ -126,10 +154,9 @@ export class LoginForm {
 	private async enroll(): Promise<void> {
 		try {
 			const { recoveryKeys } = await post<{ recoveryKeys: string[] }>('/api/v1/auth/totp/enroll', {
-				username: this.username,
+				...this.identity(),
 				password: this.password,
 				...(this.cluster !== '' && { cluster: this.cluster }),
-				...(!this.username.includes('@') && { realm: this.realm }),
 				secret: this.enrollSecret,
 				code: this.code
 			});
@@ -164,15 +191,11 @@ export class LoginForm {
 				this.error = m['login.error.clusterUnavailable']();
 				return null;
 			}
-			const username = this.username;
-			const request: { username: string; password: string; cluster?: string; realm?: LoginRealm } = {
-				username,
-				password: this.password
+			const request = {
+				...this.identity(),
+				password: this.password,
+				...(this.cluster !== '' && { cluster: this.cluster })
 			};
-			if (this.cluster !== '') request.cluster = this.cluster;
-			// Only send a realm for a bare username: an explicit @realm in the
-			// field wins and the server rejects a contradiction.
-			if (!username.includes('@')) request.realm = this.realm;
 			const challengeId = this.challengeId;
 			const result = await post<Principal | { challengeId: string }>(
 				'/api/v1/auth/login',

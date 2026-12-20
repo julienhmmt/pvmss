@@ -2,6 +2,7 @@ package cluster
 
 import (
 	"context"
+	"errors"
 	"net/http"
 	"testing"
 )
@@ -47,7 +48,7 @@ func TestProxmoxOwnedPool_ACLFallback(t *testing.T) {
 			p := Proxmox{BaseURL: srv.URL, APITokenName: testTokenName, APITokenValue: testTokenVal}
 
 			got, err := proxmoxOwnedPool(context.Background(), p.rest(), user)
-			if err != nil {
+			if errors.Is(err, ErrPoolLookup) != (tc.status != 0) {
 				t.Fatalf("proxmoxOwnedPool: %v", err)
 			}
 

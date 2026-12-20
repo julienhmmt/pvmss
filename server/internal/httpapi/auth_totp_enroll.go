@@ -99,7 +99,7 @@ func (h *Auth) EnrollTOTP(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	if h.rejectDisabledUser(w, r, clusterName, result.Username) {
+	if h.rejectAccount(w, r, clusterName, result) {
 		return
 	}
 

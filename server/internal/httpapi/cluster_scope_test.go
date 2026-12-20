@@ -47,6 +47,10 @@ func newScopedAuthFixture(t *testing.T) *httpapi.Auth {
 
 	t.Cleanup(func() { _ = st.Close() })
 
+	if err := st.SeedDemoAssignments(t.Context()); err != nil {
+		t.Fatalf("seed demo assignments: %v", err)
+	}
+
 	rows, err := st.ListClusters(context.Background())
 	if err != nil {
 		t.Fatalf("ListClusters: %v", err)

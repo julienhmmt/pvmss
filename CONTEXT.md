@@ -5,7 +5,8 @@ for the audience and [features and workflows](docs/FEATURES.md) for user actions
 
 ## Identity and access
 
-- **Realm** is the Proxmox authentication backend after `@`. The sign-in picker offers `pve` and `pam`. A typed `user@realm` is forwarded to Proxmox and overrides it.
+- **Realm** is the Proxmox authentication backend after `@`. The sign-in picker lists the cluster's password realms. A typed `user@realm` is forwarded to Proxmox and overrides it.
+- **Assigned pool** is a managed pool recorded for one identity. Password sign-in needs it, except for Proxmox administrators; a Proxmox ACL alone is not enough.
 - **Linked account** is an existing Proxmox identity (any realm) that an administrator granted a personal managed pool. PVMSS never sets or resets its password, and never deletes it.
 - **TOTP challenge** is a pending password login. Proxmox verifies the time-based one-time password. PVMSS holds the challenge ticket for up to two minutes and issues a single-use ID per attempt.
 - **TOTP enrollment** adds the factor to a Proxmox account from PVMSS with that person's password. **TOTP reset** removes all their second factors with a Proxmox administrator's credentials.

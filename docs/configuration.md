@@ -77,7 +77,7 @@ pool provisioning also requires a successful check.
 **Administrator sign-in.** There are two paths. A Proxmox user is an
 administrator when their ACL grants `Permissions.Modify` on `/` (the
 `Administrator` or `PVMSS_Admin` role; the built-in `PVEAdmin` role lacks
-it); the sign-in picker offers `pve` and `pam` (type `user@realm` for others), and a Proxmox OpenID realm signs in through SSO (`docs/oidc.md`). PVMSS local administrators are independent of any
+it); the sign-in picker lists the cluster's password realms, and a Proxmox OpenID realm signs in through SSO (`docs/oidc.md`). PVMSS local administrators are independent of any
 cluster. `ADMIN_PASSWORD_HASH` seeds the immutable bootstrap owner (`admin`,
 provider `bootstrap`); DB-backed accounts (`local_accounts`, capped by
 `PVMSS_MAX_LOCAL_ADMINS`) are created and managed by that owner under Admin >

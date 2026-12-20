@@ -175,22 +175,18 @@ func proxmoxHasPermission(ctx context.Context, rest proxmoxRESTClient, path, pri
 	return perms[path][privilege] == 1, nil
 }
 
+// ErrPoolLookup means the password was accepted but the pool could not be read.
+var ErrPoolLookup = errors.New("pool lookup failed")
+
 // proxmoxOwnedPool derives the caller's personal pool from their direct ACL,
 // read with the service account: a PVMSS pool name alone proves no ownership. A
 // generated "<pool>@pve" user prefers its namesake among its grants.
 func proxmoxOwnedPool(ctx context.Context, rest proxmoxRESTClient, username string) (string, error) {
-	candidate, isPVE := strings.CutSuffix(username, "@pve")
+	candidate := strings.TrimSuffix(username, "@pve")
 
 	matches, err := proxmoxACLPools(ctx, rest, username)
 	if err != nil {
-		if isPVE {
-			return "", err
-		}
-
-		// Realm sign-in keeps working without a pool when the lookup fails.
-		logctx.From(ctx).WarnContext(ctx, "pool acl lookup failed", "error", err)
-
-		return "", nil
+		return "", fmt.Errorf("%w: %w", ErrPoolLookup, err)
 	}
 
 	if slices.Contains(matches, candidate) {
@@ -198,12 +194,7 @@ func proxmoxOwnedPool(ctx context.Context, rest proxmoxRESTClient, username stri
 	}
 
 	if len(matches) == 0 {
-		// A hand-made "<pool>@pve" pair keeps its name match; PVMSS pools need the grant.
-		if !isPVE || strings.HasPrefix(candidate, managedPoolPrefix) {
-			return "", nil
-		}
-
-		return proxmoxNamedPool(ctx, rest, candidate)
+		return "", nil
 	}
 
 	if len(matches) > 1 {
@@ -248,22 +239,6 @@ func proxmoxACLPools(ctx context.Context, rest proxmoxRESTClient, username strin
 	slices.Sort(matches)
 
 	return matches, nil
-}
-
-// proxmoxNamedPool returns name when a pool of that name exists, else "".
-func proxmoxNamedPool(ctx context.Context, rest proxmoxRESTClient, name string) (string, error) {
-	pools, err := proxmoxListPools(ctx, rest)
-	if err != nil {
-		return "", err
-	}
-
-	for _, pool := range pools {
-		if pool.Name == name {
-			return name, nil
-		}
-	}
-
-	return "", nil
 }
 
 // proxmoxACLPool is the first pool of proxmoxACLPools, "" when there is none.

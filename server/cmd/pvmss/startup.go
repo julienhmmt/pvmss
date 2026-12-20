@@ -66,6 +66,13 @@ func openStore(cfg config.Configuration, logger *slog.Logger) (*store.Store, err
 		return nil, err
 	}
 
+	if cfg.ClusterSource == cluster.SourceFake {
+		if err := st.SeedDemoAssignments(context.Background()); err != nil {
+			logger.Error("failed to seed demo assignments", "component", "main", "error", err)
+			return nil, err
+		}
+	}
+
 	return st, nil
 }
 

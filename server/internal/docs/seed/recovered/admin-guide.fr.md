@@ -328,7 +328,7 @@ permet de trier en masse un grand nombre de reliquats.
 ## Limitations connues
 
 - PVMSS cible les clusters Proxmox VE 9.x et plus récents (et les nœuds autonomes) ; PVE 8 et antérieurs ne sont pas pris en charge à cause des changements de rôles et permissions de PVE 9.
-- Les comptes Proxmox se connectent par mot de passe (sélecteur : `pve`, `pam` ; autres realms saisis sous la forme `user@realm`), ou par SSO quand le cluster a un realm SSO (**Admin > Clusters**, modifier le cluster). Un utilisateur SSO reçoit automatiquement un pool à sa première connexion : restreignez l'accès au client côté fournisseur d'identité. Pour révoquer un utilisateur SSO, désactivez-le dans Proxmox ou chez le fournisseur d'identité.
+- Les comptes Proxmox se connectent par mot de passe (choisissez le realm ou saisissez `user@realm` ; seuls entrent les comptes auxquels PVMSS a attribué un pool, et les administrateurs Proxmox), ou par SSO quand le cluster a un realm SSO (**Admin > Clusters**, modifier le cluster). Un utilisateur SSO reçoit automatiquement un pool à sa première connexion : restreignez l'accès au client côté fournisseur d'identité. Pour révoquer un utilisateur SSO, désactivez-le dans Proxmox ou chez le fournisseur d'identité.
 - Les comptes sont provisionnés via `/admin/pools` côté Proxmox.
 - Les opérateurs et les administrateurs peuvent migrer une VM à la fois depuis le menu des actions de la VM. Les administrateurs peuvent aussi utiliser **Infrastructure > Nœuds**. La HA, la migration entre clusters et l'orchestration des sauvegardes se font directement dans Proxmox.
 - Les administrateurs ne peuvent pas créer de VM via le portail (ils n'ont pas de pool) ; ils les créent directement dans Proxmox.

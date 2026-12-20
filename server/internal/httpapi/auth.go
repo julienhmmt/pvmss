@@ -8,6 +8,7 @@ import (
 	"fmt"
 	"io"
 	"log/slog"
+	"maps"
 	"net/http"
 	"pvmss/server/internal/auth"
 	"pvmss/server/internal/cluster"
@@ -15,6 +16,7 @@ import (
 	"pvmss/server/internal/pools"
 	"pvmss/server/internal/store"
 	"pvmss/server/internal/telemetry"
+	"slices"
 	"strings"
 	"time"
 
@@ -198,7 +200,7 @@ func (h *Auth) Login(w http.ResponseWriter, r *http.Request) {
 func (h *Auth) finishLogin(w http.ResponseWriter, r *http.Request, clusterName, username, pveKey string, result cluster.Identity, verified bool) {
 	h.pveFailures.reset(pveKey)
 
-	if h.rejectDisabledUser(w, r, clusterName, result.Username) {
+	if h.rejectAccount(w, r, clusterName, result) {
 		return
 	}
 
@@ -221,6 +223,49 @@ func (h *Auth) finishLogin(w http.ResponseWriter, r *http.Request, clusterName, 
 		}
 	}
 	h.startSession(w, r, auth.Identity{Username: result.Username, DisplayName: userDisplayName(username), Pool: result.Pool, IsAdmin: result.IsAdmin, Cluster: clusterName, ClusterDisplayName: displayName, Provider: auth.ProviderPVE})
+}
+
+// rejectAccount stops a disabled or unassigned account before any session.
+func (h *Auth) rejectAccount(w http.ResponseWriter, r *http.Request, clusterName string, id cluster.Identity) bool {
+	return h.rejectDisabledUser(w, r, clusterName, id.Username) || h.rejectUnassigned(w, r, clusterName, id)
+}
+
+// rejectUnassigned answers for a password account that was never given a pool
+// by PVMSS: a Proxmox account, even with its own ACL, is not a PVMSS account.
+// Proxmox administrators own no pool and pass.
+func (h *Auth) rejectUnassigned(w http.ResponseWriter, r *http.Request, clusterName string, id cluster.Identity) bool {
+	if id.IsAdmin || h.clusterStore == nil {
+		return false
+	}
+
+	owner, managed := "", false
+
+	if id.Pool != "" {
+		var err error
+
+		owner, managed, err = h.clusterStore.ManagedPoolSSOUser(r.Context(), clusterName, id.Pool)
+		if err != nil {
+			SetErrorMsg(w, "read pool assignment", err)
+			writeAuthError(w, http.StatusServiceUnavailable, "cluster_unavailable", msgClusterUnavailable)
+
+			return true
+		}
+	}
+
+	// A generated local user has no recorded owner: it is "<pool>@pve".
+	if owner == "" {
+		owner = id.Pool + "@pve"
+	}
+
+	if managed && owner == id.Username {
+		return false
+	}
+
+	SetError(w, errors.New("account has no assigned pool"))
+	h.recordLoginFailed(r.Context(), id.Username, clientIP(r, h.trustedProxyHops))
+	writeAuthError(w, http.StatusForbidden, "no_pool_access", "this account has no access, contact your administrator")
+
+	return true
 }
 
 // parseLoginRequest decodes the login body and resolves the normalized PVE
@@ -780,6 +825,33 @@ func (h *Auth) ServeClusters(w http.ResponseWriter, r *http.Request) {
 	writeAuthJSON(w, http.StatusOK, result)
 }
 
+// ServeRealms lists the password realms of one cluster for the sign-in picker:
+// identifiers only. OpenID realms sign in through SSO.
+func (h *Auth) ServeRealms(w http.ResponseWriter, r *http.Request) {
+	client, _, err := h.loginClient(r.URL.Query().Get("cluster"))
+	if err != nil {
+		writeAuthError(w, http.StatusBadRequest, "invalid_cluster", "unknown cluster")
+		return
+	}
+
+	directory, ok := client.(cluster.Directory)
+	if !ok {
+		writeAuthError(w, http.StatusServiceUnavailable, "cluster_unavailable", msgClusterUnavailable)
+		return
+	}
+
+	realms, err := directory.Realms(r.Context())
+	if err != nil {
+		SetErrorMsg(w, "list login realms failed", err)
+		writeAuthError(w, http.StatusServiceUnavailable, "cluster_unavailable", msgClusterUnavailable)
+
+		return
+	}
+
+	maps.DeleteFunc(realms, func(_, kind string) bool { return kind == "openid" })
+	writeAuthJSON(w, http.StatusOK, slices.Sorted(maps.Keys(realms)))
+}
+
 func decodeJSON(w http.ResponseWriter, r *http.Request, dest any) error {
 	return decodeJSONLimit(w, r, dest, 4096)
 }
@@ -946,6 +1018,11 @@ func (h *Auth) authenticateLogin(w http.ResponseWriter, r *http.Request, client 
 	if errors.Is(err, cluster.ErrUnsupportedTFA) {
 		SetErrorMsg(w, "pve authentication failed", err)
 		writeAuthError(w, http.StatusUnauthorized, "totp_unsupported", "unsupported second factor")
+		return cluster.Identity{}, false
+	}
+	if errors.Is(err, cluster.ErrPoolLookup) || errors.Is(err, cluster.ErrUnreachable) {
+		SetErrorMsg(w, "pve authentication unavailable", err)
+		writeAuthError(w, http.StatusServiceUnavailable, "cluster_unavailable", msgClusterUnavailable)
 		return cluster.Identity{}, false
 	}
 	if err != nil {

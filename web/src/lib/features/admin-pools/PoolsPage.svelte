@@ -79,7 +79,10 @@
 	let sortBy = $state<PoolSortColumn>('name');
 	let sortDir = $state<'asc' | 'desc'>('asc');
 
-	function openCreate(): void {
+	let createMode = $state<'new' | 'link'>('new');
+
+	function openCreate(mode: 'new' | 'link' = 'new'): void {
+		createMode = mode;
 		showCreate = true;
 	}
 
@@ -184,7 +187,10 @@
 <PageHeader title={m['admin.pools.heading']()} eyebrow={m['chrome.adminNav.usersAndLimits']()} description={m['admin.pools.description']()}>
 	{#snippet actions()}
 		<ClusterSelector options={clusterOptions} value={cluster} onChange={onClusterChange} id="pools-cluster" />
-		{#if !auditor}<Button data-shortcut="new" onclick={openCreate}>{m['admin.pools.newPool']()}</Button>{/if}
+		{#if !auditor}
+			<Button variant="secondary" onclick={() => openCreate('link')}>{m['admin.pools.grant']()}</Button>
+			<Button data-shortcut="new" onclick={() => openCreate()}>{m['admin.pools.newPool']()}</Button>
+		{/if}
 	{/snippet}
 </PageHeader>
 
@@ -292,7 +298,7 @@
 							{#if filteredPools.length === 0 && search === ''}
 								<EmptyState title={emptyTitle()}>
 									{#snippet actions()}
-										{#if !auditor}<Button onclick={openCreate}>{m['admin.pools.newPool']()}</Button>{/if}
+										{#if !auditor}<Button onclick={() => openCreate()}>{m['admin.pools.newPool']()}</Button>{/if}
 									{/snippet}
 								</EmptyState>
 							{:else}
@@ -312,6 +318,7 @@
 {#key cluster}
 <CreatePoolDialog
 	{cluster}
+	initialMode={createMode}
 	bind:open={showCreate}
 	saving={saving}
 	error={saveError}
