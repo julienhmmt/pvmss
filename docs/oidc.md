@@ -22,8 +22,11 @@ IdP -> /api/v1/auth/oidc/callback   -> Proxmox /access/openid/login   -> PVMSS s
    The username claim is exact (`preferred_username`, underscore) and cannot
    be changed afterwards: delete and re-add the realm to fix it.
 3. **PVMSS**: Admin > Clusters > edit the cluster > **SSO realm** = the realm
-   id. Empty disables SSO for that cluster. `/login` then shows
+   id. Empty disables SSO for that cluster.
+4. **Enable the realm**: Admin > Clusters > the cluster > **Realms**, as a local
+   PVMSS administrator. A new realm is off until enabled. `/login` then shows
    "Continue with SSO" for that cluster.
+5. **Grant access**: Admin > Users > Grant access, once per user.
 
 ## Who gets what
 
@@ -35,25 +38,20 @@ IdP -> /api/v1/auth/oidc/callback   -> Proxmox /access/openid/login   -> PVMSS s
   keep the first by name (logged at `warn`). The service token reads `GET /access/acl`, which needs
   `Permissions.Modify` on those pool paths (it already writes them).
 - **Self-service exclusion**: Root Administrator, PVEAdmin and effective
-  Permissions.Modify holders never receive a new pool through SSO. A failed
-  privilege check stops automatic provisioning. PVEAdmin alone grants no
+  Permissions.Modify holders cannot be granted a pool. PVEAdmin alone grants no
   portal administrator rights.
 
-- **First login**: an eligible non-admin with no pool gets one at once, no admin step:
-  PVMSS creates the managed pool `pvmss-<username slug>` and grants the user
-  `PVMSSUser` on it. A taken name gets a hash suffix instead; PVMSS only
-  grants on a pool that very login created, never on an existing one. So every account the IdP lets into this client can
-  create VMs within the default quota: restrict who may use the client at
-  the IdP. If provisioning fails the user is signed in with no pool (logged
-  at `warn`) and the next login retries. The creation is audited as
-  `auth.sso_pool_create`.
+- **No automatic provisioning**: a non-admin who was never given a pool through
+  **Grant access** is refused (`no_pool_access`). Pools created by earlier
+  versions keep working.
 - If the pool lookup itself fails (`GET /access/acl`), the SSO login is
   refused rather than treated as "no pool".
-- To revoke a user, disable it in Proxmox or at the IdP. Removing only the
-  pool ACL is not a revocation: the next login provisions a new pool.
-- Deleting the pool in Admin > Pools leaves the Proxmox user; its next login
-  provisions a fresh pool. An SSO pool has no password: Admin > Pools shows
-  the realm user and no "Reset password" (the API answers `sso_pool`).
+- To revoke a user, disable it in PVMSS, Proxmox or at the IdP.
+- Deleting the pool in Admin > Users leaves the Proxmox user, who has no access
+  until granted again. An SSO pool has no password: PVMSS shows the realm user
+  and no "Reset password" (the API answers `sso_pool`).
+- Disabling the realm in PVMSS ends its sessions at once and refuses pending
+  sign-ins. Enabling it again restores the grants.
 - A user unknown to Proxmox with Autocreate off is refused by Proxmox.
 - SSO users have no PVMSS password form; the IdP owns the password.
 
@@ -66,7 +64,7 @@ rewrites `Host` must send `X-Forwarded-Host`, or the IdP rejects the redirect.
 ## Security
 
 - The handshake cookie `pvmss_oidc` (HttpOnly, `SameSite=Lax`, 10 minutes,
-  path `/api/v1/auth/oidc`) carries the cluster, Proxmox's `state` and the
+  path `/api/v1/auth/oidc`) carries the cluster, Proxmox's `state`, the realm and the
   `next` path, signed with `SESSION_SECRET`. It is one-shot.
 - `next` accepts only an in-app path (no scheme, `//`, backslash or `/api/`).
 - Failed callbacks count toward the login failure limiter; a cancel at the
@@ -102,3 +100,19 @@ answers a generic 401 on purpose; the reason is only in the node's log:
 `zitadel-admin@zitadel.localhost` / `Password1!`). Use the nginx dev proxy
 (`https://localhost:50001`): the haproxy one rewrites `Host`. With
 `PVMSS_CLUSTER_SOURCE=fake` the realm is simulated and needs no IdP.
+
+## Realm policy and grant review
+
+Each cluster keeps its own switches for AD, LDAP, PAM and OpenID realms. `pve`
+and local PVMSS administrators always sign in. The list is read from Proxmox
+when the Realms tab is opened or refreshed, never in the background. A failed
+read keeps the saved settings.
+
+A realm that disappears or changes type is disabled. Once enabled again, each
+earlier grant stays suspended until a local administrator approves it in
+**Review grants**, after confirming that the account belongs to the pool's
+owner. There is no bulk approval. A missing account is shown as orphaned, a
+failed lookup blocks approval, and neither removes pools or VMs.
+
+Proxmox only reports a realm's name and type. A directory replaced behind the
+same name and type cannot be detected: use **Require revalidation**.
