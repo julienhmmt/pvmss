@@ -7,6 +7,7 @@ import (
 	"pvmss/server/internal/cluster"
 	"pvmss/server/internal/httpapi"
 	"pvmss/server/internal/store"
+	"strings"
 	"testing"
 )
 
@@ -100,5 +101,23 @@ func TestRealmEndpointsRequireLocalAdmin(t *testing.T) {
 
 	if response.Code != http.StatusForbidden {
 		t.Fatalf("Proxmox admin = %d: %s", response.Code, response.Body.String())
+	}
+}
+
+func TestRealmPolicyHidesClosedSSOButton(t *testing.T) {
+	t.Parallel()
+
+	handler, st := newAuthHandlerWithStore(t)
+	openRealms(t, st, auditTestCluster)
+
+	if err := st.SetClusterOIDCRealm(t.Context(), auditTestCluster, "zitadel"); err != nil {
+		t.Fatal(err)
+	}
+
+	list := httptest.NewRecorder()
+	handler.ServeClusters(list, httptest.NewRequestWithContext(t.Context(), http.MethodGet, "/api/v1/auth/clusters", nil))
+
+	if strings.Contains(list.Body.String(), "zitadel") {
+		t.Fatalf("disabled SSO realm offered: %s", list.Body.String())
 	}
 }

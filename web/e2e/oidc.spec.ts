@@ -1,5 +1,6 @@
 import { test, expect, type APIRequestContext } from '@playwright/test';
 import { csrfHeaders } from './support/csrf';
+import { enableRealm } from './support/realms';
 
 // The fake cluster simulates the Proxmox OpenID realm: its "IdP" redirects
 // straight back to the callback, signing in as alice@pve. No real IdP needed.
@@ -20,7 +21,8 @@ async function setRealm(request: APIRequestContext, realm: string): Promise<void
 test.describe.serial('SSO through the cluster OpenID realm', () => {
 	test.beforeAll(async ({ playwright, baseURL }) => {
 		const request = await playwright.request.newContext(baseURL ? { baseURL } : {});
-		await setRealm(request, 'e2e-oidc');
+		await enableRealm(request, 'default', 'zitadel');
+		await setRealm(request, 'zitadel');
 		await request.dispose();
 	});
 

@@ -27,6 +27,7 @@ const OIDC_ERRORS: Partial<Record<string, () => string>> = {
 	cluster_unavailable: m['login.error.clusterUnavailable'],
 	oidc_cancelled: m['login.sso.error.cancelled'],
 	oidc_rejected: m['login.sso.error.rejected'],
+	no_pool_access: m['login.sso.error.noAccess'],
 	oidc_state_invalid: m['login.sso.error.expired'],
 	rate_limited: m['login.sso.error.rateLimited']
 };

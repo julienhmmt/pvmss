@@ -851,7 +851,7 @@ func (h *Auth) ServeClusters(w http.ResponseWriter, r *http.Request) {
 	}
 	result := make([]authClusterDTO, 0, len(rows))
 	for _, row := range rows {
-		result = append(result, authClusterDTO{Name: row.Name, DisplayName: row.DisplayName, OIDCRealm: row.OIDCRealm, VMCreationEnabled: row.VMCreationEnabled})
+		result = append(result, authClusterDTO{Name: row.Name, DisplayName: row.DisplayName, OIDCRealm: h.openSSORealm(r.Context(), row.Name, row.OIDCRealm), VMCreationEnabled: row.VMCreationEnabled})
 	}
 	writeAuthJSON(w, http.StatusOK, result)
 }

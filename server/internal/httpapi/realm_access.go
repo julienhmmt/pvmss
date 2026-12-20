@@ -166,3 +166,18 @@ func (h *Auth) grantSuspended(ctx context.Context, clusterName string, id cluste
 
 	return false, nil
 }
+
+// openSSORealm hides the SSO realm the policy would refuse, so the sign-in
+// page offers no button that cannot work.
+func (h *Auth) openSSORealm(ctx context.Context, clusterName, realm string) string {
+	if realm == "" {
+		return ""
+	}
+
+	policy, err := h.clusterStore.RealmPolicy(ctx, clusterName)
+	if err != nil || !policy.Allows(realm) {
+		return ""
+	}
+
+	return realm
+}

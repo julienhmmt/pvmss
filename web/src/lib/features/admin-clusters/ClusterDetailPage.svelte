@@ -20,6 +20,7 @@
 	import { usageTone } from '#lib/features/admin-dashboard/dashboard-alerts.js';
 	import ClusterFormDialog from './ClusterFormDialog.svelte';
 	import ClusterTestHistory from './ClusterTestHistory.svelte';
+	import RealmsPanel from './RealmsPanel.svelte';
 	import {
 		AdminClustersStore,
 		statusHint,
@@ -40,7 +41,10 @@
 
 	const session = getSessionContext();
 	const auditor = $derived(session?.role === 'auditor');
-
+	// The server enforces this too: a Proxmox administrator may not manage realms.
+	const managesRealms = $derived(
+		(session?.principal?.provider === 'local' || session?.principal?.provider === 'bootstrap') && session.role === 'admin'
+	);
 
 	interface Props {
 		name: string;
@@ -77,7 +81,8 @@
 			label: () => m['admin.clusterDetail.tabInfrastructure'](),
 			...(inventory ? { count: nodes.length } : {})
 		},
-		{ id: 'connection', label: () => m['admin.clusters.connectionSection']() }
+		{ id: 'connection', label: () => m['admin.clusters.connectionSection']() },
+		...(managesRealms ? [{ id: 'realms', label: () => m['admin.realms.tab']() }] : [])
 	]);
 
 	afterNavigate(() => {
@@ -330,6 +335,15 @@
 				{/if}
 			</div>
 		</div>
+
+		{#if managesRealms}
+			<div id="panel-realms" role="tabpanel" aria-labelledby="tab-realms" hidden={activeTab !== 'realms'} class="pv-tabpanel">
+				<!-- Mounted on demand: opening the tab is what refreshes from Proxmox. -->
+				{#if activeTab === 'realms'}
+					{#key name}<RealmsPanel cluster={name} />{/key}
+				{/if}
+			</div>
+		{/if}
 	</div>
 
 	<ClusterFormDialog
