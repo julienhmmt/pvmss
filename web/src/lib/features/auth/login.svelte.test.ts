@@ -104,6 +104,65 @@ describe('LoginForm', () => {
 		localStorage.clear();
 	});
 
+	describe('sign-in methods', () => {
+		const list = [
+			{ name: 'corp', type: 'ad' },
+			{ name: 'pam', type: 'pam' },
+			{ name: 'pve', type: 'pve' }
+		];
+
+		async function loaded(restore = true): Promise<LoginForm> {
+			vi.stubGlobal('fetch', vi.fn(() => Promise.resolve(jsonResponse(200, list))));
+			const form = new LoginForm();
+			form.cluster = 'east';
+			await form.loadRealms(restore);
+			return form;
+		}
+
+		afterEach(() => localStorage.clear());
+
+		it('splits Proxmox accounts from directories and defaults to @pve', async () => {
+			const form = await loaded();
+			expect(form.method).toBe('proxmox');
+			expect(form.realm).toBe('pve');
+			expect(form.proxmoxRealms.map((r) => r.name)).toEqual(['pam', 'pve']);
+			expect(form.directoryRealms.map((r) => r.name)).toEqual(['corp']);
+			form.username = 'alice';
+			expect(form.accountPreview).toBe('alice@pve');
+		});
+
+		it('moves to the directory realm and back', async () => {
+			const form = await loaded();
+			form.setMethod('directory');
+			expect(form.realm).toBe('corp');
+			form.username = 'sam';
+			expect(form.accountPreview).toBe('sam@corp');
+			form.setMethod('proxmox');
+			expect(form.realm).toBe('pve');
+		});
+
+		it('keeps the admin page on a local account until a directory is chosen', async () => {
+			const form = new LoginForm();
+			form.setMethod('local');
+			vi.stubGlobal('fetch', vi.fn(() => Promise.resolve(jsonResponse(200, list))));
+			form.cluster = 'east';
+			await form.loadRealms(false);
+			expect(form.method).toBe('local');
+			form.setMethod('directory');
+			await form.loadRealms(false);
+			expect(form.method).toBe('directory');
+			expect(form.realm).toBe('corp');
+		});
+
+		it('reopens on the directory a user chose last time', async () => {
+			const first = await loaded();
+			first.setMethod('directory');
+			first.selectRealm('corp');
+			const next = await loaded();
+			expect(next.method).toBe('directory');
+		});
+	});
+
 	it('does not send a realm when the user already typed one', async () => {
 		const fetchMock = vi.fn().mockResolvedValueOnce(jsonResponse(200, { username: 'alice@pam', pool: 'pool-alice', isAdmin: false, cluster: '', clusterDisplayName: '' }));
 		vi.stubGlobal('fetch', fetchMock);

@@ -8,7 +8,7 @@ test.describe('T02 authentication', () => {
 		await expect(page.getByRole('complementary')).toHaveCount(0);
 		await expect(page.getByTestId('app-sidebar')).toHaveCount(0);
 		// Only pve is open on a fresh cluster, so there is nothing to choose.
-		await expect(page.getByRole('group', { name: 'Which account do you use?' })).toHaveCount(0);
+		await expect(page.getByRole('group', { name: 'How do you sign in?' })).toHaveCount(0);
 
 		await page.locator('input[autocomplete="username"]').fill('alice');
 		await page.locator('input[autocomplete="current-password"]').fill('pvmss-alice');

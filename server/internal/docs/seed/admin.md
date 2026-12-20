@@ -14,7 +14,9 @@ users (Proxmox user + pool + ACL in one step).
 **Grant access** gives an existing Proxmox account (`pve`, `pam`, LDAP, AD or
 OpenID) its own pool: pick the realm, then the account, or register an external
 name. Its password is untouched, deleting the pool keeps the account, and the
-user signs in as `name@realm`.
+user signs in as `name@realm`. On the sign-in pages, people choose **Proxmox
+account** (`@pve`, or `@pam` when open) or **Company directory**; the admin
+page offers **Company directory** next to the local account.
 
 **Realms** (inside a cluster, local administrators only) chooses which sign-in
 realms PVMSS accepts. Only `pve` is on by default. Disabling a realm ends its

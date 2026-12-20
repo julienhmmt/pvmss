@@ -26,12 +26,24 @@ test('a realm switch stays on its cluster', async ({ page }) => {
 	await expect(page.getByTestId('realm-staff')).toContainText('Disabled');
 });
 
-test('the sign-in page shows the account types once several are open', async ({ page }) => {
+test('the sign-in page guides to a directory once one is open', async ({ page }) => {
 	await enableRealm(page.request, 'default', 'corp');
 	await page.context().clearCookies();
 	await page.goto('/login');
 	await page.locator('#login-cluster').selectOption('default');
-	const choice = page.getByRole('group', { name: 'Which account do you use?' });
-	await expect(choice).toContainText('Company account (Active Directory)');
-	await expect(choice.getByRole('radio', { name: /Proxmox account/ })).toBeChecked();
+	const method = page.getByRole('group', { name: 'How do you sign in?' });
+	await expect(method.getByRole('radio', { name: /Proxmox account/ })).toBeChecked();
+	await method.getByRole('radio', { name: /Company directory/ }).check();
+	await page.locator('input[autocomplete="username"]').fill('sam');
+	await expect(page.getByText('You will sign in as sam@corp')).toBeVisible();
+});
+
+test('the administrator page offers a directory next to the local account', async ({ page }) => {
+	await enableRealm(page.request, 'default', 'corp');
+	await page.context().clearCookies();
+	await page.goto('/admin/login');
+	const method = page.getByRole('group', { name: 'How do you sign in?' });
+	await expect(method.getByRole('radio', { name: /PVMSS administrator account/ })).toBeChecked();
+	await method.getByRole('radio', { name: /Company directory/ }).check();
+	await expect(page.getByText('Directory accounts are admitted only with Proxmox administrator rights.')).toBeVisible();
 });

@@ -12,7 +12,7 @@
 	import ButtonLink from '#lib/shared/ui/ButtonLink.svelte';
 	import ClusterSelector from '#lib/shared/ui/ClusterSelector.svelte';
 	import FormField from '#lib/shared/ui/FormField.svelte';
-	import RadioCard from '#lib/shared/ui/RadioCard.svelte';
+	import LoginMethod from './LoginMethod.svelte';
 	import TextField from '#lib/shared/ui/TextField.svelte';
 	import { LoginForm, oidcErrorMessage } from '#lib/features/auth/login.svelte.js';
 	import { getSessionContext } from '#lib/features/auth/session.svelte.js';
@@ -31,24 +31,17 @@
 	const status = getStatusContext();
 	let formEl: HTMLFormElement | null = $state(null);
 
-	const REALM_KINDS: Partial<Record<string, () => string>> = {
-		pve: m['login.realmPve'],
-		pam: m['login.realmPam'],
-		ad: m['login.realmAd'],
-		ldap: m['login.realmLdap']
-	};
-
 	$effect(() => {
 		// Realms belong to a cluster: reload them when the choice changes.
-		if (mode === 'user' && form.cluster !== '') untrack(() => void form.loadRealms());
+		if (form.cluster !== '') untrack(() => void form.loadRealms(mode === 'user'));
 	});
 
 	$effect(() => {
-		form.provider = mode === 'admin' ? 'local' : 'pve';
 		form.setPveDisabled(mode === 'user' && status.allClustersDown);
 	});
 	onMount(() => {
-		if (mode === 'user') void form.loadClusters();
+		form.setMethod(mode === 'admin' ? 'local' : 'proxmox');
+		void form.loadClusters();
 		// The SSO callback lands here on failure: /login?oidc=error&reason=<code>.
 		if (mode === 'user' && page.url.searchParams.get('oidc') === 'error') {
 			form.error = oidcErrorMessage(page.url.searchParams.get('reason'));
@@ -105,7 +98,7 @@
 				</p>
 			</header>
 
-			{#if mode === 'user' && form.clusters.length > 1 && !form.challengeId && !form.enrollSecret}
+			{#if (mode === 'user' || form.method === 'directory') && form.clusters.length > 1 && !form.challengeId && !form.enrollSecret}
 				<div class="mb-7 border-b border-border pb-5 [&>div]:w-full [&>div]:justify-between">
 					<ClusterSelector
 						options={form.clusters}
@@ -152,20 +145,22 @@
 						{/snippet}
 					</FormField>
 				{:else}
-					{#if mode === 'user' && form.realms.length > 1}
-						<fieldset class="grid gap-2" disabled={form.pveDisabled}>
-							<legend class="mb-2 text-sm font-medium">{m['login.realm']()}</legend>
-							{#each form.realms as realm (realm.name)}
-								<RadioCard value={realm.name} name="login-realm" size="sm" selected={form.realm === realm.name} onSelect={(value) => form.selectRealm(value)} disabled={form.pveDisabled}>
-									{#snippet header()}<span class="text-sm font-medium">{REALM_KINDS[realm.type]?.() ?? realm.type}</span>{/snippet}
-									<span class="font-mono text-xs text-muted-foreground">{realm.name}</span>
-								</RadioCard>
-							{/each}
-						</fieldset>
-					{/if}
+					<LoginMethod {form} {mode} />
 
-					{#if mode === 'user'}
-						<FormField label={m['login.username']()} required>
+					{#if form.method === 'local'}
+						<FormField label={m['login.localUsername']()} hint={m['login.localUsernameHint']()}>
+							{#snippet children({ id, describedBy })}
+								<TextField
+									{id}
+									describedBy={withError(describedBy)}
+									bind:value={form.localUsername}
+									autocomplete="username"
+									placeholder={m['login.usernamePlaceholder']()}
+								/>
+							{/snippet}
+						</FormField>
+					{:else}
+						<FormField label={m['login.username']()} required hint={form.accountPreview ? m['login.signingInAs']({ account: form.accountPreview }) : m['login.usernameHint']({ suffix: '@' + form.realm })}>
 							{#snippet children({ id, describedBy, invalid })}
 								<TextField
 									{id}
@@ -178,18 +173,9 @@
 								/>
 							{/snippet}
 						</FormField>
-					{:else}
-						<FormField label={m['login.localUsername']()} hint={m['login.localUsernameHint']()}>
-							{#snippet children({ id, describedBy })}
-								<TextField
-									{id}
-									describedBy={withError(describedBy)}
-									bind:value={form.localUsername}
-									autocomplete="username"
-									placeholder={m['login.usernamePlaceholder']()}
-								/>
-							{/snippet}
-						</FormField>
+						{#if mode === 'admin'}
+							<p class="-mt-2 text-xs text-muted-foreground">{m['login.admin.directoryHint']()}</p>
+						{/if}
 					{/if}
 
 					<FormField label={m['login.password']()} required>

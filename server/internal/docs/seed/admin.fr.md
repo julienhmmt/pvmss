@@ -14,7 +14,10 @@ créer des VM. **Utilisateurs PVMSS** crée les utilisateurs self-service
 **Accorder l’accès** donne à un compte Proxmox existant (`pve`, `pam`, LDAP, AD
 ou OpenID) son propre pool : choisissez le domaine puis le compte, ou
 enregistrez un nom externe. Le mot de passe reste inchangé, supprimer le pool
-conserve le compte, et l'utilisateur se connecte avec `nom@domaine`.
+conserve le compte, et l'utilisateur se connecte avec `nom@domaine`. Sur les pages de connexion, on
+choisit **Compte Proxmox** (`@pve`, ou `@pam` si ouvert) ou **Annuaire
+d'entreprise** ; la page admin propose **Annuaire d'entreprise** à côté du
+compte local.
 
 **Domaines** (dans un cluster, administrateurs locaux uniquement) choisit les
 domaines de connexion acceptés par PVMSS. Seul `pve` est actif par défaut.
