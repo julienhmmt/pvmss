@@ -61,6 +61,12 @@ func TestProxmox_ResetTOTP_DeletesEveryFactor(t *testing.T) {
 			_, _ = w.Write([]byte(`{"data":null}`))
 		})
 		mux.HandleFunc("PUT /api2/json/access/users/{user}/unlock-tfa", func(w http.ResponseWriter, r *http.Request) {
+			// Proxmox forgets the account once its last factor is gone.
+			if len(deleted) > 0 {
+				w.WriteHeader(http.StatusInternalServerError)
+				return
+			}
+
 			unlocked = r.PathValue("user")
 			_, _ = w.Write([]byte(`{"data":false}`))
 		})

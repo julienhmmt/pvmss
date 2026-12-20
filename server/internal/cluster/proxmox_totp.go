@@ -88,6 +88,12 @@ func (p Proxmox) ResetTOTP(ctx context.Context, admin, adminPassword, adminCode,
 		return ErrNoTOTP
 	}
 
+	// Too many wrong codes lock the account. Unlock first: Proxmox answers
+	// "no such user" once the last factor is deleted.
+	if _, err := adminRest.do(ctx, http.MethodPut, "/access/users/"+url.PathEscape(target)+"/unlock-tfa", nil); err != nil {
+		return fmt.Errorf("unlock second factor: %w", err)
+	}
+
 	// DELETE puts parameters in the URL, and root@pam needs no password.
 	params := url.Values{}
 	if admin != "root@pam" {
@@ -107,11 +113,6 @@ func (p Proxmox) ResetTOTP(ctx context.Context, admin, adminPassword, adminCode,
 		// DELETE takes the password in the query string, and transport errors
 		// quote the whole URL: never wrap them.
 		return fmt.Errorf("delete second factor: %w", ErrUnreachable)
-	}
-
-	// Too many wrong codes lock the account; removing factors may not clear that.
-	if _, err := adminRest.do(ctx, http.MethodPut, "/access/users/"+url.PathEscape(target)+"/unlock-tfa", nil); err != nil {
-		return fmt.Errorf("unlock second factor: %w", err)
 	}
 
 	return nil
