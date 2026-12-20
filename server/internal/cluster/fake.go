@@ -136,6 +136,9 @@ func (fake Fake) ChangePassword(_ context.Context, username, oldPassword, newPas
 	if !ok || oldPassword != identity.password {
 		return ErrNotFound
 	}
+	if fake.TOTPCode != "" {
+		return &TOTPChallengeError{Username: username}
+	}
 
 	state.identities[username] = fakeIdentity{password: newPassword, pool: identity.pool, isAdmin: identity.isAdmin}
 

@@ -539,6 +539,23 @@ func TestTOTPLogin(t *testing.T) {
 	if strings.Join(events, ",") != "auth.totp_failed,auth.totp_verified" {
 		t.Fatalf("unexpected TOTP audit events %v", events)
 	}
+
+	assertTOTPPasswordChange(t, h, login(start, 202))
+}
+
+func assertTOTPPasswordChange(t *testing.T, h *httpapi.Auth, id string) {
+	t.Helper()
+
+	signedIn := serveJSON(h.Login, "/api/v1/auth/login", `{"challengeId":"`+id+`","code":"123456"}`)
+	change := httptest.NewRequest(http.MethodPost, "/api/v1/auth/password", strings.NewReader(`{"oldPassword":"pvmss-alice","newPassword":"new-alice-password"}`))
+	change.AddCookie(signedIn.Result().Cookies()[0])
+
+	changed := httptest.NewRecorder()
+	h.ChangePassword(changed, change)
+
+	if changed.Code != http.StatusBadRequest || !strings.Contains(changed.Body.String(), "password_change_in_proxmox") {
+		t.Fatalf("password change: %d %s", changed.Code, changed.Body.String())
+	}
 }
 
 func TestRequireTOTP(t *testing.T) {

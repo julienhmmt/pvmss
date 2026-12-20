@@ -84,7 +84,7 @@ migration. They can decide requests at `/admin/quota-requests`. Auditors
 land on `/admin`, can inspect VM details and export audit logs from
 `/admin/settings`. Direct links to unavailable pages return to the VM list.
 
-Password change on `/profile` (`ProfilePasswordSection`) goes through `POST /api/v1/auth/password`: Proxmox accounts rotate the cluster password, DB local accounts rotate the hash stored in PVMSS, and the bootstrap account is told to use `ADMIN_PASSWORD_HASH` and a restart. The setup-created account is protected from delete and disable while it is the only owner (`protected_owner`); if it loses access, setting `ADMIN_PASSWORD_HASH` and restarting transfers ownership to `admin`, which can then reset or recreate the account.
+Password change on `/profile` (`ProfilePasswordSection`) goes through `POST /api/v1/auth/password`: Proxmox accounts rotate the cluster password, DB local accounts rotate the hash stored in PVMSS, and the bootstrap account is told to use `ADMIN_PASSWORD_HASH` and a restart. A Proxmox account with a second factor answers `password_change_in_proxmox`: change that password in Proxmox. The setup-created account is protected from delete and disable while it is the only owner (`protected_owner`); if it loses access, setting `ADMIN_PASSWORD_HASH` and restarting transfers ownership to `admin`, which can then reset or recreate the account.
 
 ## VM lifecycle
 

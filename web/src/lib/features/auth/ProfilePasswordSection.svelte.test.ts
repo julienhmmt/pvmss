@@ -138,4 +138,36 @@ describe('ProfilePasswordSection (Ticket 11)', () => {
 		expect(document.querySelector('[data-testid="profile-local-admin-note"]')).toBeNull();
 		expect(document.body.textContent).toContain('Update the password PVMSS stores for this local account.');
 	});
+
+	it('sends a second-factor account to Proxmox', async () => {
+		vi.stubGlobal(
+			'fetch',
+			vi.fn().mockImplementation(() =>
+				Promise.resolve(new Response(JSON.stringify({ code: 'password_change_in_proxmox', message: 'x' }), { status: 400 }))
+			)
+		);
+		sessionStore = new SessionStore();
+		sessionStore.principal = {
+			username: 'alice@pve',
+			displayName: 'alice',
+			pool: 'pvmss-alice',
+			isAdmin: false,
+			cluster: 'default',
+			clusterDisplayName: 'Default',
+			provider: 'pve',
+			isOwner: false
+		};
+		toast = new ToastRegion();
+		mount(ProfilePasswordSection, { target: document.body });
+
+		for (const [field, value] of [['current', 'pvmss-alice'], ['new', 'new-password-123'], ['confirm', 'new-password-123']]) {
+			const input = document.querySelector<HTMLInputElement>(`[data-testid="profile-password-${field}"]`)!;
+			input.value = value!;
+			input.dispatchEvent(new Event('input', { bubbles: true }));
+		}
+		flushSync();
+		document.querySelector<HTMLButtonElement>('[data-testid="profile-password-submit"]')!.click();
+
+		await vi.waitFor(() => expect(document.body.textContent).toContain('Change its password in Proxmox.'));
+	});
 });

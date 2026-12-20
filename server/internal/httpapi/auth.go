@@ -146,7 +146,7 @@ func (h *Auth) Login(w http.ResponseWriter, r *http.Request) {
 	if request.ChallengeID != "" {
 		pending, ok = h.challenges.take(request.ChallengeID, time.Now())
 		if !ok {
-			expiredTOTP(w)
+			expiredTOTP(w, errChallengeExpired)
 			return
 		}
 		if request.Cancel {
@@ -212,6 +212,7 @@ func (h *Auth) finishLogin(w http.ResponseWriter, r *http.Request, clusterName, 
 		}
 		if row.RequireTOTP && !verified {
 			h.auditTOTP(r, pendingLogin{username: result.Username, cluster: clusterName}, "auth.totp_required")
+			SetError(w, errors.New("cluster requires totp"))
 			writeAuthError(w, http.StatusUnauthorized, "totp_required", "configure TOTP in Proxmox")
 			return
 		}
@@ -639,6 +640,11 @@ func (h *Auth) changeClusterPassword(w http.ResponseWriter, r *http.Request, ide
 	}
 	if err := client.ChangePassword(r.Context(), identity.Username, request.OldPassword, request.NewPassword); err != nil {
 		SetErrorMsg(w, "password change failed", err)
+		// Proxmox asks for a second factor only once the password is accepted.
+		if _, pending := errors.AsType[*cluster.TOTPChallengeError](err); pending || errors.Is(err, cluster.ErrUnsupportedTFA) {
+			writeAuthError(w, http.StatusBadRequest, "password_change_in_proxmox", "change this password in Proxmox")
+			return
+		}
 		writeAuthError(w, http.StatusUnauthorized, "invalid_credentials", msgInvalidCredentials)
 
 		return
@@ -913,6 +919,7 @@ func (h *Auth) authenticateLogin(w http.ResponseWriter, r *http.Request, client 
 		return cluster.Identity{}, false
 	}
 	if errors.Is(err, cluster.ErrUnsupportedTFA) {
+		SetErrorMsg(w, "pve authentication failed", err)
 		writeAuthError(w, http.StatusUnauthorized, "totp_unsupported", "unsupported second factor")
 		return cluster.Identity{}, false
 	}
@@ -932,7 +939,7 @@ func (h *Auth) verifyLogin(w http.ResponseWriter, r *http.Request, client cluste
 		VerifyTOTP(context.Context, *cluster.TOTPChallengeError, string) (cluster.Identity, error)
 	})
 	if !ok {
-		expiredTOTP(w)
+		expiredTOTP(w, errors.New("cluster client cannot verify totp"))
 		return cluster.Identity{}, false
 	}
 	result, err := verifier.VerifyTOTP(r.Context(), pending.challenge, code)
@@ -943,11 +950,11 @@ func (h *Auth) verifyLogin(w http.ResponseWriter, r *http.Request, client cluste
 			h.promptTOTP(w, pending)
 			return cluster.Identity{}, false
 		}
-		expiredTOTP(w)
+		expiredTOTP(w, err)
 		return cluster.Identity{}, false
 	}
 	if !time.Now().Before(pending.expires) {
-		expiredTOTP(w)
+		expiredTOTP(w, errChallengeExpired)
 		return cluster.Identity{}, false
 	}
 	h.auditTOTP(r, pending, "auth.totp_verified")

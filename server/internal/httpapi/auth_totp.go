@@ -2,6 +2,7 @@ package httpapi
 
 import (
 	"crypto/rand"
+	"errors"
 	"net/http"
 	"pvmss/server/internal/cluster"
 	"regexp"
@@ -60,13 +61,16 @@ func (s *challengeStore) add(entry pendingLogin) string {
 
 func (h *Auth) promptTOTP(w http.ResponseWriter, p pendingLogin) {
 	if !time.Now().Before(p.expires) {
-		expiredTOTP(w)
+		expiredTOTP(w, errChallengeExpired)
 		return
 	}
 
 	id := h.challenges.add(p)
 	if id == "" {
+		SetError(w, errors.New("too many pending totp logins"))
+
 		writeAuthError(w, http.StatusTooManyRequests, "rate_limited", "too many pending logins")
+
 		return
 	}
 
@@ -74,7 +78,10 @@ func (h *Auth) promptTOTP(w http.ResponseWriter, p pendingLogin) {
 	writeAuthJSON(w, http.StatusAccepted, map[string]string{"challengeId": id})
 }
 
-func expiredTOTP(w http.ResponseWriter) {
+var errChallengeExpired = errors.New("unknown or expired totp challenge")
+
+func expiredTOTP(w http.ResponseWriter, cause error) {
+	SetErrorMsg(w, "totp login restart", cause)
 	writeAuthError(w, http.StatusUnauthorized, "totp_expired", "restart login")
 }
 

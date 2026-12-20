@@ -77,6 +77,8 @@
 		} catch (err) {
 			if (err instanceof ApiRequestError && err.code === 'invalid_credentials') {
 				submitError = m['account.password.errorInvalidCredentials']();
+			} else if (err instanceof ApiRequestError && err.code === 'password_change_in_proxmox') {
+				submitError = m['account.password.errorInProxmox']();
 			} else {
 				submitError = m['account.password.errorGeneric']();
 			}

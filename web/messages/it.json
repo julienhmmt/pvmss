@@ -2477,6 +2477,7 @@
 	"account.password.errorTooShort": "La nuova password deve avere almeno 8 caratteri.",
 	"account.password.errorMismatch": "Le nuove password non corrispondono.",
 	"account.password.errorInvalidCredentials": "La password attuale non è corretta.",
+	"account.password.errorInProxmox": "Questo account usa un secondo fattore. Cambia la password in Proxmox.",
 	"account.password.errorGeneric": "Impossibile aggiornare la password.",
 	"account.password.localAdminNote": "Accesso effettuato come amministratore di bootstrap. Questa password si cambia con ADMIN_PASSWORD_HASH e un riavvio, così resta una via di recupero.",
 	"admin.logLevel.title": "Livello di log",
