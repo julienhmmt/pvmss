@@ -23,6 +23,15 @@ func realmOK(t *testing.T, err error) {
 	}
 }
 
+func realmChange(t *testing.T) func(map[string]int, error) {
+	t.Helper()
+
+	return func(_ map[string]int, err error) {
+		t.Helper()
+		realmOK(t, err)
+	}
+}
+
 func realmCluster(name string) store.ClusterRow {
 	return store.ClusterRow{Name: name, URL: testInvalidClusterURL, TokenID: testClusterTokenID, TokenSecret: testClusterTokenSecret}
 }
@@ -36,11 +45,11 @@ func TestRealmPolicyIsolation(t *testing.T) {
 
 	for _, name := range []string{realmEast, "secondary-lab"} {
 		realmOK(t, db.CreateCluster(ctx, realmCluster(name)))
-		realmOK(t, db.ReconcileRealms(ctx, name, map[string]string{testPVE: testPVE, testDirectory: "ad"}))
-		realmOK(t, db.SetRealmEnabled(ctx, name, testDirectory, true))
+		realmChange(t)(db.ReconcileRealms(ctx, name, map[string]string{testPVE: testPVE, testDirectory: "ad"}))
+		realmChange(t)(db.SetRealmEnabled(ctx, name, testDirectory, true))
 	}
 
-	realmOK(t, db.SetRealmEnabled(ctx, realmEast, testDirectory, false))
+	realmChange(t)(db.SetRealmEnabled(ctx, realmEast, testDirectory, false))
 	realmOK(t, db.Close())
 
 	reopened, err := store.Open(cfg)
@@ -67,7 +76,7 @@ func TestRealmPolicyClusterLifecycle(t *testing.T) {
 	}
 
 	found := map[string]string{testPVE: testPVE, testPAM: testPAM, testDirectory: ldapKind, "ad1": "ad", "sso": "openid"}
-	realmOK(t, db.ReconcileRealms(ctx, realmEast, found))
+	realmChange(t)(db.ReconcileRealms(ctx, realmEast, found))
 	p, err := db.RealmPolicy(ctx, realmEast)
 	realmOK(t, err)
 
@@ -78,12 +87,12 @@ func TestRealmPolicyClusterLifecycle(t *testing.T) {
 	}
 
 	for _, name := range []string{testPVE, "unknown"} {
-		if db.SetRealmEnabled(ctx, realmEast, name, false) == nil {
+		if _, err := db.SetRealmEnabled(ctx, realmEast, name, false); err == nil {
 			t.Errorf("changed %s", name)
 		}
 	}
 
-	realmOK(t, db.SetRealmEnabled(ctx, realmEast, testPAM, true))
+	realmChange(t)(db.SetRealmEnabled(ctx, realmEast, testPAM, true))
 	realmOK(t, db.RenameCluster(ctx, realmEast, "north"))
 	p, err = db.RealmPolicy(ctx, "north")
 	realmOK(t, err)
@@ -99,7 +108,7 @@ func TestRealmPolicyClusterLifecycle(t *testing.T) {
 	}
 
 	realmOK(t, db.CreateCluster(ctx, realmCluster("north")))
-	realmOK(t, db.ReconcileRealms(ctx, "north", found))
+	realmChange(t)(db.ReconcileRealms(ctx, "north", found))
 	p, err = db.RealmPolicy(ctx, "north")
 	realmOK(t, err)
 
@@ -118,7 +127,7 @@ func TestRealmPolicyUpgrade(t *testing.T) {
 	realmOK(t, err)
 	realmOK(t, store.InitializeSchema(ctx, db.DB()))
 
-	if db.ReconcileRealms(ctx, "legacy", nil) == nil {
+	if _, err := db.ReconcileRealms(ctx, "legacy", nil); err == nil {
 		t.Error("accepted unavailable discovery")
 	}
 
@@ -130,7 +139,7 @@ func TestRealmPolicyUpgrade(t *testing.T) {
 	}
 
 	found := map[string]string{testPVE: testPVE, testPAM: testPAM, testDirectory: ldapKind, "sso": "openid", "other": "openid"}
-	realmOK(t, db.ReconcileRealms(ctx, "legacy", found))
+	realmChange(t)(db.ReconcileRealms(ctx, "legacy", found))
 	p, err = db.RealmPolicy(ctx, "legacy")
 	realmOK(t, err)
 
@@ -138,11 +147,11 @@ func TestRealmPolicyUpgrade(t *testing.T) {
 		t.Fatalf("after migration: %+v", p)
 	}
 
-	realmOK(t, db.SetRealmEnabled(ctx, "legacy", testDirectory, false))
+	realmChange(t)(db.SetRealmEnabled(ctx, "legacy", testDirectory, false))
 	realmOK(t, store.InitializeSchema(ctx, db.DB()))
 
 	found["later"] = "ad"
-	realmOK(t, db.ReconcileRealms(ctx, "legacy", found))
+	realmChange(t)(db.ReconcileRealms(ctx, "legacy", found))
 	p, err = db.RealmPolicy(ctx, "legacy")
 	realmOK(t, err)
 
@@ -158,7 +167,7 @@ func TestRealmPolicyReplacement(t *testing.T) {
 	realmOK(t, db.CreateCluster(ctx, realmCluster(realmEast)))
 
 	found := map[string]string{testPVE: testPVE, testDirectory: ldapKind}
-	refresh := func() { t.Helper(); realmOK(t, db.ReconcileRealms(ctx, realmEast, found)) }
+	refresh := func() { t.Helper(); realmChange(t)(db.ReconcileRealms(ctx, realmEast, found)) }
 	check := func(enabled, missing bool, generation int) {
 		t.Helper()
 
@@ -172,10 +181,10 @@ func TestRealmPolicyReplacement(t *testing.T) {
 	}
 
 	refresh()
-	realmOK(t, db.SetRealmEnabled(ctx, realmEast, testDirectory, true))
+	realmChange(t)(db.SetRealmEnabled(ctx, realmEast, testDirectory, true))
 
 	for _, bad := range []map[string]string{nil, {}, {testDirectory: "ad"}, {testPVE: testPVE, testDirectory: "invalid"}} {
-		if db.ReconcileRealms(ctx, realmEast, bad) == nil {
+		if _, err := db.ReconcileRealms(ctx, realmEast, bad); err == nil {
 			t.Errorf("accepted incomplete discovery %v", bad)
 		}
 
@@ -187,7 +196,7 @@ func TestRealmPolicyReplacement(t *testing.T) {
 	refresh()
 	check(false, true, 1)
 
-	if db.SetRealmEnabled(ctx, realmEast, testDirectory, true) == nil {
+	if _, err := db.SetRealmEnabled(ctx, realmEast, testDirectory, true); err == nil {
 		t.Fatal("enabled missing realm")
 	}
 
@@ -195,7 +204,7 @@ func TestRealmPolicyReplacement(t *testing.T) {
 
 	refresh()
 	check(false, false, 1)
-	realmOK(t, db.SetRealmEnabled(ctx, realmEast, testDirectory, true))
+	realmChange(t)(db.SetRealmEnabled(ctx, realmEast, testDirectory, true))
 	refresh()
 	check(true, false, 1)
 

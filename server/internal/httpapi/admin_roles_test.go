@@ -20,7 +20,7 @@ func TestLocalAdminRoutes(t *testing.T) {
 
 	_, st := newAuthHandlerWithStore(t)
 
-	sessions, err := auth.NewSessionManager(newSessionRepository(), "a-session-secret-with-at-least-thirty-two-bytes", false)
+	sessions, err := auth.NewSessionManager(newSessionRepository(), testSessionSecret, false)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -102,7 +102,7 @@ func TestLocalAdminRoutes(t *testing.T) {
 func TestAdminRoleMatrix(t *testing.T) {
 	t.Parallel()
 
-	sessions, err := auth.NewSessionManager(newSessionRepository(), "a-session-secret-with-at-least-thirty-two-bytes", false)
+	sessions, err := auth.NewSessionManager(newSessionRepository(), testSessionSecret, false)
 	if err != nil {
 		t.Fatal(err)
 	}

@@ -129,7 +129,7 @@ func Link(ctx context.Context, client cluster.Client, st *store.Store, key, id s
 		return GeneratedCredentials{}, ErrAlreadyExists
 	}
 
-	if err := verifyAccount(ctx, d, id, register); err != nil {
+	if err := verifyAccount(ctx, d, st, key, id, register); err != nil {
 		return GeneratedCredentials{}, err
 	}
 
@@ -143,13 +143,25 @@ func Link(ctx context.Context, client cluster.Client, st *store.Store, key, id s
 	return GeneratedCredentials{PoolName: name, Username: id, Comment: comment}, nil
 }
 
-func verifyAccount(ctx context.Context, d cluster.Directory, id string, register bool) error {
+func verifyAccount(ctx context.Context, d cluster.Directory, st *store.Store, key, id string, register bool) error {
+	// pve is always open.
+	if store.RealmOf(id) != "pve" {
+		policy, err := st.RealmPolicy(ctx, key)
+		if err != nil {
+			return err
+		}
+
+		if !policy.Allows(store.RealmOf(id)) {
+			return ErrAccount
+		}
+	}
+
 	realms, err := d.Realms(ctx)
 	if err != nil {
 		return err
 	}
 
-	realm := id[strings.LastIndexByte(id, '@')+1:]
+	realm := store.RealmOf(id)
 
 	kind, ok := realms[realm]
 	if !ok {

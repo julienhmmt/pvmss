@@ -9,7 +9,6 @@ import (
 	"pvmss/server/internal/auth"
 	"pvmss/server/internal/cluster"
 	"pvmss/server/internal/logctx"
-	"pvmss/server/internal/pools"
 	"pvmss/server/internal/telemetry"
 	"strconv"
 	"strings"
@@ -52,6 +51,17 @@ func (h *Auth) OIDCStart(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
+	epoch, allowed, err := h.realmAccess(r.Context(), client, clusterName, "@"+realm)
+	if err != nil {
+		h.oidcFail(w, r, "internal_error", err)
+		return
+	}
+
+	if !allowed {
+		h.oidcFail(w, r, "oidc_rejected", errRealmClosed)
+		return
+	}
+
 	authURL, state, err := openid.OpenIDAuthURL(r.Context(), realm, h.oidcRedirectURL(r))
 	if err != nil {
 		h.oidcFail(w, r, "oidc_unavailable", err)
@@ -59,7 +69,7 @@ func (h *Auth) OIDCStart(w http.ResponseWriter, r *http.Request) {
 	}
 
 	expires := strconv.FormatInt(time.Now().Add(oidcHandshakeTTL).Unix(), 10)
-	payload := strings.Join([]string{clusterName, state, safeNextPath(query.Get("next")), expires}, "\n")
+	payload := strings.Join([]string{clusterName, state, safeNextPath(query.Get("next")), expires, strconv.Itoa(epoch)}, "\n")
 	http.SetCookie(w, h.sessions.HandshakeCookie(OIDCCookieName, h.sessions.Sign(payload), oidcCookiePath, int(oidcHandshakeTTL.Seconds())))
 	http.Redirect(w, r, authURL, http.StatusFound) //nolint:gosec // G710: authURL is the IdP URL returned by Proxmox for the admin-configured realm
 }
@@ -71,7 +81,7 @@ func (h *Auth) OIDCCallback(w http.ResponseWriter, r *http.Request) {
 	// One-shot: the handshake is cleared whatever happens next.
 	http.SetCookie(w, h.sessions.HandshakeCookie(OIDCCookieName, "", oidcCookiePath, -1))
 
-	clusterName, state, next, ok := h.readHandshake(r)
+	clusterName, state, next, epoch, ok := h.readHandshake(r)
 	if !ok {
 		h.oidcFail(w, r, "oidc_state_invalid", nil)
 		return
@@ -94,6 +104,10 @@ func (h *Auth) OIDCCallback(w http.ResponseWriter, r *http.Request) {
 
 	if err != nil || !isOpenID {
 		h.oidcFail(w, r, "oidc_not_configured", err)
+		return
+	}
+
+	if !h.handshakeStillOpen(w, r, client, clusterName, epoch) {
 		return
 	}
 
@@ -121,11 +135,9 @@ func (h *Auth) OIDCCallback(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	if !result.IsAdmin && result.Pool == "" {
-		if err := h.provisionSSO(r, client, clusterName, &result); err != nil {
-			h.oidcFail(w, r, "internal_error", err)
-			return
-		}
+	// The realm is checked again: it may have been switched off meanwhile.
+	if !h.requireSSOGrant(w, r, clusterName, result) || !h.handshakeStillOpen(w, r, client, clusterName, epoch) {
+		return
 	}
 
 	identity := auth.Identity{Username: result.Username, DisplayName: userDisplayName(result.Username), Pool: result.Pool, IsAdmin: result.IsAdmin, Cluster: clusterName, ClusterDisplayName: h.clusterDisplayName(r, clusterName), Provider: auth.ProviderOIDC}
@@ -141,32 +153,69 @@ func (h *Auth) OIDCCallback(w http.ResponseWriter, r *http.Request) {
 }
 
 // readHandshake verifies the signed cookie, its expiry and the echoed state.
-func (h *Auth) readHandshake(r *http.Request) (clusterName, state, next string, ok bool) {
+func (h *Auth) readHandshake(r *http.Request) (clusterName, state, next string, epoch int, ok bool) {
 	cookie, err := r.Cookie(OIDCCookieName)
 	if err != nil {
-		return "", "", "", false
+		return "", "", "", 0, false
 	}
 
 	payload, ok := h.sessions.Verify(cookie.Value)
 	if !ok {
-		return "", "", "", false
+		return "", "", "", 0, false
 	}
 
 	parts := strings.Split(payload, "\n")
-	if len(parts) != 4 {
-		return "", "", "", false
+	if len(parts) != 5 {
+		return "", "", "", 0, false
 	}
 
 	expires, err := strconv.ParseInt(parts[3], 10, 64)
 	if err != nil || time.Now().Unix() > expires {
-		return "", "", "", false
+		return "", "", "", 0, false
 	}
 
 	if subtle.ConstantTimeCompare([]byte(r.URL.Query().Get("state")), []byte(parts[1])) != 1 {
-		return "", "", "", false
+		return "", "", "", 0, false
 	}
 
-	return parts[0], parts[1], parts[2], true
+	epoch, err = strconv.Atoi(parts[4])
+	if err != nil {
+		return "", "", "", 0, false
+	}
+
+	return parts[0], parts[1], parts[2], epoch, true
+}
+
+// requireSSOGrant refuses an ordinary SSO user who was never granted access.
+func (h *Auth) requireSSOGrant(w http.ResponseWriter, r *http.Request, clusterName string, id cluster.Identity) bool {
+	granted, err := h.hasGrant(r.Context(), clusterName, id)
+	if err != nil {
+		h.oidcFail(w, r, "internal_error", err)
+		return false
+	}
+
+	if !granted {
+		h.recordLoginFailed(r.Context(), id.Username, clientIP(r, h.trustedProxyHops))
+		h.oidcFail(w, r, "no_pool_access", nil)
+	}
+
+	return granted
+}
+
+// handshakeStillOpen refuses a callback whose realm was switched off since start.
+func (h *Auth) handshakeStillOpen(w http.ResponseWriter, r *http.Request, client cluster.Client, clusterName string, epoch int) bool {
+	current, allowed, err := h.realmAccess(r.Context(), client, clusterName, "@"+h.oidcRealm(r, clusterName))
+	if err != nil {
+		h.oidcFail(w, r, "internal_error", err)
+		return false
+	}
+
+	if !allowed || current != epoch {
+		h.oidcFail(w, r, "oidc_rejected", errRealmClosed)
+		return false
+	}
+
+	return true
 }
 
 // oidcFail redirects to /login with a reason code. A redirect is not an error
@@ -237,18 +286,6 @@ func (h *Auth) recordOIDCLogin(r *http.Request, identity auth.Identity) {
 	}
 }
 
-// recordSSOPool audits the pool PVMSS created by itself at a first SSO login.
-func (h *Auth) recordSSOPool(r *http.Request, clusterName, username, pool string) {
-	if h.clusterStore == nil {
-		return
-	}
-
-	detail, _ := json.Marshal(map[string]any{auditKeySummary: "created pool " + pool + " at first SSO login", auditKeyChanges: []any{map[string]any{auditKeyName: pool, "cluster": clusterName, "user": username}}})
-	if err := h.clusterStore.RecordAdminAction(r.Context(), username, "auth.sso_pool_create", "pool", pool, string(detail), clientIP(r, h.trustedProxyHops)); err != nil {
-		logctx.FromOr(r.Context(), h.log).WarnContext(r.Context(), "sso pool audit failed", "component", "httpapi", "error", err)
-	}
-}
-
 // safeNextPath keeps only an in-app SPA path; anything that could leave the
 // origin (scheme, //host, backslash tricks) or hit the API falls back to "/".
 func safeNextPath(next string) string {
@@ -277,21 +314,4 @@ func oidcLoginReason(err error) string {
 	}
 
 	return "oidc_unavailable"
-}
-
-func (h *Auth) provisionSSO(r *http.Request, client cluster.Client, clusterName string, result *cluster.Identity) error {
-	blocked, err := creationBlocked(r.Context(), client, result.Username)
-	if err != nil || blocked {
-		return err
-	}
-
-	result.Pool, err = pools.EnsureForSSO(r.Context(), client, h.clusterStore, clusterName, result.Username)
-	if err != nil {
-		logctx.FromOr(r.Context(), h.log).WarnContext(r.Context(), "sso pool provisioning failed", "component", "httpapi", "event", "auth", "cluster", clusterName, "user", result.Username, "error", err)
-		return nil
-	}
-
-	h.recordSSOPool(r, clusterName, result.Username, result.Pool)
-
-	return nil
 }

@@ -758,7 +758,8 @@ func TestAdminPools_DetailSSOActivity(t *testing.T) {
 }
 
 func TestGrantExistingPool(t *testing.T) {
-	h, login, _ := newAdminPoolsHandlerWithStore(t)
+	h, login, st := newAdminPoolsHandlerWithStore(t)
+	openRealms(t, st, auditTestCluster, "corp", "staff", "pam", "zitadel")
 	cookie := adminCookie(t, login)
 	client := cluster.Fake{}
 	user, err := client.EnsurePoolUser(t.Context(), "linked", "original")
@@ -794,7 +795,8 @@ func TestGrantExistingPool(t *testing.T) {
 }
 
 func TestGrantDirectory(t *testing.T) {
-	h, login, _ := newAdminPoolsHandlerWithStore(t)
+	h, login, st := newAdminPoolsHandlerWithStore(t)
+	openRealms(t, st, auditTestCluster, "corp", "staff", "pam", "zitadel")
 	cookie := adminCookie(t, login)
 	const path = "/api/v1/admin/pools"
 	for _, tc := range []struct {

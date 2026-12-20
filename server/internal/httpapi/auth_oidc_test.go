@@ -25,6 +25,10 @@ func newOIDCHandler(t *testing.T, realm string) *httpapi.Auth {
 		t.Fatalf("SetClusterOIDCRealm: %v", err)
 	}
 
+	if realm != "" {
+		openRealms(t, st, auditTestCluster, realm)
+	}
+
 	return handler
 }
 
@@ -230,7 +234,7 @@ func TestOIDC_ExpiredHandshakeRejected(t *testing.T) {
 
 	handler := newOIDCHandler(t, "zitadel")
 
-	signer, err := auth.NewSessionManager(newSessionRepository(), "a-session-secret-with-at-least-thirty-two-bytes", false)
+	signer, err := auth.NewSessionManager(newSessionRepository(), testSessionSecret, false)
 	if err != nil {
 		t.Fatalf("NewSessionManager: %v", err)
 	}
@@ -304,10 +308,9 @@ type excludedSSO struct{ cluster.Fake }
 func (excludedSSO) OpenIDLogin(context.Context, string, string, string) (cluster.Identity, error) {
 	return cluster.Identity{Username: "promoted@corp"}, nil
 }
-func (excludedSSO) SelfServiceBlocked(context.Context, string) (bool, error) { return true, nil }
 
 //nolint:paralleltest // shared fake cluster
-func TestOIDCExcludedUserGetsNoPool(t *testing.T) {
+func TestOIDCUserWithoutGrantIsRefused(t *testing.T) {
 	t.Cleanup(cluster.ResetFake)
 
 	_, st := newAuthHandlerWithStore(t)
@@ -315,7 +318,9 @@ func TestOIDCExcludedUserGetsNoPool(t *testing.T) {
 		t.Fatal(err)
 	}
 
-	sessions, err := auth.NewSessionManager(st, "a-session-secret-with-at-least-thirty-two-bytes", false)
+	openRealms(t, st, auditTestCluster, "corp")
+
+	sessions, err := auth.NewSessionManager(st, testSessionSecret, false)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -323,24 +328,8 @@ func TestOIDCExcludedUserGetsNoPool(t *testing.T) {
 	h := httpapi.NewAuthWithRegistry(singleClientProvider(excludedSSO{}), st, sessions, "", slog.Default())
 	start := oidcStart(h, "cluster="+auditTestCluster)
 	cb := oidcCallback(h, start.Header().Get("Location"), start.Result().Cookies())
-	req := httptest.NewRequestWithContext(t.Context(), http.MethodGet, "/api/v1/auth/me", nil)
 
-	cookie := findCookie(cb, auth.SessionCookieName)
-	if cookie == nil {
-		t.Fatal("missing session")
-	}
-
-	req.AddCookie(cookie)
-
-	id, err := h.Principal(req)
-	if err != nil || id.IsAdmin || id.Pool != "" {
-		t.Fatalf("unexpected identity %+v %v", id, err)
-	}
-
-	rec := httptest.NewRecorder()
-	h.Me(rec, req)
-
-	if !strings.Contains(rec.Body.String(), `"creationBlocked":true`) {
-		t.Fatal("creation controls still available")
+	if findCookie(cb, auth.SessionCookieName) != nil || cb.Header().Get("Location") != "/login?oidc=error&reason=no_pool_access" {
+		t.Fatalf("ungranted SSO user: %q", cb.Header().Get("Location"))
 	}
 }

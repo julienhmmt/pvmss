@@ -47,7 +47,7 @@ func newAuthWithBrokenSessions(t *testing.T) *httpapi.Auth {
 		t.Fatalf("hash password: %v", err)
 	}
 
-	sessions, err := auth.NewSessionManager(brokenSessionRepository{}, "a-session-secret-with-at-least-thirty-two-bytes", false)
+	sessions, err := auth.NewSessionManager(brokenSessionRepository{}, testSessionSecret, false)
 	if err != nil {
 		t.Fatalf("NewSessionManager: %v", err)
 	}

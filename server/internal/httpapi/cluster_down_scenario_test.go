@@ -53,7 +53,7 @@ func TestClusterDownScenario(t *testing.T) {
 
 	cfg := config.Configuration{
 		DBPath:        t.TempDir() + "/test.db",
-		SessionSecret: "a-session-secret-with-at-least-thirty-two-bytes",
+		SessionSecret: testSessionSecret,
 		ClusterSource: cluster.SourceFake,
 	}
 

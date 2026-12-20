@@ -263,7 +263,7 @@ func newAuthHandler(t *testing.T) *httpapi.Auth {
 		t.Fatalf("hash password: %v", err)
 	}
 
-	sessions, err := auth.NewSessionManager(newSessionRepository(), "a-session-secret-with-at-least-thirty-two-bytes", false)
+	sessions, err := auth.NewSessionManager(newSessionRepository(), testSessionSecret, false)
 	if err != nil {
 		t.Fatalf("NewSessionManager: %v", err)
 	}
@@ -277,7 +277,7 @@ func newAuthHandlerWithStore(t *testing.T) (*httpapi.Auth, *store.Store) {
 	t.Helper()
 
 	dbPath := filepath.Join(t.TempDir(), "auth.db")
-	cfg := config.Configuration{DBPath: dbPath, SessionSecret: "a-session-secret-with-at-least-thirty-two-bytes", ClusterSource: cluster.SourceFake}
+	cfg := config.Configuration{DBPath: dbPath, SessionSecret: testSessionSecret, ClusterSource: cluster.SourceFake}
 
 	st, err := store.Open(cfg)
 	if err != nil {
@@ -295,7 +295,7 @@ func newAuthHandlerWithStore(t *testing.T) (*httpapi.Auth, *store.Store) {
 		t.Fatalf("hash password: %v", err)
 	}
 
-	sessions, err := auth.NewSessionManager(st, "a-session-secret-with-at-least-thirty-two-bytes", false)
+	sessions, err := auth.NewSessionManager(st, testSessionSecret, false)
 	if err != nil {
 		t.Fatalf("NewSessionManager: %v", err)
 	}
@@ -483,7 +483,7 @@ func TestAuth_AdminLoginSuccessClearsPriorFailures(t *testing.T) {
 func TestTOTPLogin(t *testing.T) {
 	t.Parallel()
 
-	sessions, err := auth.NewSessionManager(newSessionRepository(), "a-session-secret-with-at-least-thirty-two-bytes", false)
+	sessions, err := auth.NewSessionManager(newSessionRepository(), testSessionSecret, false)
 	if err != nil {
 		t.Fatal(err)
 	}

@@ -47,7 +47,9 @@ export type LoginProvider = 'pve' | 'local';
 /** A Proxmox password realm id: pve, pam, or a directory realm. */
 export type LoginRealm = string;
 
-const DEFAULT_REALMS: readonly LoginRealm[] = ['pve', 'pam'];
+// Only pve is always open, so it alone is offered when the list is unknown.
+const DEFAULT_REALMS: readonly LoginRealm[] = ['pve'];
+const SEPARATE_REALMS: readonly LoginRealm[] = ['pve', 'pam'];
 
 export interface Principal {
 	username: string;
@@ -100,7 +102,7 @@ export class LoginForm {
 		}
 	}
 
-	/** The selected cluster's password realms. pve and pam remain when unknown. */
+	/** The selected cluster's password realms. Only pve remains when unknown. */
 	async loadRealms(): Promise<void> {
 		const cluster = this.cluster;
 		this.realm = 'pve';
@@ -119,7 +121,7 @@ export class LoginForm {
 	private identity(): { username: string; realm?: LoginRealm } {
 		const username = this.username;
 		if (username.includes('@')) return { username };
-		if (DEFAULT_REALMS.includes(this.realm)) return { username, realm: this.realm };
+		if (SEPARATE_REALMS.includes(this.realm)) return { username, realm: this.realm };
 		return { username: `${username}@${this.realm}` };
 	}
 

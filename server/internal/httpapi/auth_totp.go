@@ -20,6 +20,7 @@ type pendingLogin struct {
 	cluster, username string
 	challenge         *cluster.TOTPChallengeError
 	expires           time.Time
+	realmEpoch        int
 }
 
 type challengeStore struct {

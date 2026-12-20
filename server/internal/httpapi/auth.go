@@ -8,7 +8,6 @@ import (
 	"fmt"
 	"io"
 	"log/slog"
-	"maps"
 	"net/http"
 	"pvmss/server/internal/auth"
 	"pvmss/server/internal/cluster"
@@ -16,7 +15,6 @@ import (
 	"pvmss/server/internal/pools"
 	"pvmss/server/internal/store"
 	"pvmss/server/internal/telemetry"
-	"slices"
 	"strings"
 	"time"
 
@@ -190,15 +188,33 @@ func (h *Auth) Login(w http.ResponseWriter, r *http.Request) {
 	}
 
 	pending.cluster = clusterName
+
+	if request.ChallengeID == "" {
+		epoch, allowed, err := h.realmAccess(r.Context(), client, clusterName, username)
+		if !h.admitRealm(w, r, username, allowed, err) {
+			return
+		}
+		pending.realmEpoch = epoch
+	}
+
 	result, ok := h.authenticateLogin(w, r, client, request, pending, pveKey)
 	if !ok {
 		return
 	}
-	h.finishLogin(w, r, clusterName, username, pveKey, result, pending.challenge != nil)
+	h.finishLogin(w, r, client, pending, username, pveKey, result)
 }
 
-func (h *Auth) finishLogin(w http.ResponseWriter, r *http.Request, clusterName, username, pveKey string, result cluster.Identity, verified bool) {
+func (h *Auth) finishLogin(w http.ResponseWriter, r *http.Request, client cluster.Client, pending pendingLogin, username, pveKey string, result cluster.Identity) {
 	h.pveFailures.reset(pveKey)
+	clusterName, verified := pending.cluster, pending.challenge != nil
+
+	// Checked again: the realm may have been switched off during the login.
+	// shortcut: a switch committing between here and SetCookie leaves that one
+	// session alive, check the epoch in CreateSession if it matters.
+	epoch, allowed, err := h.realmAccess(r.Context(), client, clusterName, username)
+	if !h.admitRealm(w, r, username, allowed && epoch == pending.realmEpoch, err) {
+		return
+	}
 
 	if h.rejectAccount(w, r, clusterName, result) {
 		return
@@ -234,30 +250,15 @@ func (h *Auth) rejectAccount(w http.ResponseWriter, r *http.Request, clusterName
 // by PVMSS: a Proxmox account, even with its own ACL, is not a PVMSS account.
 // Proxmox administrators own no pool and pass.
 func (h *Auth) rejectUnassigned(w http.ResponseWriter, r *http.Request, clusterName string, id cluster.Identity) bool {
-	if id.IsAdmin || h.clusterStore == nil {
-		return false
+	granted, err := h.hasGrant(r.Context(), clusterName, id)
+	if err != nil {
+		SetErrorMsg(w, "read pool assignment", err)
+		writeAuthError(w, http.StatusServiceUnavailable, "cluster_unavailable", msgClusterUnavailable)
+
+		return true
 	}
 
-	owner, managed := "", false
-
-	if id.Pool != "" {
-		var err error
-
-		owner, managed, err = h.clusterStore.ManagedPoolSSOUser(r.Context(), clusterName, id.Pool)
-		if err != nil {
-			SetErrorMsg(w, "read pool assignment", err)
-			writeAuthError(w, http.StatusServiceUnavailable, "cluster_unavailable", msgClusterUnavailable)
-
-			return true
-		}
-	}
-
-	// A generated local user has no recorded owner: it is "<pool>@pve".
-	if owner == "" {
-		owner = id.Pool + "@pve"
-	}
-
-	if managed && owner == id.Username {
+	if granted {
 		return false
 	}
 
@@ -266,6 +267,29 @@ func (h *Auth) rejectUnassigned(w http.ResponseWriter, r *http.Request, clusterN
 	writeAuthError(w, http.StatusForbidden, "no_pool_access", "this account has no access, contact your administrator")
 
 	return true
+}
+
+// hasGrant reports whether PVMSS assigned the identity its pool.
+func (h *Auth) hasGrant(ctx context.Context, clusterName string, id cluster.Identity) (bool, error) {
+	if id.IsAdmin || h.clusterStore == nil {
+		return true, nil
+	}
+
+	if id.Pool == "" {
+		return false, nil
+	}
+
+	owner, managed, err := h.clusterStore.ManagedPoolSSOUser(ctx, clusterName, id.Pool)
+	if err != nil {
+		return false, err
+	}
+
+	// A generated local user has no recorded owner: it is "<pool>@pve".
+	if owner == "" {
+		owner = id.Pool + "@pve"
+	}
+
+	return managed && owner == id.Username, nil
 }
 
 // parseLoginRequest decodes the login body and resolves the normalized PVE
@@ -828,19 +852,13 @@ func (h *Auth) ServeClusters(w http.ResponseWriter, r *http.Request) {
 // ServeRealms lists the password realms of one cluster for the sign-in picker:
 // identifiers only. OpenID realms sign in through SSO.
 func (h *Auth) ServeRealms(w http.ResponseWriter, r *http.Request) {
-	client, _, err := h.loginClient(r.URL.Query().Get("cluster"))
+	client, clusterName, err := h.loginClient(r.URL.Query().Get("cluster"))
 	if err != nil {
 		writeAuthError(w, http.StatusBadRequest, "invalid_cluster", "unknown cluster")
 		return
 	}
 
-	directory, ok := client.(cluster.Directory)
-	if !ok {
-		writeAuthError(w, http.StatusServiceUnavailable, "cluster_unavailable", msgClusterUnavailable)
-		return
-	}
-
-	realms, err := directory.Realms(r.Context())
+	realms, err := h.loginRealms(r.Context(), client, clusterName)
 	if err != nil {
 		SetErrorMsg(w, "list login realms failed", err)
 		writeAuthError(w, http.StatusServiceUnavailable, "cluster_unavailable", msgClusterUnavailable)
@@ -848,8 +866,7 @@ func (h *Auth) ServeRealms(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	maps.DeleteFunc(realms, func(_, kind string) bool { return kind == "openid" })
-	writeAuthJSON(w, http.StatusOK, slices.Sorted(maps.Keys(realms)))
+	writeAuthJSON(w, http.StatusOK, realms)
 }
 
 func decodeJSON(w http.ResponseWriter, r *http.Request, dest any) error {
@@ -942,10 +959,10 @@ func normalizePVEUsername(username, realm string) (string, error) {
 	}
 
 	if realm == "" {
-		realm = "pve"
+		realm = realmPVE
 	}
 
-	if realm != "pve" && realm != "pam" {
+	if realm != realmPVE && realm != "pam" {
 		return "", errRealmUnsupported
 	}
 

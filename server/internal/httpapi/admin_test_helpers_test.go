@@ -19,14 +19,17 @@ import (
 
 // newAdminStore opens a fully-migrated store seeded with the demo catalog
 // fixture and pvmss tag, ready for admin catalog handler tests.
+const testSessionSecret = "a-session-secret-with-at-least-thirty-two-bytes"
+
 func newAdminStore(t *testing.T) *store.Store {
 	t.Helper()
 
 	st, err := store.Open(config.Configuration{
-		DBPath:    filepath.Join(t.TempDir(), "admin-httpapi.db"),
-		LogLevel:  snapshotTestLogLevel,
-		LogFormat: snapshotTestLogFormat,
-		LogOutput: snapshotTestLogOutput,
+		DBPath:        filepath.Join(t.TempDir(), "admin-httpapi.db"),
+		SessionSecret: testSessionSecret,
+		LogLevel:      snapshotTestLogLevel,
+		LogFormat:     snapshotTestLogFormat,
+		LogOutput:     snapshotTestLogOutput,
 	})
 	if err != nil {
 		t.Fatalf("store.Open: %v", err)

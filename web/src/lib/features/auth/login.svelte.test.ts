@@ -72,12 +72,12 @@ describe('LoginForm', () => {
 		expect(body.realm).toBe('pam');
 	});
 
-	it('suffixes a directory realm and falls back to pve and pam when the list fails', async () => {
+	it('suffixes a directory realm and falls back to pve when the list fails', async () => {
 		const fetchMock = vi.fn().mockResolvedValue(new Response('{}', { status: 503 }));
 		vi.stubGlobal('fetch', fetchMock);
 		const form = new LoginForm();
 		await form.loadRealms();
-		expect(form.realms).toEqual(['pve', 'pam']);
+		expect(form.realms).toEqual(['pve']);
 
 		form.username = 'sam';
 		form.realm = 'corp';

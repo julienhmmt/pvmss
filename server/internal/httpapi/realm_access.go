@@ -1,0 +1,137 @@
+package httpapi
+
+import (
+	"context"
+	"database/sql"
+	"encoding/json"
+	"errors"
+	"fmt"
+	"maps"
+	"net/http"
+	"pvmss/server/internal/cluster"
+	"pvmss/server/internal/logctx"
+	"pvmss/server/internal/store"
+	"slices"
+)
+
+const (
+	openIDKind = "openid"
+	// realmPVE is always open: it cannot be switched off.
+	realmPVE = "pve"
+)
+
+var errRealmClosed = errors.New("realm is disabled")
+
+// realmPolicy reads the cluster's policy. An upgraded cluster has none until
+// its first successful discovery, so that one is tried here.
+func (h *Auth) realmPolicy(ctx context.Context, client cluster.Client, clusterName string) (store.RealmPolicy, error) {
+	policy, err := h.clusterStore.RealmPolicy(ctx, clusterName)
+	if err != nil || !policy.MigrationPending {
+		return policy, err
+	}
+
+	if err := discoverRealms(ctx, h.clusterStore, client, clusterName); err != nil {
+		logctx.FromOr(ctx, h.log).WarnContext(ctx, "realm discovery failed", "component", "httpapi", "cluster", clusterName, "error", err)
+
+		return policy, nil
+	}
+
+	return h.clusterStore.RealmPolicy(ctx, clusterName)
+}
+
+func discoverRealms(ctx context.Context, st *store.Store, client cluster.Client, clusterName string) error {
+	directory, ok := client.(cluster.Directory)
+	if !ok {
+		return errors.New("account directory unavailable")
+	}
+
+	found, err := directory.Realms(ctx)
+	if err != nil {
+		return err
+	}
+
+	_, err = st.ReconcileRealms(ctx, clusterName, found)
+
+	return err
+}
+
+// realmAccess reports whether username's realm is open, and its current epoch.
+func (h *Auth) realmAccess(ctx context.Context, client cluster.Client, clusterName, username string) (int, bool, error) {
+	realm := store.RealmOf(username)
+	if h.clusterStore == nil || realm == realmPVE {
+		return 0, true, nil
+	}
+
+	policy, err := h.realmPolicy(ctx, client, clusterName)
+	if errors.Is(err, sql.ErrNoRows) {
+		return 0, false, nil
+	}
+
+	if err != nil {
+		return 0, false, err
+	}
+
+	return policy.Realms[realm].Epoch, policy.Allows(realm), nil
+}
+
+// admitRealm answers a password login from a closed realm with the generic
+// failure. The precise reason goes to the audit log only.
+func (h *Auth) admitRealm(w http.ResponseWriter, r *http.Request, username string, allowed bool, err error) bool {
+	if err != nil {
+		SetErrorMsg(w, "read realm policy", err)
+		writeAuthError(w, http.StatusInternalServerError, "internal_error", msgInternalServerError)
+
+		return false
+	}
+
+	if !allowed {
+		SetError(w, errRealmClosed)
+		h.recordRealmRefused(r, username)
+		writeAuthError(w, http.StatusUnauthorized, "invalid_credentials", msgInvalidCredentials)
+	}
+
+	return allowed
+}
+
+func (h *Auth) recordRealmRefused(r *http.Request, username string) {
+	if h.clusterStore == nil {
+		return
+	}
+
+	detail, _ := json.Marshal(map[string]any{auditKeySummary: fmt.Sprintf("login refused for user %q: realm %q is disabled", username, store.RealmOf(username)), auditKeyChanges: []any{}})
+	_ = h.clusterStore.RecordAdminAction(r.Context(), username, "auth.login_failed", "auth", username, string(detail), clientIP(r, h.trustedProxyHops))
+}
+
+// loginRealms lists the password realms offered by the sign-in picker.
+func (h *Auth) loginRealms(ctx context.Context, client cluster.Client, clusterName string) ([]string, error) {
+	if h.clusterStore == nil {
+		directory, ok := client.(cluster.Directory)
+		if !ok {
+			return nil, errors.New("account directory unavailable")
+		}
+
+		realms, err := directory.Realms(ctx)
+		if err != nil {
+			return nil, err
+		}
+
+		maps.DeleteFunc(realms, func(_, kind string) bool { return kind == openIDKind })
+
+		return slices.Sorted(maps.Keys(realms)), nil
+	}
+
+	policy, err := h.realmPolicy(ctx, client, clusterName)
+	if err != nil {
+		return nil, err
+	}
+
+	names := []string{}
+
+	for _, name := range slices.Sorted(maps.Keys(policy.Realms)) {
+		if policy.Allows(name) && policy.Realms[name].Type != openIDKind {
+			names = append(names, name)
+		}
+	}
+
+	return names, nil
+}
