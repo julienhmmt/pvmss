@@ -26,6 +26,12 @@
 
 	const single = $derived(form.directoryRealms.length === 1 ? form.directoryRealms[0] : undefined);
 
+	function directoryHint(): string {
+		if (!single) return mode === 'admin' ? m['login.admin.directoryHint']() : m['login.method.directoryHint']();
+		const params = { name: single.name, kind: directoryKinds[single.type]?.() ?? single.type };
+		return mode === 'admin' ? m['login.admin.directorySingleHint'](params) : m['login.method.directorySingleHint'](params);
+	}
+
 	const choices: Choice[] = $derived.by(() => {
 		const list: Choice[] = [];
 		if (mode === 'admin') {
@@ -49,7 +55,7 @@
 			list.push({
 				key: 'directory',
 				title: m['login.method.directory'](),
-				hint: mode === 'admin' ? m['login.admin.directoryHint']() : m['login.method.directoryHint'](),
+				hint: directoryHint(),
 				selected: form.method === 'directory',
 				pick: () => form.setMethod('directory')
 			});
@@ -77,7 +83,7 @@
 		</div>
 		{#if current}
 			<p class="text-xs leading-5 text-muted-foreground" aria-live="polite">
-				{current.hint}{#if form.method === 'directory' && single} {m['login.directory.single']({ name: single.name, kind: directoryKinds[single.type]?.() ?? single.type })}{/if}
+				{current.hint}
 			</p>
 		{/if}
 	</fieldset>

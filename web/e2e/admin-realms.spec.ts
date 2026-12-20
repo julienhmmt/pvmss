@@ -44,5 +44,5 @@ test('the administrator page offers a directory next to the local account', asyn
 	const method = page.getByRole('group', { name: 'How do you sign in?' });
 	await expect(method.getByRole('radio', { name: 'PVMSS account' })).toBeChecked();
 	await method.getByRole('radio', { name: 'Directory' }).check({ force: true });
-	await expect(page.getByText('Only for accounts with Proxmox administrator rights.')).toBeVisible();
+	await expect(page.getByText('Only for Proxmox administrators of the')).toBeVisible();
 });
