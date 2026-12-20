@@ -10,6 +10,8 @@ connection test). Each cluster has an id (chosen at creation; `default` for the 
 approves the hosts users may create VMs on. **PVMSS users** creates self-service
 users (Proxmox user + pool + ACL in one step).
 
+Before enabling **Require TOTP** on a cluster, verify local access at [/admin/login](/admin/login) and enroll password users in Proxmox. This option is off by default. Once enabled, even Proxmox administrators need TOTP at their next password sign-in. Existing sessions, SSO and local administrators are unaffected. PVMSS always honors Proxmox challenges and supports only TOTP.
+
 ### VM templates carry the sign-in
 
 PVMSS adds no SSH key and no password to the VMs it creates (cloud-init

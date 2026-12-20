@@ -7,6 +7,9 @@ import { m } from '#lib/paraglide/messages.js';
  * copy. Falls back to a generic translated message for unknown codes so the
  * raw English server message (e.g. "invalid credentials") is never shown. */
 const KNOWN_ERROR_CODES: Partial<Record<string, () => string>> = {
+	totp_expired: m['login.error.totpExpired'],
+	totp_required: m['login.error.totpRequired'],
+	totp_unsupported: m['login.error.totpUnsupported'],
 	invalid_credentials: m['login.error.invalidCredentials'],
 	rate_limited: m['error.rate_limited'],
 	invalid_request: m['login.error.invalidRequest'],
@@ -57,6 +60,8 @@ export interface Principal {
 export class LoginForm {
 	username = $state.raw('');
 	password = $state.raw('');
+	challengeId = $state.raw('');
+	code = $state.raw('');
 	// Local mode: an empty username means the bootstrap administrator ("admin"),
 	// which keeps the previous single-password form working.
 	localUsername = $state.raw('');
@@ -96,6 +101,15 @@ export class LoginForm {
 		return `/api/v1/auth/oidc/start?cluster=${encodeURIComponent(cluster.name)}${nextParam}`;
 	}
 
+	cancelChallenge(): void {
+		const challengeId = this.challengeId;
+		this.challengeId = '';
+		this.code = '';
+		this.error = null;
+		// Best effort. The server also expires abandoned challenges.
+		void post<void>('/api/v1/auth/login', { challengeId, cancel: true }).catch(() => undefined);
+	}
+
 	async submit(): Promise<Principal | null> {
 		this.loading = true;
 		this.error = null;
@@ -120,8 +134,23 @@ export class LoginForm {
 			// Only send a realm for a bare username: an explicit @realm in the
 			// field wins and the server rejects a contradiction.
 			if (!username.includes('@')) request.realm = this.realm;
-			return await post<Principal>('/api/v1/auth/login', request);
+			const challengeId = this.challengeId;
+			const result = await post<Principal | { challengeId: string }>(
+				'/api/v1/auth/login',
+				challengeId ? { challengeId, code: this.code } : request
+			);
+			this.code = '';
+			this.password = '';
+			if ('challengeId' in result) {
+				this.challengeId = result.challengeId;
+				if (challengeId) this.error = m['login.totpRetry']();
+				return null;
+			}
+			this.challengeId = '';
+			return result;
 		} catch (error: unknown) {
+			this.challengeId = '';
+			this.code = '';
 			this.accountDisabled = error instanceof ApiRequestError && error.code === 'account_disabled';
 			this.error = translateError(error, m['login.error.generic']);
 			return null;

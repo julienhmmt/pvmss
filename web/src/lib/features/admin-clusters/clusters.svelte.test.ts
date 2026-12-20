@@ -39,6 +39,7 @@ describe('AdminClustersStore', () => {
 		const store = new AdminClustersStore();
 		await store.create({
 			name: 'secondary',
+			requireTotp: false,
 			tls: {},
 			url: 'https://secondary.invalid',
 			tlsInsecureSkipVerify: false,

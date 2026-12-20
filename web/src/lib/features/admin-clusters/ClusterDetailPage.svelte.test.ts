@@ -11,6 +11,7 @@ function jsonResponse(body: unknown, status = 200): Response {
 const detail: ClusterDetail = {
 	name: 'east',
 	displayName: 'East Campus',
+	requireTotp: false,
 	oidcRealm: '',
 	url: 'https://east.invalid:8006/api2/json',
 	tlsInsecureSkipVerify: true,

@@ -475,3 +475,92 @@ func TestAuth_AdminLoginSuccessClearsPriorFailures(t *testing.T) {
 		}
 	}
 }
+
+func TestTOTPLogin(t *testing.T) {
+	t.Parallel()
+
+	sessions, err := auth.NewSessionManager(newSessionRepository(), "a-session-secret-with-at-least-thirty-two-bytes", false)
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	_, st := newAuthHandlerWithStore(t)
+	if err := st.SetClusterTOTP(t.Context(), auditTestCluster, true); err != nil {
+		t.Fatal(err)
+	}
+
+	h := httpapi.NewAuthWithRegistry(singleClientProvider(cluster.Fake{TOTPCode: "123456"}), st, sessions, "", slog.Default())
+	login := func(body string, status int) string {
+		t.Helper()
+
+		res := serveJSON(h.Login, "/api/v1/auth/login", body)
+		if res.Code != status || (status != 200 && len(res.Result().Cookies()) != 0) {
+			t.Fatalf("login: %d %s", res.Code, res.Body.String())
+		}
+
+		if status != 202 {
+			return ""
+		}
+
+		var result struct {
+			ChallengeID string `json:"challengeId"`
+		}
+		if json.Unmarshal(res.Body.Bytes(), &result) != nil || result.ChallengeID == "" {
+			t.Fatal("missing challenge")
+		}
+
+		return result.ChallengeID
+	}
+
+	const start = `{"username":"alice","password":"pvmss-alice"}`
+
+	id := login(start, 202)
+	next := login(`{"challengeId":"`+id+`","code":"000000"}`, 202)
+	login(`{"challengeId":"`+id+`","code":"123456"}`, 401)
+	login(`{"challengeId":"`+next+`","code":"123456"}`, 200)
+	login(`{"challengeId":"`+next+`","code":"123456"}`, 401)
+	id = login(start, 202)
+	login(`{"challengeId":"`+id+`","cancel":true}`, 204)
+	login(`{"challengeId":"`+id+`","code":"123456"}`, 401)
+
+	entries, err := st.QueryAudit(t.Context())
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	var events []string
+
+	for _, entry := range entries {
+		if strings.HasPrefix(entry.Action, "auth.totp_") {
+			events = append(events, entry.Action)
+		}
+	}
+
+	if strings.Join(events, ",") != "auth.totp_failed,auth.totp_verified" {
+		t.Fatalf("unexpected TOTP audit events %v", events)
+	}
+}
+
+func TestRequireTOTP(t *testing.T) {
+	t.Parallel()
+
+	handler, st := newAuthHandlerWithStore(t)
+	if err := st.SetClusterTOTP(t.Context(), auditTestCluster, true); err != nil {
+		t.Fatal(err)
+	}
+
+	const body = `{"username":"alice","password":"pvmss-alice"}`
+
+	res := serveJSON(handler.Login, "/api/v1/auth/login", body)
+	if res.Code != 401 || !strings.Contains(res.Body.String(), "totp_required") || len(res.Result().Cookies()) != 0 {
+		t.Fatal(res.Body.String())
+	}
+
+	if err := st.SetClusterTOTP(t.Context(), auditTestCluster, false); err != nil {
+		t.Fatal(err)
+	}
+
+	if res = serveJSON(handler.Login, "/api/v1/auth/login", body); res.Code != 200 {
+		t.Fatal(res.Body.String())
+	}
+}

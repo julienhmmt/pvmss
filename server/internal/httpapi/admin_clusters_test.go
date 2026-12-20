@@ -380,13 +380,16 @@ func TestAdminClusters_UpdateSetsDisplayName(t *testing.T) {
 	fixture := newAdminClusterFixture(t)
 	cookie := adminClusterCookie(t, fixture.auth)
 
-	response := adminClusterRequest(t, fixture, cookie, clusterRequestSpec{Method: fixture.handler.ServeUpdate, HTTPMethod: http.MethodPut, Path: "/api/v1/admin/clusters/" + crossSecondaryCluster, Name: crossSecondaryCluster, Body: `{"displayName":"Lab Proxmox","url":"https://pve-b4.example.com:8006/api2/json","tokenId":"pvmss@pve!service","tokenSecret":"s"}`})
+	response := adminClusterRequest(t, fixture, cookie, clusterRequestSpec{Method: fixture.handler.ServeUpdate, HTTPMethod: http.MethodPut, Path: "/api/v1/admin/clusters/" + crossSecondaryCluster, Name: crossSecondaryCluster, Body: `{"displayName":"Lab Proxmox","requireTotp":true,"url":"https://pve-b4.example.com:8006/api2/json","tokenId":"pvmss@pve!service","tokenSecret":"s"}`})
 	if response.Code != http.StatusOK {
 		t.Fatalf("update status = %d, want 200: %s", response.Code, response.Body.String())
 	}
 	var updated adminClusterDTOForTest
 	if err := json.Unmarshal(response.Body.Bytes(), &updated); err != nil {
 		t.Fatalf("decode updated: %v", err)
+	}
+	if !updated.RequireTOTP {
+		t.Fatal("cluster policy was not enabled")
 	}
 	if updated.DisplayName != "Lab Proxmox" {
 		t.Fatalf("displayName = %q, want %q", updated.DisplayName, "Lab Proxmox")
@@ -816,6 +819,7 @@ func TestAdminClusters_ClusterDetailNotFound(t *testing.T) {
 }
 
 type adminClusterDTOForTest struct {
+	RequireTOTP           bool    `json:"requireTotp"`
 	Name                  string  `json:"name"`
 	DisplayName           string  `json:"displayName"`
 	OIDCRealm             string  `json:"oidcRealm"`

@@ -27,6 +27,7 @@ export interface ClusterTlsInput {
 export interface AdminCluster {
 	name: string;
 	displayName: string;
+	requireTotp: boolean;
 	oidcRealm: string;
 	url: string;
 	tlsInsecureSkipVerify: boolean;
@@ -46,6 +47,7 @@ export interface AdminCluster {
 export interface ClusterInput {
 	name: string;
 	displayName?: string;
+	requireTotp: boolean;
 	oidcRealm?: string;
 	url: string;
 	tlsInsecureSkipVerify: boolean;

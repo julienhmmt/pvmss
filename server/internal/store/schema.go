@@ -66,6 +66,7 @@ var upgrades = []string{
 	`ALTER TABLE quota_requests ADD COLUMN granted_quota INTEGER;
 	 ALTER TABLE quota_requests ADD COLUMN admin_comment TEXT NOT NULL DEFAULT '';`,
 	`ALTER TABLE local_accounts ADD COLUMN role TEXT NOT NULL DEFAULT 'admin' CHECK (role IN ('admin', 'operator', 'auditor'));`,
+	`ALTER TABLE clusters ADD COLUMN require_totp INTEGER NOT NULL DEFAULT 0;`,
 }
 
 func upgradeSchema(ctx context.Context, tx *sql.Tx) error {
@@ -94,7 +95,7 @@ func upgradeSchema(ctx context.Context, tx *sql.Tx) error {
 
 const schema = `
 PRAGMA application_id = 0x50564D31;
-PRAGMA user_version = 2;
+PRAGMA user_version = 3;
 
 CREATE TABLE sessions (
 	token_hash BLOB PRIMARY KEY,
@@ -146,6 +147,7 @@ CREATE TABLE clusters (
 	tls_node_fingerprints    TEXT NOT NULL DEFAULT '',
 	tls_client_cert_pem      TEXT NOT NULL DEFAULT '',
 	tls_client_key_ciphertext BLOB,
+	require_totp             INTEGER NOT NULL DEFAULT 0,
 	-- Proxmox OpenID realm PVMSS drives for SSO sign-in; empty disables SSO.
 	oidc_realm               TEXT NOT NULL DEFAULT '',
 	-- 0 stops users creating or cloning VMs on this cluster.

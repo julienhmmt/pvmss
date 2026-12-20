@@ -30,9 +30,19 @@ Sign out from the account menu (`POST /api/v1/auth/logout`).
 - **Entry** `/login`, or any guarded page via `AuthRequired`
 - **Route** `/login`
 - **API** `GET /api/v1/auth/clusters` → `POST /api/v1/auth/login` → `GET /api/v1/auth/me`
-- **Steps** 1. When several clusters exist, pick one from the compact context row. 2. Type a Proxmox username. The realm defaults to `pve`; open **Advanced sign-in options** to choose `pam`, or type `user@realm`, which wins over the picker. 3. Submit Proxmox credentials. 4. Session cookie is set; redirect to the requested page (`/login?next=`, set by `AuthRequired` and the admin guard; only an in-app path is honoured, otherwise the role home). A signed-in user opening `/login` is sent on the same way. A session that expires mid-use (any API 401 while signed in) shows one toast and sends the user to `/login?next=<current page>`.
+- **Steps** 1. When several clusters exist, pick one from the compact context row. 2. Type a Proxmox username. The realm defaults to `pve`; open **Advanced sign-in options** to choose `pam`, or type `user@realm`, which wins over the picker. 3. Submit Proxmox credentials. If prompted, enter your authenticator code. 4. Session cookie is set; redirect to the requested page (`/login?next=`, set by `AuthRequired` and the admin guard; only an in-app path is honoured, otherwise the role home). A signed-in user opening `/login` is sent on the same way. A session that expires mid-use (any API 401 while signed in) shows one toast and sends the user to `/login?next=<current page>`.
 - **States** Empty cluster list when no cluster is configured; inline credential error (focus moves to the first empty field, or to the error, which the fields reference with `aria-describedby`); a rejected realm answers `realm_unsupported`; Proxmox sign-in is disabled when every configured cluster is unreachable, while local admin sign-in remains available at `/admin/login`
 - **Safety nets** Requires `Content-Type: application/json` (415 otherwise), so cross-site form posts are refused without a preflight. Per-IP rate limits: 10 requests / minute shared by login, admin-login and first-run setup (`authRateLimitMaxRequests`, `router.go:20`); the cluster list has its own bucket of 120 requests / minute (`clusterListRateLimitMaxRequests`, `router.go:24`), so page loads cannot lock sign-in out, yet it is bounded because it is unauthenticated and discloses cluster names; the backend rejects `POST /api/v1/auth/login` with `cluster_unavailable` when the selected cluster is down, so the restriction cannot be bypassed by calling the API directly; only `pve` and `pam` are accepted as password realms (OIDC goes through "Sign in with SSO")
+
+### Require TOTP for password sign-in
+
+- **Audience** Cluster administrators
+- **Entry** Edit a cluster under **Admin > Clusters**.
+- **Route** `/admin/clusters`
+- **API** Cluster create and update accept `requireTotp`. A login challenge returns HTTP 202. Post the returned `challengeId` and `code` to the same login endpoint, or send `cancel: true` with that ID.
+- **Steps** Enroll users in Proxmox, check emergency access at `/admin/login`, enable **Require TOTP** and confirm the warning.
+- **States** Off by default. PVMSS always honors a Proxmox challenge. When enabled, password-only logins fail for everyone including Proxmox administrators. Existing sessions, local administrators and SSO are unaffected.
+- **Safety nets** Only TOTP is supported. Proxmox handles enrollment, verification, lockouts and recovery. Each attempt consumes its ID. A rejected code may return a new ID within the original two minutes. Challenges live in one server process, so a restart or change of instance requires a fresh login. The audit log records verification outcomes, policy rejections and cluster settings.
 
 ### Sign in with SSO
 

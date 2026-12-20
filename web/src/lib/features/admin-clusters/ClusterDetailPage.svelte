@@ -143,6 +143,7 @@
 	async function saveCluster(input: ClusterInput): Promise<void> {
 		const succeeded = await store.update(name, {
 			displayName: input.displayName ?? '',
+			requireTotp: input.requireTotp,
 			oidcRealm: input.oidcRealm ?? '',
 			url: input.url,
 			tlsInsecureSkipVerify: input.tlsInsecureSkipVerify,
