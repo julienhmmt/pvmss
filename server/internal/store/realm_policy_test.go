@@ -123,7 +123,7 @@ func TestRealmPolicyUpgrade(t *testing.T) {
 	db := openClusterStore(t)
 	realmOK(t, db.CreateCluster(ctx, realmCluster("legacy")))
 	realmOK(t, db.SetClusterOIDCRealm(ctx, "legacy", "sso"))
-	_, err := db.DB().ExecContext(ctx, "ALTER TABLE clusters DROP COLUMN realm_policy; PRAGMA user_version = 3")
+	_, err := db.DB().ExecContext(ctx, "ALTER TABLE clusters DROP COLUMN realm_policy; ALTER TABLE managed_pools DROP COLUMN approved_generation; PRAGMA user_version = 3")
 	realmOK(t, err)
 	realmOK(t, store.InitializeSchema(ctx, db.DB()))
 

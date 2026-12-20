@@ -341,6 +341,10 @@ func (s *Store) SoftDeleteCluster(ctx context.Context, name string) error {
 		}
 		return sql.ErrNoRows
 	}
+	// The reset policy restarts review generations at zero.
+	if _, err := tx.ExecContext(ctx, `UPDATE managed_pools SET approved_generation = 0 WHERE cluster = ?`, name); err != nil {
+		return fmt.Errorf("reset grant reviews: %w", err)
+	}
 	// Sessions bound to the removed cluster can only fail: every request
 	// resolves the client through a registry that no longer has it. Revoke
 	// them in the same transaction so the removal is atomic. Local and

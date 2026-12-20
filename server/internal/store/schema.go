@@ -68,7 +68,8 @@ var upgrades = []string{
 	`ALTER TABLE local_accounts ADD COLUMN role TEXT NOT NULL DEFAULT 'admin' CHECK (role IN ('admin', 'operator', 'auditor'));`,
 	`ALTER TABLE clusters ADD COLUMN require_totp INTEGER NOT NULL DEFAULT 0;`,
 	`ALTER TABLE clusters ADD COLUMN realm_policy TEXT DEFAULT '{}';
-	 UPDATE clusters SET realm_policy = NULL WHERE removed_at IS NULL;`,
+	 UPDATE clusters SET realm_policy = NULL WHERE removed_at IS NULL;
+	 ALTER TABLE managed_pools ADD COLUMN approved_generation INTEGER NOT NULL DEFAULT 0;`,
 }
 
 func upgradeSchema(ctx context.Context, tx *sql.Tx) error {
@@ -259,6 +260,8 @@ CREATE TABLE managed_pools (
 	-- Realm user the pool was granted to at a first SSO login; empty for
 	-- pools with a local @pve user.
 	sso_user   TEXT NOT NULL DEFAULT '',
+	-- The realm review generation this grant was last approved under.
+	approved_generation INTEGER NOT NULL DEFAULT 0,
 	PRIMARY KEY (cluster, name)
 );
 

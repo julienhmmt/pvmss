@@ -191,6 +191,22 @@ func (s *Store) SetRealmEnabled(ctx context.Context, cluster, name string, enabl
 	})
 }
 
+// RequireRealmReview suspends every grant of a realm until each is approved
+// again, and ends its sessions.
+func (s *Store) RequireRealmReview(ctx context.Context, cluster, name string) (map[string]int, error) {
+	return s.changeRealmPolicy(ctx, cluster, func(p RealmPolicy) error {
+		r, ok := p.Realms[name]
+		if !ok || name == pveRealm {
+			return errors.New("realm cannot be reviewed")
+		}
+
+		r.ReviewGeneration++
+		p.Realms[name] = r
+
+		return nil
+	})
+}
+
 func validateDiscovery(found map[string]string) error {
 	if found[pveRealm] != pveRealm {
 		return errors.New("incomplete realm discovery")

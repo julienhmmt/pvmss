@@ -29,6 +29,7 @@ func TestInitializeSchema_UpgradesA100Database(t *testing.T) {
 
 	for _, statement := range []string{
 		"ALTER TABLE clusters DROP COLUMN realm_policy",
+		"ALTER TABLE managed_pools DROP COLUMN approved_generation",
 		"ALTER TABLE clusters DROP COLUMN require_totp",
 		"ALTER TABLE local_accounts DROP COLUMN role",
 		"ALTER TABLE quota_requests DROP COLUMN granted_quota",

@@ -135,3 +135,34 @@ func (h *Auth) loginRealms(ctx context.Context, client cluster.Client, clusterNa
 
 	return names, nil
 }
+
+// grantSuspended reports a grant still waiting for review after its realm was
+// replaced or revalidated.
+func (h *Auth) grantSuspended(ctx context.Context, clusterName string, id cluster.Identity) (bool, error) {
+	realm := store.RealmOf(id.Username)
+	if realm == realmPVE {
+		return false, nil
+	}
+
+	policy, err := h.clusterStore.RealmPolicy(ctx, clusterName)
+	if errors.Is(err, sql.ErrNoRows) {
+		return false, nil
+	}
+
+	if err != nil {
+		return false, err
+	}
+
+	rows, err := h.clusterStore.ManagedPools(ctx, clusterName)
+	if err != nil {
+		return false, err
+	}
+
+	for _, row := range rows {
+		if row.Name == id.Pool {
+			return row.ApprovedGeneration < policy.Realms[realm].ReviewGeneration, nil
+		}
+	}
+
+	return false, nil
+}

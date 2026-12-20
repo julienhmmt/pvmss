@@ -284,6 +284,10 @@ func (h *Auth) hasGrant(ctx context.Context, clusterName string, id cluster.Iden
 		return false, err
 	}
 
+	if suspended, err := h.grantSuspended(ctx, clusterName, id); err != nil || suspended {
+		return false, err
+	}
+
 	// A generated local user has no recorded owner: it is "<pool>@pve".
 	if owner == "" {
 		owner = id.Pool + "@pve"

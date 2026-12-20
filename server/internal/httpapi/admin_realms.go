@@ -14,6 +14,8 @@ import (
 	"slices"
 )
 
+const keySessionsEnded = "sessionsEnded"
+
 type realmDTO struct {
 	Name        string `json:"name"`
 	Type        string `json:"type"`
@@ -154,21 +156,14 @@ func (handler *AdminClusters) realmImpact(ctx context.Context, name string, clie
 		pools[row.Name] = realm
 	}
 
-	if client == nil {
-		return users, nil
-	}
-
-	snapshot, err := client.Snapshot(ctx)
-	if err != nil {
+	counts := poolVMCounts(ctx, client)
+	if counts == nil {
 		return users, nil
 	}
 
 	vms := map[string]int{}
-
-	for _, vm := range snapshot.VMs {
-		if realm, ok := pools[vm.Pool]; ok {
-			vms[realm]++
-		}
+	for pool, realm := range pools {
+		vms[realm] += counts[pool]
 	}
 
 	return users, vms
@@ -207,6 +202,6 @@ func (handler *AdminClusters) ServeRealmSwitch(w http.ResponseWriter, r *http.Re
 
 	handler.recordAdminAction(r, "admin.clusters.realm_switch", "cluster", name,
 		fmt.Sprintf("set realm %s on cluster %s to enabled=%t", realm, name, request.Enabled),
-		[]any{map[string]any{auditKeyCluster: name, "realm": realm, "from": state.Enabled, "to": request.Enabled, "sessionsEnded": ended[realm]}})
-	writeAdminJSON(w, http.StatusOK, map[string]int{"sessionsEnded": ended[realm]})
+		[]any{map[string]any{auditKeyCluster: name, "realm": realm, "from": state.Enabled, "to": request.Enabled, keySessionsEnded: ended[realm]}})
+	writeAdminJSON(w, http.StatusOK, map[string]int{keySessionsEnded: ended[realm]})
 }
