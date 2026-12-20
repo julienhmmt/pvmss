@@ -2,12 +2,14 @@
 package httpapi_test
 
 import (
+	"context"
 	"log/slog"
 	"net/http"
 	"net/http/httptest"
 	"pvmss/server/internal/auth"
 	"pvmss/server/internal/cluster"
 	"pvmss/server/internal/httpapi"
+	"slices"
 	"strings"
 	"testing"
 )
@@ -65,5 +67,34 @@ func TestAuth_Realms_PasswordRealmsOnly(t *testing.T) {
 
 	if got := strings.TrimSpace(res.Body.String()); res.Code != http.StatusOK || got != `["corp","pam","pve","staff"]` {
 		t.Fatalf("realms = %d %s", res.Code, got)
+	}
+}
+
+type realmAttempts struct {
+	cluster.Fake
+	attempts []string
+}
+
+func (c *realmAttempts) Authenticate(_ context.Context, username, _ string) (cluster.Identity, error) {
+	c.attempts = append(c.attempts, username)
+	return cluster.Identity{}, cluster.ErrNotFound
+}
+
+func TestAuth_ExternalRealmUsesExactIdentity(t *testing.T) {
+	_, st := newAuthHandlerWithStore(t)
+
+	sessions, err := auth.NewSessionManager(st, "a-session-secret-with-at-least-thirty-two-bytes", false)
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	for _, id := range []string{"sam@corp", "sam@staff", "sam@pam"} {
+		client := &realmAttempts{}
+		handler := httpapi.NewAuthWithRegistry(singleClientProvider(client), st, sessions, "", slog.New(slog.DiscardHandler))
+
+		res := serveJSON(handler.Login, "/api/v1/auth/login", `{"username":"`+id+`","password":"wrong"}`)
+		if res.Code != http.StatusUnauthorized || len(res.Result().Cookies()) != 0 || !slices.Equal(client.attempts, []string{id}) {
+			t.Errorf("%s: status=%d attempts=%v", id, res.Code, client.attempts)
+		}
 	}
 }
