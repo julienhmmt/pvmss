@@ -30,9 +30,28 @@ Sign out from the account menu (`POST /api/v1/auth/logout`).
 - **Entry** `/login`, or any guarded page via `AuthRequired`
 - **Route** `/login`
 - **API** `GET /api/v1/auth/clusters` → `POST /api/v1/auth/login` → `GET /api/v1/auth/me`
-- **Steps** 1. When several clusters exist, pick one from the compact context row. 2. Type a Proxmox username. The realm defaults to `pve`; open **Advanced sign-in options** to choose `pam`, or type `user@realm`, which wins over the picker. 3. Submit Proxmox credentials. 4. Session cookie is set; redirect to the requested page (`/login?next=`, set by `AuthRequired` and the admin guard; only an in-app path is honoured, otherwise the role home). A signed-in user opening `/login` is sent on the same way. A session that expires mid-use (any API 401 while signed in) shows one toast and sends the user to `/login?next=<current page>`.
+- **Steps** 1. When several clusters exist, pick one from the compact context row. 2. Type a Proxmox username. The realm defaults to `pve`; open **Advanced sign-in options** to choose `pam`, or type `user@realm`, which wins over the picker. 3. Submit Proxmox credentials. If prompted, enter your authenticator code. 4. Session cookie is set; redirect to the requested page (`/login?next=`, set by `AuthRequired` and the admin guard; only an in-app path is honoured, otherwise the role home). A signed-in user opening `/login` is sent on the same way. A session that expires mid-use (any API 401 while signed in) shows one toast and sends the user to `/login?next=<current page>`.
 - **States** Empty cluster list when no cluster is configured; inline credential error (focus moves to the first empty field, or to the error, which the fields reference with `aria-describedby`); a rejected realm answers `realm_unsupported`; Proxmox sign-in is disabled when every configured cluster is unreachable, while local admin sign-in remains available at `/admin/login`
 - **Safety nets** Requires `Content-Type: application/json` (415 otherwise), so cross-site form posts are refused without a preflight. Per-IP rate limits: 10 requests / minute shared by login, admin-login and first-run setup (`authRateLimitMaxRequests`, `router.go:20`); the cluster list has its own bucket of 120 requests / minute (`clusterListRateLimitMaxRequests`, `router.go:24`), so page loads cannot lock sign-in out, yet it is bounded because it is unauthenticated and discloses cluster names; the backend rejects `POST /api/v1/auth/login` with `cluster_unavailable` when the selected cluster is down, so the restriction cannot be bypassed by calling the API directly; the picker offers `pve` and `pam`, other password realms are typed as `user@realm`, and OIDC goes through "Sign in with SSO"
+
+### Require TOTP for password sign-in
+
+- **Audience** Cluster administrators
+- **Entry** Edit a cluster under **Admin > Clusters**.
+- **Route** `/admin/clusters`
+- **API** Cluster create and update accept `requireTotp`. A login challenge returns HTTP 202. Post the returned `challengeId` and `code` to the same login endpoint, or send `cancel: true` with that ID.
+- **Steps** Check emergency access at `/admin/login`, enable **Require TOTP** and confirm the warning.
+- **States** Off by default. PVMSS always honors a Proxmox challenge. When enabled, an account without TOTP, Proxmox administrators included, must enroll before its first session. Refused when the cluster skips TLS verification. Existing sessions, local administrators and SSO are unaffected.
+- **Safety nets** Only TOTP is supported. Proxmox stores the factor and handles verification and lockouts. Each attempt consumes its ID. A rejected code may return a new ID within the original two minutes. Challenges live in one server process, so a restart or change of instance requires a fresh login. The audit log records verification outcomes, policy rejections and cluster settings.
+
+### Set up or reset TOTP
+
+- **Audience** Proxmox account holders; administrators for resets
+- **Entry** The login screen on a cluster that requires TOTP, or `/profile`. Reset: a pool page under **Admin**.
+- **Route** `/login`, `/profile`, `/admin/pools/{name}`
+- **API** `POST /api/v1/auth/totp/enroll` (no session, only with Require TOTP), `GET /api/v1/auth/totp` (session, service token, returns `enabled` so the profile hides the setup), `POST /api/v1/auth/totp` (session) with `password`, `secret`, `code`; `POST /api/v1/admin/pools/{name}/reset-totp` with `adminUsername`, `adminPassword`, `adminCode`.
+- **Steps** 1. Scan the QR code. 2. Enter the code and password. 3. Sign in with the next code.
+- **Safety nets** The browser draws the secret and PVMSS stores neither it nor any password. Proxmox refuses API tokens for second factors, so every change uses a person's credentials. All three need TLS certificate verification.
 
 ### Sign in with SSO
 
@@ -74,7 +93,7 @@ migration. They can decide requests at `/admin/quota-requests`. Auditors
 land on `/admin`, can inspect VM details and export audit logs from
 `/admin/settings`. Direct links to unavailable pages return to the VM list.
 
-Password change on `/profile` (`ProfilePasswordSection`) goes through `POST /api/v1/auth/password`: Proxmox accounts rotate the cluster password, DB local accounts rotate the hash stored in PVMSS, and the bootstrap account is told to use `ADMIN_PASSWORD_HASH` and a restart. The setup-created account is protected from delete and disable while it is the only owner (`protected_owner`); if it loses access, setting `ADMIN_PASSWORD_HASH` and restarting transfers ownership to `admin`, which can then reset or recreate the account.
+Password change on `/profile` (`ProfilePasswordSection`) goes through `POST /api/v1/auth/password`: Proxmox accounts rotate the cluster password, DB local accounts rotate the hash stored in PVMSS, and the bootstrap account is told to use `ADMIN_PASSWORD_HASH` and a restart. A Proxmox account with a second factor answers `password_change_blocked`: an administrator resets that password, which also removes TOTP. The setup-created account is protected from delete and disable while it is the only owner (`protected_owner`); if it loses access, setting `ADMIN_PASSWORD_HASH` and restarting transfers ownership to `admin`, which can then reset or recreate the account.
 
 ## VM lifecycle
 

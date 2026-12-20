@@ -118,3 +118,5 @@ PVMSS calls the standard Proxmox API families:
 - **Console / VNC**: `/nodes/{node}/qemu/{vmid}/vncproxy` and `vncwebsocket`.
 
 The privileges listed per role above are the minimum needed for these calls.
+
+**Reset TOTP** in PVMSS acts with the Proxmox account you type, not the service token: that account needs `User.Modify` on `/access/groups` (or on a group containing the target user). `root@pam` works.

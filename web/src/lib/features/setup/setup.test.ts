@@ -117,6 +117,7 @@ describe('clusterInputFromSetup', () => {
 			tokenId: 'root@pam!pvmss',
 			tokenSecret: 'secret',
 			tlsInsecureSkipVerify: false,
+			requireTotp: false,
 			tls: {}
 		});
 	});

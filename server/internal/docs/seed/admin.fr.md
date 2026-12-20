@@ -16,6 +16,8 @@ ou OpenID) son propre pool : choisissez le domaine puis le compte, ou
 enregistrez un nom externe. Le mot de passe reste inchangé, supprimer le pool
 conserve le compte, et l'utilisateur se connecte avec `nom@domaine`.
 
+Avant d’activer **Exiger TOTP** sur un cluster, vérifiez l’accès local via [/admin/login](/admin/login). Les utilisateurs sans TOTP le configurent dans PVMSS à leur connexion suivante, y compris les administrateurs Proxmox. L’option exige la vérification du certificat Proxmox. Détails et téléphone perdu : [Guide de l'administrateur](/docs/admin-guide).
+
 ### Les modèles de VM portent les accès
 
 PVMSS n'ajoute ni clé SSH ni mot de passe aux VM qu'il crée (l'écriture

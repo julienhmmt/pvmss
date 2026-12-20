@@ -49,9 +49,12 @@ const (
 )
 
 type loginRequest struct {
-	Username string `json:"username"`
-	Password string `json:"password"`
-	Cluster  string `json:"cluster"`
+	ChallengeID string `json:"challengeId"`
+	Code        string `json:"code"`
+	Cancel      bool   `json:"cancel"`
+	Username    string `json:"username"`
+	Password    string `json:"password"`
+	Cluster     string `json:"cluster"`
 	// Realm selects the Proxmox authentication realm when Username carries no
 	// "@realm" suffix. Only pve and pam are offered; OIDC uses the SSO flow.
 	Realm string `json:"realm"`
@@ -77,6 +80,7 @@ type authError struct {
 
 // Auth exposes browser login, session inspection, and logout endpoints.
 type Auth struct {
+	challenges       challengeStore
 	cluster          cluster.Client
 	clusters         cluster.ClientProvider
 	clusterStore     *store.Store
@@ -138,6 +142,19 @@ func (h *Auth) Login(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
+	pending := pendingLogin{username: username}
+	if request.ChallengeID != "" {
+		pending, ok = h.challenges.take(request.ChallengeID, time.Now())
+		if !ok {
+			expiredTOTP(w, errChallengeExpired)
+			return
+		}
+		if request.Cancel {
+			w.WriteHeader(http.StatusNoContent)
+			return
+		}
+		request.Cluster, username = pending.cluster, pending.username
+	}
 	client, clusterName, err := h.loginClient(request.Cluster)
 	if errors.Is(err, errAuthClusterRequired) {
 		writeAuthError(w, http.StatusBadRequest, "cluster_required", "cluster is required when multiple clusters are configured")
@@ -170,15 +187,15 @@ func (h *Auth) Login(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	result, err := authenticatePVE(r.Context(), client, username, request.Password, h.ownsManagedPool(r.Context(), clusterName, username))
-	if err != nil {
-		SetErrorMsg(w, "pve authentication failed", err)
-		h.pveFailures.allow(pveKey, time.Now())
-		h.recordLoginFailed(r.Context(), username, clientIP(r, h.trustedProxyHops))
-		writeAuthError(w, http.StatusUnauthorized, "invalid_credentials", msgInvalidCredentials)
+	pending.cluster = clusterName
+	result, ok := h.authenticateLogin(w, r, client, request, pending, pveKey)
+	if !ok {
 		return
 	}
+	h.finishLogin(w, r, clusterName, username, pveKey, result, pending.challenge != nil)
+}
 
+func (h *Auth) finishLogin(w http.ResponseWriter, r *http.Request, clusterName, username, pveKey string, result cluster.Identity, verified bool) {
 	h.pveFailures.reset(pveKey)
 
 	if h.rejectDisabledUser(w, r, clusterName, result.Username) {
@@ -187,7 +204,19 @@ func (h *Auth) Login(w http.ResponseWriter, r *http.Request) {
 
 	displayName := clusterName
 	if h.clusterStore != nil {
-		if row, err := h.clusterStore.GetClusterSummary(r.Context(), clusterName); err == nil && row.DisplayName != "" {
+		row, err := h.clusterStore.GetClusterSummary(r.Context(), clusterName)
+		if err != nil {
+			SetErrorMsg(w, "read cluster login policy", err)
+			writeAuthError(w, http.StatusInternalServerError, "internal_error", msgInternalServerError)
+			return
+		}
+		if row.RequireTOTP && !verified {
+			h.auditTOTP(r, pendingLogin{username: result.Username, cluster: clusterName}, "auth.totp_required")
+			SetError(w, errors.New("cluster requires totp"))
+			writeAuthError(w, http.StatusUnauthorized, "totp_required", "configure TOTP in Proxmox")
+			return
+		}
+		if row.DisplayName != "" {
 			displayName = row.DisplayName
 		}
 	}
@@ -209,6 +238,13 @@ func parseLoginRequest(w http.ResponseWriter, r *http.Request) (loginRequest, st
 		return loginRequest{}, "", false
 	}
 
+	if request.ChallengeID != "" {
+		if !request.validChallengeResponse() {
+			writeAuthError(w, http.StatusBadRequest, "invalid_request", "invalid challenge response")
+			return loginRequest{}, "", false
+		}
+		return request, "", true
+	}
 	request.Username = strings.TrimSpace(request.Username)
 	if request.Username == "" || request.Password == "" {
 		writeAuthError(w, http.StatusBadRequest, "invalid_request", "username and password are required")
@@ -629,6 +665,11 @@ func (h *Auth) changeClusterPassword(w http.ResponseWriter, r *http.Request, ide
 	}
 	if err := client.ChangePassword(r.Context(), identity.Username, request.OldPassword, request.NewPassword); err != nil {
 		SetErrorMsg(w, "password change failed", err)
+		// Proxmox asks for a second factor only once the password is accepted.
+		if _, pending := errors.AsType[*cluster.TOTPChallengeError](err); pending || errors.Is(err, cluster.ErrUnsupportedTFA) {
+			writeAuthError(w, http.StatusBadRequest, "password_change_blocked", "ask an administrator to change this password")
+			return
+		}
 		writeAuthError(w, http.StatusUnauthorized, "invalid_credentials", msgInvalidCredentials)
 
 		return
@@ -890,4 +931,68 @@ func loginFailedDetail(username string) string {
 	}
 
 	return string(body)
+}
+
+func (h *Auth) authenticateLogin(w http.ResponseWriter, r *http.Request, client cluster.Client, request loginRequest, pending pendingLogin, pveKey string) (cluster.Identity, bool) {
+	if pending.challenge != nil {
+		return h.verifyLogin(w, r, client, request.Code, pending, pveKey)
+	}
+	clusterName, username := pending.cluster, pending.username
+	result, err := authenticatePVE(r.Context(), client, username, request.Password, h.ownsManagedPool(r.Context(), clusterName, username))
+	if challenge, ok := errors.AsType[*cluster.TOTPChallengeError](err); ok {
+		h.promptTOTP(w, pendingLogin{cluster: clusterName, username: username, challenge: challenge, expires: time.Now().Add(2 * time.Minute)})
+		return cluster.Identity{}, false
+	}
+	if errors.Is(err, cluster.ErrUnsupportedTFA) {
+		SetErrorMsg(w, "pve authentication failed", err)
+		writeAuthError(w, http.StatusUnauthorized, "totp_unsupported", "unsupported second factor")
+		return cluster.Identity{}, false
+	}
+	if err != nil {
+		SetErrorMsg(w, "pve authentication failed", err)
+		h.pveFailures.allow(pveKey, time.Now())
+		h.recordLoginFailed(r.Context(), username, clientIP(r, h.trustedProxyHops))
+		writeAuthError(w, http.StatusUnauthorized, "invalid_credentials", msgInvalidCredentials)
+		return cluster.Identity{}, false
+	}
+
+	return result, true
+}
+
+func (h *Auth) verifyLogin(w http.ResponseWriter, r *http.Request, client cluster.Client, code string, pending pendingLogin, pveKey string) (cluster.Identity, bool) {
+	verifier, ok := client.(interface {
+		VerifyTOTP(context.Context, *cluster.TOTPChallengeError, string) (cluster.Identity, error)
+	})
+	if !ok {
+		expiredTOTP(w, errors.New("cluster client cannot verify totp"))
+		return cluster.Identity{}, false
+	}
+	result, err := verifier.VerifyTOTP(r.Context(), pending.challenge, code)
+	if err != nil {
+		h.pveFailures.allow(pveKey, time.Now())
+		h.auditTOTP(r, pending, "auth.totp_failed")
+		if errors.Is(err, cluster.ErrNotFound) {
+			h.promptTOTP(w, pending)
+			return cluster.Identity{}, false
+		}
+		expiredTOTP(w, err)
+		return cluster.Identity{}, false
+	}
+	if !time.Now().Before(pending.expires) {
+		expiredTOTP(w, errChallengeExpired)
+		return cluster.Identity{}, false
+	}
+	h.auditTOTP(r, pending, "auth.totp_verified")
+
+	return result, true
+}
+
+func (request loginRequest) validChallengeResponse() bool {
+	if request.Username != "" || request.Password != "" || request.Cluster != "" || request.Realm != "" {
+		return false
+	}
+	if request.Cancel {
+		return request.Code == ""
+	}
+	return totpCode.MatchString(request.Code)
 }

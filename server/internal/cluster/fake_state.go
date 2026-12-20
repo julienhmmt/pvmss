@@ -54,6 +54,7 @@ type fakeState struct {
 	cloudInitDrives    map[fakeCloudInitKey]bool
 	snapshots          map[fakeSnapshotKey][]VMSnapshot
 	identities         map[string]fakeIdentity
+	totp               map[string]string // enrolled through EnrollTOTP
 	nextVMID           int
 	nextSnapshotTaskID uint64
 	tasks              map[string]*fakeTask
@@ -145,6 +146,7 @@ func (s *fakeState) reset(clusterName string) {
 
 	s.identMu.Lock()
 	s.identities = fresh.identities
+	s.totp = nil
 	s.identMu.Unlock()
 }
 

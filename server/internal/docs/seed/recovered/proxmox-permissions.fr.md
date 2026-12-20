@@ -130,3 +130,5 @@ PVMSS appelle les familles d'API Proxmox standard :
 
 Les privilèges listés par rôle ci-dessus sont les minimaux nécessaires à ces
 appels.
+
+**Réinitialiser le TOTP** depuis PVMSS agit avec le compte Proxmox saisi, pas avec le token de service : ce compte doit avoir `User.Modify` sur `/access/groups` (ou sur un groupe contenant l'utilisateur visé). `root@pam` convient.

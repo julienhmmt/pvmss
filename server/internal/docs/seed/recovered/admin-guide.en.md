@@ -174,6 +174,53 @@ attempts to delete that user. PVMSS refuses to delete unmanaged pools.
 
 **Grant access** (same page) gives an existing Proxmox account (`pve`, `pam`, LDAP, AD or OpenID) its own pool: pick the realm, then the account, or register an external name. PVMSS never touches its password, deleting the pool keeps the account, and the user signs in as `name@realm`.
 
+## Two-factor authentication (TOTP)
+
+### What and why
+
+TOTP adds a one-time code from an authenticator app to password sign-in. Proxmox stores the second factor and verifies the codes. PVMSS relays the requests and stores neither secret nor code.
+
+### Require TOTP
+
+The option is in **Clusters**, when editing a cluster. It is off by default.
+
+- Account with TOTP: the code is asked for, whether the option is on or off.
+- Account without TOTP, option off: password only.
+- Account without TOTP, option on: PVMSS has them set up TOTP before the first session.
+
+The option covers the whole cluster, Proxmox administrators included, and cannot target one user. Before enabling it, check local access at [/admin/login](/admin/login). It applies at the next sign-in. Existing sessions, SSO and local administrators are unaffected.
+
+### The Proxmox certificate must be verified
+
+PVMSS refuses **Require TOTP**, enrollment and reset when the cluster skips TLS certificate verification: the secret and passwords could be intercepted. Provide the certificate authority or fingerprint in the cluster settings.
+
+### Enrol a user
+
+The user needs no access to Proxmox. With **Require TOTP**, PVMSS shows a QR code after the password. Without it, the user can turn it on from their **Profile**. After enrolling, they sign in with the next code from their app.
+
+Whoever knows the password of an account without TOTP can enrol their own phone: hand out passwords over a safe channel.
+
+### Lost phone
+
+In **PVMSS users**, open the pool and choose **Reset TOTP**. Enter the credentials of a Proxmox administrator (`root@pam`, or an account with `User.Modify` on `/access/groups`). PVMSS removes every second factor of the account and keeps none of these credentials. The user's password does not change.
+
+Other ways:
+
+- **Reset password** on the pool recreates the Proxmox user, which also removes its TOTP.
+- For an account PVMSS does not manage, delete the entry in Proxmox under **Datacenter > Permissions > Two Factor**.
+
+### Limits
+
+- Only TOTP is supported. An account with only WebAuthn or recovery codes is refused.
+- The user has two minutes to type the sign-in code. The pending request is held in memory: after a restart, they start again.
+- An account with a second factor cannot change its own password in PVMSS. The administrator uses **Reset password** on the pool, which also removes TOTP.
+
+### Troubleshooting
+
+- Correct code refused: check the time on the node and the phone.
+- Second factor locked after too many failures: **Reset TOTP** unlocks it. To keep the current TOTP, run `pveum user tfa unlock <user>@pve` on a node.
+- The audit log records enrollments, verified and refused codes, and resets.
+
 ## Policy (limits)
 
 `/admin/policy` is per cluster and has two parts:

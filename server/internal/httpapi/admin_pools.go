@@ -294,7 +294,7 @@ func (h *AdminPools) ServeCreate(w http.ResponseWriter, r *http.Request) {
 		}
 		creds, err = pools.Link(r.Context(), client, h.store, clusterName, request.Username, request.Register)
 		if err != nil {
-			h.recordAdminAction(r, "admin.pools.link_failed", "pool", clusterName, "failed to grant pool access", []any{map[string]any{auditKeyCluster: clusterName, "username": request.Username}})
+			h.recordAdminAction(r, "admin.pools.link_failed", "pool", clusterName, "failed to grant pool access", []any{map[string]any{auditKeyCluster: clusterName, auditKeyUsername: request.Username}})
 		}
 	} else {
 		creds, err = pools.CreateManaged(r.Context(), actor, client, h.store, clusterName, request.Name, request.Comment)
@@ -306,7 +306,7 @@ func (h *AdminPools) ServeCreate(w http.ResponseWriter, r *http.Request) {
 
 	h.recordAdminAction(r, "admin.pools.create", "pool", creds.PoolName,
 		fmt.Sprintf("created managed pool %s on cluster %s", creds.PoolName, clusterName),
-		[]any{map[string]any{auditKeyCluster: clusterName, auditKeyName: creds.PoolName, "username": creds.Username, "comment": creds.Comment, "managed": true}})
+		[]any{map[string]any{auditKeyCluster: clusterName, auditKeyName: creds.PoolName, auditKeyUsername: creds.Username, "comment": creds.Comment, "managed": true}})
 	writeAdminJSON(w, http.StatusCreated, createPoolResponse{
 		Name:     creds.PoolName,
 		Username: creds.Username,
@@ -405,7 +405,7 @@ func (h *AdminPools) ServeResetPassword(w http.ResponseWriter, r *http.Request) 
 	}
 	h.recordAdminAction(r, "admin.pools.password_reset", "pool", name,
 		fmt.Sprintf("reset sign-in password of pool %s on cluster %s", name, clusterName),
-		[]any{map[string]any{auditKeyCluster: clusterName, auditKeyName: name, "username": creds.Username}})
+		[]any{map[string]any{auditKeyCluster: clusterName, auditKeyName: name, auditKeyUsername: creds.Username}})
 	writeAdminJSON(w, http.StatusOK, resetPoolPasswordResponse{Username: creds.Username, Password: creds.Password})
 }
 

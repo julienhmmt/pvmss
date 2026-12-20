@@ -1,5 +1,6 @@
 <script lang="ts">
 	import { onMount, tick } from 'svelte';
+	import TotpSetupFields from './TotpSetupFields.svelte';
 	import { page } from '$app/state';
 	import { goto } from '$app/navigation';
 	import { resolve } from '$app/paths';
@@ -90,7 +91,7 @@
 				</p>
 			</header>
 
-			{#if mode === 'user' && form.clusters.length > 1}
+			{#if mode === 'user' && form.clusters.length > 1 && !form.challengeId && !form.enrollSecret}
 				<div class="mb-7 border-b border-border pb-5 [&>div]:w-full [&>div]:justify-between">
 					<ClusterSelector
 						options={form.clusters}
@@ -114,84 +115,116 @@
 				class="grid gap-5"
 				onsubmit={(event) => { event.preventDefault(); void submit(); }}
 			>
-				{#if mode === 'user'}
-					<FormField label={m['login.username']()} required>
-						{#snippet children({ id, describedBy, invalid })}
+				{#if form.enrollSecret}
+					<TotpSetupFields account={form.username} secret={form.enrollSecret} bind:code={form.code} disabled={form.loading} />
+				{:else if form.challengeId}
+					<FormField label={m['login.totp']()} required>
+						{#snippet children({ id, describedBy })}
 							<TextField
 								{id}
 								describedBy={withError(describedBy)}
-								{invalid}
-								bind:value={form.username}
-								autocomplete="username"
-								disabled={form.pveDisabled}
+								invalid={!!form.error}
+								bind:value={form.code}
+								autocomplete="one-time-code"
+								inputmode="numeric"
+								pattern={'[0-9]{6,8}'}
+								disabled={form.loading || form.pveDisabled}
 								required
 							/>
 						{/snippet}
 					</FormField>
 				{:else}
-					<FormField label={m['login.localUsername']()} hint={m['login.localUsernameHint']()}>
-						{#snippet children({ id, describedBy })}
+					{#if mode === 'user'}
+						<FormField label={m['login.username']()} required>
+							{#snippet children({ id, describedBy, invalid })}
+								<TextField
+									{id}
+									describedBy={withError(describedBy)}
+									{invalid}
+									bind:value={form.username}
+									autocomplete="username"
+									disabled={form.pveDisabled}
+									required
+								/>
+							{/snippet}
+						</FormField>
+					{:else}
+						<FormField label={m['login.localUsername']()} hint={m['login.localUsernameHint']()}>
+							{#snippet children({ id, describedBy })}
+								<TextField
+									{id}
+									describedBy={withError(describedBy)}
+									bind:value={form.localUsername}
+									autocomplete="username"
+									placeholder={m['login.usernamePlaceholder']()}
+								/>
+							{/snippet}
+						</FormField>
+					{/if}
+
+					<FormField label={m['login.password']()} required>
+						{#snippet children({ id, describedBy, invalid })}
 							<TextField
 								{id}
 								describedBy={withError(describedBy)}
-								bind:value={form.localUsername}
-								autocomplete="username"
-								placeholder={m['login.usernamePlaceholder']()}
+								{invalid}
+								type="password"
+								autocomplete="current-password"
+								bind:value={form.password}
+								reveal
+								disabled={mode === 'user' && form.pveDisabled}
+								required
 							/>
 						{/snippet}
 					</FormField>
+
+					{#if mode === 'user'}
+						<details class="group -mt-1">
+							<summary class="pv-focus flex w-fit cursor-pointer list-none items-center gap-2 rounded-control text-xs font-medium text-muted-foreground transition-colors hover:text-foreground [&::-webkit-details-marker]:hidden">
+								{m['login.advanced']()}
+								<ChevronDownIcon class="h-3.5 w-3.5 transition-transform duration-150 group-open:rotate-180" />
+							</summary>
+							<div class="mt-4">
+								<FormField label={m['login.realm']()} hint={m['login.realmHint']()}>
+									{#snippet children({ id, describedBy })}
+										<Select
+											{id}
+											describedBy={describedBy}
+											bind:value={() => form.realm, (value) => (form.realm = value === 'pam' ? 'pam' : 'pve')}
+											options={[
+												{ value: 'pve', label: m['login.realmPve']() },
+												{ value: 'pam', label: m['login.realmPam']() }
+											]}
+											disabled={form.pveDisabled}
+										/>
+									{/snippet}
+								</FormField>
+							</div>
+						</details>
+					{/if}
+
 				{/if}
-
-				<FormField label={m['login.password']()} required>
-					{#snippet children({ id, describedBy, invalid })}
-						<TextField
-							{id}
-							describedBy={withError(describedBy)}
-							{invalid}
-							type="password"
-							autocomplete="current-password"
-							bind:value={form.password}
-							reveal
-							disabled={mode === 'user' && form.pveDisabled}
-							required
-						/>
-					{/snippet}
-				</FormField>
-
-				{#if mode === 'user'}
-					<details class="group -mt-1">
-						<summary class="pv-focus flex w-fit cursor-pointer list-none items-center gap-2 rounded-control text-xs font-medium text-muted-foreground transition-colors hover:text-foreground [&::-webkit-details-marker]:hidden">
-							{m['login.advanced']()}
-							<ChevronDownIcon class="h-3.5 w-3.5 transition-transform duration-150 group-open:rotate-180" />
-						</summary>
-						<div class="mt-4">
-							<FormField label={m['login.realm']()} hint={m['login.realmHint']()}>
-								{#snippet children({ id, describedBy })}
-									<Select
-										{id}
-										describedBy={describedBy}
-										bind:value={() => form.realm, (value) => (form.realm = value === 'pam' ? 'pam' : 'pve')}
-										options={[
-											{ value: 'pve', label: m['login.realmPve']() },
-											{ value: 'pam', label: m['login.realmPam']() }
-										]}
-										disabled={form.pveDisabled}
-									/>
-								{/snippet}
-							</FormField>
-						</div>
-					</details>
+				{#if form.notice}
+					<Alert tone="info">{form.notice}</Alert>
 				{/if}
-
 				{#if form.error}
 					<Alert id={ERROR_ID} tabindex={-1}>{form.error}</Alert>
 				{/if}
 				<Button type="submit" size="lg" block loading={form.loading} disabled={mode === 'user' && form.pveDisabled} class="mt-1">
 					{form.loading ? m['login.signingIn']() : m['login.signIn']()}
 				</Button>
+				{#if form.enrollSecret}
+					<Button type="button" variant="secondary" disabled={form.loading} onclick={() => form.cancelEnrollment()}>
+						{m['common.cancel']()}
+					</Button>
+				{:else if form.challengeId}
+					<Button type="button" variant="secondary" disabled={form.loading} onclick={() => form.cancelChallenge()}>
+						{m['common.cancel']()}
+					</Button>
+				{/if}
 			</form>
 
-			{#if ssoUrl}
+			{#if ssoUrl && !form.challengeId && !form.enrollSecret}
 				<div class="my-6 flex items-center gap-3" aria-hidden="true">
 					<span class="h-px flex-1 bg-border"></span>
 					<span class="text-xs text-muted-foreground">{m['login.sso.or']()}</span>

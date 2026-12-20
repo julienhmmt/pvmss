@@ -45,6 +45,7 @@ func NewAdminClusters(authHandler *Auth, st *store.Store, clients runtimeCluster
 type adminClusterDTO struct {
 	Name                  string  `json:"name"`
 	DisplayName           string  `json:"displayName"`
+	RequireTOTP           bool    `json:"requireTotp"`
 	OIDCRealm             string  `json:"oidcRealm"`
 	URL                   string  `json:"url"`
 	TLSInsecureSkipVerify bool    `json:"tlsInsecureSkipVerify"`
@@ -67,6 +68,7 @@ const maxClusterRequestBytes = 256 << 10
 type createClusterRequest struct {
 	Name                  string      `json:"name"`
 	DisplayName           string      `json:"displayName"`
+	RequireTOTP           bool        `json:"requireTotp"`
 	OIDCRealm             string      `json:"oidcRealm"`
 	URL                   string      `json:"url"`
 	TLSInsecureSkipVerify bool        `json:"tlsInsecureSkipVerify"`
@@ -77,6 +79,7 @@ type createClusterRequest struct {
 
 type updateClusterRequest struct {
 	DisplayName           string      `json:"displayName"`
+	RequireTOTP           *bool       `json:"requireTotp"`
 	OIDCRealm             string      `json:"oidcRealm"`
 	URL                   string      `json:"url"`
 	TLSInsecureSkipVerify bool        `json:"tlsInsecureSkipVerify"`
@@ -271,7 +274,11 @@ func (handler *AdminClusters) ServeCreate(w http.ResponseWriter, r *http.Request
 		writeAdminError(w, http.StatusBadRequest, "invalid_tls", err.Error())
 		return
 	}
-	row := store.ClusterRow{Name: request.Name, DisplayName: request.DisplayName, URL: request.URL, TLSInsecureSkipVerify: request.TLSInsecureSkipVerify, TokenID: request.TokenID, TokenSecret: request.TokenSecret}
+	if request.RequireTOTP && request.TLSInsecureSkipVerify {
+		writeAdminError(w, http.StatusBadRequest, "totp_requires_tls", msgTOTPNeedsTLS)
+		return
+	}
+	row := store.ClusterRow{Name: request.Name, RequireTOTP: request.RequireTOTP, DisplayName: request.DisplayName, URL: request.URL, TLSInsecureSkipVerify: request.TLSInsecureSkipVerify, TokenID: request.TokenID, TokenSecret: request.TokenSecret}
 	if err := handler.store.CreateCluster(r.Context(), row); err != nil {
 		handler.writeStoreFailure(w, err)
 		return
@@ -297,7 +304,7 @@ func (handler *AdminClusters) ServeCreate(w http.ResponseWriter, r *http.Request
 	}
 	handler.recordAdminAction(r, "admin.clusters.create", "cluster", created.Name,
 		"created cluster "+created.Name,
-		[]any{map[string]any{auditKeyName: created.Name, "url": created.URL, "tlsInsecureSkipVerify": created.TLSInsecureSkipVerify, "tokenId": created.TokenID, "oidcRealm": created.OIDCRealm}})
+		[]any{map[string]any{auditKeyName: created.Name, "url": created.URL, "tlsInsecureSkipVerify": created.TLSInsecureSkipVerify, "tokenId": created.TokenID, "oidcRealm": created.OIDCRealm, "requireTotp": created.RequireTOTP}})
 	writeAdminJSON(w, http.StatusCreated, handler.clusterDTO(created))
 }
 
@@ -323,7 +330,7 @@ func (handler *AdminClusters) ServeUpdate(w http.ResponseWriter, r *http.Request
 		writeAdminError(w, http.StatusBadRequest, "invalid_tls", err.Error())
 		return
 	}
-	if !handler.secretKeptSafely(w, current, request, tlsMaterial) {
+	if !handler.updateIsSafe(w, current, request, tlsMaterial) {
 		return
 	}
 	row := store.ClusterRow{Name: name, URL: request.URL, TLSInsecureSkipVerify: request.TLSInsecureSkipVerify, TokenID: request.TokenID, TokenSecret: request.TokenSecret}
@@ -358,14 +365,14 @@ func (handler *AdminClusters) ServeUpdate(w http.ResponseWriter, r *http.Request
 		return
 	}
 	handler.awaitFirstRefresh(r.Context(), name)
-	updated, err := handler.store.GetCluster(r.Context(), name)
+	updated, err := handler.applyTOTPPolicy(r.Context(), name, request.RequireTOTP)
 	if err != nil {
-		handler.writeFailure(w, err)
+		handler.writeStoreFailure(w, err)
 		return
 	}
 	handler.recordAdminAction(r, "admin.clusters.update", "cluster", name,
 		"updated cluster "+name,
-		[]any{map[string]any{auditKeyName: name, "url": updated.URL, "tlsInsecureSkipVerify": updated.TLSInsecureSkipVerify, "tokenId": updated.TokenID, "oidcRealm": updated.OIDCRealm}})
+		[]any{map[string]any{auditKeyName: name, "url": updated.URL, "tlsInsecureSkipVerify": updated.TLSInsecureSkipVerify, "tokenId": updated.TokenID, "oidcRealm": updated.OIDCRealm, "requireTotp": updated.RequireTOTP}})
 	writeAdminJSON(w, http.StatusOK, handler.clusterDTO(updated))
 }
 
@@ -437,6 +444,24 @@ func (handler *AdminClusters) ServeVMCreation(w http.ResponseWriter, r *http.Req
 		"vm creation "+state+" on cluster "+name,
 		[]any{map[string]any{"enabled": *request.Enabled}})
 	writeAdminJSON(w, http.StatusOK, handler.clusterDTO(stored))
+}
+
+// updateIsSafe applies the guards on a connection change.
+func (handler *AdminClusters) updateIsSafe(w http.ResponseWriter, current store.ClusterRow, request updateClusterRequest, newTLS store.ClusterTLS) bool {
+	return totpKeepsTLS(w, current, request) && handler.secretKeptSafely(w, current, request, newTLS)
+}
+
+// totpKeepsTLS refuses Require TOTP on a link that skips certificate checks.
+func totpKeepsTLS(w http.ResponseWriter, current store.ClusterRow, request updateClusterRequest) bool {
+	required := current.RequireTOTP
+	if request.RequireTOTP != nil {
+		required = *request.RequireTOTP
+	}
+	if required && request.TLSInsecureSkipVerify {
+		writeAdminError(w, http.StatusBadRequest, "totp_requires_tls", msgTOTPNeedsTLS)
+		return false
+	}
+	return true
 }
 
 // secretKeptSafely refuses an update that keeps the stored token secret while
@@ -698,7 +723,7 @@ func (handler *AdminClusters) clusterDTO(row store.ClusterRow) adminClusterDTO {
 	}
 
 	return adminClusterDTO{
-		Name: row.Name, DisplayName: row.DisplayName, OIDCRealm: row.OIDCRealm, URL: row.URL, TLSInsecureSkipVerify: row.TLSInsecureSkipVerify, TokenID: row.TokenID,
+		Name: row.Name, DisplayName: row.DisplayName, OIDCRealm: row.OIDCRealm, RequireTOTP: row.RequireTOTP, URL: row.URL, TLSInsecureSkipVerify: row.TLSInsecureSkipVerify, TokenID: row.TokenID,
 		TokenSet: row.TokenSecret != "", RemovedAt: formatTime(row.RemovedAt),
 		LastTestStatus: lastTestStatus, LastTestAt: lastTestAt, LastTestMessage: lastTestMessage,
 		ProxmoxVersion: optionalValue(version), NodeCount: nodeCount, VMCount: vmCount,
@@ -783,3 +808,13 @@ const msgInvalidOIDCRealm = "oidc realm must be a Proxmox realm id (lowercase le
 var oidcRealmPattern = regexp.MustCompile(`^(?:[a-z][a-z0-9_-]{0,31})?$`)
 
 func validOIDCRealm(realm string) bool { return oidcRealmPattern.MatchString(realm) }
+
+// Apply policy only after the new connection settings have been accepted.
+func (handler *AdminClusters) applyTOTPPolicy(ctx context.Context, name string, required *bool) (store.ClusterRow, error) {
+	row, err := handler.store.GetCluster(ctx, name)
+	if err != nil || required == nil || *required == row.RequireTOTP {
+		return row, err
+	}
+	row.RequireTOTP = *required
+	return row, handler.store.SetClusterTOTP(ctx, name, *required)
+}

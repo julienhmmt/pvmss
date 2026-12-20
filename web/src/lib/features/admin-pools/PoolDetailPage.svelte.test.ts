@@ -32,6 +32,7 @@ function buildProps(detail: PoolDetail | null, overrides: Record<string, unknown
 			onSetDisabled: async () => {},
 			resetting: false,
 			onResetPassword: () => Promise.resolve({ username: 'pvmss-alice@pve', password: 'gen-1' }),
+			onResetTotp: async () => {},
 			...overrides
 		}
 	};

@@ -12,6 +12,7 @@ function jsonResponse(status: number, body: unknown): Response {
 const cluster: AdminCluster = {
 	name: 'secondary',
 	displayName: 'prod-pve',
+	requireTotp: false,
 	oidcRealm: '',
 	url: 'https://secondary.invalid',
 	tlsInsecureSkipVerify: false,
@@ -101,9 +102,28 @@ describe('ClustersPage remove confirmation', () => {
 		expect(toggleSpy).toHaveBeenCalledWith('secondary', false);
 	});
 
-	it('keeps the SSO realm when saving an edited cluster', async () => {
+	it('requires confirmation before enforcing TOTP', async () => {
 		const store = new AdminClustersStore();
-		store.clusters = [{ ...cluster, oidcRealm: 'zitadel' }];
+		store.clusters = [cluster];
+		const update = vi.spyOn(store, 'update').mockResolvedValue(true);
+		mount(ClustersPage, { target: document.body, props: { store } });
+		await tick();
+		(await openRowItem('edit'))!.click();
+		await tick();
+		const form = document.querySelector<HTMLFormElement>('#cluster-form')!;
+		const label = [...form.querySelectorAll('label')].find((item) => item.textContent?.includes('Require TOTP'));
+		label!.click();
+		await tick();
+		form.requestSubmit();
+		await tick();
+		expect(update).not.toHaveBeenCalled();
+		document.querySelector<HTMLButtonElement>('[data-testid="cluster-totp-confirm"]')!.click();
+		expect(update).toHaveBeenCalledWith('secondary', expect.objectContaining({ requireTotp: true }));
+	});
+
+	it('keeps the TOTP setting and SSO realm when saving an edited cluster', async () => {
+		const store = new AdminClustersStore();
+		store.clusters = [{ ...cluster, oidcRealm: 'zitadel', requireTotp: true }];
 		const updateSpy = vi.spyOn(store, 'update').mockResolvedValue(true);
 		mount(ClustersPage, { target: document.body, props: { store } });
 		await tick();
@@ -113,7 +133,7 @@ describe('ClustersPage remove confirmation', () => {
 		document.querySelector<HTMLFormElement>('form')!.requestSubmit();
 		await tick();
 
-		expect(updateSpy).toHaveBeenCalledWith('secondary', expect.objectContaining({ oidcRealm: 'zitadel' }));
+		expect(updateSpy).toHaveBeenCalledWith('secondary', expect.objectContaining({ oidcRealm: 'zitadel', requireTotp: true }));
 	});
 
 	it('closing the dialog leaves the cluster in place', async () => {

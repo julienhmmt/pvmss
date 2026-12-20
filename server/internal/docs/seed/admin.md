@@ -16,6 +16,8 @@ OpenID) its own pool: pick the realm, then the account, or register an external
 name. Its password is untouched, deleting the pool keeps the account, and the
 user signs in as `name@realm`.
 
+Before enabling **Require TOTP** on a cluster, verify local access at [/admin/login](/admin/login). Users without TOTP, Proxmox administrators included, set it up in PVMSS at their next sign-in. The option needs a verified Proxmox certificate. Details and lost phones: [Administrator guide](/docs/admin-guide).
+
 ### VM templates carry the sign-in
 
 PVMSS adds no SSH key and no password to the VMs it creates (cloud-init

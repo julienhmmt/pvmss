@@ -380,7 +380,7 @@ func TestAdminClusters_UpdateSetsDisplayName(t *testing.T) {
 	fixture := newAdminClusterFixture(t)
 	cookie := adminClusterCookie(t, fixture.auth)
 
-	response := adminClusterRequest(t, fixture, cookie, clusterRequestSpec{Method: fixture.handler.ServeUpdate, HTTPMethod: http.MethodPut, Path: "/api/v1/admin/clusters/" + crossSecondaryCluster, Name: crossSecondaryCluster, Body: `{"displayName":"Lab Proxmox","url":"https://pve-b4.example.com:8006/api2/json","tokenId":"pvmss@pve!service","tokenSecret":"s"}`})
+	response := adminClusterRequest(t, fixture, cookie, clusterRequestSpec{Method: fixture.handler.ServeUpdate, HTTPMethod: http.MethodPut, Path: "/api/v1/admin/clusters/" + crossSecondaryCluster, Name: crossSecondaryCluster, Body: `{"displayName":"Lab Proxmox","requireTotp":true,"url":"https://pve-b4.example.com:8006/api2/json","tokenId":"pvmss@pve!service","tokenSecret":"s"}`})
 	if response.Code != http.StatusOK {
 		t.Fatalf("update status = %d, want 200: %s", response.Code, response.Body.String())
 	}
@@ -388,9 +388,24 @@ func TestAdminClusters_UpdateSetsDisplayName(t *testing.T) {
 	if err := json.Unmarshal(response.Body.Bytes(), &updated); err != nil {
 		t.Fatalf("decode updated: %v", err)
 	}
+	if !updated.RequireTOTP {
+		t.Fatal("cluster policy was not enabled")
+	}
 	if updated.DisplayName != "Lab Proxmox" {
 		t.Fatalf("displayName = %q, want %q", updated.DisplayName, "Lab Proxmox")
 	}
+}
+
+//nolint:paralleltest // serial: shared fake cluster dataset
+func TestAdminClusters_RequireTOTPNeedsVerifiedTLS(t *testing.T) {
+	fixture := newAdminClusterFixture(t)
+	cookie := adminClusterCookie(t, fixture.auth)
+
+	response := adminClusterRequest(t, fixture, cookie, clusterRequestSpec{Method: fixture.handler.ServeUpdate, HTTPMethod: http.MethodPut, Path: adminClustersSecondaryPath, Name: crossSecondaryCluster, Body: `{"requireTotp":true,"tlsInsecureSkipVerify":true,"url":"https://pve-b.example.com:8006/api2/json","tokenId":"pvmss@pve!service","tokenSecret":"s"}`})
+	if response.Code != http.StatusBadRequest {
+		t.Fatalf("status = %d, want 400: %s", response.Code, response.Body.String())
+	}
+	assertClusterErrorBody(t, response, "totp_requires_tls")
 }
 
 // TestAdminClusters_UpdateRequiresSecretToRedirect: the stored token secret is
@@ -816,6 +831,7 @@ func TestAdminClusters_ClusterDetailNotFound(t *testing.T) {
 }
 
 type adminClusterDTOForTest struct {
+	RequireTOTP           bool    `json:"requireTotp"`
 	Name                  string  `json:"name"`
 	DisplayName           string  `json:"displayName"`
 	OIDCRealm             string  `json:"oidcRealm"`
