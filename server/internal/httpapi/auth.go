@@ -642,7 +642,7 @@ func (h *Auth) changeClusterPassword(w http.ResponseWriter, r *http.Request, ide
 		SetErrorMsg(w, "password change failed", err)
 		// Proxmox asks for a second factor only once the password is accepted.
 		if _, pending := errors.AsType[*cluster.TOTPChallengeError](err); pending || errors.Is(err, cluster.ErrUnsupportedTFA) {
-			writeAuthError(w, http.StatusBadRequest, "password_change_in_proxmox", "change this password in Proxmox")
+			writeAuthError(w, http.StatusBadRequest, "password_change_blocked", "ask an administrator to change this password")
 			return
 		}
 		writeAuthError(w, http.StatusUnauthorized, "invalid_credentials", msgInvalidCredentials)

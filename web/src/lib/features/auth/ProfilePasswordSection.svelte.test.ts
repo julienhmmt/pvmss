@@ -139,11 +139,11 @@ describe('ProfilePasswordSection (Ticket 11)', () => {
 		expect(document.body.textContent).toContain('Update the password PVMSS stores for this local account.');
 	});
 
-	it('sends a second-factor account to Proxmox', async () => {
+	it('sends a second-factor account to its administrator', async () => {
 		vi.stubGlobal(
 			'fetch',
 			vi.fn().mockImplementation(() =>
-				Promise.resolve(new Response(JSON.stringify({ code: 'password_change_in_proxmox', message: 'x' }), { status: 400 }))
+				Promise.resolve(new Response(JSON.stringify({ code: 'password_change_blocked', message: 'x' }), { status: 400 }))
 			)
 		);
 		sessionStore = new SessionStore();
@@ -168,6 +168,6 @@ describe('ProfilePasswordSection (Ticket 11)', () => {
 		flushSync();
 		document.querySelector<HTMLButtonElement>('[data-testid="profile-password-submit"]')!.click();
 
-		await vi.waitFor(() => expect(document.body.textContent).toContain('Change its password in Proxmox.'));
+		await vi.waitFor(() => expect(document.body.textContent).toContain('Contact your administrator to change its password.'));
 	});
 });

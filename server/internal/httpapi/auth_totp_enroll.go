@@ -106,6 +106,42 @@ func (h *Auth) EnrollTOTP(w http.ResponseWriter, r *http.Request) {
 	h.enroll(w, r, manager, pendingLogin{cluster: clusterName, username: result.Username}, request.Password, request.Secret, request.Code)
 }
 
+// OwnTOTPStatus tells the profile whether to offer the setup.
+func (h *Auth) OwnTOTPStatus(w http.ResponseWriter, r *http.Request) {
+	identity, err := h.sessions.Resolve(r.Context(), r)
+	if err != nil {
+		writeAuthError(w, http.StatusUnauthorized, "unauthenticated", msgAuthRequired)
+		return
+	}
+
+	if identity.Provider != auth.ProviderPVE {
+		writeAuthError(w, http.StatusBadRequest, "provider_unsupported", "totp is set up for proxmox accounts only")
+		return
+	}
+
+	client, _, err := h.loginClient(identity.Cluster)
+	if err != nil {
+		SetErrorMsg(w, "select cluster for totp status", err)
+		writeAuthError(w, http.StatusBadRequest, "invalid_cluster", "unknown cluster")
+
+		return
+	}
+
+	manager, ok := client.(cluster.TOTPManager)
+	if !ok {
+		writeAuthError(w, http.StatusServiceUnavailable, "cluster_unavailable", msgClusterUnavailable)
+		return
+	}
+
+	enabled, err := manager.HasTOTP(r.Context(), identity.Username)
+	if err != nil {
+		writeTOTPError(w, err)
+		return
+	}
+
+	writeAuthJSON(w, http.StatusOK, map[string]bool{"enabled": enabled})
+}
+
 // EnrollOwnTOTP adds an authenticator to the signed-in Proxmox account.
 func (h *Auth) EnrollOwnTOTP(w http.ResponseWriter, r *http.Request) {
 	identity, err := h.sessions.Resolve(r.Context(), r)

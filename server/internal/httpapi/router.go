@@ -328,6 +328,7 @@ func registerAuthRoutes(mux routeRegistrar, cfg RouterConfig, protect protectFun
 	mux.Handle("POST /api/v1/auth/totp/enroll", requireJSONContentType(authLimiter.middleware(http.HandlerFunc(cfg.Auth.EnrollTOTP))))
 	mux.Handle("POST /api/v1/auth/admin-login", requireJSONContentType(authLimiter.middleware(http.HandlerFunc(cfg.Auth.AdminLogin))))
 	mux.HandleFunc("GET /api/v1/auth/me", cfg.Auth.Me)
+	mux.HandleFunc("GET /api/v1/auth/totp", cfg.Auth.OwnTOTPStatus)
 	// SSO handshake (browser navigations): same per-IP budget as login.
 	mux.Handle("GET /api/v1/auth/oidc/start", authLimiter.middleware(http.HandlerFunc(cfg.Auth.OIDCStart)))
 	mux.Handle("GET /api/v1/auth/oidc/callback", authLimiter.middleware(http.HandlerFunc(cfg.Auth.OIDCCallback)))

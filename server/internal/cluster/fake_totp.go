@@ -10,6 +10,19 @@ func (fake Fake) totpCodeFor(state *fakeState, username string) string {
 	return state.totp[username]
 }
 
+// HasTOTP implements TOTPManager.
+func (fake Fake) HasTOTP(_ context.Context, username string) (bool, error) {
+	state := fake.stateOrDefault()
+	if fake.unavailable() {
+		return false, ErrUnreachable
+	}
+
+	state.identMu.RLock()
+	defer state.identMu.RUnlock()
+
+	return fake.totpCodeFor(state, username) != "", nil
+}
+
 // EnrollTOTP keeps the confirmation code as the account's accepted code: the
 // fake does not compute time-based codes.
 func (fake Fake) EnrollTOTP(_ context.Context, username, password, _, code string) error {

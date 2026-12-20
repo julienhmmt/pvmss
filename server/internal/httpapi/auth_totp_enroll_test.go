@@ -1,8 +1,10 @@
 package httpapi_test
 
 import (
+	"encoding/json"
 	"log/slog"
 	"net/http"
+	"net/http/httptest"
 	"pvmss/server/internal/auth"
 	"pvmss/server/internal/cluster"
 	"pvmss/server/internal/httpapi"
@@ -49,4 +51,22 @@ func TestEnrollTOTPThenSignIn(t *testing.T) {
 	expect(h.EnrollTOTP, enroll, http.StatusNoContent, "")
 	expect(h.EnrollTOTP, enroll, http.StatusConflict, "totp_already_enabled")
 	expect(h.Login, login, http.StatusAccepted, "challengeId")
+
+	var challenge struct {
+		ChallengeID string `json:"challengeId"`
+	}
+	if err := json.Unmarshal(serveJSON(h.Login, "/api/v1/auth/login", login).Body.Bytes(), &challenge); err != nil {
+		t.Fatal(err)
+	}
+
+	signedIn := serveJSON(h.Login, "/api/v1/auth/login", `{"challengeId":"`+challenge.ChallengeID+`","code":"123456"}`)
+	request := httptest.NewRequestWithContext(t.Context(), http.MethodGet, "/api/v1/auth/totp", nil)
+	request.AddCookie(signedIn.Result().Cookies()[0])
+
+	status := httptest.NewRecorder()
+	h.OwnTOTPStatus(status, request)
+
+	if status.Code != http.StatusOK || !strings.Contains(status.Body.String(), `"enabled":true`) {
+		t.Fatalf("status = %d %s", status.Code, status.Body.String())
+	}
 }

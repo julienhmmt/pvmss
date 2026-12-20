@@ -553,7 +553,7 @@ func assertTOTPPasswordChange(t *testing.T, h *httpapi.Auth, id string) {
 	changed := httptest.NewRecorder()
 	h.ChangePassword(changed, change)
 
-	if changed.Code != http.StatusBadRequest || !strings.Contains(changed.Body.String(), "password_change_in_proxmox") {
+	if changed.Code != http.StatusBadRequest || !strings.Contains(changed.Body.String(), "password_change_blocked") {
 		t.Fatalf("password change: %d %s", changed.Code, changed.Body.String())
 	}
 }

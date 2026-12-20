@@ -211,7 +211,7 @@ Other ways:
 
 - Only TOTP is supported. An account with only WebAuthn or recovery codes is refused.
 - The user has two minutes to type the sign-in code. The pending request is held in memory: after a restart, they start again.
-- An account with a second factor cannot change its password from PVMSS.
+- An account with a second factor cannot change its own password in PVMSS. The administrator uses **Reset password** on the pool, which also removes TOTP.
 
 ### Troubleshooting
 

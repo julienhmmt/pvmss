@@ -12,6 +12,8 @@ import (
 // TOTPManager enrolls and removes second factors. Proxmox refuses API tokens
 // for both, so each call signs in with the person's own password.
 type TOTPManager interface {
+	// HasTOTP reports whether the account already has a second factor.
+	HasTOTP(ctx context.Context, username string) (bool, error)
 	EnrollTOTP(ctx context.Context, username, password, secret, code string) error
 	ResetTOTP(ctx context.Context, admin, adminPassword, adminCode, target string) error
 }
@@ -30,6 +32,25 @@ const proxmoxTFAPath = "/access/tfa/"
 func TOTPURI(username, secret string) string {
 	return "otpauth://totp/PVMSS:" + url.PathEscape(username) + "?secret=" + url.QueryEscape(secret) +
 		"&period=30&digits=6&algorithm=SHA1&issuer=PVMSS"
+}
+
+// HasTOTP reads the factor list with the service token, which Proxmox allows.
+func (p Proxmox) HasTOTP(ctx context.Context, username string) (bool, error) {
+	rest := p.rest()
+
+	data, err := rest.do(ctx, http.MethodGet, proxmoxTFAPath+url.PathEscape(username), nil)
+	if err != nil {
+		return false, fmt.Errorf("list second factors: %w", err)
+	}
+
+	var entries []struct {
+		ID string `json:"id"`
+	}
+	if err := json.Unmarshal(data, &entries); err != nil {
+		return false, fmt.Errorf("decode second factors: %w", err)
+	}
+
+	return len(entries) > 0, nil
 }
 
 // EnrollTOTP adds a TOTP factor to the caller's own account.

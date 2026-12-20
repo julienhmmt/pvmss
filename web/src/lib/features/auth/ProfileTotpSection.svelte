@@ -1,5 +1,6 @@
 <script lang="ts">
-	import { post } from '#lib/shared/api/client.js';
+	import { onMount } from 'svelte';
+	import { get, post } from '#lib/shared/api/client.js';
 	import { getSessionContext } from './session.svelte';
 	import { getToastContext } from '#lib/shared/ui/toast.svelte.js';
 	import Alert from '#lib/shared/ui/Alert.svelte';
@@ -19,6 +20,18 @@
 	let code = $state('');
 	let saving = $state(false);
 	let error = $state<string | null>(null);
+	// null while loading: offering the setup before knowing would flash it.
+	let enabled = $state<boolean | null>(null);
+
+	onMount(async () => {
+		if (session.principal?.provider !== 'pve') return;
+		try {
+			enabled = (await get<{ enabled: boolean }>('/api/v1/auth/totp')).enabled;
+		} catch {
+			// Unknown state: keep the setup reachable, Proxmox refuses a duplicate.
+			enabled = false;
+		}
+	});
 
 	function close(): void {
 		secret = '';
@@ -33,6 +46,7 @@
 		try {
 			await post<void>('/api/v1/auth/totp', { password, secret, code });
 			close();
+			enabled = true;
 			toast.success(m['totp.setup.done']());
 		} catch (err) {
 			error = totpErrorMessage(err);
@@ -47,7 +61,11 @@
 	<Card pad="none" class="mt-6" aria-labelledby="profile-totp-heading" data-testid="profile-totp-section">
 		<div class="px-6 py-5">
 			<h2 id="profile-totp-heading" class="font-medium">{m['totp.setup.heading']()}</h2>
-			<p class="mt-1 text-sm text-muted-foreground">{m['totp.setup.body']()}</p>
+			{#if enabled}
+				<p class="mt-1 text-sm text-muted-foreground" data-testid="profile-totp-enabled">{m['totp.setup.enabled']()}</p>
+			{:else if enabled === false}
+				<p class="mt-1 text-sm text-muted-foreground">{m['totp.setup.body']()}</p>
+			{/if}
 			{#if secret}
 				<form class="mt-4 grid gap-4 sm:max-w-md" onsubmit={(event) => { event.preventDefault(); void submit(); }}>
 					<TotpSetupFields account={session.principal.username} {secret} bind:code disabled={saving} />
@@ -62,7 +80,7 @@
 						<Button type="button" variant="secondary" disabled={saving} onclick={close}>{m['common.cancel']()}</Button>
 					</div>
 				</form>
-			{:else}
+			{:else if enabled === false}
 				<Button class="mt-4" variant="secondary" onclick={() => (secret = newTotpSecret())} data-testid="profile-totp-start">
 					{m['totp.setup.start']()}
 				</Button>

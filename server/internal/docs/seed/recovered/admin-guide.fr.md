@@ -219,7 +219,7 @@ Autres solutions :
 
 - Seul le TOTP est pris en charge. Un compte avec WebAuthn ou codes de récupération seuls est refusé.
 - L'utilisateur a deux minutes pour saisir le code de connexion. La demande est gardée en mémoire : après un redémarrage, il faut recommencer.
-- Un compte avec second facteur ne peut pas changer son mot de passe depuis PVMSS.
+- Un compte avec second facteur ne peut pas changer son mot de passe lui-même dans PVMSS. L'administrateur utilise **Réinitialiser le mot de passe** sur le pool, ce qui supprime aussi le TOTP.
 
 ### Dépannage
 
