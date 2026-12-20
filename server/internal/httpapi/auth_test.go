@@ -286,6 +286,10 @@ func newAuthHandlerWithStore(t *testing.T) (*httpapi.Auth, *store.Store) {
 
 	t.Cleanup(func() { _ = st.Close() })
 
+	if err := st.SeedDemoAssignments(t.Context()); err != nil {
+		t.Fatalf("seed demo assignments: %v", err)
+	}
+
 	hash, err := bcrypt.GenerateFromPassword([]byte("pvmss-local-admin"), bcrypt.MinCost)
 	if err != nil {
 		t.Fatalf("hash password: %v", err)

@@ -2,6 +2,12 @@
 
 ## Between 1.x releases
 
+**Sign-in now needs an assigned pool.** A Proxmox account that PVMSS never gave
+a pool can no longer sign in with its password, even if it has its own pool and
+ACL in Proxmox. Proxmox administrators and users created from PVMSS are not
+affected. Give the others access with **Grant access** under Admin > Users.
+Open sessions last until they expire. An OIDC sign-in still creates its pool.
+
 Between 1.x releases PVMSS upgrades its own database in place at startup. Back
 up the SQLite file before updating the image.
 

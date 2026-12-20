@@ -31,13 +31,27 @@ INSERT OR IGNORE INTO vm_limits (
 	cluster, max_sockets, max_cores, max_memory_mb, max_disk_per_vm_gb,
 	max_network_cards, max_snapshots, max_vm_per_user, isolation_vlan_tag
 ) VALUES ('default', 4, 8, 16384, 500, 4, 5, -1, 0);
-
 `
 
 // SeedDemoCatalog writes the demo catalog fixture rows for the fake cluster source.
 func (s *Store) SeedDemoCatalog(ctx context.Context) error {
 	if _, err := s.db.ExecContext(ctx, demoCatalogSQL); err != nil {
 		return fmt.Errorf("seed demo catalog: %w", err)
+	}
+
+	return nil
+}
+
+const defaultClusterName = "default"
+
+// SeedDemoAssignments lets the fake cluster's users sign in: their pools are theirs.
+func (s *Store) SeedDemoAssignments(ctx context.Context) error {
+	for _, cluster := range []string{defaultClusterName, "secondary"} {
+		for pool, user := range map[string]string{"pool-alice": "alice@pve", "pool-bob": "bob@pve"} {
+			if err := s.RegisterSSOPool(ctx, cluster, pool, user); err != nil {
+				return fmt.Errorf("seed demo assignment: %w", err)
+			}
+		}
 	}
 
 	return nil

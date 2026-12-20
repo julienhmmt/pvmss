@@ -72,6 +72,22 @@ describe('LoginForm', () => {
 		expect(body.realm).toBe('pam');
 	});
 
+	it('suffixes a directory realm and falls back to pve and pam when the list fails', async () => {
+		const fetchMock = vi.fn().mockResolvedValue(new Response('{}', { status: 503 }));
+		vi.stubGlobal('fetch', fetchMock);
+		const form = new LoginForm();
+		await form.loadRealms();
+		expect(form.realms).toEqual(['pve', 'pam']);
+
+		form.username = 'sam';
+		form.realm = 'corp';
+		form.password = 'secret';
+		await form.submit();
+
+		const [, init] = fetchMock.mock.calls[1] as [string, RequestInit];
+		expect(JSON.parse(init.body as string)).toEqual({ username: 'sam@corp', password: 'secret' });
+	});
+
 	it('does not send a realm when the user already typed one', async () => {
 		const fetchMock = vi.fn().mockResolvedValueOnce(jsonResponse(200, { username: 'alice@pam', pool: 'pool-alice', isAdmin: false, cluster: '', clusterDisplayName: '' }));
 		vi.stubGlobal('fetch', fetchMock);

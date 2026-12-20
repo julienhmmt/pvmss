@@ -333,6 +333,7 @@ func registerAuthRoutes(mux routeRegistrar, cfg RouterConfig, protect protectFun
 	mux.Handle("GET /api/v1/auth/oidc/start", authLimiter.middleware(http.HandlerFunc(cfg.Auth.OIDCStart)))
 	mux.Handle("GET /api/v1/auth/oidc/callback", authLimiter.middleware(http.HandlerFunc(cfg.Auth.OIDCCallback)))
 	mux.Handle("GET /api/v1/auth/clusters", clusterListLimiter.middleware(http.HandlerFunc(cfg.Auth.ServeClusters)))
+	mux.Handle("GET /api/v1/auth/realms", clusterListLimiter.middleware(http.HandlerFunc(cfg.Auth.ServeRealms)))
 
 	if cfg.Setup != nil {
 		mux.Handle("GET /api/v1/setup", clusterListLimiter.middleware(http.HandlerFunc(cfg.Setup.ServeStatus)))

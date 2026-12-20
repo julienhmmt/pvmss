@@ -1,0 +1,69 @@
+//nolint:paralleltest // tests share the fake cluster state
+package httpapi_test
+
+import (
+	"log/slog"
+	"net/http"
+	"net/http/httptest"
+	"pvmss/server/internal/auth"
+	"pvmss/server/internal/cluster"
+	"pvmss/server/internal/httpapi"
+	"strings"
+	"testing"
+)
+
+// A Proxmox account is not a PVMSS account: only an assigned pool opens a session.
+func TestAuth_Login_NeedsAnAssignedPool(t *testing.T) {
+	cluster.ResetFake()
+	t.Cleanup(cluster.ResetFake)
+
+	_, st := newAuthHandlerWithStore(t)
+	client := cluster.Fake{}
+
+	sessions, err := auth.NewSessionManager(st, "a-session-secret-with-at-least-thirty-two-bytes", false)
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	handler := httpapi.NewAuthWithRegistry(singleClientProvider(client), st, sessions, "", slog.New(slog.DiscardHandler))
+
+	// "juju" was made in Proxmox, with a pool and ACL PVMSS knows nothing about.
+	if _, err := client.EnsurePoolUser(t.Context(), "juju", "juju-secret"); err != nil {
+		t.Fatal(err)
+	}
+
+	login := func() (int, string, int) {
+		res := serveJSON(handler.Login, "/api/v1/auth/login", `{"username":"juju","password":"juju-secret"}`)
+		return res.Code, res.Body.String(), len(res.Result().Cookies())
+	}
+
+	if code, body, cookies := login(); code != http.StatusForbidden || !strings.Contains(body, "no_pool_access") || cookies != 0 {
+		t.Fatalf("unassigned: %d %s cookies=%d", code, body, cookies)
+	}
+
+	// The record names someone else: still no access.
+	if err := st.RegisterSSOPool(t.Context(), "default", "juju", "other@pve"); err != nil {
+		t.Fatal(err)
+	}
+
+	if code, body, _ := login(); code != http.StatusForbidden {
+		t.Fatalf("someone else's pool: %d %s", code, body)
+	}
+
+	if err := st.RegisterSSOPool(t.Context(), "default", "juju", "juju@pve"); err != nil {
+		t.Fatal(err)
+	}
+
+	if code, body, _ := login(); code != http.StatusOK {
+		t.Fatalf("assigned: %d %s", code, body)
+	}
+}
+
+func TestAuth_Realms_PasswordRealmsOnly(t *testing.T) {
+	res := httptest.NewRecorder()
+	newAuthHandler(t).ServeRealms(res, httptest.NewRequestWithContext(t.Context(), http.MethodGet, "/api/v1/auth/realms", nil))
+
+	if got := strings.TrimSpace(res.Body.String()); res.Code != http.StatusOK || got != `["corp","pam","pve","staff"]` {
+		t.Fatalf("realms = %d %s", res.Code, got)
+	}
+}

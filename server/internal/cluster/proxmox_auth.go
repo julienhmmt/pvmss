@@ -175,6 +175,9 @@ func proxmoxHasPermission(ctx context.Context, rest proxmoxRESTClient, path, pri
 	return perms[path][privilege] == 1, nil
 }
 
+// ErrPoolLookup means the password was accepted but the pool could not be read.
+var ErrPoolLookup = errors.New("pool lookup failed")
+
 // proxmoxOwnedPool derives the caller's personal pool from their direct ACL,
 // read with the service account: a PVMSS pool name alone proves no ownership. A
 // generated "<pool>@pve" user prefers its namesake among its grants.
@@ -183,14 +186,7 @@ func proxmoxOwnedPool(ctx context.Context, rest proxmoxRESTClient, username stri
 
 	matches, err := proxmoxACLPools(ctx, rest, username)
 	if err != nil {
-		if isPVE {
-			return "", err
-		}
-
-		// Realm sign-in keeps working without a pool when the lookup fails.
-		logctx.From(ctx).WarnContext(ctx, "pool acl lookup failed", "error", err)
-
-		return "", nil
+		return "", fmt.Errorf("%w: %w", ErrPoolLookup, err)
 	}
 
 	if slices.Contains(matches, candidate) {

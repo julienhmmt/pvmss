@@ -1,4 +1,5 @@
 <script lang="ts">
+	import { untrack } from 'svelte';
 	import { onMount, tick } from 'svelte';
 	import TotpSetupFields from './TotpSetupFields.svelte';
 	import RecoveryKeys from './RecoveryKeys.svelte';
@@ -30,6 +31,16 @@
 	const session = getSessionContext();
 	const status = getStatusContext();
 	let formEl: HTMLFormElement | null = $state(null);
+
+	function realmLabel(realm: string): string {
+		if (realm === 'pve') return m['login.realmPve']();
+		return realm === 'pam' ? m['login.realmPam']() : realm;
+	}
+
+	$effect(() => {
+		// Realms belong to a cluster: reload them when the choice changes.
+		if (mode === 'user' && form.cluster !== '') untrack(() => void form.loadRealms());
+	});
 
 	$effect(() => {
 		form.provider = mode === 'admin' ? 'local' : 'pve';
@@ -196,11 +207,8 @@
 										<Select
 											{id}
 											describedBy={describedBy}
-											bind:value={() => form.realm, (value) => (form.realm = value === 'pam' ? 'pam' : 'pve')}
-											options={[
-												{ value: 'pve', label: m['login.realmPve']() },
-												{ value: 'pam', label: m['login.realmPam']() }
-											]}
+											bind:value={form.realm}
+											options={form.realms.map((realm) => ({ value: realm, label: realmLabel(realm) }))}
 											disabled={form.pveDisabled}
 										/>
 									{/snippet}

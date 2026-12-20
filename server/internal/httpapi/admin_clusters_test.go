@@ -42,6 +42,10 @@ func newAdminClusterFixture(t *testing.T) adminClusterFixture {
 		t.Fatalf("store.Open: %v", err)
 	}
 	t.Cleanup(func() { _ = st.Close() })
+	if err := st.SeedDemoAssignments(t.Context()); err != nil {
+		t.Fatalf("seed demo assignments: %v", err)
+	}
+
 	rows, err := st.ListClusters(context.Background())
 	if err != nil {
 		t.Fatalf("ListClusters: %v", err)
