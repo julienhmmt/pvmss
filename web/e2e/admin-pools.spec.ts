@@ -40,12 +40,11 @@ test('grants a realm user access without issuing credentials', async ({ page }) 
 	const login = await page.request.post('/api/v1/auth/admin-login', { data: { password: 'pvmss-e2e-admin' } });
 	expect(login.status()).toBe(200);
 	await page.goto('/admin/pools');
-	await page.getByRole('button', { name: 'Create PVMSS user' }).first().click();
-	await page.getByLabel('Account source').selectOption('link');
+	await page.getByRole('button', { name: 'Grant access' }).click();
 	await page.getByLabel('Proxmox realm').selectOption('corp');
 	await page.getByLabel('Register an external identity in Proxmox').check();
 	await page.getByLabel('External user name').fill('sam');
-	await page.getByRole('button', { name: 'Grant access' }).click();
+	await page.getByRole('dialog').getByRole('button', { name: 'Grant access' }).click();
 	await expect(page.getByRole('link', { name: 'sam@corp' })).toBeVisible();
 	await expect(page.getByText('Initial password')).toHaveCount(0);
 	await page.reload();

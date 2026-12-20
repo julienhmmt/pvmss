@@ -12,13 +12,14 @@
 	interface Props {
 		open?: boolean;
 		cluster: string;
+		initialMode?: 'new' | 'link';
 		saving: boolean;
 		error: string | null;
 		onClose: () => void;
 		onCreate: (name: string, comment: string, link?: PoolLink) => Promise<void>;
 	}
 
-	let { cluster, open = $bindable(false), saving, error, onClose, onCreate }: Props = $props();
+	let { cluster, initialMode = 'new', open = $bindable(false), saving, error, onClose, onCreate }: Props = $props();
 	let mode = $state('new');
 	let realm = $state('');
 	let realms = $state.raw<Record<string, string>>({});
@@ -33,7 +34,7 @@
 	$effect(() => {
 		if (open) {
 			untrack(() => {
-				mode = 'new';
+				mode = initialMode;
 				realm = '';
 				name = '';
 				comment = '';
@@ -83,7 +84,7 @@
 </script>
 
 <Dialog bind:open placement="side" size="md" labelledBy="create-pool-title" {onClose}>
-	<h2 id="create-pool-title" class="mb-4 text-lg font-semibold">{m['admin.pools.createTitle']()}</h2>
+	<h2 id="create-pool-title" class="mb-4 text-lg font-semibold">{mode === 'link' ? m['admin.pools.grant']() : m['admin.pools.createTitle']()}</h2>
 	<form class="space-y-4" onsubmit={(event) => { event.preventDefault(); void submit(); }}>
 		<FormField label={m['admin.pools.source']()}>
 			{#snippet children({ id })}
