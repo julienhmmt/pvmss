@@ -19,8 +19,7 @@ const metricsHistoryRefreshMs = 60_000;
 
 /**
  * MetricsStore - owns the metrics-history fetch, the selected range, and the
- * live SSE ticker for one VM's Overview tab. One instance per VmMetricsRow
- * (constitution VII: no module singletons), matching ConsoleStore's shape:
+ * live SSE ticker for one VM's Overview tab. One instance per VmMetricsRow, matching ConsoleStore's shape:
  * connect on mount while the VM is running, disconnect on unmount.
  */
 export class MetricsStore {

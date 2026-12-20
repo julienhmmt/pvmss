@@ -22,7 +22,7 @@ export interface ImportResult {
 /**
  * DbOpsStore manages the admin database export/import flow. Export is a
  * simple download trigger; import is a two-step upload → preview → confirm
- * flow, with $state for the in-progress upload/preview (constitution VII).
+ * flow, with $state for the in-progress upload/preview.
  */
 /** The shared client's error for a raw fetch (multipart upload, staged
  *  confirm): same code mapping, server text and request reference. */

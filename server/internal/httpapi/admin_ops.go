@@ -67,7 +67,7 @@ func (h *AdminOps) SetTrustedProxyHops(n int) {
 
 // SetBrowserTelemetry tells the public version endpoint whether the SPA may
 // ship OTLP exports - true only when a collector trace endpoint is configured
-// (the operator's consent point, see docs/adr/0002-browser-telemetry.md).
+// (the operator's consent point).
 func (h *AdminOps) SetBrowserTelemetry(enabled bool) {
 	h.browserTelemetry = enabled
 }

@@ -373,8 +373,8 @@ func (handler *AdminClusters) ServeUpdate(w http.ResponseWriter, r *http.Request
 // transaction rewrites every cluster-keyed table (sessions and audit_log
 // included); the client and inventory registries are then re-keyed so the new
 // id resolves immediately.
-// Concurrency (docs/adr/0001-cluster-id-rename.md): requests that already
-// resolved the old client finish; after the re-key the old id answers
+// Requests that already resolved the old client finish. After the re-key,
+// the old id answers
 // cluster-not-found; rows written under the old id in the commit-to-rekey
 // window stay orphaned; open VNC websockets live until closed; task-tracker
 // entries under the old id are lost though the Proxmox task continues.

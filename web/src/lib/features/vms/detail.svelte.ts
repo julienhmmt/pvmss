@@ -122,7 +122,7 @@ interface AuditPage {
 
 /**
  * State for the single-VM detail view (V15). One store instance per consuming
- * screen (constitution VII: no module singletons). The entity is `$state.raw`
+ * screen. The entity is `$state.raw`
  * because it is replaced wholesale on load/reload, not mutated field-by-field
  * - except for the optimistic status flip during a power action (V12), which
  * is a deliberate local mutation reconciled by reload().
@@ -456,7 +456,7 @@ export class VmDetailStore {
 	 * server responds, then a convergence loop polls the live-status endpoint
 	 * (ADR 0001) until the real state matches - replacing the old `load()` call
 	 * that overwrote the optimistic flip with a stale projection read.
-	 * `aria-live` on the status element (constitution XII) announces the flip.
+	 * `aria-live` on the status element announces the flip.
 	 */
 	async action(kind: VmAction): Promise<EjectedIso | null> {
 		if (this.actionInFlight || this.entity === null) return null;
@@ -629,7 +629,7 @@ function errorMessage(err: unknown, fallback: () => string): string {
 
 const VM_DETAIL_CONTEXT_KEY = Symbol('vm-detail');
 
-/** Called once, by the route that owns this state (constitution VII). */
+/** Called once, by the route that owns this state. */
 export function setVmDetailContext(cluster: string, vmid: number): VmDetailStore {
 	const store = new VmDetailStore(cluster, vmid);
 	setContext(VM_DETAIL_CONTEXT_KEY, store);

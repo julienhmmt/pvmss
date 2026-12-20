@@ -18,7 +18,7 @@
 	// Detailed-mode wizard (V09): five steps - Base, Hardware, Disk, Network,
 	// Review - over the shared create store. Cloud-init is T08's step, not
 	// this tranche's (spec Assumptions). Keyboard-navigable: steps are
-	// buttons in a tablist, fields are native inputs (constitution XII).
+	// buttons in a tablist, fields are native inputs.
 	const form = getVmCreateContext();
 
 	const STEPS = [

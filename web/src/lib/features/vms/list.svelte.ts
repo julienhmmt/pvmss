@@ -488,7 +488,7 @@ export class VmListStore {
 
 const VM_LIST_CONTEXT_KEY = Symbol('vm-list');
 
-/** Called once, by the route that owns this state (constitution VII: no module singletons). */
+/** Called once, by the route that owns this state. */
 export function setVmListContext(options: VmListStoreOptions): VmListStore {
 	const store = new VmListStore(options);
 	setContext(VM_LIST_CONTEXT_KEY, store);

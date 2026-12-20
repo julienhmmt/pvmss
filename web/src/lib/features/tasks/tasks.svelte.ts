@@ -58,7 +58,7 @@ const MAX_CONSECUTIVE_ERRORS = 5;
  * Global active-task tray state (FR-015): creation dispatches register here
  * and are polled until a terminal state, which fires exactly one toast and
  * removes the entry (FR-016). One instance per app shell, provided through
- * context (constitution VII: no module singletons).
+ * context.
  */
 export class TaskTrayStore {
 	tasks = $state.raw<readonly TrackedTask[]>([]);

@@ -17,8 +17,7 @@
 	// into a permanently broken console. Playwright sets this global via
 	// page.addInitScript() before navigation, which only an already-privileged
 	// test harness can do; no ordinary URL or link can trigger it. Still
-	// present in the production bundle (constitution IX requires E2E against
-	// the real built binary, not a stripped dev-only build), but the trigger
+	// present in the production bundle (Playwright tests the built app), but the trigger
 	// surface is now "can execute JS in the page before load," not "can guess
 	// a query string." Type declared in test-hooks.d.ts.
 	if (typeof window !== 'undefined' && window.__pvmssForceConsoleBoundaryError === true) {

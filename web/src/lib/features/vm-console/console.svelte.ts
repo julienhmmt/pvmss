@@ -21,7 +21,7 @@ export type ClipboardState = {
 
 /**
  * ConsoleStore - the Svelte 5 runes state for the VNC console. One instance
- * per console route (constitution VII: no module singletons). Owns the RFB
+ * per console route. Owns the RFB
  * instance lifecycle: connect, disconnect, reconnect, scale, Ctrl+Alt+Del,
  * clipboard both ways.
  *
@@ -212,7 +212,7 @@ export class ConsoleStore {
 
 const CONSOLE_CONTEXT_KEY = Symbol('vm-console');
 
-/** Called once by the console route that owns this state (constitution VII). */
+/** Called once by the console route that owns this state. */
 export function setConsoleContext(cluster: string, vmid: number): ConsoleStore {
 	const store = new ConsoleStore(cluster, vmid);
 	setContext(CONSOLE_CONTEXT_KEY, store);

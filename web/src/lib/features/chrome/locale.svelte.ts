@@ -43,8 +43,7 @@ const defaultRuntime: LocaleRuntime = {
  * LocaleState owns the active interface language: a $state-backed current
  * locale, persisted to localStorage, kept in sync with Paraglide's runtime and
  * document.documentElement.lang (FR-004/FR-005). Instantiated once in
- * +layout.svelte and provided via context (constitution VII - no module
- * singletons).
+ * +layout.svelte and provided via context.
  */
 export class LocaleState {
 	#current = $state<Locale>(DEFAULT_LOCALE);

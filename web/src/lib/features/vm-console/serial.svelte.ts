@@ -10,8 +10,7 @@ export type SerialState = 'idle' | 'connecting' | 'connected' | 'disconnected' |
 
 /**
  * SerialConsoleStore - the Svelte 5 runes state for the xterm.js serial
- * terminal. One instance per console route (constitution VII: no module
- * singletons). Owns the xterm.js Terminal + FitAddon lifecycle and the raw
+ * terminal. One instance per console route. Owns the xterm.js Terminal + FitAddon lifecycle and the raw
  * WebSocket byte tunnel to the backend's serial relay.
  *
  * The store is deliberately thin - it wraps xterm.js's API in $state fields the
@@ -249,7 +248,7 @@ export class SerialConsoleStore {
 
 const SERIAL_CONTEXT_KEY = Symbol('vm-serial-console');
 
-/** Called once by the console route that owns this state (constitution VII). */
+/** Called once by the console route that owns this state. */
 export function setSerialConsoleContext(cluster: string, vmid: number): SerialConsoleStore {
 	const store = new SerialConsoleStore(cluster, vmid);
 	setContext(SERIAL_CONTEXT_KEY, store);

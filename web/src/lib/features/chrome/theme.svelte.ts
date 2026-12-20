@@ -25,9 +25,8 @@ export const THEME_COLOR_DARK = '#2a2826';
 /**
  * ThemeState owns the light/dark preference: a $state-backed current theme,
  * persisted under a versioned localStorage key, applied by toggling the
- * `dark` class on <html> (constitution X: the OKLCH tokens themselves are
- * untouched). Instantiated once in +layout.svelte and provided via context
- * (constitution VII - no module singletons).
+ * `dark` class on <html> (the OKLCH tokens themselves are
+ * untouched). Instantiated once in +layout.svelte and provided via context.
  */
 export class ThemeState {
 	#preference = $state<ThemePreference>('system');

@@ -37,8 +37,8 @@ var clusterNamePattern = regexp.MustCompile(`^[a-z0-9-]+$`)
 // clusterScopedTables lists every live table that keys rows by cluster id.
 // RenameCluster rewrites them all in one transaction: sessions move so
 // logged-in users keep working, audit_log moves so history follows the new
-// id (docs/adr/0001-cluster-id-rename.md). Adding a cluster-keyed table means
-// adding it here - the store test checks this list against SQLite.
+// id. Add new cluster-keyed tables here. The store test checks this list
+// against SQLite.
 var clusterScopedTables = []string{
 	"sessions",
 	"disabled_users",

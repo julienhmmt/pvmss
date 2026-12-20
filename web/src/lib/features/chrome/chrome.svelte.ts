@@ -5,7 +5,7 @@ import type { NotificationsState } from '#lib/features/notifications/notificatio
  * ChromeState - owns the app-shell layout state: the sidebar drawer (open on
  * viewports < 900px, forced closed on desktop) and the command palette.
  *
- * Constitution VII: instantiated once in +layout.svelte and provided via
+ * Instantiated once in +layout.svelte and provided via
  * context, not a module singleton. The server is untouched by this feature.
  */
 export class ChromeState {

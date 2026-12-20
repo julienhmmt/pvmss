@@ -2,7 +2,7 @@ import { test, expect } from '@playwright/test';
 
 // T19 - Chrome UI e2e. Four user stories: language switching (US1), theme
 // toggle (US2), status banner (US3), homepage CTA by identity (US4). Runs
-// against the fake cluster client (constitution XI - no Proxmox needed).
+// against the fake cluster client (no Proxmox needed).
 //
 // With no stored choice the locale follows the browser (fr-FR here); the
 // language switcher is a native select and the theme control a

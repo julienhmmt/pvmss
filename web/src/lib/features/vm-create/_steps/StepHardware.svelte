@@ -6,7 +6,7 @@
 	import TextField from '#lib/shared/ui/TextField.svelte';
 
 	// Hardware step: vCPU and memory. Client-side bounds are a convenience
-	// only - the server re-checks against the same ceiling (constitution VI).
+	// only - the server re-checks against the same ceiling.
 	const form = getVmCreateContext();
 
 	const maxSockets = $derived(gabaritCeiling(form.catalog?.gabarit?.maxSockets, 4));

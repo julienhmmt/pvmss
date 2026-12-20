@@ -150,9 +150,8 @@ interface TemplateToggleResponse {
 
 /**
  * AdminCatalogStore manages the discover-and-approve state for nodes,
- * storages, bridges, and ISOs. One store instance per admin page, via context
- * (constitution VII: no module singletons). API responses are $state.raw - 
- * they are API data, not form edits.
+ * storages, bridges, and ISOs. One store instance per admin page, via context.
+ * API responses use $state.raw because they are replaced as a whole.
  */
 export class AdminCatalogStore extends AdminClusterStore {
 	cluster = $state('');

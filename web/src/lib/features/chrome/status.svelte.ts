@@ -63,7 +63,7 @@ const defaultFetcher: HealthFetcher = (signal) => get<HealthResponse>('/health',
 
 /**
  * StatusState polls the extended GET /health and derives one severity for
- * StatusBanner.svelte. raw is $state.raw (constitution VII: API response data,
+ * StatusBanner.svelte. raw is $state.raw (API response data,
  * reassigned whole, never mutated in place). A failed poll sets severity to
  * "unknown" - distinct from "none", per spec.md Edge Cases: silence would
  * misreport an unreachable check as "everything is fine."

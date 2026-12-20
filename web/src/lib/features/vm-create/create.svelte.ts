@@ -60,7 +60,7 @@ export interface CatalogTag {
 }
 
 /** The administrator-editable per-VM size ceiling (gabarit) - the same
- *  bounds the server re-checks on submit (constitution VI). */
+ *  bounds the server re-checks on submit. */
 export interface CatalogGabarit {
 	maxSockets: number;
 	maxCores: number;
@@ -382,7 +382,7 @@ function translateNotApproved(message: string): string {
 const PLACEMENT_ERROR_CODES = new Set(['not_approved', 'capacity_exceeded', 'insufficient_disk_space', 'cluster_error']);
 
 /** Translates a VM-create submit failure - never shows the server's raw
- *  English message (constitution: UI text is always localized). */
+ *  English message. */
 function translateSubmitError(error: unknown, mode: CreateMode): string {
 	if (!(error instanceof ApiRequestError)) return m['vms.create.errorCreation']();
 	// Simple mode never shows nodes, storages or bridges, so placement failures get one plain sentence with a next step.
@@ -395,8 +395,8 @@ function translateSubmitError(error: unknown, mode: CreateMode): string {
 
 /**
  * Create-form state (V08/V09): the form's own local edits are ordinary
- * mutable $state; the fetched catalog is an API response and stays $state.raw
- * (constitution VII). One store instance per create screen, via context.
+ * mutable $state; the fetched catalog is an API response and stays $state.raw.
+ * One store instance per create screen, via context.
  */
 export class VmCreateStore {
 	catalog = $state.raw<VmCreateCatalog | null>(null);

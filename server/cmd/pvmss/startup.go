@@ -42,7 +42,7 @@ func loadConfig(stderr *slog.Logger) (config.Configuration, *slog.Logger, *slog.
 	logger.Debug("configuration loaded", "component", "main", "host", cfg.Host, "port", cfg.Port, "dbPath", cfg.DBPath)
 
 	for _, key := range cfg.DeprecatedSSHEnv {
-		logger.Warn("deprecated environment variable ignored", "component", "main", "env", key, "hint", "PVMSS no longer publishes cloud-init files over SSH: paste them on the nodes from Admin > Cloud-init (docs/cloud-init.md)")
+		logger.Warn("deprecated environment variable ignored", "component", "main", "env", key, "hint", "Remove this variable. Cloud-init authoring was removed (docs/upgrade.md#cloud-init-and-vm-access)")
 	}
 	return cfg, logger, logLevel, logCloser, nil
 }

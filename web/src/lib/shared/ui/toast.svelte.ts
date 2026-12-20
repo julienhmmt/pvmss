@@ -30,7 +30,7 @@ const ERROR_DURATION_MS = 10_000;
 
 /**
  * ToastRegion - the global toast queue (FR-019). One instance per app shell,
- * provided through context (constitution VII: no module singletons). Callers
+ * provided through context. Callers
  * push toasts via `push()`; the <Toaster /> region renders and auto-dismisses
  * them. The queue is capped so a runaway emitter cannot flood the viewport.
  */

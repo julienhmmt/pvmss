@@ -6,7 +6,7 @@
 	/**
 	 * StatusBanner - one component, three severities (info / degraded /
 	 * unhealthy), plus an "unknown" variant for poll failures. An aria-live
-	 * region announces severity changes (constitution XII). Renders nothing
+	 * region announces severity changes. Renders nothing
 	 * when severity is "none" (SC-004 baseline). The "degraded" cluster
 	 * banner is admin-only (bannerSeverity); visitors and non-admin users
 	 * get the demo-mode "info" instead.

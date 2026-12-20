@@ -113,7 +113,7 @@ export class NodesStore {
 
 const NODES_CONTEXT_KEY = Symbol('nodes');
 
-/** Called once, by the route that owns this state (constitution VII: no module singletons). */
+/** Called once, by the route that owns this state. */
 export function setNodesContext(): NodesStore {
 	const store = new NodesStore();
 	setContext(NODES_CONTEXT_KEY, store);
