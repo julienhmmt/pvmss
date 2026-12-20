@@ -36,7 +36,9 @@
 					<ButtonLink href={resolve('/admin')} variant="secondary">{m['chrome.sidebar.navAdmin']()}</ButtonLink>
 				{:else}
 					<ButtonLink href={resolve('/vms')} variant="secondary">{m['home.cta.my_vms']()}</ButtonLink>
-					<ButtonLink href={resolve('/vms/create')} variant="ghost" class="text-primary-foreground! hover:bg-black/10! hover:text-primary-foreground!">{m['home.cta.create_vm']()}</ButtonLink>
+					{#if !session.creationBlocked}
+						<ButtonLink href={resolve('/vms/create')} variant="ghost" class="text-primary-foreground! hover:bg-black/10! hover:text-primary-foreground!">{m['home.cta.create_vm']()}</ButtonLink>
+					{/if}
 				{/if}
 				<ButtonLink href={resolve('/docs')} variant="ghost" class="text-primary-foreground! hover:bg-black/10! hover:text-primary-foreground!">{m['home.cta.documentation']()}</ButtonLink>
 			</div>

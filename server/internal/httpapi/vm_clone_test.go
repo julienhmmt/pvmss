@@ -41,6 +41,13 @@ func newCloneHandler(t *testing.T) (*httpapi.VMCreate, *httpapi.Auth) {
 	t.Helper()
 
 	handler, authHandler, _ := newVMCreateHandler(t)
+	attachCloneInventory(t, handler)
+
+	return handler, authHandler
+}
+
+func attachCloneInventory(t *testing.T, handler *httpapi.VMCreate) {
+	t.Helper()
 
 	snap, err := (cluster.Fake{}).Snapshot(context.Background())
 	if err != nil {
@@ -49,8 +56,6 @@ func newCloneHandler(t *testing.T) (*httpapi.VMCreate, *httpapi.Auth) {
 
 	index := inventory.BuildIndex(snap)
 	handler.SetInventorySource(inventory.NewRegistryFromIndexes(map[string]*inventory.Index{auditTestCluster: &index}))
-
-	return handler, authHandler
 }
 
 func postVMClone(t *testing.T, handler *httpapi.VMCreate, vmid, body string, cookie *http.Cookie) *httptest.ResponseRecorder {
@@ -128,5 +133,27 @@ func TestVMClone_MalformedBodyRejected(t *testing.T) {
 	response := postVMClone(t, handler, strconv.Itoa(cloneSourceVMID(t)), `not-json`, cookie)
 	if response.Code != http.StatusBadRequest {
 		t.Fatalf("status = %d, want 400: %s", response.Code, response.Body.String())
+	}
+}
+
+//nolint:paralleltest // shared fake cluster
+func TestVMClone_LivePrivileges(t *testing.T) {
+	client := &privilegeCreator{}
+	handler, login := newVMCreateHandlerWithCreator(t, client)
+	attachCloneInventory(t, handler)
+	cookie := aliceCookie(t, login)
+	vmid := strconv.Itoa(cloneSourceVMID(t))
+	client.blocked = true
+
+	const body = `{"name":"copy-after-promotion"}`
+	if res := postVMClone(t, handler, vmid, body, cookie); res.Code != http.StatusForbidden {
+		t.Fatalf("promotion: %d %s", res.Code, res.Body.String())
+	}
+
+	client.blocked = false
+	client.err = cluster.ErrUnreachable
+
+	if res := postVMClone(t, handler, vmid, body, cookie); res.Code != http.StatusServiceUnavailable {
+		t.Fatalf("lookup failure: %d %s", res.Code, res.Body.String())
 	}
 }

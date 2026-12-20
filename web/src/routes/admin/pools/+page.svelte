@@ -36,7 +36,7 @@
 	cluster={store.cluster}
 	onClusterChange={(v) => store.setCluster(v)}
 	onSearch={(value) => store.applySearch(value)}
-	onCreate={(name, comment) => store.create(name, comment)}
+	onCreate={(name, comment, link) => store.create(name, comment, link)}
 	onDelete={(name) => store.remove(name)}
 	onDismissCredentials={() => store.dismissCredentials()}
 	{startCreating}

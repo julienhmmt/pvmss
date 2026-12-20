@@ -84,7 +84,7 @@
 	<Alert tone="error" pad="lg" data-testid="vm-banner-failed">
 		<p class="font-semibold">{m['vms.detail.banner.failedTitle']()}</p>
 		<p class="mt-1 text-sm">{m['vms.detail.banner.failedBody']()}</p>
-		{#if !session?.restricted}
+		{#if !session?.creationBlocked}
 			<div class="mt-3">
 				<ButtonLink href={resolve('/vms/create')} variant="secondary" size="sm">{m['vms.detail.banner.failedAction']()}</ButtonLink>
 			</div>

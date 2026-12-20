@@ -30,12 +30,8 @@ const (
 // before a VMID is spent. Snapshots are not copied (Proxmox clones the
 // current state only).
 func CloneOwn(ctx context.Context, actor auth.Identity, index inventory.LookupSource, clusterName string, vmid int, name string, deps CreateDeps) (CreateResult, error) {
-	if actor.IsAdmin {
-		return CreateResult{}, ErrAdminCannotCreate
-	}
-
-	if actor.Pool == "" {
-		return CreateResult{}, ErrNoPool
+	if err := checkCreationAccess(ctx, actor, deps.Creator); err != nil {
+		return CreateResult{}, err
 	}
 
 	source, err := Resolve(index, actor, clusterName, vmid, deps.Store)

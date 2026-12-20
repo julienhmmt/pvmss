@@ -154,3 +154,22 @@ func TestAdopt_AdoptsHiddenItems(t *testing.T) {
 		t.Fatalf("dismissals = %+v, want cleared by adoption", dismissed)
 	}
 }
+
+func TestAdoptKeepsLinkedOwner(t *testing.T) {
+	ctx, _, projection, st := adoptFixture(t)
+	client := cluster.NewFake("default")
+	const name = "pvmss-sam-corp"
+	if err := client.CreatePool(ctx, name, ""); err != nil {
+		t.Fatal(err)
+	}
+	if err := client.SetPoolACL(ctx, "sam@corp", name, "PVMSSUser"); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := adoption.Adopt(ctx, client, projection, st, "default", adoption.Selection{Pools: []string{name}}); err != nil {
+		t.Fatal(err)
+	}
+	owner, managed, err := st.ManagedPoolSSOUser(ctx, "default", name)
+	if err != nil || !managed || owner != "sam@corp" {
+		t.Fatalf("owner %q managed %v error %v", owner, managed, err)
+	}
+}

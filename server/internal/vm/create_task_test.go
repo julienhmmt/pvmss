@@ -12,7 +12,7 @@ import (
 	"time"
 )
 
-// mockTaskCreator is a controllable cluster.Creator for waitCreateTask tests.
+// mockTaskCreator is a task status source for WaitCreateTask tests.
 // It returns a scripted sequence of task statuses, letting each test exercise
 // one scenario (success after polls, task error, transient
 // failure, timeout, cancellation) without the fake's 2-second poll delay.
@@ -20,22 +20,6 @@ type mockTaskCreator struct {
 	statuses []cluster.TaskStatus
 	errs     []error
 	calls    int
-}
-
-func (m *mockTaskCreator) NextVMID(_ context.Context) (int, error) {
-	return 200, nil
-}
-
-func (m *mockTaskCreator) CreateVM(_ context.Context, _ cluster.VMSpec) (string, error) {
-	return "UPID:mock", nil
-}
-
-func (m *mockTaskCreator) HostCPUFlags(_ context.Context) ([][]string, error) {
-	return nil, nil
-}
-
-func (m *mockTaskCreator) CloneVM(_ context.Context, _ cluster.CloneSpec) (string, error) {
-	return "UPID:mock", nil
 }
 
 func (m *mockTaskCreator) TaskStatus(_ context.Context, _ string) (cluster.TaskStatus, error) {

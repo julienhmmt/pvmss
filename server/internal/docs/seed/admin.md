@@ -3,12 +3,18 @@
 Only administrators can see this page. The full walkthrough is in the
 [Administrator guide](/docs/admin-guide).
 
+Local administrators and users with Administrator, PVEAdmin or Permissions.Modify at the cluster root cannot create or clone VMs. Group assignments count. If verification fails, check that the service token has Sys.Audit on /access and its children.
+
 ## Infrastructure
 
 **Clusters** connects one or more Proxmox environments (URL, API token,
 connection test). Each cluster has an id (chosen at creation; `default` for the first one) and an editable label; the edit form also renames the id - it is rewritten everywhere PVMSS stores it and old links stop working. **Nodes**
 approves the hosts users may create VMs on. **PVMSS users** creates self-service
 users (Proxmox user + pool + ACL in one step).
+**Grant access** gives an existing Proxmox account (`pve`, `pam`, LDAP, AD or
+OpenID) its own pool: pick the realm, then the account, or register an external
+name. Its password is untouched, deleting the pool keeps the account, and the
+user signs in as `name@realm`.
 
 Before enabling **Require TOTP** on a cluster, verify local access at [/admin/login](/admin/login). Users without TOTP, Proxmox administrators included, set it up in PVMSS at their next sign-in. The option needs a verified Proxmox certificate. Details and lost phones: [Administrator guide](/docs/admin-guide).
 

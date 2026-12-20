@@ -187,9 +187,10 @@
 		}
 	}
 
-	const allowed = $derived(canVisit(session.role, page.url.pathname));
+	const blockedCreate = $derived(session.creationBlocked && page.url.pathname.replace(/\/$/, '') === '/vms/create');
+	const allowed = $derived(!blockedCreate && canVisit(session.role, page.url.pathname));
 	$effect(() => {
-		if (!allowed) void goto(resolvePath('/admin/vms'), { replaceState: true });
+		if (!allowed) void goto(resolvePath(session.isAdmin ? '/admin/vms' : '/dashboard'), { replaceState: true });
 	});
 
 	const signedIn = $derived(session.principal !== null);

@@ -65,11 +65,19 @@ collector and `GET /api/v1/public/version` advertises it to the client, so an
 unset endpoint means the browser sends nothing. `LOG_LEVEL` is only the
 startup level; admins can change it at runtime (Admin > Settings).
 
+**VM creation permissions.** Give the cluster service token effective
+`Sys.Audit` on `/access`, propagated to `/access/groups`. PVMSS reads
+[effective permissions](https://github.com/proxmox/pve-access-control/blob/master/src/PVE/API2/AccessControl.pm)
+for the signed-in user at the root, checks [role assignments](https://github.com/proxmox/pve-access-control/blob/master/src/PVE/API2/ACL.pm)
+and reads [group membership](https://github.com/proxmox/pve-access-control/blob/master/src/PVE/API2/User.pm)
+when a group holds an administrative role. Verify these reads before rollout.
+If verification fails, creation and cloning return HTTP 503. First-time SSO
+pool provisioning also requires a successful check.
+
 **Administrator sign-in.** There are two paths. A Proxmox user is an
 administrator when their ACL grants `Permissions.Modify` on `/` (the
 `Administrator` or `PVMSS_Admin` role; the built-in `PVEAdmin` role lacks
-it); password sign-in takes the `pve` and `pam`
-realms, and a Proxmox OpenID realm signs in through SSO (`docs/oidc.md`). PVMSS local administrators are independent of any
+it); the sign-in picker offers `pve` and `pam` (type `user@realm` for others), and a Proxmox OpenID realm signs in through SSO (`docs/oidc.md`). PVMSS local administrators are independent of any
 cluster. `ADMIN_PASSWORD_HASH` seeds the immutable bootstrap owner (`admin`,
 provider `bootstrap`); DB-backed accounts (`local_accounts`, capped by
 `PVMSS_MAX_LOCAL_ADMINS`) are created and managed by that owner under Admin >

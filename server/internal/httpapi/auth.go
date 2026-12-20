@@ -402,6 +402,7 @@ func (h *Auth) isOwner(ctx context.Context, identity auth.Identity) bool {
 
 func (h *Auth) startSession(w http.ResponseWriter, r *http.Request, identity auth.Identity) {
 	identity.IsOwner = h.isOwner(r.Context(), identity)
+	h.setCreationAccess(r.Context(), &identity)
 
 	if err := h.sessions.SetCookie(r.Context(), w, identity); err != nil {
 		SetErrorMsg(w, "failed to create session", err)
@@ -413,6 +414,29 @@ func (h *Auth) startSession(w http.ResponseWriter, r *http.Request, identity aut
 	telemetry.RecordLogin(r.Context(), "success")
 	logctx.FromOr(r.Context(), h.log).InfoContext(r.Context(), "login succeeded", "component", "httpapi", "event", "auth", "result", "success", "user", identity.Username)
 	writeAuthJSON(w, http.StatusOK, identity)
+}
+
+// This flag is a UI hint. VM writes always recheck live privileges.
+func (h *Auth) setCreationAccess(ctx context.Context, id *auth.Identity) {
+	if id.IsAdmin {
+		return
+	}
+	client, _, err := h.loginClient(id.Cluster)
+	if err == nil {
+		id.CreationBlocked, err = creationBlocked(ctx, client, id.Username)
+	}
+	if err != nil {
+		id.CreationBlocked = true
+		logctx.FromOr(ctx, h.log).WarnContext(ctx, "creation privilege lookup failed", "cluster", id.Cluster, "error", err)
+	}
+}
+
+func creationBlocked(ctx context.Context, client cluster.Client, username string) (bool, error) {
+	checker, ok := client.(cluster.SelfServiceChecker)
+	if !ok {
+		return true, errors.New("cluster cannot verify creation privileges")
+	}
+	return checker.SelfServiceBlocked(ctx, username)
 }
 
 // Me returns the resolved browser session identity. The cluster
@@ -430,6 +454,7 @@ func (h *Auth) Me(w http.ResponseWriter, r *http.Request) {
 	}
 
 	identity = h.refreshClusterDisplayName(r.Context(), identity)
+	h.setCreationAccess(r.Context(), &identity)
 	if identity.DisplayName == "" {
 		identity.DisplayName = userDisplayName(identity.Username)
 	}

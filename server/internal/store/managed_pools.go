@@ -13,7 +13,7 @@ type ManagedPool struct {
 	Cluster   string
 	Name      string
 	CreatedAt string
-	// SSOUser is the realm user an SSO pool was granted to; "" otherwise.
+	// SSOUser stores the exact linked owner (including SSO). Empty means generated local.
 	SSOUser string
 }
 

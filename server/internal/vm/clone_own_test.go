@@ -418,3 +418,65 @@ func TestCloneOwn_NoLeaseWhenPolicyOff(t *testing.T) {
 		t.Errorf("GetVMLease err = %v, want ErrLeaseNotFound", err)
 	}
 }
+
+type liveCreator struct {
+	cluster.Fake
+	blocked bool
+	err     error
+}
+
+func (c *liveCreator) SelfServiceBlocked(context.Context, string) (bool, error) {
+	return c.blocked, c.err
+}
+
+//nolint:paralleltest // shared fake cluster
+func TestPromotionBlocksCreateAndClone(t *testing.T) {
+	f := newCloneFixture(t)
+	actor := aliceIdentity()
+	source := f.aliceSource(t)
+	deps := f.deps()
+	live := &liveCreator{Fake: f.fake}
+	deps.Creator = live
+	live.blocked = true
+
+	_, err := vm.Create(t.Context(), actor, testClusterName, detailedRequest(), deps)
+	if !errors.Is(err, vm.ErrAdminCannotCreate) {
+		t.Fatalf("create after promotion: %v", err)
+	}
+
+	_, err = vm.CloneOwn(t.Context(), actor, f.index, testClusterName, source.VMID, "copy", deps)
+	if !errors.Is(err, vm.ErrAdminCannotCreate) {
+		t.Fatalf("clone after promotion: %v", err)
+	}
+
+	if len(cluster.FakeCalls()) != 0 {
+		t.Fatal("unexpected mutation")
+	}
+}
+
+//nolint:paralleltest // shared fake cluster
+func TestLocalAccountsCannotUsePool(t *testing.T) {
+	f := newCloneFixture(t)
+	source := f.aliceSource(t)
+	deps := f.deps()
+
+	for _, actor := range []auth.Identity{
+		{Provider: auth.ProviderBootstrap, IsOwner: true},
+		{Provider: auth.ProviderLocal, Role: auth.RoleAdmin},
+		{Provider: auth.ProviderLocal, Role: auth.RoleOperator},
+		{Provider: auth.ProviderLocal, Role: auth.RoleAuditor},
+	} {
+		// Even a stale pool assignment without the admin flag cannot enable self-service.
+		actor.Pool = cluster.FakePoolAlice
+
+		_, err := vm.Create(t.Context(), actor, testClusterName, detailedRequest(), deps)
+		if !errors.Is(err, vm.ErrAdminCannotCreate) {
+			t.Fatalf("create for %s/%s: %v", actor.Provider, actor.Role, err)
+		}
+
+		_, err = vm.CloneOwn(t.Context(), actor, f.index, testClusterName, source.VMID, "copy", deps)
+		if !errors.Is(err, vm.ErrAdminCannotCreate) {
+			t.Fatalf("clone for %s/%s: %v", actor.Provider, actor.Role, err)
+		}
+	}
+}

@@ -1,7 +1,7 @@
 <script lang="ts">
 	import { getSessionContext } from '#lib/features/auth/session.svelte.js';
 	import { untrack } from 'svelte';
-	import type { AdminPool, CreatedPoolCredentials } from './pools.svelte';
+	import type { AdminPool, CreatedPoolCredentials, PoolLink } from './pools.svelte';
 	import { resolve } from '$app/paths';
 	import type { ClusterOption } from '#lib/shared/clusters.js';
 	import CreatePoolDialog from './CreatePoolDialog.svelte';
@@ -45,7 +45,7 @@
 		cluster: string;
 		onClusterChange: (value: string) => void;
 		onSearch: (value: string) => void;
-		onCreate: (name: string, comment: string) => Promise<void>;
+		onCreate: (name: string, comment: string, link?: PoolLink) => Promise<void>;
 		onDelete: (name: string) => Promise<void>;
 		onDismissCredentials: () => void;
 		/** Open the create dialog on arrival (dashboard quick action). */
@@ -254,7 +254,7 @@
 								<a
 									href="{resolve('/admin/pools/[name]', { name: pool.name })}?cluster={encodeURIComponent(cluster)}"
 									class="block break-words font-mono font-medium text-primary hover:underline"
-								>{pool.name}@pve</a>
+								>{pool.linkedUser || `${pool.name}@pve`}</a>
 								<span class="mt-1 block text-xs text-muted-foreground">
 									{m['admin.pools.vmPoolName']({ name: pool.name })}
 								</span>
@@ -309,24 +309,28 @@
 	</TableCard>
 {/if}
 
+{#key cluster}
 <CreatePoolDialog
+	{cluster}
 	bind:open={showCreate}
 	saving={saving}
 	error={saveError}
 	onClose={closeCreate}
-	onCreate={async (name, comment) => {
+	onCreate={async (name, comment, link) => {
 		try {
-			await onCreate(name, comment);
+			await onCreate(name, comment, link);
 			closeCreate();
 		} catch {
 			/* error shown via saveError */
 		}
 	}}
 />
+{/key}
 {#if deleteName}
 	<DeletePoolConfirm
 		open={true}
 		poolName={deleteName}
+		linked={!!pools.find((pool) => pool.name === deleteName)?.linkedUser}
 		deleting={deleting === deleteName}
 		error={deleteError}
 		onClose={closeDelete}

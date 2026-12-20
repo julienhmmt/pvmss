@@ -218,6 +218,7 @@ export type OSType = (typeof OS_TYPES)[number];
 
 /** Server error codes with fixed, non-parameterized text (server/internal/httpapi/vm_create.go). */
 const FIXED_SUBMIT_ERRORS: Partial<Record<string, () => string>> = {
+	privileges_unavailable: m['vms.create.unavailable'],
 	admin_cannot_create: m['vms.create.adminBlocked'],
 	no_pool: m['vms.create.errorNoPool'],
 	invalid_name: m['vms.create.errorInvalidName'],

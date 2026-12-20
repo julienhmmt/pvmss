@@ -3,12 +3,18 @@
 Seuls les administrateurs voient cette page. La procédure complète est dans le
 [Guide administrateur](/docs/admin-guide).
 
+Les administrateurs locaux et les utilisateurs disposant du rôle Administrator ou PVEAdmin ou du droit Permissions.Modify à la racine du cluster ne peuvent ni créer ni cloner de VM. Les droits de groupe comptent aussi. En cas d’échec de la vérification, contrôlez le droit Sys.Audit du jeton de service sur /access et ses descendants.
+
 ## Infrastructure
 
 **Clusters** connecte un ou plusieurs environnements Proxmox (URL, token
 d'API, test de connexion). Chaque cluster a un identifiant (choisi à la création ; `default` pour le premier) et un libellé modifiable ; le formulaire d'édition permet aussi de renommer l'identifiant, qui est réécrit partout où PVMSS le stocke - les anciens liens cessent de fonctionner. **Nœuds** approuve les hôtes sur lesquels les utilisateurs peuvent
 créer des VM. **Utilisateurs PVMSS** crée les utilisateurs self-service
 (utilisateur Proxmox + pool + ACL en une étape).
+**Accorder l’accès** donne à un compte Proxmox existant (`pve`, `pam`, LDAP, AD
+ou OpenID) son propre pool : choisissez le domaine puis le compte, ou
+enregistrez un nom externe. Le mot de passe reste inchangé, supprimer le pool
+conserve le compte, et l'utilisateur se connecte avec `nom@domaine`.
 
 Avant d’activer **Exiger TOTP** sur un cluster, vérifiez l’accès local via [/admin/login](/admin/login). Les utilisateurs sans TOTP le configurent dans PVMSS à leur connexion suivante, y compris les administrateurs Proxmox. L’option exige la vérification du certificat Proxmox. Détails et téléphone perdu : [Guide de l'administrateur](/docs/admin-guide).
 

@@ -61,7 +61,7 @@
 		machines: () => m['palette.groupMachines']()
 	};
 
-	const pages = $derived(filterItems(navigationItems(session.isAdmin, session.role), query));
+	const pages = $derived(filterItems(navigationItems(session.isAdmin, session.role, session.creationBlocked), query));
 	// Articles only match a typed query: the empty palette stays recent + pages.
 	const docs = $derived(query.trim() === '' ? [] : filterItems(docItems(docPages, session.isAdmin, docLocale(locale.current)), query).slice(0, DOC_LIMIT));
 	const matches = $derived([...(query.trim() === '' ? recent : []), ...pages, ...docs, ...machines]);

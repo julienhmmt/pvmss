@@ -5,13 +5,14 @@
 	interface Props {
 		open?: boolean;
 		poolName: string;
+		linked?: boolean;
 		deleting: boolean;
 		error: string | null;
 		onClose: () => void;
 		onConfirm: () => void;
 	}
 
-	let { open = $bindable(false), poolName, deleting, error, onClose, onConfirm }: Props = $props();
+	let { linked = false, open = $bindable(false), poolName, deleting, error, onClose, onConfirm }: Props = $props();
 
 	// Pools are always created as "pvmss-<name>" (server PoolPrefix); show the name the admin typed.
 	const name = $derived(poolName.replace(/^pvmss-/, ''));
@@ -21,7 +22,7 @@
 <ConfirmDialog
 	bind:open
 	title={m['admin.pools.deleteTitle']({ name })}
-	message={m['admin.pools.deleteConfirm']({ poolName })}
+	message={linked ? m['admin.pools.deleteLinked']({ poolName }) : m['admin.pools.deleteConfirm']({ poolName })}
 	confirmLabel={deleting ? m['common.deleting']() : m['admin.pools.deletePoolLabel']({ name })}
 	cancelLabel={m['common.cancel']()}
 	confirming={deleting}

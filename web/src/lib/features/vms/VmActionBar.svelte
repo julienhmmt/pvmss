@@ -1,4 +1,5 @@
 <script lang="ts">
+	import { getSessionContext } from '#lib/features/auth/session.svelte.js';
 	import { getVmDetailContext, type VmAction } from './detail.svelte';
 	import Alert from '#lib/shared/ui/Alert.svelte';
 	import ConfirmDialog from '#lib/shared/ui/ConfirmDialog.svelte';
@@ -91,6 +92,7 @@
 	/** The forceful action awaiting confirmation, if any. */
 	let pending = $state<VmAction | null>(null);
 	/** Clone dialog visibility (Duplicate menu item). */
+	const session = getSessionContext();
 	let cloneOpen = $state(false);
 	const confirmation = $derived(pending === null ? null : (CONFIRMATIONS[pending] ?? null));
 	const vmName = $derived(store.entity?.name ?? '');
@@ -204,7 +206,7 @@
 				onclick: () => requestAction(action.kind),
 				testId: `vm-menu-${action.kind}`
 			})),
-			...(!hideDelete && store.entity !== null ? [{
+			...(!session?.creationBlocked && !hideDelete && store.entity !== null ? [{
 				label: m['vms.clone.button'](),
 				icon: CloneIcon,
 				disabled: store.actionInFlight,

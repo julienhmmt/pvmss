@@ -27,6 +27,17 @@ describe('PoolsStore', () => {
 		vi.unstubAllGlobals();
 	});
 
+	it('links the exact account without displaying credentials', async () => {
+		const fetchMock = stubFetch(jsonResponse(201, { name: 'pvmss-sam-corp', username: 'sam@corp', managed: true }));
+		const store = new PoolsStore();
+		store.cluster = 'musclegrid';
+		await store.create('', '', { username: 'sam@corp', register: true });
+		const [, init] = fetchMock.mock.calls[0] as [string, RequestInit];
+		expect(JSON.parse(init.body as string)).toEqual({ username: 'sam@corp', register: true });
+		expect(store.createdCredentials).toBeNull();
+		expect(store.pools[0]?.name).toBe('pvmss-sam-corp');
+	});
+
 	it('loads pools and applies case-insensitive server search', async () => {
 		const pools = [
 			{ name: 'alice', comment: '', total: 7, running: 3, stopped: 4, managed: false },

@@ -175,51 +175,55 @@ func proxmoxHasPermission(ctx context.Context, rest proxmoxRESTClient, path, pri
 	return perms[path][privilege] == 1, nil
 }
 
-// proxmoxOwnedPool derives the caller's personal pool from PVMSS's own
-// provisioning convention (pools/provision.go: EnsurePoolUser creates
-// "<pool>@pve"), verified against the live pool list with the service
-// account's Pool.Audit privilege - an end user's own PVMSSUser role does not
-// carry that privilege (fake.go's rolePrivileges), so this always uses rest,
-// not the user's ticket.
+// proxmoxOwnedPool derives the caller's personal pool from their direct ACL,
+// read with the service account: a PVMSS pool name alone proves no ownership. A
+// generated "<pool>@pve" user prefers its namesake among its grants.
 func proxmoxOwnedPool(ctx context.Context, rest proxmoxRESTClient, username string) (string, error) {
-	candidate, ok := strings.CutSuffix(username, "@pve")
-	if !ok {
-		// Password sign-in keeps working without a pool when the lookup fails.
-		pool, err := proxmoxACLPool(ctx, rest, username)
-		if err != nil {
-			logctx.From(ctx).WarnContext(ctx, "pool acl lookup failed", "error", err)
-		}
+	candidate, isPVE := strings.CutSuffix(username, "@pve")
 
-		return pool, nil
-	}
-
-	pools, err := proxmoxListPools(ctx, rest)
+	matches, err := proxmoxACLPools(ctx, rest, username)
 	if err != nil {
-		return "", err
-	}
-
-	for _, pool := range pools {
-		if pool.Name == candidate {
-			return candidate, nil
+		if isPVE {
+			return "", err
 		}
+
+		// Realm sign-in keeps working without a pool when the lookup fails.
+		logctx.From(ctx).WarnContext(ctx, "pool acl lookup failed", "error", err)
+
+		return "", nil
 	}
 
-	return "", nil
+	if slices.Contains(matches, candidate) {
+		return candidate, nil
+	}
+
+	if len(matches) == 0 {
+		// A hand-made "<pool>@pve" pair keeps its name match; PVMSS pools need the grant.
+		if !isPVE || strings.HasPrefix(candidate, managedPoolPrefix) {
+			return "", nil
+		}
+
+		return proxmoxNamedPool(ctx, rest, candidate)
+	}
+
+	if len(matches) > 1 {
+		logctx.From(ctx).WarnContext(ctx, "pool multiple matches", "pools", matches)
+	}
+
+	return matches[0], nil
 }
 
 // managedPoolPrefix mirrors pools.PoolPrefix (importing pools here would cycle).
 const managedPoolPrefix = "pvmss-"
 
-// proxmoxACLPool binds a non-@pve identity (an OIDC or LDAP realm user) to the
-// PVMSS pool its own user ACL grants, the exact shape SetPoolACL writes:
-// type user, poolRoleName, path /pool/pvmss-*. Inherited and group grants are
-// ignored on purpose, so a broad role never anchors a user to someone else's
-// pool. Several matches keep the first by name. No match is "", nil; a failed
-// lookup is an error so a caller never mistakes it for "has no pool".
-func proxmoxACLPool(ctx context.Context, rest proxmoxRESTClient, username string) (string, error) {
+// proxmoxACLPools lists, sorted, the PVMSS pools the user's own ACL grants, in
+// the exact shape SetPoolACL writes: type user, poolRoleName, path
+// /pool/pvmss-*. Inherited and group grants are ignored on purpose, so a broad
+// role never anchors a user to someone else's pool.
+func proxmoxACLPools(ctx context.Context, rest proxmoxRESTClient, username string) ([]string, error) {
 	raw, err := rest.do(ctx, http.MethodGet, "/access/acl", nil)
 	if err != nil {
-		return "", fmt.Errorf("pool acl lookup: %w", err)
+		return nil, fmt.Errorf("pool acl lookup: %w", err)
 	}
 
 	var rows []struct {
@@ -229,7 +233,7 @@ func proxmoxACLPool(ctx context.Context, rest proxmoxRESTClient, username string
 		RoleID string `json:"roleid"`
 	}
 	if err := decodeData(raw, &rows); err != nil {
-		return "", fmt.Errorf("pool acl decode: %w", err)
+		return nil, fmt.Errorf("pool acl decode: %w", err)
 	}
 
 	var matches []string
@@ -241,11 +245,33 @@ func proxmoxACLPool(ctx context.Context, rest proxmoxRESTClient, username string
 		}
 	}
 
-	if len(matches) == 0 {
-		return "", nil
+	slices.Sort(matches)
+
+	return matches, nil
+}
+
+// proxmoxNamedPool returns name when a pool of that name exists, else "".
+func proxmoxNamedPool(ctx context.Context, rest proxmoxRESTClient, name string) (string, error) {
+	pools, err := proxmoxListPools(ctx, rest)
+	if err != nil {
+		return "", err
 	}
 
-	slices.Sort(matches)
+	for _, pool := range pools {
+		if pool.Name == name {
+			return name, nil
+		}
+	}
+
+	return "", nil
+}
+
+// proxmoxACLPool is the first pool of proxmoxACLPools, "" when there is none.
+func proxmoxACLPool(ctx context.Context, rest proxmoxRESTClient, username string) (string, error) {
+	matches, err := proxmoxACLPools(ctx, rest, username)
+	if err != nil || len(matches) == 0 {
+		return "", err
+	}
 
 	if len(matches) > 1 {
 		logctx.From(ctx).WarnContext(ctx, "pool multiple matches", "pools", matches)

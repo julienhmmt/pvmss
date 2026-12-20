@@ -34,7 +34,12 @@ IdP -> /api/v1/auth/oidc/callback   -> Proxmox /access/openid/login   -> PVMSS s
   path. Group and inherited grants are ignored on purpose. Several matches
   keep the first by name (logged at `warn`). The service token reads `GET /access/acl`, which needs
   `Permissions.Modify` on those pool paths (it already writes them).
-- **First login**: a non-admin with no pool gets one at once, no admin step:
+- **Self-service exclusion**: Root Administrator, PVEAdmin and effective
+  Permissions.Modify holders never receive a new pool through SSO. A failed
+  privilege check stops automatic provisioning. PVEAdmin alone grants no
+  portal administrator rights.
+
+- **First login**: an eligible non-admin with no pool gets one at once, no admin step:
   PVMSS creates the managed pool `pvmss-<username slug>` and grants the user
   `PVMSSUser` on it. A taken name gets a hash suffix instead; PVMSS only
   grants on a pool that very login created, never on an existing one. So every account the IdP lets into this client can

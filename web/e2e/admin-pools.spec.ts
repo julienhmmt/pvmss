@@ -35,3 +35,21 @@ test.describe('PVMSS user administration', () => {
 		await expect(page.getByRole('row', { name: /pvmss-e2eteam@pve/ })).toHaveCount(0);
 	});
 });
+
+test('grants a realm user access without issuing credentials', async ({ page }) => {
+	const login = await page.request.post('/api/v1/auth/admin-login', { data: { password: 'pvmss-e2e-admin' } });
+	expect(login.status()).toBe(200);
+	await page.goto('/admin/pools');
+	await page.getByRole('button', { name: 'Create PVMSS user' }).first().click();
+	await page.getByLabel('Account source').selectOption('link');
+	await page.getByLabel('Proxmox realm').selectOption('corp');
+	await page.getByLabel('Register an external identity in Proxmox').check();
+	await page.getByLabel('External user name').fill('sam');
+	await page.getByRole('button', { name: 'Grant access' }).click();
+	await expect(page.getByRole('link', { name: 'sam@corp' })).toBeVisible();
+	await expect(page.getByText('Initial password')).toHaveCount(0);
+	await page.reload();
+	await page.getByRole('link', { name: 'sam@corp' }).click();
+	await expect(page.getByText('sam@corp', { exact: true }).first()).toBeVisible();
+	await expect(page.getByRole('button', { name: /reset password/i })).toHaveCount(0);
+});

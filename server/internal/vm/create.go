@@ -233,12 +233,8 @@ func Create(ctx context.Context, actor auth.Identity, clusterName string, req Cr
 
 	deps.VMIDMin, deps.VMIDMax = gabarit.VMIDMin, gabarit.VMIDMax
 
-	if actor.IsAdmin {
-		return CreateResult{}, ErrAdminCannotCreate
-	}
-
-	if actor.Pool == "" {
-		return CreateResult{}, ErrNoPool
+	if err := checkCreationAccess(ctx, actor, deps.Creator); err != nil {
+		return CreateResult{}, err
 	}
 
 	sources := 0
@@ -296,4 +292,28 @@ func createFromSource(ctx context.Context, policyService *policy.Policy, deps Cr
 	}
 
 	return createFromISO(ctx, policyService, deps, clusterName, actor, req)
+}
+
+// ErrPrivilegeLookup prevents dispatch when current privileges cannot be verified.
+var ErrPrivilegeLookup = errors.New("cannot verify VM creation privileges")
+
+func checkCreationAccess(ctx context.Context, actor auth.Identity, creator cluster.Creator) error {
+	if actor.IsAdmin || actor.Provider == auth.ProviderLocal || actor.Provider == auth.ProviderBootstrap {
+		return ErrAdminCannotCreate
+	}
+
+	if actor.Pool == "" {
+		return ErrNoPool
+	}
+
+	blocked, err := creator.SelfServiceBlocked(ctx, actor.Username)
+	if err != nil {
+		return fmt.Errorf("%w: %w", ErrPrivilegeLookup, err)
+	}
+
+	if blocked {
+		return ErrAdminCannotCreate
+	}
+
+	return nil
 }

@@ -47,7 +47,13 @@
 			toast.info(m['vms.clone.queued']());
 			open = false;
 		} catch (caught: unknown) {
-			error = caught instanceof ApiRequestError ? caught.message : m['vms.clone.errorOperation']();
+			if (caught instanceof ApiRequestError && caught.code === 'privileges_unavailable') {
+				error = m['vms.create.unavailable']();
+			} else if (caught instanceof ApiRequestError && caught.code === 'admin_cannot_create') {
+				error = m['vms.create.adminBlocked']();
+			} else {
+				error = caught instanceof ApiRequestError ? caught.message : m['vms.clone.errorOperation']();
+			}
 		} finally {
 			inFlight = false;
 		}

@@ -80,7 +80,9 @@ fait pas d'un compte un administrateur PVMSS. Conservez `-propagate 1` pour que
 l'autorisation couvre toute l'arborescence. La vérification a lieu une fois par
 session : une ACL ajoutée après la connexion exige une nouvelle connexion.
 
-La connexion par mot de passe accepte les realms `pve` et `pam`. Un compte d'un
+Le sélecteur de connexion propose les realms `pve` et `pam` ; pour les autres
+realms à mot de passe, saisissez `user@realm`, une fois l'accès accordé par un
+administrateur depuis `/admin/pools`. Un compte d'un
 realm OpenID Connect Proxmox se connecte avec **Continuer avec SSO** une fois
 le realm SSO du cluster renseigné par un administrateur ; à la première
 connexion SSO, PVMSS crée le pool de l'utilisateur et lui accorde `PVMSSUser`.

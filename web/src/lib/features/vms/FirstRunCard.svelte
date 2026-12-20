@@ -36,7 +36,7 @@
 	const cluster = $derived(session.principal?.clusterDisplayName || session.principal?.cluster || '');
 
 	onMount(() => {
-		if (session.isAdmin) return;
+		if (session.creationBlocked) return;
 		// Best-effort: on failure the card keeps the create button and the
 		// wizard explains a missing catalog itself.
 		get<VmCreateCatalog>('/api/v1/vm-create/catalog')
@@ -67,7 +67,9 @@
 		<span class="absolute -right-2 -top-2 flex h-6 w-6 items-center justify-center rounded-full bg-primary-solid text-sm font-semibold text-primary-foreground">+</span>
 	</div>
 
-	{#if session.isAdmin}
+	{#if session.creationBlocked && !session.isAdmin}
+		<p>{m['vms.create.unavailable']()}</p>
+	{:else if session.isAdmin}
 		<div class="max-w-md">
 			<p class="text-lg font-semibold text-foreground">{m['vms.list.emptyFirstAdminTitle']()}</p>
 			<p class="mt-1.5 text-sm text-muted-foreground">{m['vms.list.emptyFirstAdminBody']()}</p>

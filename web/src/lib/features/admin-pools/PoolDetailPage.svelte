@@ -483,6 +483,7 @@
 	<DeletePoolConfirm
 		open={true}
 		poolName={detail.name}
+		linked={!!detail.sso}
 		{deleting}
 		error={deleteError}
 		onClose={() => (showDelete = false)}

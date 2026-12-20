@@ -32,7 +32,7 @@ Sign out from the account menu (`POST /api/v1/auth/logout`).
 - **API** `GET /api/v1/auth/clusters` → `POST /api/v1/auth/login` → `GET /api/v1/auth/me`
 - **Steps** 1. When several clusters exist, pick one from the compact context row. 2. Type a Proxmox username. The realm defaults to `pve`; open **Advanced sign-in options** to choose `pam`, or type `user@realm`, which wins over the picker. 3. Submit Proxmox credentials. If prompted, enter your authenticator code. 4. Session cookie is set; redirect to the requested page (`/login?next=`, set by `AuthRequired` and the admin guard; only an in-app path is honoured, otherwise the role home). A signed-in user opening `/login` is sent on the same way. A session that expires mid-use (any API 401 while signed in) shows one toast and sends the user to `/login?next=<current page>`.
 - **States** Empty cluster list when no cluster is configured; inline credential error (focus moves to the first empty field, or to the error, which the fields reference with `aria-describedby`); a rejected realm answers `realm_unsupported`; Proxmox sign-in is disabled when every configured cluster is unreachable, while local admin sign-in remains available at `/admin/login`
-- **Safety nets** Requires `Content-Type: application/json` (415 otherwise), so cross-site form posts are refused without a preflight. Per-IP rate limits: 10 requests / minute shared by login, admin-login and first-run setup (`authRateLimitMaxRequests`, `router.go:20`); the cluster list has its own bucket of 120 requests / minute (`clusterListRateLimitMaxRequests`, `router.go:24`), so page loads cannot lock sign-in out, yet it is bounded because it is unauthenticated and discloses cluster names; the backend rejects `POST /api/v1/auth/login` with `cluster_unavailable` when the selected cluster is down, so the restriction cannot be bypassed by calling the API directly; only `pve` and `pam` are accepted as password realms (OIDC goes through "Sign in with SSO")
+- **Safety nets** Requires `Content-Type: application/json` (415 otherwise), so cross-site form posts are refused without a preflight. Per-IP rate limits: 10 requests / minute shared by login, admin-login and first-run setup (`authRateLimitMaxRequests`, `router.go:20`); the cluster list has its own bucket of 120 requests / minute (`clusterListRateLimitMaxRequests`, `router.go:24`), so page loads cannot lock sign-in out, yet it is bounded because it is unauthenticated and discloses cluster names; the backend rejects `POST /api/v1/auth/login` with `cluster_unavailable` when the selected cluster is down, so the restriction cannot be bypassed by calling the API directly; the picker offers `pve` and `pam`, other password realms are typed as `user@realm`, and OIDC goes through "Sign in with SSO"
 
 ### Require TOTP for password sign-in
 
@@ -132,6 +132,13 @@ stay hidden while inventory catches up.
 - **Safety nets** Only the valid power actions are accepted (`validActions`, `server/internal/vm/actions.go`): `start`, `stop`, `shutdown`, `reboot`, `reset`, `pause`, `resume`. A partial failure never rolls back the successes - it reports them.
 
 ### Create a VM
+
+PVMSS checks current permissions before creating or cloning a VM, including
+template creation. Local administrative accounts and users with root
+`Administrator`, `PVEAdmin` or `Permissions.Modify` cannot perform these actions
+(403). Group assignments count. Promotion leaves existing VMs and pools intact.
+If privileges cannot be verified, retry after service recovery (503).
+See [service token permissions](configuration.md).
 
 - **Audience** Pool users
 - **Entry** Dashboard, machine list or a failed machine's review action
@@ -358,6 +365,7 @@ profiles. Descriptions support up to 500 characters of sanitized Markdown.
 - **Route** `/admin/pools`
 - **API** `GET /api/v1/auth/clusters` → `GET /api/v1/admin/pools?cluster=` → `POST /api/v1/admin/pools?cluster=` → `DELETE /api/v1/admin/pools/{name}?cluster=`
 - **Steps** 1. Choose a cluster. 2. Create a user with a short name and optional VM-pool comment. PVMSS provisions a Proxmox account (`pvmss-{name}@pve`) and matching VM pool (`pvmss-{name}`). 3. Copy and securely share the generated sign-in credentials with the user. 4. Search existing users and review each account's VM count, or click an account to inspect it. 5. Delete a user only after reviewing the confirmation that its VM pool and VMs are permanently removed.
+- **Grant access** Instead of creating a user, pick a `pve`, `pam`, LDAP, AD or OpenID realm and an existing account. PVMSS creates a pool named after the full identity (`alice@corp` -> `pvmss-alice-corp`) and grants it. An external identity unknown to Proxmox can be registered by name; PVMSS creates no directory account and handles no password. Administrators and already assigned accounts are excluded. They sign in as `alice@corp`.
 - **States** `TableSkeleton` while loading; `EmptyState` before the first account; inline validation and API errors in the create dialog; a credentials banner after creation; an error if a cluster cannot be reached; a deletion warning if PVMSS cannot remove the Proxmox account.
 - **Safety nets** Admin-only API authorization; names are validated and duplicate pools rejected server-side; passwords are randomly generated, shown only once, and never stored; deletion confirms the destructive VM cascade and reports if account cleanup fails.
 
@@ -365,7 +373,7 @@ Disabling access (`PUT /api/v1/admin/pools/{name}/disabled`) revokes sessions
 and sends password and SSO users to `/account-disabled`. The Proxmox account
 is unchanged. Admins cannot disable themselves. Export includes these blocks.
 Deleting a managed pool ends sessions and removes member VMs but retains
-external SSO identities.
+linked and SSO accounts.
 
 ### Inspect a PVMSS user
 

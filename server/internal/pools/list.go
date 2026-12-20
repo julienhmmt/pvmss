@@ -17,12 +17,13 @@ var ErrProjectionNotReady = errors.New("inventory projection not ready")
 
 // PoolSummary is the API-independent pool list row.
 type PoolSummary struct {
-	Name    string
-	Comment string
-	Total   int
-	Running int
-	Stopped int
-	Managed bool
+	LinkedUser string
+	Name       string
+	Comment    string
+	Total      int
+	Running    int
+	Stopped    int
+	Managed    bool
 }
 
 // ListWithManaged returns discovered pools joined with the current inventory
@@ -38,21 +39,26 @@ func ListWithManaged(ctx context.Context, client cluster.Client, projection *inv
 	if index == nil {
 		return nil, ErrProjectionNotReady
 	}
-	managed := map[string]struct{}{}
+	managed := map[string]string{}
 	if checker != nil && clusterName != "" {
-		managed, err = checker.ManagedPoolNames(ctx, clusterName)
+		records, err := checker.ManagedPools(ctx, clusterName)
 		if err != nil {
 			return nil, err
+		}
+		for _, record := range records {
+			managed[record.Name] = record.SSOUser
 		}
 	}
 	needle := strings.ToLower(strings.TrimSpace(search))
 	rows := make([]PoolSummary, 0, len(pools))
 	for _, pool := range pools {
-		if needle != "" && !strings.Contains(strings.ToLower(pool.Name), needle) {
+		owner, isManaged := managed[pool.Name]
+		if needle != "" && !strings.Contains(strings.ToLower(owner), needle) && !strings.Contains(strings.ToLower(pool.Name), needle) {
 			continue
 		}
-		_, isManaged := managed[pool.Name]
-		rows = append(rows, summarize(pool, index.ByPool[pool.Name], isManaged))
+		row := summarize(pool, index.ByPool[pool.Name], isManaged)
+		row.LinkedUser = owner
+		rows = append(rows, row)
 	}
 	return rows, nil
 }

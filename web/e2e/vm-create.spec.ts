@@ -319,3 +319,18 @@ test.describe('T06 VM creation', () => {
 		expect(((await response.json()) as { code: string }).code).toBe('admin_cannot_create');
 	});
 });
+
+test('a blocked pool user keeps VM access without create or clone controls', async ({ page }) => {
+	await signInAlice(page.request);
+	await page.route('**/api/v1/auth/me', async (route) => {
+		const response = await route.fetch();
+		await route.fulfill({ response, json: { ...((await response.json()) as Record<string, unknown>), creationBlocked: true } });
+	});
+	await page.goto('/vms/create');
+	await expect(page).toHaveURL(/\/dashboard$/);
+	await expect(page.getByTestId('dashboard-create-machine')).toHaveCount(0);
+	await page.goto('/vms/default/100');
+	await page.getByTestId('vm-action-menu').click();
+	await expect(page.getByRole('menu')).toBeVisible();
+	await expect(page.getByTestId('vm-menu-clone')).toHaveCount(0);
+});

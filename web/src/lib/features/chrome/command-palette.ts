@@ -19,14 +19,14 @@ const recentKey = (user: string): string => `pvmss-palette-recent-v1:${user}`;
 const RECENT_LIMIT = 5;
 
 /** Pages the principal may open: the sidebar's destinations, nothing more. */
-export function navigationItems(isAdmin: boolean, role?: AdminRole): PaletteItem[] {
+export function navigationItems(isAdmin: boolean, role?: AdminRole, creationBlocked = false): PaletteItem[] {
 	const page = (href: string, label: string): PaletteItem => ({ id: href, group: 'goto', label, href });
 	const account = page(resolve('/profile'), m['account.heading']());
 	if (!isAdmin) {
 		return [
 			page(resolve('/dashboard'), m['dashboard.title']()),
 			page(resolve('/vms'), m['chrome.sidebar.navMyMachines']()),
-			page(resolve('/vms/create'), m['vms.create.heading']()),
+			...(creationBlocked ? [] : [page(resolve('/vms/create'), m['vms.create.heading']())]),
 			page(resolve('/activity'), m['chrome.sidebar.navActivity']()),
 			page(resolve('/docs'), m['chrome.sidebar.navHelp']()),
 			account

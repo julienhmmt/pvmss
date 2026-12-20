@@ -2,6 +2,7 @@ package httpapi_test
 
 import (
 	"context"
+	"log/slog"
 	"net/http"
 	"net/http/httptest"
 	"net/url"
@@ -295,5 +296,51 @@ func TestOIDC_StartBehindTrustedProxy(t *testing.T) {
 
 	if loc := response.Header().Get("Location"); !strings.Contains(loc, "portal.example.com") {
 		t.Fatalf("redirect = %q, want the forwarded host in the callback URL", loc)
+	}
+}
+
+type excludedSSO struct{ cluster.Fake }
+
+func (excludedSSO) OpenIDLogin(context.Context, string, string, string) (cluster.Identity, error) {
+	return cluster.Identity{Username: "promoted@corp"}, nil
+}
+func (excludedSSO) SelfServiceBlocked(context.Context, string) (bool, error) { return true, nil }
+
+//nolint:paralleltest // shared fake cluster
+func TestOIDCExcludedUserGetsNoPool(t *testing.T) {
+	t.Cleanup(cluster.ResetFake)
+
+	_, st := newAuthHandlerWithStore(t)
+	if err := st.SetClusterOIDCRealm(t.Context(), auditTestCluster, "corp"); err != nil {
+		t.Fatal(err)
+	}
+
+	sessions, err := auth.NewSessionManager(st, "a-session-secret-with-at-least-thirty-two-bytes", false)
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	h := httpapi.NewAuthWithRegistry(singleClientProvider(excludedSSO{}), st, sessions, "", slog.Default())
+	start := oidcStart(h, "cluster="+auditTestCluster)
+	cb := oidcCallback(h, start.Header().Get("Location"), start.Result().Cookies())
+	req := httptest.NewRequestWithContext(t.Context(), http.MethodGet, "/api/v1/auth/me", nil)
+
+	cookie := findCookie(cb, auth.SessionCookieName)
+	if cookie == nil {
+		t.Fatal("missing session")
+	}
+
+	req.AddCookie(cookie)
+
+	id, err := h.Principal(req)
+	if err != nil || id.IsAdmin || id.Pool != "" {
+		t.Fatalf("unexpected identity %+v %v", id, err)
+	}
+
+	rec := httptest.NewRecorder()
+	h.Me(rec, req)
+
+	if !strings.Contains(rec.Body.String(), `"creationBlocked":true`) {
+		t.Fatal("creation controls still available")
 	}
 }

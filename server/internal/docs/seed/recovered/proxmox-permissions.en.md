@@ -74,7 +74,9 @@ a PVMSS administrator. Keep `-propagate 1` so the grant covers the
 whole tree. The check runs once per session, so an ACL added after a user
 signed in requires a new sign-in.
 
-Password sign-in takes the `pve` and `pam` realms. Accounts from a Proxmox
+The sign-in picker offers the `pve` and `pam` realms; other password realms are
+typed as `user@realm` once an administrator has granted the account access from
+`/admin/pools`. Accounts from a Proxmox
 OpenID Connect realm sign in with **Continue with SSO** once an administrator
 has set the cluster's SSO realm; on a first SSO sign-in PVMSS creates the
 user's pool and grants `PVMSSUser` on it. PVMSS local
