@@ -130,12 +130,17 @@ func (p Proxmox) CreatePool(ctx context.Context, poolID, comment string) error {
 		}
 	}
 
+	return p.CreateNewPool(ctx, poolID, comment)
+}
+
+// CreateNewPool requires Proxmox to reject a concurrently created pool.
+func (p Proxmox) CreateNewPool(ctx context.Context, poolID, comment string) error {
 	form := url.Values{"poolid": {poolID}}
 	if comment != "" {
 		form.Set("comment", comment)
 	}
 
-	_, err = rest.do(ctx, http.MethodPost, proxmoxPoolsPath, form)
+	_, err := p.rest().do(ctx, http.MethodPost, proxmoxPoolsPath, form)
 
 	return err
 }

@@ -4,7 +4,10 @@ import { getContext, setContext } from 'svelte';
 import { STALE_REFRESH_MS } from '#lib/shared/visibility-refresh.js';
 import { m } from '#lib/paraglide/messages.js';
 
+export interface PoolLink { username: string; register: boolean }
+
 export interface AdminPool {
+	linkedUser?: string;
 	name: string;
 	comment: string;
 	total: number;
@@ -79,13 +82,13 @@ export class PoolsStore extends AdminClusterStore {
 		}, SEARCH_DEBOUNCE_MS);
 	}
 
-	async create(name: string, comment: string = ''): Promise<void> {
+	async create(name: string, comment: string = '', link?: PoolLink): Promise<void> {
 		this.saving = true;
 		this.saveError = null;
 		this.announce = null;
 		this.createdCredentials = null;
 		try {
-			const created = await post<CreatedPoolCredentials>(`/api/v1/admin/pools?cluster=${encodeURIComponent(this.cluster)}`, {
+			const created = await post<CreatedPoolCredentials>(`/api/v1/admin/pools?cluster=${encodeURIComponent(this.cluster)}`, link ?? {
 				name,
 				comment
 			});
@@ -93,6 +96,7 @@ export class PoolsStore extends AdminClusterStore {
 			if (needle === '' || created.name.toLowerCase().includes(needle)) {
 				this.pools = [...this.pools, {
 					name: created.name,
+					...(link ? { linkedUser: created.username } : {}),
 					comment: created.comment,
 					total: 0,
 					running: 0,
@@ -100,7 +104,7 @@ export class PoolsStore extends AdminClusterStore {
 					managed: created.managed
 				}];
 			}
-			this.createdCredentials = created;
+			this.createdCredentials = link ? null : created;
 			this.announce = m['admin.pools.created']({ name: created.name });
 		} catch (error) {
 			this.saveError = error instanceof ApiRequestError ? error.message : m['admin.pools.createError']();

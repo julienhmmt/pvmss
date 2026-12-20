@@ -141,35 +141,34 @@ func proxmoxHasPermission(ctx context.Context, rest proxmoxRESTClient, path, pri
 // carry that privilege (fake.go's rolePrivileges), so this always uses rest,
 // not the user's ticket.
 func proxmoxOwnedPool(ctx context.Context, rest proxmoxRESTClient, username string) (string, error) {
-	candidate, ok := strings.CutSuffix(username, "@pve")
-	if !ok {
-		// Password sign-in keeps working without a pool when the lookup fails.
-		pool, err := proxmoxACLPool(ctx, rest, username)
+	candidate, isPVE := strings.CutSuffix(username, "@pve")
+	if isPVE {
+		pools, err := proxmoxListPools(ctx, rest)
 		if err != nil {
-			logctx.From(ctx).WarnContext(ctx, "pool acl lookup failed", "error", err)
+			return "", err
 		}
 
-		return pool, nil
+		for _, pool := range pools {
+			if pool.Name == candidate {
+				return candidate, nil
+			}
+		}
 	}
 
-	pools, err := proxmoxListPools(ctx, rest)
+	// Realm users and existing @pve accounts granted a pool are bound by their ACL.
+	// Password sign-in keeps working without a pool when the lookup fails.
+	pool, err := proxmoxACLPool(ctx, rest, username)
 	if err != nil {
-		return "", err
+		logctx.From(ctx).WarnContext(ctx, "pool acl lookup failed", "error", err)
 	}
 
-	for _, pool := range pools {
-		if pool.Name == candidate {
-			return candidate, nil
-		}
-	}
-
-	return "", nil
+	return pool, nil
 }
 
 // managedPoolPrefix mirrors pools.PoolPrefix (importing pools here would cycle).
 const managedPoolPrefix = "pvmss-"
 
-// proxmoxACLPool binds a non-@pve identity (an OIDC or LDAP realm user) to the
+// proxmoxACLPool binds an identity without a name-matched pool to the
 // PVMSS pool its own user ACL grants, the exact shape SetPoolACL writes:
 // type user, poolRoleName, path /pool/pvmss-*. Inherited and group grants are
 // ignored on purpose, so a broad role never anchors a user to someone else's

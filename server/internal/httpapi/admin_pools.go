@@ -286,7 +286,19 @@ func (h *AdminPools) ServeCreate(w http.ResponseWriter, r *http.Request) {
 		writeAdminError(w, http.StatusNotFound, "cluster_not_found", msgClusterNotFound)
 		return
 	}
-	creds, err := pools.CreateManaged(r.Context(), actor, client, h.store, clusterName, request.Name, request.Comment)
+	var creds pools.GeneratedCredentials
+	if request.Username != "" || request.Register {
+		if request.Name != "" || request.Comment != "" {
+			writeAdminError(w, http.StatusBadRequest, "invalid_request", msgInvalidRequestBody)
+			return
+		}
+		creds, err = pools.Link(r.Context(), client, h.store, clusterName, request.Username, request.Register)
+		if err != nil {
+			h.recordAdminAction(r, "admin.pools.link_failed", "pool", clusterName, "failed to grant pool access", []any{map[string]any{auditKeyCluster: clusterName, "username": request.Username}})
+		}
+	} else {
+		creds, err = pools.CreateManaged(r.Context(), actor, client, h.store, clusterName, request.Name, request.Comment)
+	}
 	if err != nil {
 		h.writeCreateError(w, err)
 		return
@@ -408,7 +420,7 @@ func (h *AdminPools) writeResetPasswordError(w http.ResponseWriter, name string,
 	case errors.Is(err, pools.ErrNotManaged):
 		writeAdminError(w, http.StatusConflict, "not_managed", fmt.Sprintf("pool %q is not managed by PVMSS", name))
 	case errors.Is(err, pools.ErrSSOPool):
-		writeAdminError(w, http.StatusConflict, "sso_pool", fmt.Sprintf("pool %q belongs to an SSO user; its password is managed by the identity provider", name))
+		writeAdminError(w, http.StatusConflict, "sso_pool", fmt.Sprintf("pool %q belongs to a linked user whose password is managed outside PVMSS", name))
 	default:
 		// Cluster-side failures arrive wrapped as ProvisionError and map to a
 		// bad gateway; anything else (store read, password generation) is a
@@ -503,8 +515,10 @@ type deletePoolResponse struct {
 }
 
 type createPoolRequest struct {
-	Name    string `json:"name"`
-	Comment string `json:"comment"`
+	Username string `json:"username"`
+	Register bool   `json:"register"`
+	Name     string `json:"name"`
+	Comment  string `json:"comment"`
 }
 
 // maxPoolCommentLength bounds the single-line pool comment sent to Proxmox.
@@ -530,7 +544,7 @@ type resetPoolPasswordResponse struct {
 type createPoolResponse struct {
 	Name     string `json:"name"`
 	Username string `json:"username"`
-	Password string `json:"password"`
+	Password string `json:"password,omitempty"`
 	Comment  string `json:"comment"`
 	Managed  bool   `json:"managed"`
 }
@@ -592,12 +606,13 @@ func poolMembers(members []cluster.VM) []poolMemberDTO {
 }
 
 type poolSummary struct {
-	Name    string `json:"name"`
-	Comment string `json:"comment"`
-	Total   int    `json:"total"`
-	Running int    `json:"running"`
-	Stopped int    `json:"stopped"`
-	Managed bool   `json:"managed"`
+	LinkedUser string `json:"linkedUser,omitempty"`
+	Name       string `json:"name"`
+	Comment    string `json:"comment"`
+	Total      int    `json:"total"`
+	Running    int    `json:"running"`
+	Stopped    int    `json:"stopped"`
+	Managed    bool   `json:"managed"`
 }
 
 type poolSummaryList []poolSummary
@@ -605,7 +620,7 @@ type poolSummaryList []poolSummary
 func poolSummaries(rows []pools.PoolSummary) poolSummaryList {
 	result := make(poolSummaryList, len(rows))
 	for index, row := range rows {
-		result[index] = poolSummary{Name: row.Name, Comment: row.Comment, Total: row.Total, Running: row.Running, Stopped: row.Stopped, Managed: row.Managed}
+		result[index] = poolSummary{LinkedUser: row.LinkedUser, Name: row.Name, Comment: row.Comment, Total: row.Total, Running: row.Running, Stopped: row.Stopped, Managed: row.Managed}
 	}
 	return result
 }
@@ -638,6 +653,8 @@ func (h *AdminPools) recordAdminAction(r *http.Request, action, targetType, targ
 
 func (h *AdminPools) writeCreateError(w http.ResponseWriter, err error) {
 	switch {
+	case errors.Is(err, pools.ErrAccount):
+		writeAdminError(w, http.StatusBadRequest, "invalid_account", "invalid or unavailable realm account")
 	case errors.Is(err, pools.ErrInvalidName):
 		writeAdminError(w, http.StatusBadRequest, "invalid_pool_name", msgInvalidPoolName)
 	case errors.Is(err, pools.ErrAlreadyExists):
@@ -652,4 +669,42 @@ func (h *AdminPools) writeCreateError(w http.ResponseWriter, err error) {
 		}
 		writeAdminError(w, http.StatusBadGateway, "provisioning_failed", "pool provisioning failed")
 	}
+}
+
+// ServeCandidates returns realm choices or eligible users for one cluster.
+func (h *AdminPools) ServeCandidates(w http.ResponseWriter, r *http.Request) {
+	if _, ok := h.adminActor(w, r); !ok {
+		return
+	}
+	key := queryCluster(r)
+	client, err := h.clientFor(key)
+	if err != nil || key == "" {
+		writeAdminError(w, http.StatusNotFound, "cluster_not_found", msgClusterNotFound)
+		return
+	}
+	d, ok := client.(cluster.Directory)
+	if !ok {
+		writeAdminError(w, http.StatusServiceUnavailable, "directory_unavailable", "account directory unavailable")
+		return
+	}
+	realms, err := d.Realms(r.Context())
+	if err != nil {
+		h.writeCreateError(w, err)
+		return
+	}
+	realm := r.URL.Query().Get("realm")
+	if realm == "" {
+		writeAdminJSON(w, http.StatusOK, realms)
+		return
+	}
+	if _, ok := realms[realm]; !ok {
+		h.writeCreateError(w, pools.ErrAccount)
+		return
+	}
+	ids, err := pools.Candidates(r.Context(), client, d, h.store, key, realm)
+	if err != nil {
+		h.writeCreateError(w, err)
+		return
+	}
+	writeAdminJSON(w, http.StatusOK, ids)
 }

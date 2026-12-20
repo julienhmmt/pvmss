@@ -11,6 +11,10 @@ Les administrateurs locaux et les utilisateurs disposant du rôle Administrator 
 d'API, test de connexion). Chaque cluster a un identifiant (choisi à la création ; `default` pour le premier) et un libellé modifiable ; le formulaire d'édition permet aussi de renommer l'identifiant, qui est réécrit partout où PVMSS le stocke - les anciens liens cessent de fonctionner. **Nœuds** approuve les hôtes sur lesquels les utilisateurs peuvent
 créer des VM. **Utilisateurs PVMSS** crée les utilisateurs self-service
 (utilisateur Proxmox + pool + ACL en une étape).
+**Accorder l’accès** donne à un compte Proxmox existant (`pve`, `pam`, LDAP, AD
+ou OpenID) son propre pool : choisissez le domaine puis le compte, ou
+enregistrez un nom externe. Le mot de passe reste inchangé, supprimer le pool
+conserve le compte, et l'utilisateur se connecte avec `nom@domaine`.
 
 ### Les modèles de VM portent les accès
 

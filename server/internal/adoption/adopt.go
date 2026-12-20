@@ -5,6 +5,7 @@ import (
 	"errors"
 	"fmt"
 	"pvmss/server/internal/catalog"
+	"pvmss/server/internal/cluster"
 	"pvmss/server/internal/inventory"
 	"pvmss/server/internal/store"
 )
@@ -24,12 +25,21 @@ func Adopt(ctx context.Context, lister PoolLister, projection *inventory.Project
 
 	result := Result{Pools: []string{}, Tags: []AdoptedTag{}}
 
+	var owners map[string][]string
+	if directory, ok := lister.(cluster.Directory); ok && len(sel.Pools) > 0 {
+		owners, err = directory.PoolOwners(ctx)
+		if err != nil {
+			return Result{}, err
+		}
+	}
+
 	for _, name := range sel.Pools {
 		if _, ok := orphanPools[name]; !ok {
 			continue
 		}
 
-		if err := st.RegisterManagedPool(ctx, clusterName, name); err != nil {
+		err = registerPool(ctx, st, clusterName, name, owners[name])
+		if err != nil {
 			return Result{}, err
 		}
 
@@ -94,4 +104,17 @@ func clearAdoptedDismissals(ctx context.Context, st *store.Store, clusterName st
 	}
 
 	return nil
+}
+
+// registerPool records an adopted pool, keeping the account its direct grant names.
+func registerPool(ctx context.Context, st *store.Store, clusterName, name string, owners []string) error {
+	if len(owners) > 1 {
+		return fmt.Errorf("ambiguous pool owner for %q", name)
+	}
+
+	if len(owners) == 1 && owners[0] != name+"@pve" {
+		return st.RegisterSSOPool(ctx, clusterName, name, owners[0])
+	}
+
+	return st.RegisterManagedPool(ctx, clusterName, name)
 }

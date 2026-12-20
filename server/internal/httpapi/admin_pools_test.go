@@ -756,3 +756,67 @@ func TestAdminPools_DetailSSOActivity(t *testing.T) {
 		t.Fatalf("missing SSO activity: %s", rec.Body.String())
 	}
 }
+
+func TestGrantExistingPool(t *testing.T) {
+	h, login, _ := newAdminPoolsHandlerWithStore(t)
+	cookie := adminCookie(t, login)
+	client := cluster.Fake{}
+	user, err := client.EnsurePoolUser(t.Context(), "linked", "original")
+	if err != nil {
+		t.Fatal(err)
+	}
+	grant := func() *httptest.ResponseRecorder {
+		return adminPoolsRequest(t, h.ServeCreate, http.MethodPost, "/api/v1/admin/pools", cookie, `{"username":"linked@pve"}`)
+	}
+	res := grant()
+	if res.Code != 201 || strings.Contains(res.Body.String(), "password") {
+		t.Fatalf("grant: %d %s", res.Code, res.Body)
+	}
+	if res = grant(); res.Code != 409 {
+		t.Fatalf("duplicate: %d", res.Code)
+	}
+	const path = "/api/v1/admin/pools/pvmss-linked-pve"
+	detail := adminPoolsRequest(t, h.ServeDetail, http.MethodGet, path, cookie, "")
+	if detail.Code != 200 || !strings.Contains(detail.Body.String(), user) {
+		t.Fatal(detail.Body)
+	}
+	reset := adminPoolsRequest(t, h.ServeResetPassword, http.MethodPut, path+"/password", cookie, "{}")
+	if reset.Code < 400 {
+		t.Fatal("linked reset allowed")
+	}
+	deleted := adminPoolsRequest(t, h.ServeDelete, http.MethodDelete, path, cookie, "")
+	if deleted.Code != 200 {
+		t.Fatal(deleted.Body)
+	}
+	if _, err := client.Authenticate(t.Context(), user, "original"); err != nil {
+		t.Fatal(err)
+	}
+}
+
+func TestGrantDirectory(t *testing.T) {
+	h, login, _ := newAdminPoolsHandlerWithStore(t)
+	cookie := adminCookie(t, login)
+	const path = "/api/v1/admin/pools"
+	for _, tc := range []struct {
+		body   string
+		status int
+	}{
+		{`{"username":"admin@pve"}`, 403},
+		{`{"username":"missing@pve","register":true}`, 400},
+		{`{"username":"nobody@corp"}`, 400},
+		{`{"username":"alice@unknown","register":true}`, 400},
+		{`{"username":"one,two@corp","register":true}`, 400},
+		{`{"username":"sam@corp","register":true}`, 201},
+		{`{"username":"sam@staff","register":true}`, 201},
+		{`{"username":"sam@corp"}`, 409},
+	} {
+		res := adminPoolsRequest(t, h.ServeCreate, http.MethodPost, path, cookie, tc.body)
+		if res.Code != tc.status {
+			t.Fatalf("%s: %d %s", tc.body, res.Code, res.Body)
+		}
+	}
+	res := adminPoolsRequest(t, h.ServeCandidates, http.MethodGet, path+"/candidates?cluster=default&realm=pve", cookie, "")
+	if res.Code != 200 || strings.Contains(res.Body.String(), "admin@pve") || !strings.Contains(res.Body.String(), "alice@pve") {
+		t.Fatal(res.Body)
+	}
+}

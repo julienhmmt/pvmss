@@ -57,3 +57,23 @@ func TestProxmoxOwnedPool_ACLFallback(t *testing.T) {
 		})
 	}
 }
+
+// An existing @pve account granted a pool has no name convention to match: its ACL binds it.
+func TestProxmoxOwnedPool_LinkedPVEAccount(t *testing.T) {
+	t.Parallel()
+
+	srv := newProxmoxTestServer(t, func(mux *http.ServeMux) {
+		mux.HandleFunc("GET /api2/json/pools", func(w http.ResponseWriter, _ *http.Request) {
+			writeJSONFixture(t, w, `{"data":[{"poolid":"pvmss-alice-pve"}]}`)
+		})
+		mux.HandleFunc("GET /api2/json/access/acl", func(w http.ResponseWriter, _ *http.Request) {
+			writeJSONFixture(t, w, `{"data":[{"path":"/pool/pvmss-alice-pve","ugid":"alice@pve","type":"user","roleid":"PVMSSUser"}]}`)
+		})
+	})
+	p := Proxmox{BaseURL: srv.URL, APITokenName: testTokenName, APITokenValue: testTokenVal}
+
+	got, err := proxmoxOwnedPool(context.Background(), p.rest(), "alice@pve")
+	if err != nil || got != "pvmss-alice-pve" {
+		t.Fatalf("pool = %q, err = %v", got, err)
+	}
+}

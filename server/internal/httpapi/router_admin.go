@@ -144,6 +144,7 @@ func registerAdminQuotaOverrideRoutes(mux routeRegistrar, adminProtect adminRout
 // detail, comment update, password reset, cascade delete). Admin-only.
 func registerAdminPoolRoutes(mux routeRegistrar, adminProtect adminRouteProtect, h *AdminPools) {
 	mux.Handle("GET /api/v1/admin/pools", adminProtect(http.MethodGet, http.HandlerFunc(h.ServeList)))
+	mux.Handle("GET /api/v1/admin/pools/candidates", adminProtect(http.MethodGet, http.HandlerFunc(h.ServeCandidates)))
 	mux.Handle("GET /api/v1/admin/pools/{name}", adminProtect(http.MethodGet, http.HandlerFunc(h.ServeDetail)))
 	mux.Handle("POST /api/v1/admin/pools", adminProtect(http.MethodPost, http.HandlerFunc(h.ServeCreate)))
 	mux.Handle("PATCH /api/v1/admin/pools/{name}", adminProtect(http.MethodPatch, http.HandlerFunc(h.ServeUpdate)))

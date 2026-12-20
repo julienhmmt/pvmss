@@ -3,6 +3,7 @@ package cluster
 
 import (
 	"context"
+	"errors"
 	"slices"
 	"time"
 )
@@ -64,7 +65,18 @@ func (fake Fake) EnsurePoolUser(_ context.Context, pool, password string) (strin
 }
 
 // CreatePool inserts a pool only when its name is absent.
-func (fake Fake) CreatePool(_ context.Context, poolID, comment string) error {
+func (fake Fake) CreatePool(ctx context.Context, poolID, comment string) error {
+	err := fake.CreateNewPool(ctx, poolID, comment)
+	if errors.Is(err, errPoolExists) {
+		return nil
+	}
+	return err
+}
+
+var errPoolExists = errors.New("pool exists")
+
+// CreateNewPool refuses to reuse an existing pool.
+func (fake Fake) CreateNewPool(_ context.Context, poolID, comment string) error {
 	state := fake.stateOrDefault()
 	if fake.unavailable() {
 		return ErrUnreachable
@@ -74,7 +86,7 @@ func (fake Fake) CreatePool(_ context.Context, poolID, comment string) error {
 
 	for _, pool := range state.pools {
 		if pool.Name == poolID {
-			return nil
+			return errPoolExists
 		}
 	}
 

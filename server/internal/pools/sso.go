@@ -4,13 +4,14 @@ import (
 	"context"
 	"crypto/sha256"
 	"encoding/hex"
+	"errors"
 	"fmt"
-	"log/slog"
 	"pvmss/server/internal/cluster"
 	"pvmss/server/internal/store"
 	"regexp"
 	"strings"
 	"sync"
+	"time"
 )
 
 const (
@@ -38,6 +39,10 @@ func EnsureForSSO(ctx context.Context, client cluster.Client, recorder *store.St
 	ssoMu.Lock()
 	defer ssoMu.Unlock()
 
+	return grantPool(ctx, client, recorder, clusterName, username, "SSO user "+username)
+}
+
+func grantPool(ctx context.Context, client cluster.Client, recorder *store.Store, clusterName, username, comment string) (string, error) {
 	existing, err := client.ListPools(ctx)
 	if err != nil {
 		return "", err
@@ -59,22 +64,28 @@ func EnsureForSSO(ctx context.Context, client cluster.Client, recorder *store.St
 		return "", &ProvisionError{Step: "role", Err: err}
 	}
 
-	if err := client.CreatePool(ctx, name, "SSO user "+username); err != nil {
+	createPool := client.CreatePool
+	if directory, ok := client.(cluster.Directory); ok {
+		createPool = directory.CreateNewPool
+	}
+
+	if err := createPool(ctx, name, comment); err != nil {
 		return "", &ProvisionError{Step: "pool", Err: err}
 	}
 
-	if err := client.SetPoolACL(ctx, username, name, "PVMSSUser"); err != nil {
-		// Drop the empty pool so the next login can retry under the same name.
-		if delErr := client.DeletePool(ctx, name); delErr != nil {
-			slog.Default().ErrorContext(ctx, "sso pool cleanup failed", "cluster", clusterName, "pool", name, "error", delErr)
-		}
+	rollback := func(step string, cause error) (string, error) {
+		cleanup, cancel := context.WithTimeout(context.WithoutCancel(ctx), 10*time.Second)
+		defer cancel()
 
-		return "", &ProvisionError{Step: "ACL", Err: err}
+		return "", &ProvisionError{Step: step, Err: errors.Join(cause, client.DeletePool(cleanup, name))}
+	}
+	if err := client.SetPoolACL(ctx, username, name, "PVMSSUser"); err != nil {
+		return rollback("ACL", err)
 	}
 
 	if recorder != nil && clusterName != "" {
 		if err := recorder.RegisterSSOPool(ctx, clusterName, name, username); err != nil {
-			slog.Default().ErrorContext(ctx, "managed pool registration failed", "cluster", clusterName, "pool", name, "error", err)
+			return rollback("ownership", err)
 		}
 	}
 

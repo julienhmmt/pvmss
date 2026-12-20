@@ -5,7 +5,8 @@ for the audience and [features and workflows](docs/FEATURES.md) for user actions
 
 ## Identity and access
 
-- **Realm** is the Proxmox authentication backend after `@`. Password sign-in accepts `pve` and `pam`. A typed suffix overrides the picker.
+- **Realm** is the Proxmox authentication backend after `@`. The sign-in picker offers `pve` and `pam`. A typed `user@realm` is forwarded to Proxmox and overrides it.
+- **Linked account** is an existing Proxmox identity (any realm) that an administrator granted a personal managed pool. PVMSS never sets or resets its password, and never deletes it.
 - **OIDC realm** is the cluster's browser [SSO](docs/oidc.md) realm. Proxmox verifies the identity. First sign-in can provision a managed pool.
 - **Handshake state** is the signed, single-use `pvmss_oidc` cookie binding the callback to a cluster, Proxmox state, return path and expiry.
 - **Provider** records the source of session credentials (`pve`, `local` or `bootstrap`). A realm belongs to Proxmox.

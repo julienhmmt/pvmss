@@ -346,6 +346,7 @@ profiles. Descriptions support up to 500 characters of sanitized Markdown.
 - **Route** `/admin/pools`
 - **API** `GET /api/v1/auth/clusters` → `GET /api/v1/admin/pools?cluster=` → `POST /api/v1/admin/pools?cluster=` → `DELETE /api/v1/admin/pools/{name}?cluster=`
 - **Steps** 1. Choose a cluster. 2. Create a user with a short name and optional VM-pool comment. PVMSS provisions a Proxmox account (`pvmss-{name}@pve`) and matching VM pool (`pvmss-{name}`). 3. Copy and securely share the generated sign-in credentials with the user. 4. Search existing users and review each account's VM count, or click an account to inspect it. 5. Delete a user only after reviewing the confirmation that its VM pool and VMs are permanently removed.
+- **Grant access** Instead of creating a user, pick a `pve`, `pam`, LDAP, AD or OpenID realm and an existing account. PVMSS creates a pool named after the full identity (`alice@corp` -> `pvmss-alice-corp`) and grants it. An external identity unknown to Proxmox can be registered by name; PVMSS creates no directory account and handles no password. Administrators and already assigned accounts are excluded. They sign in as `alice@corp`.
 - **States** `TableSkeleton` while loading; `EmptyState` before the first account; inline validation and API errors in the create dialog; a credentials banner after creation; an error if a cluster cannot be reached; a deletion warning if PVMSS cannot remove the Proxmox account.
 - **Safety nets** Admin-only API authorization; names are validated and duplicate pools rejected server-side; passwords are randomly generated, shown only once, and never stored; deletion confirms the destructive VM cascade and reports if account cleanup fails.
 
@@ -353,7 +354,7 @@ Disabling access (`PUT /api/v1/admin/pools/{name}/disabled`) revokes sessions
 and sends password and SSO users to `/account-disabled`. The Proxmox account
 is unchanged. Admins cannot disable themselves. Export includes these blocks.
 Deleting a managed pool ends sessions and removes member VMs but retains
-external SSO identities.
+linked and SSO accounts.
 
 ### Inspect a PVMSS user
 

@@ -112,7 +112,7 @@ func (fake Fake) Authenticate(_ context.Context, username, password string) (Ide
 	defer state.identMu.RUnlock()
 
 	identity, ok := state.identities[username]
-	if !ok || password != identity.password {
+	if !ok || password == "" || password != identity.password {
 		return Identity{}, ErrNotFound
 	}
 
