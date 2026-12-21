@@ -4,6 +4,7 @@
 	import { setTaskTrayContext } from '#lib/features/tasks/tasks.svelte.js';
 	import { setToastContext } from '#lib/shared/ui/toast.svelte.js';
 	import { setChromeContext } from './chrome.svelte';
+	import { setStatusContext } from './status.svelte';
 	import { setLocaleContext } from './locale.svelte';
 	import { setThemeContext } from './theme.svelte';
 	import AppHeader from './AppHeader.svelte';
@@ -16,6 +17,7 @@
 	setThemeContext();
 	const session = setSessionContext();
 	const chrome = setChromeContext();
+	setStatusContext();
 	onMount(() => ready(session, chrome));
 </script>
 

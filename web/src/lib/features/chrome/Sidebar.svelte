@@ -14,6 +14,8 @@
 	import { ADMIN_NAV_GROUPS, adminNavGroups, type SidebarIconName } from './admin-nav-items.svelte';
 	import { SidebarNavigationState } from './sidebar-navigation.svelte';
 	import { getChromeContext } from './chrome.svelte';
+	import { bannerSeverity, getStatusContext } from './status.svelte';
+	import { STATUS_DOT, statusWord } from './cluster-status';
 	import { getTaskTrayContext } from '#lib/features/tasks/tasks.svelte.js';
 	import { getPowerActionsContext } from '#lib/features/tasks/power-actions.svelte.js';
 	import { get } from '#lib/shared/api/client.js';
@@ -142,13 +144,11 @@
 
 	// Pool users: the three workspace destinations (DESIGN.md §5). Create and
 	// detail are states of "My machines", not items of their own. Admins keep
-	// Search and About here; their Dashboard lives in the admin Overview group.
+	// Search here; their Dashboard lives in the admin Overview group. About is
+	// reached from the footer and the command palette, not the sidebar.
 	const mainNav = $derived<MainNavItem[]>(
 		session.isAdmin
-			? [
-					{ href: resolve('/search'), label: () => m['chrome.sidebar.navSearch'](), icon: 'search' },
-					{ href: resolve('/about'), label: () => m['chrome.sidebar.navAbout'](), icon: 'info' }
-				]
+			? [{ href: resolve('/search'), label: () => m['chrome.sidebar.navSearch'](), icon: 'search' }]
 			: [
 					{
 						href: resolve('/vms'),
@@ -195,6 +195,11 @@
 
 	const docsHref = resolve('/docs');
 
+	// Phones only: the header pill needs 480px, so the cluster and its status live here below that.
+	const status = getStatusContext();
+	const clusterName = $derived(session.principal?.clusterDisplayName || session.principal?.cluster || '');
+	const clusterSeverity = $derived(bannerSeverity({ severity: status.severity, isAdmin: session.isAdmin, demoMode: status.raw?.demoMode ?? false }));
+
 	function closeDrawer(): void {
 		chrome.closeSidebar();
 	}
@@ -211,16 +216,11 @@
 	aria-label={m['chrome.sidebar.ariaLabel']()}
 	data-testid="app-sidebar"
 >
-	{#if session.principal?.clusterDisplayName || session.principal?.cluster}
-		{@const clusterName = session.principal.clusterDisplayName || session.principal.cluster}
-		<p class="mx-5 mt-4 flex min-w-0 items-center gap-1.5 text-xs text-muted-foreground" title={clusterName} data-testid="sidebar-cluster">
-			<svg viewBox="0 0 24 24" class="h-3.5 w-3.5 shrink-0" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
-				<rect x="3" y="4" width="18" height="7" rx="1.5" />
-				<rect x="3" y="13" width="18" height="7" rx="1.5" />
-				<line x1="7" y1="7.5" x2="7.01" y2="7.5" />
-				<line x1="7" y1="16.5" x2="7.01" y2="16.5" />
-			</svg>
+	{#if clusterName}
+		<p class="mx-3 mt-3 flex h-8 min-w-0 items-center gap-2 rounded-full border border-border bg-card px-3 text-sm text-muted-foreground min-[480px]:hidden" title={clusterName} data-testid="sidebar-cluster">
+			<span class="h-2 w-2 shrink-0 rounded-full {STATUS_DOT[clusterSeverity]}" aria-hidden="true"></span>
 			<span class="truncate">{clusterName}</span>
+			<span class="ml-auto shrink-0 text-xs">{statusWord(clusterSeverity)}</span>
 		</p>
 	{/if}
 
