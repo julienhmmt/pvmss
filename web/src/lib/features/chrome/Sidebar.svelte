@@ -14,6 +14,8 @@
 	import { ADMIN_NAV_GROUPS, adminNavGroups, type SidebarIconName } from './admin-nav-items.svelte';
 	import { SidebarNavigationState } from './sidebar-navigation.svelte';
 	import { getChromeContext } from './chrome.svelte';
+	import { bannerSeverity, getStatusContext } from './status.svelte';
+	import { STATUS_DOT, statusWord } from './cluster-status';
 	import { getTaskTrayContext } from '#lib/features/tasks/tasks.svelte.js';
 	import { getPowerActionsContext } from '#lib/features/tasks/power-actions.svelte.js';
 	import { get } from '#lib/shared/api/client.js';
@@ -193,6 +195,11 @@
 
 	const docsHref = resolve('/docs');
 
+	// Phones only: the header pill needs 480px, so the cluster and its status live here below that.
+	const status = getStatusContext();
+	const clusterName = $derived(session.principal?.clusterDisplayName || session.principal?.cluster || '');
+	const clusterSeverity = $derived(bannerSeverity({ severity: status.severity, isAdmin: session.isAdmin, demoMode: status.raw?.demoMode ?? false }));
+
 	function closeDrawer(): void {
 		chrome.closeSidebar();
 	}
@@ -209,6 +216,14 @@
 	aria-label={m['chrome.sidebar.ariaLabel']()}
 	data-testid="app-sidebar"
 >
+	{#if clusterName}
+		<p class="mx-3 mt-3 flex h-8 min-w-0 items-center gap-2 rounded-full border border-border bg-card px-3 text-sm text-muted-foreground min-[480px]:hidden" title={clusterName} data-testid="sidebar-cluster">
+			<span class="h-2 w-2 shrink-0 rounded-full {STATUS_DOT[clusterSeverity]}" aria-hidden="true"></span>
+			<span class="truncate">{clusterName}</span>
+			<span class="ml-auto shrink-0 text-xs">{statusWord(clusterSeverity)}</span>
+		</p>
+	{/if}
+
 	<div class="flex min-h-0 flex-1 flex-col gap-4 overflow-y-auto px-3 py-4">
 		<nav class="flex flex-col gap-0.5" aria-label={m['chrome.navbar.ariaLabel']()}>
 			{#if !session.isAdmin}
