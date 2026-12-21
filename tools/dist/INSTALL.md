@@ -17,7 +17,7 @@ sha256sum -c SHA256SUMS
 
 ```bash
 sudo mkdir -p /opt/pvmss
-sudo tar -xzf pvmss-1.1.0-linux-amd64.tar.gz -C /opt/pvmss
+sudo tar --no-same-owner -xzf pvmss-1.1.0-linux-amd64.tar.gz -C /opt/pvmss
 sudo useradd --system --home-dir /var/lib/pvmss --no-create-home --shell /usr/sbin/nologin pvmss
 sudo install -d -m 0750 -o root -g pvmss /etc/pvmss
 sudo install -m 0640 -o root -g pvmss /opt/pvmss/pvmss.env.example /etc/pvmss/pvmss.env
@@ -67,7 +67,7 @@ The database migrates itself at startup. Back it up first.
 sudo systemctl stop pvmss
 sudo cp -a /var/lib/pvmss /root/pvmss-backup-$(date +%F)
 sudo rm -rf /opt/pvmss/web/build
-sudo tar -xzf pvmss-NEW-linux-amd64.tar.gz -C /opt/pvmss
+sudo tar --no-same-owner -xzf pvmss-NEW-linux-amd64.tar.gz -C /opt/pvmss
 sudo diff /opt/pvmss/pvmss.env.example /etc/pvmss/pvmss.env
 sudo install -m 0644 /opt/pvmss/pvmss.service /etc/systemd/system/pvmss.service
 sudo systemctl daemon-reload

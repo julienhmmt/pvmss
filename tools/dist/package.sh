@@ -109,7 +109,15 @@ REQUIRED_ENTRIES=(
 write_archive() {
 	local pkg="$STAGE/pkg"
 	TARBALL="pvmss-${VERSION}-linux-${ARCH}.tar.gz"
-	tar -C "$pkg" -czf "$OUT_DIR/$TARBALL" pvmss web pvmss.env.example pvmss.service INSTALL.md LICENCE
+	# Root-owned entries: the build user's uid must not end up on the target.
+	local owner_flags
+	if [[ "$(tar --version 2>/dev/null)" == *GNU* ]]; then
+		owner_flags=(--owner=0 --group=0 --numeric-owner)
+	else
+		owner_flags=(--uid 0 --gid 0 --uname root --gname root --numeric-owner)
+	fi
+	tar "${owner_flags[@]}" -C "$pkg" -czf "$OUT_DIR/$TARBALL" \
+		pvmss web pvmss.env.example pvmss.service INSTALL.md LICENCE
 	local listing entry
 	listing="$(tar -tzf "$OUT_DIR/$TARBALL")"
 	for entry in "${REQUIRED_ENTRIES[@]}"; do

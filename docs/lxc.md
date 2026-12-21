@@ -111,7 +111,7 @@ pct exec 150 -- systemctl stop pvmss
 pct exec 150 -- sh -c 'cp -a /var/lib/pvmss /root/pvmss-backup-$(date +%F)'
 pct push 150 pvmss-1.2.0-linux-amd64.tar.gz /root/pvmss-1.2.0-linux-amd64.tar.gz
 pct exec 150 -- rm -rf /opt/pvmss/web/build
-pct exec 150 -- tar -xzf /root/pvmss-1.2.0-linux-amd64.tar.gz -C /opt/pvmss
+pct exec 150 -- tar --no-same-owner -xzf /root/pvmss-1.2.0-linux-amd64.tar.gz -C /opt/pvmss
 pct exec 150 -- install -m 0644 /opt/pvmss/pvmss.service /etc/systemd/system/pvmss.service
 pct exec 150 -- systemctl daemon-reload
 pct exec 150 -- systemctl start pvmss

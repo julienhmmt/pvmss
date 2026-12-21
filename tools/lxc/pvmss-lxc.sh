@@ -334,7 +334,7 @@ install_in_container() {
 	run pct push "$ct" "$WORK/pvmss.env" "/root/pvmss.env"
 	run pct exec "$ct" -- sh -c 'id -u pvmss >/dev/null 2>&1 || useradd --system --home-dir /var/lib/pvmss --no-create-home --shell /usr/sbin/nologin pvmss'
 	run pct exec "$ct" -- mkdir -p /opt/pvmss "$CONF_DIR"
-	run pct exec "$ct" -- tar -xzf "/root/$TARBALL" -C /opt/pvmss
+	run pct exec "$ct" -- tar --no-same-owner -xzf "/root/$TARBALL" -C /opt/pvmss
 	run pct exec "$ct" -- install -m 0644 /opt/pvmss/pvmss.service /etc/systemd/system/pvmss.service
 	run pct exec "$ct" -- install -m 0640 -o root -g pvmss /root/pvmss.env "$ENV_FILE"
 	run pct exec "$ct" -- rm -f "/root/pvmss.env" "/root/$TARBALL"
