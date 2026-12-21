@@ -227,6 +227,7 @@
 	"policy.statusFailed": "Save failed",
 	"policy.loading": "Loading policy…",
 	"policy.retry": "Retry",
+	"policy.autosaveTooltip": "Changes are saved automatically a moment after you edit or leave a field. Use Save to force it.",
 	"policy.cancel": "Cancel",
 	"policy.nodeTitle": "Node capacity",
 	"policy.nodeDescription": "Per-node PVMSS creation ceilings, current usage, and live node load.",

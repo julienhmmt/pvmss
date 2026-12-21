@@ -8,6 +8,7 @@
 	import Card from '#lib/shared/ui/Card.svelte';
 	import LimitField from './LimitField.svelte';
 	import Switch from '#lib/shared/ui/Switch.svelte';
+	import Tooltip from '#lib/shared/ui/Tooltip.svelte';
 	import CalendarIcon from '#lib/shared/ui/icons/CalendarIcon.svelte';
 	import CpuIcon from '#lib/shared/ui/icons/CpuIcon.svelte';
 	import FeatureQuotasIcon from '#lib/shared/ui/icons/FeatureQuotasIcon.svelte';
@@ -449,7 +450,9 @@
 				{#if saveStatus === 'failed'}
 					<Button variant="secondary" size="sm" onclick={saveNow} data-testid="policy-save-retry">{m['policy.retry']()}</Button>
 				{/if}
-				<Button type="submit" size="sm" disabled={!isValid || saving} data-testid="policy-save">{m['common.save']()}</Button>
+				<Tooltip text={m['policy.autosaveTooltip']()} interactive>
+					<Button type="submit" size="sm" disabled={!isValid || saving} data-testid="policy-save">{m['common.save']()}</Button>
+				</Tooltip>
 			</div>
 		{/if}
 	</div>

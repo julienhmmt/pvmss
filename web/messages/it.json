@@ -227,6 +227,7 @@
 	"policy.statusFailed": "Salvataggio non riuscito",
 	"policy.loading": "Caricamento del criterio…",
 	"policy.retry": "Riprova",
+	"policy.autosaveTooltip": "Le modifiche vengono salvate automaticamente poco dopo la modifica o l'uscita da un campo. Usa Salva per forzare.",
 	"policy.cancel": "Annulla",
 	"policy.nodeTitle": "Capacità dei nodi",
 	"policy.nodeDescription": "Limiti di creazione PVMSS per nodo, utilizzo attuale e carico in tempo reale dei nodi.",

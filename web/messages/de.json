@@ -227,6 +227,7 @@
 	"policy.statusFailed": "Speichern fehlgeschlagen",
 	"policy.loading": "Richtlinie wird geladen…",
 	"policy.retry": "Erneut versuchen",
+	"policy.autosaveTooltip": "Änderungen werden kurz nach der Bearbeitung oder beim Verlassen eines Feldes automatisch gespeichert. Mit Speichern erzwingen Sie es.",
 	"policy.cancel": "Abbrechen",
 	"policy.nodeTitle": "Knotenkapazität",
 	"policy.nodeDescription": "PVMSS-Erstellungsobergrenzen pro Knoten, aktuelle Nutzung und Live-Last der Knoten.",

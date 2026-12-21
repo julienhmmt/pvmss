@@ -227,6 +227,7 @@
 	"policy.statusFailed": "Échec de l'enregistrement",
 	"policy.loading": "Chargement de la politique…",
 	"policy.retry": "Réessayer",
+	"policy.autosaveTooltip": "Les modifications sont enregistrées automatiquement peu après chaque édition ou changement de champ. Utilisez Enregistrer pour forcer.",
 	"policy.cancel": "Annuler",
 	"policy.nodeTitle": "Capacité des nœuds",
 	"policy.nodeDescription": "Plafonds de création PVMSS par nœud, usage courant et charge réelle du cluster.",
