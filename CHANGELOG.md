@@ -1,24 +1,47 @@
 # Changelog
 
-## Unreleased
+## 1.1.0 (2026-12-21)
 
-- Release tarballs for Linux amd64 and arm64 (binary, web build, env template,
-  systemd unit, INSTALL.md, LICENCE) with SHA256SUMS, attached to each GitHub
-  release. Build one locally with `make dist`.
-- `tools/lxc/pvmss-lxc.sh` creates an unprivileged Debian 13 LXC on Proxmox VE,
-  verifies and installs the release tarball in it, and starts the service.
-  See `docs/lxc.md`.
-- Live VM graphs show disk and network rates instead of running totals, and the
-  history refreshes every minute.
-- Owners can assign Administrator, Operator and Auditor roles under Settings >
-  Accounts or through the API. Operators support existing VMs and decide
+### Upgrading from 1.0
+
+- Back up SQLite before upgrading. PVMSS migrates the database to schema
+  version 2 at startup. Read the [upgrade and rollback guide](docs/upgrade.md)
+  before reverting to an older binary, which gives restricted accounts full
+  administrator access.
+- Users need a pool assigned in PVMSS for password sign-in. OIDC sign-in
+  no longer creates a pool. Use **Admin > Users > Grant access** to assign
+  a personal pool to an existing Proxmox account.
+- Each cluster now controls its sign-in realms. Until the first successful
+  discovery, only `pve` accounts and local administrators can sign in.
+  Discovery preserves previously usable realms. New realms start disabled.
+
+### Access and administration
+
+- Owners can assign Administrator, Operator and Auditor roles under **Settings >
+  Accounts** or through the API. Operators support existing VMs and decide
   quota requests. Auditors can inspect the portal and export audit logs.
   Existing accounts keep admin access. A role change revokes local sessions.
+- Users can enroll in Proxmox TOTP and generate recovery keys. Administrators
+  can require TOTP per cluster and review realm grants.
+- Quota decisions show the granted amount and accept an optional comment.
+  PVMSS rejects approvals that would leave the allowance unchanged or lower it.
 
-- Quota decisions show the granted number (not the requested one) and accept an
-  optional comment. An approval that does not raise the allowance is refused.
-- The database is upgraded in place at startup. The first schema migration (version 2)
-  takes 1.0 databases in one step; existing clusters start with realm migration pending.
+### Dashboard and machines
+
+- The header shows cluster status. The admin dashboard links directly to
+  clusters, machines and audit logs.
+- Filter machines by OS family or delete a machine from the list with confirmation.
+- Live VM graphs show disk and network rates instead of running totals.
+  History refreshes every minute.
+
+### Deployment
+
+- Linux amd64 and arm64 tarballs include the binary, web build, environment
+  template, systemd unit, installation guide and licence. Verify downloads
+  with `SHA256SUMS` or build locally with `make dist`.
+- The [Proxmox VE installer](docs/lxc.md) creates an unprivileged Debian 13
+  LXC, verifies the release tarball and starts PVMSS. Choose a local `admin`
+  password at the prompt or supply `--admin-password-file` for unattended installs.
 
 ## 1.0.0 (2026-12-13)
 
