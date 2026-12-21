@@ -38,13 +38,13 @@
 	type="button"
 	popovertarget="user-menu"
 	aria-label={m['chrome.sidebar.accountLink']({ name })}
-	class="inline-flex h-9 pointer-coarse:h-11 items-center gap-1.5 rounded-control px-1 text-muted-foreground transition-colors hover:bg-accent hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+	class="inline-flex h-10 pointer-coarse:h-11 items-center gap-1.5 rounded-control px-1.5 text-muted-foreground transition-colors hover:bg-accent hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
 	data-testid="user-menu-button"
 >
 	<span class="flex h-8 w-8 items-center justify-center rounded-full bg-muted text-xs font-semibold text-foreground" aria-hidden="true">
 		{accountInitials(name)}
 	</span>
-	<ChevronDownIcon class="h-3 w-3" />
+	<ChevronDownIcon class="h-3.5 w-3.5" />
 </button>
 
 <div
@@ -68,7 +68,7 @@
 	</div>
 	<button
 		type="button"
-		class="w-full rounded-control px-2 py-1.5 text-left text-sm text-destructive hover:bg-destructive/10 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+		class="w-full rounded-control px-2 py-1.5 text-left text-sm text-destructive-soft-foreground hover:bg-destructive/10 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
 		onclick={handleLogout}
 		data-testid="user-menu-logout"
 	>

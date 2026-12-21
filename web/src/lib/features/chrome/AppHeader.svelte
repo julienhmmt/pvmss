@@ -69,7 +69,7 @@
 >
 	<button
 		type="button"
-		class="inline-flex min-[900px]:hidden h-9 w-9 pointer-coarse:h-11 pointer-coarse:w-11 items-center justify-center rounded-control text-muted-foreground transition-colors hover:bg-accent hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+		class="inline-flex min-[900px]:hidden h-10 w-10 pointer-coarse:h-11 pointer-coarse:w-11 items-center justify-center rounded-control text-muted-foreground transition-colors hover:bg-accent hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
 		aria-label={m['chrome.sidebar.drawerOpen']()}
 		aria-expanded={chrome.sidebarOpen}
 		aria-controls="app-sidebar-drawer"
@@ -91,7 +91,7 @@
 	<div class="flex-1"></div>
 	<button
 		type="button"
-		class="inline-flex h-9 w-9 pointer-coarse:h-11 pointer-coarse:w-11 items-center justify-center gap-2 rounded-control text-muted-foreground transition-colors hover:bg-accent hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring min-[900px]:w-64 min-[900px]:justify-start min-[900px]:border min-[900px]:border-border min-[900px]:px-2.5 min-[900px]:text-sm"
+		class="inline-flex h-10 w-10 pointer-coarse:h-11 pointer-coarse:w-11 items-center justify-center gap-2 rounded-control text-muted-foreground transition-colors hover:bg-accent hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring min-[900px]:w-64 min-[900px]:justify-start min-[900px]:border min-[900px]:border-muted-foreground-subtle min-[900px]:px-2.5 min-[900px]:text-sm"
 		aria-label={m['palette.open']()}
 		onclick={() => chrome.openPalette()}
 		data-testid="palette-open"

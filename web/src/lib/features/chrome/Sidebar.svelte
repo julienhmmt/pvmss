@@ -142,13 +142,11 @@
 
 	// Pool users: the three workspace destinations (DESIGN.md §5). Create and
 	// detail are states of "My machines", not items of their own. Admins keep
-	// Search and About here; their Dashboard lives in the admin Overview group.
+	// Search here; their Dashboard lives in the admin Overview group. About is
+	// reached from the footer and the command palette, not the sidebar.
 	const mainNav = $derived<MainNavItem[]>(
 		session.isAdmin
-			? [
-					{ href: resolve('/search'), label: () => m['chrome.sidebar.navSearch'](), icon: 'search' },
-					{ href: resolve('/about'), label: () => m['chrome.sidebar.navAbout'](), icon: 'info' }
-				]
+			? [{ href: resolve('/search'), label: () => m['chrome.sidebar.navSearch'](), icon: 'search' }]
 			: [
 					{
 						href: resolve('/vms'),
