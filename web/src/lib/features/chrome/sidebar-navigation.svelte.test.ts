@@ -79,15 +79,15 @@ describe('SidebarNavigationState', () => {
 		expect(vmDetail('/admin/vms/default')).toBeNull();
 	});
 
-	it('lists each admin destination exactly once, with the Dashboard under Overview', () => {
+	it('lists each admin destination exactly once, with the Dashboard under Operations', () => {
 		const hrefs = ADMIN_NAV_GROUPS.flatMap((group) => group.items.map((item) => item.href));
 		expect(new Set(hrefs).size).toBe(hrefs.length);
 		expect(ADMIN_NAV_GROUPS[0]?.items.map((item) => item.href)).toContain('/admin');
 	});
 
-	it('groups admin navigation into Overview, Infrastructure, Catalog, Users & limits and System', () => {
+	it('groups admin navigation into Operations, Infrastructure, Catalog, Users and limits and System', () => {
 		const headings = ADMIN_NAV_GROUPS.map((group) => group.heading());
-		expect(headings).toEqual(['Overview', 'Infrastructure', 'Catalog', 'Users & limits', 'System']);
+		expect(headings).toEqual(['Operations', 'Infrastructure', 'Catalog', 'Users and limits', 'System']);
 		const systemItems = (ADMIN_NAV_GROUPS[4]?.items ?? []).map((item) => item.href);
 		expect(systemItems).toContain('/admin/docs');
 	});
