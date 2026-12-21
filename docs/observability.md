@@ -282,7 +282,7 @@ deployment:
 
 ### Dev receiver: VictoriaLogs
 
-`docker-compose.dev.yml` has a VictoriaLogs receiver under the `siem` profile.
+`.dev/docker-compose.dev.yml` has a VictoriaLogs receiver under the `siem` profile.
 It listens for RFC 5425 TLS syslog on `127.0.0.1:6514`, stores the records,
 and serves a query UI on `http://127.0.0.1:9428/select/vmui`.
 
@@ -293,11 +293,11 @@ make down             # stops everything, receiver included
 ```
 
 `make up-siem` sets `PVMSS_SYSLOG_ADDR` and `PVMSS_SYSLOG_TLS_CA_FILE` for
-`pvmss-dev`. The CA comes from `dev/victorialogs/tls/ca.crt`, written by
-`dev/victorialogs/gen-cert.sh` on first start. The server certificate has the
+`pvmss-dev`. The CA comes from `.dev/victorialogs/tls/ca.crt`, written by
+`.dev/victorialogs/gen-cert.sh` on first start. The server certificate has the
 SANs `victorialogs`, `localhost` and `127.0.0.1`.
 
-See [the dev Compose file](../docker-compose.dev.yml) for listener flags
+See [the dev Compose file](../.dev/docker-compose.dev.yml) for listener flags
 and volume settings. The receiver runs as root with all capabilities dropped.
 
 VictoriaLogs maps the header and the structured data into fields:

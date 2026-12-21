@@ -348,9 +348,9 @@ frontends also configure browser certificates, which are optional in production.
 
 | Proxy | Upstream settings |
 | --- | --- |
-| [HAProxy](../dev/proxies/haproxy/haproxy.cfg) | Keep `verify required`, SNI, `verifyhost` and the tunnel timeout. Combine the proxy certificate and key with `cat proxy.crt proxy.key > proxy.pem`. |
-| [Caddy](../dev/proxies/caddy/Caddyfile) | Copy the `reverse_proxy` transport with client credentials, trust pool and TLS server name. |
-| [Traefik](../dev/proxies/traefik/dynamic.yml) | Reference the mTLS `serversTransport` from the service. In Kubernetes, reference a `ServersTransport` from the `IngressRoute` service. |
+| [HAProxy](../.dev/proxies/haproxy/haproxy.cfg) | Keep `verify required`, SNI, `verifyhost` and the tunnel timeout. Combine the proxy certificate and key with `cat proxy.crt proxy.key > proxy.pem`. |
+| [Caddy](../.dev/proxies/caddy/Caddyfile) | Copy the `reverse_proxy` transport with client credentials, trust pool and TLS server name. |
+| [Traefik](../.dev/proxies/traefik/dynamic.yml) | Reference the mTLS `serversTransport` from the service. In Kubernetes, reference a `ServersTransport` from the `IngressRoute` service. |
 
 Run `make e2e-proxies` to test console connections through the five local proxies.
 
@@ -410,7 +410,7 @@ proxy_ssl_server_name on;
 proxy_ssl_name pvmss;
 ```
 
-`dev/proxies/npm-setup.sh` does the same through the NPM API.
+`.dev/proxies/npm-setup.sh` does the same through the NPM API.
 
 ## Client certificates for users (optional)
 

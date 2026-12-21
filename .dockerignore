@@ -29,7 +29,7 @@ web/project.inlang/*
 
 # Ignore local development files
 .env
-docker-compose.dev.yml
+.dev/
 settings.dev.json
 
 # Ignore test files
