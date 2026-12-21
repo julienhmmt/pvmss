@@ -30,6 +30,16 @@ SPOTS=(
 	'deployment-pvmss.yaml|jhmmt/pvmss:\K[0-9][0-9.]*'
 	'docs/tls.md|jhmmt/pvmss:\K[0-9][0-9.]*'
 	'docs/configuration.md|For \K[0-9][0-9.]*(?=, use one replica)'
+	'docs/lxc.md|pvmss/v\K[0-9][0-9.]*(?=/tools/lxc/)'
+	'docs/lxc.md|For example \x60v\K[0-9][0-9.]*(?=\x60)'
+	'docs/lxc.md|pvmss-\K[0-9][0-9.]*(?=-linux-)'
+	'tools/dist/INSTALL.md|Replace \x60\K[0-9][0-9.]*(?=\x60 with your version)'
+	'tools/dist/INSTALL.md|pvmss-\K[0-9][0-9.]*(?=-linux-)'
+	'tools/lxc/pvmss-lxc.sh|e\.g\. v\K[0-9][0-9.]*(?= \(default)'
+	'tools/lxc/pvmss-lxc.sh|must look like v\K[0-9][0-9.]*(?=")'
+	'tools/lxc/test-dry-run.sh|pvmss-\K[0-9][0-9.]*(?=-linux-)'
+	'tools/lxc/test-dry-run.sh|--version v\K[0-9][0-9.]*'
+	'tools/lxc/test-dry-run.sh|(?m)--version \K[0-9][0-9.]*(?=$)'
 )
 
 # Runs with SPOT_FILE, SPOT_RE, PVMSS_VER and SPOT_MODE (write or check).
