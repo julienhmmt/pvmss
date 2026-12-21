@@ -118,7 +118,7 @@
 					/>
 				</td>
 				<td class="whitespace-nowrap" data-label={m['common.actions']()}>
-					<div class="flex flex-nowrap items-center justify-end gap-2">
+					<div class="flex flex-wrap items-center justify-end gap-2">
 						{#if !tmpl.missing}
 							<Button
 								variant="secondary"

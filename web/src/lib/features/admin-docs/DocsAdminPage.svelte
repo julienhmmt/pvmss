@@ -320,7 +320,7 @@
 							</td>
 							{#if !auditor}
 								<td data-label={m['admin.docs.actions']()}>
-									<div class="flex gap-2">
+									<div class="flex flex-wrap gap-2">
 										<Button variant="secondary" size="sm" label={m['admin.docs.editLabel']({ title: page.title })} onclick={() => openEdit(page)}>{m['admin.docs.edit']()}</Button>
 										{#if page.isSystem}
 											<Pill tone="off" dot={false} label={m['admin.docs.builtIn']()} />
