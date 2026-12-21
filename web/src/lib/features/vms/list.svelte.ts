@@ -2,15 +2,18 @@ import type { EjectedIso } from './detail.svelte';
 import { getContext, setContext } from 'svelte';
 import { SvelteMap, SvelteURLSearchParams } from 'svelte/reactivity';
 import type { TrackedTask } from '#lib/features/tasks/tasks.svelte.js';
-import { get, post, ApiRequestError } from '#lib/shared/api/client.js';
+import { get, post, del, ApiRequestError } from '#lib/shared/api/client.js';
 import { STALE_REFRESH_MS } from '#lib/shared/visibility-refresh.js';
 import { m } from '#lib/paraglide/messages.js';
 import type { VmAction } from './detail.svelte';
 import { optimisticStatus } from './detail.svelte';
 import { convergeBatch } from './converge';
-import { isRecentlyDeletedVm } from './recently-deleted';
+import { isRecentlyDeletedVm, markVmDeleted } from './recently-deleted';
 
 export type VmStatus = 'running' | 'stopped' | 'paused';
+
+/** Guest OS family filter, derived server-side from Proxmox's ostype. */
+export type VmOs = 'linux' | 'windows' | 'other';
 export type VmScope = 'mine' | 'all';
 export type VmSortBy = 'vmid' | 'name' | 'node' | 'status' | 'cpu' | 'memory';
 export type VmSortDir = 'asc' | 'desc';
@@ -113,6 +116,7 @@ export class VmListStore {
 	 */
 	attention = $state(false);
 	node = $state('');
+	os = $state<VmOs | ''>('');
 	/** Pool scope for the admin "all machines" list (one PVMSS user per pool). */
 	pool = $state('');
 	sortBy = $state<VmSortBy>(DEFAULT_SORT_BY);
@@ -121,7 +125,7 @@ export class VmListStore {
 	pageSize = $state(DEFAULT_PAGE_SIZE);
 
 	get filtered(): boolean {
-		return this.search !== '' || this.status !== '' || this.node !== '' || this.pool !== '' || this.attention;
+		return this.search !== '' || this.status !== '' || this.node !== '' || this.os !== '' || this.pool !== '' || this.attention;
 	}
 
 	/** The user owns no machine at all (first visit), not a filtered-empty list. */
@@ -146,6 +150,7 @@ export class VmListStore {
 		this.status = (params.get('status') ?? '') as VmStatus | '';
 		this.attention = params.get('attention') === '1';
 		this.node = params.get('node') ?? '';
+		this.os = (params.get('os') ?? '') as VmOs | '';
 		this.pool = params.get('pool') ?? '';
 		this.sortBy = (params.get('sortBy') ?? DEFAULT_SORT_BY) as VmSortBy;
 		this.sortDir = (params.get('sortDir') ?? DEFAULT_SORT_DIR) as VmSortDir;
@@ -161,6 +166,7 @@ export class VmListStore {
 		if (this.status !== '') params.set('status', this.status);
 		if (this.attention) params.set('attention', '1');
 		if (this.node !== '') params.set('node', this.node);
+		if (this.os !== '') params.set('os', this.os);
 		if (this.pool !== '') params.set('pool', this.pool);
 		if (this.sortBy !== DEFAULT_SORT_BY) params.set('sortBy', this.sortBy);
 		if (this.sortDir !== DEFAULT_SORT_DIR) params.set('sortDir', this.sortDir);
@@ -360,6 +366,7 @@ export class VmListStore {
 		this.status = '';
 		this.attention = false;
 		this.node = '';
+		this.os = '';
 		this.pool = '';
 		this.page = 1;
 		this.#syncAndLoad();
@@ -382,6 +389,12 @@ export class VmListStore {
 	setAttention(value: boolean): void {
 		this.attention = value;
 		this.status = '';
+		this.page = 1;
+		this.#syncAndLoad();
+	}
+
+	setOs(value: VmOs | ''): void {
+		this.os = value;
 		this.page = 1;
 		this.#syncAndLoad();
 	}
@@ -432,6 +445,27 @@ export class VmListStore {
 	 * endpoint (ADR 0001). Returns a result object so the store stays decoupled
 	 * from the toast queue.
 	 */
+	/**
+	 * Permanently deletes one machine from the list. `force` stops a running
+	 * VM first; without it the server answers 409 `vm_running` so the dialog
+	 * can ask for the extra confirmation. The row disappears immediately.
+	 */
+	async deleteRow(cluster: string, vmid: number, force: boolean): Promise<{ ok: boolean; error?: string; code?: string | undefined }> {
+		const path = `/api/v1/vms/${encodeURIComponent(cluster)}/${vmid}${force ? '?force=true' : ''}`;
+		try {
+			await del(path);
+		} catch (err) {
+			return {
+				ok: false,
+				error: err instanceof ApiRequestError ? err.message : m['vms.detail.errorDelete'](),
+				code: err instanceof ApiRequestError ? err.code ?? undefined : undefined
+			};
+		}
+		markVmDeleted(cluster, vmid);
+		await this.load();
+		return { ok: true };
+	}
+
 	async rowAction(cluster: string, vmid: number, action: VmAction): Promise<RowActionResult> {
 		const target = optimisticStatus(action);
 

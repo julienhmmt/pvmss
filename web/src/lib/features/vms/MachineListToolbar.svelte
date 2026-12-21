@@ -6,7 +6,7 @@
 	 * from context like the rest of the feature; only view-local state
 	 * (select mode, the derived count label) arrives as props.
 	 */
-	import { getVmListContext, type VmSortBy, type VmStatus } from './list.svelte';
+	import { getVmListContext, type VmOs, type VmSortBy, type VmStatus } from './list.svelte';
 	import { m } from '#lib/paraglide/messages.js';
 	import Button from '#lib/shared/ui/Button.svelte';
 	import Select from '#lib/shared/ui/Select.svelte';
@@ -23,6 +23,13 @@
 		{ value: 'running', label: () => m['machine.status.running']() },
 		{ value: 'stopped', label: () => m['machine.status.stopped']() },
 		{ value: ATTENTION_VALUE, label: () => m['vms.list.filterAttention']() }
+	];
+
+	const OS_OPTIONS: readonly { value: VmOs | ''; label: () => string }[] = [
+		{ value: '', label: () => m['vms.list.filterOsAll']() },
+		{ value: 'linux', label: () => m['os.family.linux']() },
+		{ value: 'windows', label: () => m['os.family.windows']() },
+		{ value: 'other', label: () => m['os.family.unknown']() }
 	];
 
 	/** The sort keys the list offers, in the order the select shows them. */
@@ -83,6 +90,15 @@
 			onchange={(event: Event) => setStatusFilter((event.currentTarget as HTMLSelectElement).value)}
 			options={STATUS_OPTIONS.map((option) => ({ value: option.value, label: option.label() }))}
 			data-testid="vm-status-filter"
+		/>
+		<label class="sr-only" for="vm-os-filter">{m['vms.list.filterOsLabel']()}</label>
+		<Select
+			id="vm-os-filter"
+			class="w-auto min-w-[9rem]"
+			value={store.os}
+			onchange={(event: Event) => store.setOs((event.currentTarget as HTMLSelectElement).value as VmOs | '')}
+			options={OS_OPTIONS.map((option) => ({ value: option.value, label: option.label() }))}
+			data-testid="vm-os-filter"
 		/>
 		<div class="flex items-center gap-1">
 			<label class="sr-only" for="vm-sort-field">{m['vms.list.sortLabel']()}</label>

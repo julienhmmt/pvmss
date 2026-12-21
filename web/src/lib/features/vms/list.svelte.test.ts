@@ -93,6 +93,34 @@ describe('VmListStore', () => {
 		expect(store.queryString()).toBe('pool=pool-bob&scope=all');
 	});
 
+	it('parses and serializes the OS filter and resets to the first page', () => {
+		const { store } = makeStore('?os=windows&page=3');
+		expect(store.os).toBe('windows');
+		expect(store.filtered).toBe(true);
+		vi.stubGlobal('fetch', vi.fn(() => Promise.resolve(jsonResponse(200, oneVmResult))));
+		store.setOs('linux');
+		expect(store.queryString()).toBe('os=linux');
+		store.clearFilters();
+		expect(store.queryString()).toBe('');
+	});
+
+	it('deleteRow hides the machine, reloads, and surfaces the vm_running code', async () => {
+		const { store } = makeStore();
+		const fetchMock = vi.fn((_url: string, init?: RequestInit) =>
+			init?.method === 'DELETE' ? jsonResponse(200, { status: 'deleted' }) : jsonResponse(200, oneVmResult)
+		);
+		vi.stubGlobal('fetch', fetchMock);
+		const result = await store.deleteRow('default', 100, true);
+		expect(result.ok).toBe(true);
+		expect(String(fetchMock.mock.calls[0]?.[0])).toBe('/api/v1/vms/default/100?force=true');
+		expect(store.result?.items).toEqual([]);
+
+		vi.stubGlobal('fetch', vi.fn(() => Promise.resolve(jsonResponse(409, { code: 'vm_running', message: 'running' }))));
+		const refused = await store.deleteRow('default', 101, false);
+		expect(refused.ok).toBe(false);
+		expect(refused.code).toBe('vm_running');
+	});
+
 	it('narrows the list to one pool and resets to the first page', async () => {
 		const fetchMock = vi.fn().mockImplementation(() => Promise.resolve(jsonResponse(200, oneVmResult)));
 		vi.stubGlobal('fetch', fetchMock);

@@ -15,6 +15,7 @@
 	import { getVmBulkContext } from './bulk.svelte';
 	import { displayStatus, type MachineDisplayStatus } from './display-status';
 	import MachineRow from './MachineRow.svelte';
+	import DeleteRowDialog from './DeleteRowDialog.svelte';
 	import MachineListToolbar from './MachineListToolbar.svelte';
 	import { getTaskTrayContext } from '#lib/features/tasks/tasks.svelte.js';
 	import { getTaskOutcomeLedgerContext } from '#lib/features/tasks/task-outcome-ledger.svelte.js';
@@ -61,6 +62,8 @@
 	]);
 
 	let selectMode = $state(false);
+	/** The machine whose delete confirmation is open. */
+	let deleting = $state<VmListItem | null>(null);
 	/** True while "select all matching" is fetching every page. */
 	let selectingAll = $state(false);
 
@@ -293,6 +296,7 @@
 						{selectMode}
 						{spansClusters}
 						onStart={(target) => void start(target)}
+						onDelete={(target) => (deleting = target)}
 					/>
 				{/each}
 			</ul>
@@ -375,3 +379,5 @@
 		<ButtonLink href={resolve('/docs')} variant="secondary" size="sm">{m['vms.list.openGuide']()}</ButtonLink>
 	</div>
 {/if}
+
+<DeleteRowDialog bind:machine={deleting} />
