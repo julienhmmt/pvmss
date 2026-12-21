@@ -32,7 +32,7 @@ RUN mkdir /data
 # Build SvelteKit SPA. Also on the build host platform: the output is static
 # files with no arch, and emulation breaks the build (Rosetta has no AVX2, so
 # Bun disables wasm-simd and the vite/rolldown wasm fails to parse).
-FROM --platform=$BUILDPLATFORM oven/bun:1.4.5-alpine AS svelte-builder
+FROM --platform=$BUILDPLATFORM oven/bun:1.5.0-alpine AS svelte-builder
 WORKDIR /app/web
 
 # Copy lockfile first for better layer caching

@@ -84,14 +84,11 @@
 
 <section class="w-full">
 	<PageHeader
-		eyebrow={m['activity.eyebrow']()}
 		title={m['activity.heading']()}
-		description={m['activity.description']()}
 		focusTarget
 		divider={false}
 	>
 		{#snippet actions()}
-			<span class="text-xs text-muted-foreground">{m['activity.window']()}</span>
 			{#if store.entries && store.entries.length > 0}
 				<Button
 					variant="secondary"

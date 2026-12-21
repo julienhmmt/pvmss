@@ -17,3 +17,5 @@
 # Test, lint and analysis output
 web/coverage/
 coverage.out
+
+.dev/

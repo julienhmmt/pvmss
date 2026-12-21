@@ -78,7 +78,7 @@
 	{rel}
 	aria-label={label}
 	class="{base} {variant === 'link' ? '' : sizes[size]} {variants[variant]} {block ? 'w-full' : ''} {extra}"
-	use:focusOnMount={shouldFocusOnMount}
+	{@attach focusOnMount(shouldFocusOnMount)}
 	{...rest}
 >
 	{#if icon}{@render icon()}{/if}

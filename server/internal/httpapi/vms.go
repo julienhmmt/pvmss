@@ -130,10 +130,15 @@ func (h *VMs) parseQuery(r *http.Request) (vm.ListQuery, *queryError) {
 		Search:  params.Get("search"),
 		Status:  cluster.VMStatus(params.Get("status")),
 		Node:    params.Get("node"),
+		OS:      vm.OSFamily(params.Get("os")),
 		Pool:    params.Get("pool"),
 		SortBy:  vm.SortBy(params.Get("sortBy")),
 		SortDir: vm.SortDir(params.Get("sortDir")),
 		Scope:   vm.Scope(params.Get("scope")),
+	}
+
+	if query.OS != "" && !vm.ValidOSFamily(query.OS) {
+		return query, &queryError{code: codeInvalidRequest, message: "os must be linux, windows or other"}
 	}
 
 	page, err := parseOptionalInt(params.Get("page"))

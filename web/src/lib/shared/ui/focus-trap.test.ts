@@ -21,7 +21,7 @@ describe('focusTrap', () => {
 		const cleanup = focusTrap(container);
 		await new Promise((resolve) => setTimeout(resolve, 0));
 		expect(document.activeElement).toBe(container.querySelector('button'));
-		cleanup.destroy?.();
+		cleanup?.();
 		container.remove();
 	});
 
@@ -32,7 +32,7 @@ describe('focusTrap', () => {
 		const cleanup = focusTrap(container);
 		await new Promise((resolve) => setTimeout(resolve, 0));
 		expect(document.activeElement).toBe(container);
-		cleanup.destroy?.();
+		cleanup?.();
 		container.remove();
 	});
 
@@ -48,7 +48,7 @@ describe('focusTrap', () => {
 		container.dispatchEvent(event);
 		expect(preventDefault).toHaveBeenCalled();
 		expect(document.activeElement).toBe(buttons[0]);
-		cleanup.destroy?.();
+		cleanup?.();
 		container.remove();
 	});
 
@@ -64,7 +64,7 @@ describe('focusTrap', () => {
 		container.dispatchEvent(event);
 		expect(preventDefault).toHaveBeenCalled();
 		expect(document.activeElement).toBe(buttons[1]);
-		cleanup.destroy?.();
+		cleanup?.();
 		container.remove();
 	});
 
@@ -79,7 +79,7 @@ describe('focusTrap', () => {
 		const preventDefault = vi.spyOn(event, 'preventDefault');
 		container.dispatchEvent(event);
 		expect(preventDefault).not.toHaveBeenCalled();
-		cleanup.destroy?.();
+		cleanup?.();
 		container.remove();
 	});
 
@@ -94,7 +94,7 @@ describe('focusTrap', () => {
 		const preventDefault = vi.spyOn(event, 'preventDefault');
 		container.dispatchEvent(event);
 		expect(preventDefault).not.toHaveBeenCalled();
-		cleanup.destroy?.();
+		cleanup?.();
 		container.remove();
 	});
 
@@ -108,7 +108,7 @@ describe('focusTrap', () => {
 		vi.stubGlobal('getComputedStyle', () => ({ display: 'block', visibility: 'visible' }) as CSSStyleDeclaration);
 		const cleanup = focusTrap(container);
 		await new Promise((resolve) => setTimeout(resolve, 0));
-		cleanup.destroy?.();
+		cleanup?.();
 		expect(document.activeElement).toBe(trigger);
 		container.remove();
 		trigger.remove();
@@ -125,7 +125,7 @@ describe('focusTrap', () => {
 		container.dispatchEvent(event);
 		expect(preventDefault).toHaveBeenCalled();
 		expect(document.activeElement).toBe(container);
-		cleanup.destroy?.();
+		cleanup?.();
 		container.remove();
 	});
 
@@ -141,7 +141,7 @@ describe('focusTrap', () => {
 		container.dispatchEvent(event);
 		expect(preventDefault).toHaveBeenCalled();
 		expect(document.activeElement).toBe(buttons[0]);
-		cleanup.destroy?.();
+		cleanup?.();
 		container.remove();
 	});
 });

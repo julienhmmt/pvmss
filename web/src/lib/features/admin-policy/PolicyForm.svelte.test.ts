@@ -171,9 +171,10 @@ describe('PolicyForm autosave', () => {
 		expect(patch?.gabarit?.maxSockets).toBe(6);
 	});
 
-	it('has no save button: autosave is the only save model', () => {
-		mountForm();
-		expect(document.querySelector('button[type="submit"]')).toBeNull();
+	it('has a save button that sends the full patch even when clean', () => {
+		const onSave = mountForm();
+		document.querySelector<HTMLButtonElement>('[data-testid="policy-save"]')?.click();
+		expect(onSave).toHaveBeenCalledTimes(1);
 	});
 });
 
@@ -250,10 +251,10 @@ describe('PolicyForm save status', () => {
 	const status = (): string | undefined => document.querySelector<HTMLElement>('[data-testid="policy-save-status"]')?.dataset.status;
 	const retry = (): HTMLButtonElement | null => document.querySelector('[data-testid="policy-save-retry"]');
 
-	it('reads saved on a clean form', async () => {
+	it('reads idle on a clean form', async () => {
 		mountForm();
 		await tick();
-		expect(status()).toBe('saved');
+		expect(status()).toBe('idle');
 		expect(retry()).toBeNull();
 	});
 

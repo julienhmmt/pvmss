@@ -39,7 +39,7 @@ func TestCreate_OSTypeISOPath_PassesThrough(t *testing.T) {
 	}{
 		{name: "absent defaults to l26", ostype: "", want: "l26"},
 		{name: "win10 passes through", ostype: "win10", want: "win10"},
-		{name: "win11 passes through", ostype: "win11", want: "win11"},
+		{name: "win11 passes through", ostype: testWin11, want: testWin11},
 	}
 
 	for _, tc := range cases {

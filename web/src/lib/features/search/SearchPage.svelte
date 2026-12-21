@@ -280,8 +280,8 @@
 				</thead>
 				<tbody>
 					{#each items as machine, index (`${machine.cluster}:${machine.vmid}`)}
-						{@const status = statusOf(machine)}
-						{@const inFlight = busy(machine)}
+						{const status = $derived(statusOf(machine))}
+						{const inFlight = $derived(busy(machine))}
 						<tr
 							id="search-result-{index}"
 							class="relative"
@@ -339,7 +339,7 @@
 							</td>
 							{#if !readOnly}
 								<td data-label={m['vms.list.columnActions']()} data-nolabel="true" class="relative z-10">
-									<div class="flex items-center justify-end gap-2 whitespace-nowrap">
+									<div class="flex flex-wrap items-center justify-end gap-2">
 										{#if machine.status === 'running' && !inFlight}
 											<ButtonLink
 												variant="secondary"

@@ -60,7 +60,7 @@
 			{#if icon}
 				{@render icon()}
 			{:else}
-				{@const DefaultIcon = defaultIcons[tone]}
+				{const DefaultIcon = $derived(defaultIcons[tone])}
 				<DefaultIcon class="h-4 w-4" />
 			{/if}
 		</span>

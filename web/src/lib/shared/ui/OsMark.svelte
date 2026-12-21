@@ -1,8 +1,8 @@
 <script lang="ts">
 	/**
-	 * Rounded tile naming the guest OS family reported by Proxmox. Unknown
-	 * stays unknown rather than inventing a distinction, and the family is
-	 * the tile's accessible name.
+	 * Small logo of the guest OS family reported by Proxmox (Tux, Windows).
+	 * Unknown stays a neutral glyph rather than inventing a distinction, and
+	 * the family is the logo's accessible name.
 	 */
 	import { osFamily, type OsFamily } from '#lib/shared/os-family.js';
 	import { m } from '#lib/paraglide/messages.js';
@@ -25,52 +25,33 @@
 		other: () => m['os.family.unknown']()
 	};
 
-	const tones: Record<OsFamily, string> = {
-		// Linux wears the same solid orange as the primary actions: the tile
-		// is the machine's visual anchor (DESIGN.md §Color Rules - orange
-		// means identity). Windows keeps the success tone, unknown stays
-		// muted, so the families still read apart at a glance.
-		linux: 'bg-primary-solid text-primary-foreground border-transparent',
-		windows: 'bg-success-soft text-success-soft-foreground border-success-soft-border',
-		other: 'bg-muted text-muted-foreground border-border'
-	};
-
-	const sizes: Record<Size, string> = {
-		// 38×42px list / 53×58px detail (DESIGN.md §8).
-		sm: 'h-[42px] w-[38px]',
-		lg: 'h-[58px] w-[53px]'
-	};
-
-	const glyphSizes: Record<Size, string> = { sm: 'h-4 w-4', lg: 'h-5 w-5' };
+	const sizes: Record<Size, string> = { sm: 'h-5 w-5', lg: 'h-7 w-7' };
 </script>
 
-<span
-	class="inline-flex shrink-0 items-center justify-center rounded-lg border {tones[family]} {sizes[
-		size
-	]}"
+<svg
+	class="shrink-0 {sizes[size]} {family === 'other' ? 'text-muted-foreground' : ''}"
+	viewBox="0 0 24 24"
 	role="img"
 	aria-label={labels[family]()}
 >
-	<svg
-		class={glyphSizes[size]}
-		viewBox="0 0 16 16"
-		fill="none"
-		stroke="currentColor"
-		stroke-width="1.5"
-		stroke-linecap="round"
-		stroke-linejoin="round"
-	>
-		{#if family === 'linux'}
-			<!-- A shell prompt: the one mark every developer reads as Linux. -->
-			<path d="M3 4.5 6.5 8 3 11.5" />
-			<path d="M8.5 12h4.5" />
-		{:else if family === 'windows'}
-			<!-- Window panes, not the Windows logo. -->
-			<rect x="2.5" y="3" width="11" height="10" rx="1.5" />
-			<path d="M2.5 6.5h11M8 6.5V13" />
-		{:else}
-			<!-- Unknown: a dash, never a fabricated family. -->
-			<path d="M4.5 8h7" />
-		{/if}
-	</svg>
-</span>
+	{#if family === 'linux'}
+		<!-- Simplified Tux: dark body, white belly, orange beak and feet. -->
+		<ellipse cx="8.5" cy="21.4" rx="2.8" ry="1.2" fill="#f59e0b" />
+		<ellipse cx="15.5" cy="21.4" rx="2.8" ry="1.2" fill="#f59e0b" />
+		<ellipse cx="12" cy="12.5" rx="6.5" ry="9" fill="currentColor" class="text-foreground" />
+		<ellipse cx="12" cy="15.5" rx="3.9" ry="5.4" fill="#fff" />
+		<circle cx="10.2" cy="8.3" r="1.1" fill="#fff" />
+		<circle cx="13.8" cy="8.3" r="1.1" fill="#fff" />
+		<circle cx="10.3" cy="8.4" r="0.45" fill="#111" />
+		<circle cx="13.7" cy="8.4" r="0.45" fill="#111" />
+		<path d="M10.2 10.4Q12 9.4 13.8 10.4Q12 12.6 10.2 10.4Z" fill="#f59e0b" />
+	{:else if family === 'windows'}
+		<path fill="#0078d4" d="M3 3h8.5v8.5H3zM12.5 3H21v8.5h-8.5zM3 12.5h8.5V21H3zM12.5 12.5H21V21h-8.5z" />
+	{:else}
+		<!-- Unknown: a neutral monitor, never a fabricated family. -->
+		<g fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round">
+			<rect x="3" y="4.5" width="18" height="12" rx="2" />
+			<path d="M8.5 20h7M12 16.5V20" />
+		</g>
+	{/if}
+</svg>

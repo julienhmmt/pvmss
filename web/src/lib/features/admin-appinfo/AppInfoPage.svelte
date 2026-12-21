@@ -216,8 +216,8 @@
 											{#if field.value === ''}
 												<span class="text-muted-foreground">{m['admin.appinfo.notSet']()}</span>
 											{:else}
-												{@const shown =
-													session.isOwner && store.revealedSecrets.has(field.name) && field.value != null}
+												{const shown =
+													$derived(session.isOwner && store.revealedSecrets.has(field.name) && field.value != null)}
 												<span class="inline-flex items-center gap-1.5">
 												{#if shown}
 													<span class="break-all font-mono text-foreground">{field.value}</span>
@@ -243,7 +243,7 @@
 												</span>
 											{/if}
 										{:else if isBooleanLike(field)}
-											{@const pill = booleanPill(field)}
+											{const pill = $derived(booleanPill(field))}
 											<Pill tone={pill.tone} label={pill.label} />
 										{:else}
 											<span class="break-all font-mono text-foreground">

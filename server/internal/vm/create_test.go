@@ -38,6 +38,9 @@ const (
 	testStorageLocal = "local"
 	// testActionCreate is the fake's VM-create action name.
 	testActionCreate = "create"
+
+	// testWin11 is the Windows 11 Proxmox ostype.
+	testWin11 = "win11"
 	// testBIOSOVMF is the Proxmox bios value selecting UEFI firmware.
 	testBIOSOVMF = "ovmf"
 

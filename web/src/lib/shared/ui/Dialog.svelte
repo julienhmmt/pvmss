@@ -5,7 +5,7 @@
 	 * blurred backdrop preserves depth on the warm page ground.
 	 */
 	import type { Snippet } from 'svelte';
-	import type { Action } from 'svelte/action';
+	import type { Attachment } from 'svelte/attachments';
 	import { focusTrap } from './focus-trap';
 
 	type DialogSize = 'sm' | 'md' | 'lg' | 'xl';
@@ -51,17 +51,15 @@
 	// the root overflow is locked while open.
 	// shortcut: one saved overflow value, so two stacked dialogs closing out of
 	// order could restore too early; add a counter if dialogs ever nest.
-	const showModal = ((node: HTMLDialogElement) => {
+	const showModal: Attachment<HTMLDialogElement> = (node) => {
 		const previousOverflow = document.documentElement.style.overflow;
 		document.documentElement.style.overflow = 'hidden';
 		if (typeof node.showModal === 'function' && !node.open) node.showModal();
-		return {
-			destroy() {
-				document.documentElement.style.overflow = previousOverflow;
-				if (node.open) node.close();
-			}
+		return () => {
+			document.documentElement.style.overflow = previousOverflow;
+			if (node.open) node.close();
 		};
-	}) satisfies Action<HTMLDialogElement>;
+	};
 </script>
 
 {#if open}
@@ -80,14 +78,14 @@
 			onClose();
 		}}
 		onkeydown={handleKeydown}
-		use:showModal
+		{@attach showModal}
 	>
 		<div
 			class="dialog-fade-in flex w-full {sizeClasses[size]} {placement === 'side'
 				? 'h-full max-h-none sm:rounded-xl'
 				: 'max-h-[calc(100svh-2rem)] rounded-xl'} flex-col overflow-hidden border border-border bg-card text-card-foreground shadow-overlay"
 			tabindex="-1"
-			use:focusTrap
+			{@attach focusTrap}
 		>
 			<div class="min-h-0 flex-1 overflow-y-auto p-6">
 				{@render children()}

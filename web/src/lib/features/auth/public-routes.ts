@@ -2,7 +2,7 @@
 const PUBLIC_PATHS: ReadonlySet<string> = new Set(['/', '/login', '/admin/login', '/setup', '/account-disabled']);
 
 /** Public path prefixes (e.g. documentation, about). */
-const PUBLIC_PREFIXES: readonly string[] = ['/docs', '/about'];
+const PUBLIC_PREFIXES: readonly string[] = ['/docs'];
 
 export function isPublicPath(path: string): boolean {
 	if (PUBLIC_PATHS.has(path)) return true;

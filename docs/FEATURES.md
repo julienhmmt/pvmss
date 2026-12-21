@@ -295,8 +295,7 @@ after confirmation for running VMs. TPM or Secure Boot blocks the switch.
 - **States** Loading line; "No documentation pages yet"; per-article loading and error lines; bilingual (EN + FR) per page with a language selector
 - **Safety nets** Admin-audience pages are hidden from the list _and_ return 401/403 on direct access - the handler resolves the caller itself rather than relying on the list filter
 
-The system seeds articles once and preserves admin edits. The public
-`/about` page reads `GET /api/v1/public/version`.
+The system seeds articles once and preserves admin edits.
 
 ## Administration
 

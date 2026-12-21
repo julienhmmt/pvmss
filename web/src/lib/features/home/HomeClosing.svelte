@@ -14,8 +14,5 @@
 	<p class="mt-4 max-w-xl text-primary-foreground">{m['home.closing.description']()}</p>
 	<div class="mt-8 flex flex-wrap justify-center gap-3">
 		<ButtonLink href={resolve('/login')} variant="secondary" size="lg">{m['home.cta.login']()}</ButtonLink>
-		<ButtonLink href={resolve('/about')} variant="ghost" size="lg" class="text-primary-foreground! hover:bg-black/10! hover:text-primary-foreground!" data-testid="home-capabilities-about-link">
-			{m['capabilities.aboutTitle']()}
-		</ButtonLink>
 	</div>
 </section>

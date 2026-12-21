@@ -33,7 +33,7 @@ const message = (id: CapabilityId, suffix: string): string =>
 	(m[`capabilities.card.${id}.${suffix}` as keyof typeof m] as MessageFn)();
 
 /**
- * Product capabilities shown on the home page and the /about page.
+ * Product capabilities shown on the home page.
  */
 export const CAPABILITIES: readonly Capability[] = capabilityIds.map((id) => ({
 	id,

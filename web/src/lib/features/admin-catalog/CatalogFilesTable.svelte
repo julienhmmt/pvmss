@@ -45,7 +45,7 @@
 	</thead>
 	<tbody>
 		{#each files as file (file.node + ':' + file.storage + ':' + file.file)}
-			{@const key = `iso:${file.node}:${file.storage}:${file.file}`}
+			{const key = $derived(`iso:${file.node}:${file.storage}:${file.file}`)}
 			<tr class="group transition-colors {file.missing ? 'opacity-60' : 'hover:bg-muted/40'}" data-testid="iso-row">
 				<td class="font-mono" data-label={m['admin.catalog.file']()}>
 					{file.file}{#if file.missing}

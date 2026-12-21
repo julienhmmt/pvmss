@@ -58,7 +58,7 @@
 	{#if confirmText !== undefined}
 		<!-- shortcut: interpolate a sentinel and split on it to isolate the name for
 			mono styling; translations use {name} exactly once, a repeat would drop text -->
-		{@const typeParts = m['common.typeToConfirm']({ name: '@@name@@' }).split('@@name@@')}
+		{const typeParts = $derived(m['common.typeToConfirm']({ name: '@@name@@' }).split('@@name@@'))}
 		<label for={TYPED_ID} class="mb-1.5 block text-sm">
 			{typeParts[0] ?? ''}<code class="rounded bg-muted px-1 py-0.5 font-mono text-[0.9em]">{confirmText}</code>{typeParts[1] ?? ''}
 		</label>

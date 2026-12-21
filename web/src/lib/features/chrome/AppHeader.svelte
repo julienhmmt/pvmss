@@ -10,7 +10,8 @@
 	import { getToastContext } from '#lib/shared/ui/toast.svelte.js';
 	import { getChromeContext } from './chrome.svelte';
 	import { bannerSeverity, getStatusContext } from './status.svelte';
-	import { STATUS_DOT, statusWord } from './cluster-status';
+	import { STATUS_DOT, clusterTooltip, statusWord } from './cluster-status';
+	import Tooltip from '#lib/shared/ui/Tooltip.svelte';
 	import MenuIcon from '#lib/shared/ui/icons/MenuIcon.svelte';
 	import SearchIcon from '#lib/shared/ui/icons/SearchIcon.svelte';
 	import Logo from '#lib/shared/ui/Logo.svelte';
@@ -31,6 +32,21 @@
 	const clusterName = $derived(session.principal?.clusterDisplayName || session.principal?.cluster || '');
 	// The severity the banner shows, so the pill never disagrees with it.
 	const severity = $derived(bannerSeverity({ severity: status.severity, isAdmin: session.isAdmin, demoMode: status.raw?.demoMode ?? false }));
+
+	const clusterTip = $derived(
+		session.principal
+			? clusterTooltip({
+					name: clusterName,
+					cluster: session.principal.cluster,
+					severity,
+					counts: status.clusterDownCounts,
+					user: session.principal.displayName || session.principal.username,
+					provider: session.principal.provider,
+					pool: session.principal.pool,
+					checkedAt: status.raw?.timestamp
+				})
+			: ''
+	);
 
 	// Pool users only: admins see pending work through the sidebar chips.
 	// The palette shortcut as the user's keyboard writes it.
@@ -95,11 +111,15 @@
 	</a>
 
 	{#if clusterName}
-		<p class="ml-2 flex h-8 min-w-0 max-w-48 items-center gap-2 rounded-full border border-border bg-card px-3 text-sm text-muted-foreground min-[900px]:ml-4 max-[479px]:hidden" title="{clusterName} - {statusWord(severity)}" data-testid="header-cluster">
-			<span class="h-2 w-2 shrink-0 rounded-full {STATUS_DOT[severity]}" aria-hidden="true"></span>
-			<span class="truncate">{clusterName}</span>
-			<span class="sr-only">{statusWord(severity)}</span>
-		</p>
+		<div class="ml-2 min-w-0 max-w-48 min-[900px]:ml-4 max-[479px]:hidden">
+			<Tooltip text={clusterTip} position="bottom">
+				<p class="flex h-8 min-w-0 items-center gap-2 rounded-full border border-border bg-card px-3 text-sm text-muted-foreground" data-testid="header-cluster">
+					<span class="h-2 w-2 shrink-0 rounded-full {STATUS_DOT[severity]}" aria-hidden="true"></span>
+					<span class="truncate">{clusterName}</span>
+					<span class="sr-only">{statusWord(severity)}</span>
+				</p>
+			</Tooltip>
+		</div>
 	{/if}
 
 	<div class="flex-1"></div>

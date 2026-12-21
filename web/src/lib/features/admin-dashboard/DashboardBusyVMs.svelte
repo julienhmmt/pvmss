@@ -31,7 +31,7 @@
 					<h3 class="mb-3 text-sm font-semibold text-muted-foreground">{list.title}</h3>
 					<ol class="space-y-3">
 						{#each list.rows as vm, i (`${vm.clusterKey}/${vm.vmid}`)}
-							{@const pct = Math.min(100, list.value(vm))}
+							{const pct = $derived(Math.min(100, list.value(vm)))}
 							<li class="grid grid-cols-[1.25rem_1fr_auto] items-center gap-x-3 gap-y-1">
 								<span class="row-span-2 self-start font-mono text-xs text-muted-foreground tabular-nums">{i + 1}</span>
 								<div class="min-w-0">

@@ -28,9 +28,10 @@
 		/** The cluster chip only tells rows apart when the list mixes clusters. */
 		spansClusters: boolean;
 		onStart: (machine: ListItem) => void;
+		onDelete: (machine: ListItem) => void;
 	}
 
-	let { machine, status, busy, selectMode, spansClusters, onStart }: Props = $props();
+	let { machine, status, busy, selectMode, spansClusters, onStart, onDelete }: Props = $props();
 
 	const bulk = getVmBulkContext();
 
@@ -143,6 +144,18 @@
 					>
 						{m['vms.list.actionDetails']()}
 					</ButtonLink>
+				{/if}
+				{#if !busy && status !== 'provisioning'}
+					<Button
+						variant="ghost"
+						size="sm"
+						class="text-destructive hover:text-destructive"
+						aria-label={m['vms.list.actionDeleteFor']({ name: machine.name })}
+						onclick={() => onDelete(machine)}
+						data-testid="vm-row-delete"
+					>
+						{m['common.delete']()}
+					</Button>
 				{/if}
 			</div>
 		</div>

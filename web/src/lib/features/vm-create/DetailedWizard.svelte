@@ -215,7 +215,7 @@
 			     name and keyboard behaviour. -->
 			<ol role="tablist" aria-label={m['vms.create.stepsAriaLabel']()} class="flex flex-wrap items-center gap-1">
 				{#each STEPS as step, i (step.id)}
-					{@const state = stepState(step.id, i)}
+					{const state = $derived(stepState(step.id, i))}
 					<li class="flex items-center gap-1">
 						<button
 							role="tab"

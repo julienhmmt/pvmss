@@ -8,6 +8,7 @@
 	import Card from '#lib/shared/ui/Card.svelte';
 	import LimitField from './LimitField.svelte';
 	import Switch from '#lib/shared/ui/Switch.svelte';
+	import Tooltip from '#lib/shared/ui/Tooltip.svelte';
 	import CalendarIcon from '#lib/shared/ui/icons/CalendarIcon.svelte';
 	import CpuIcon from '#lib/shared/ui/icons/CpuIcon.svelte';
 	import FeatureQuotasIcon from '#lib/shared/ui/icons/FeatureQuotasIcon.svelte';
@@ -187,6 +188,19 @@
 		return lo < 100 || hi > 999999999 || lo > hi ? m['policy.vmidRangeError']() : null;
 	});
 
+	// Shown only after the operator pauses typing, so a half-typed ID does not flash red.
+	const VMID_ERROR_DELAY_MS = 1200;
+	let vmidErrorShown = $state<string | null>(null);
+	$effect(() => {
+		const err = vmidRangeError;
+		if (!err) {
+			vmidErrorShown = null;
+			return;
+		}
+		const t = setTimeout(() => (vmidErrorShown = err), VMID_ERROR_DELAY_MS);
+		return () => clearTimeout(t);
+	});
+
 	const isValid = $derived(
 		!maxSocketsError &&
 			!maxCoresError &&
@@ -264,15 +278,30 @@
 		sendPatch(fullPatch());
 	}
 
+	// "Saved" is a short confirmation after a real save, not a permanent state.
+	const SAVED_FLASH_MS = 3000;
+	let savedFlash = $state(false);
+	let wasSaving = false;
+	$effect(() => {
+		const done = wasSaving && !saving && !saveError;
+		wasSaving = saving;
+		if (!done) return;
+		savedFlash = true;
+		const t = setTimeout(() => (savedFlash = false), SAVED_FLASH_MS);
+		return () => clearTimeout(t);
+	});
+
 	// One save model, one status: autosave state shown without a click.
-	type SaveStatus = 'saving' | 'failed' | 'invalid' | 'unsaved' | 'saved';
+	type SaveStatus = 'saving' | 'failed' | 'invalid' | 'unsaved' | 'saved' | 'idle';
 	const saveStatus = $derived.by((): SaveStatus => {
 		if (saving) return 'saving';
 		if (saveError) return 'failed';
 		if (!isValid) return 'invalid';
-		return isDirty ? 'unsaved' : 'saved';
+		if (isDirty) return 'unsaved';
+		return savedFlash ? 'saved' : 'idle';
 	});
 	const SAVE_STATUS_LABELS: Record<SaveStatus, () => string> = {
+		idle: () => '',
 		saving: m['policy.saving'],
 		failed: m['policy.statusFailed'],
 		invalid: m['policy.statusInvalid'],
@@ -360,8 +389,8 @@
 				<p class="mt-1 text-xs leading-relaxed text-muted-foreground">{m['policy.vmidHint']()}</p>
 			</div>
 			<div class="divide-y divide-border border-t border-border">
-				<LimitField label={m['policy.vmidMin']()} min={0} max={999999999} bind:value={form.gabarit.vmidMin} error={vmidRangeError ?? serverErrorForField('vmidMin')} />
-				<LimitField label={m['policy.vmidMax']()} min={0} max={999999999} bind:value={form.gabarit.vmidMax} error={serverErrorForField('vmidMax')} />
+				<LimitField label={m['policy.vmidMin']()} min={0} max={999999999} bind:value={form.gabarit.vmidMin} error={serverErrorForField('vmidMin')} />
+				<LimitField label={m['policy.vmidMax']()} min={0} max={999999999} bind:value={form.gabarit.vmidMax} error={vmidErrorShown ?? serverErrorForField('vmidMax')} />
 			</div>
 		</Card>
 
@@ -421,6 +450,9 @@
 				{#if saveStatus === 'failed'}
 					<Button variant="secondary" size="sm" onclick={saveNow} data-testid="policy-save-retry">{m['policy.retry']()}</Button>
 				{/if}
+				<Tooltip text={m['policy.autosaveTooltip']()} interactive>
+					<Button type="submit" size="sm" disabled={!isValid || saving} data-testid="policy-save">{m['common.save']()}</Button>
+				</Tooltip>
 			</div>
 		{/if}
 	</div>

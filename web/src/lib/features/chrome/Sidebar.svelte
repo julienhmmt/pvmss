@@ -24,6 +24,7 @@
 	import { m } from '#lib/paraglide/messages.js';
 	import SidebarIcon from './SidebarIcon.svelte';
 	import { orderPinnedFirst, pinKey, readPins, togglePin } from './pinned-vms';
+	import { isRecentlyDeletedVm } from '#lib/features/vms/recently-deleted.js';
 
 	const session = getSessionContext();
 	const chrome = getChromeContext();
@@ -48,7 +49,10 @@
 	// A deletion is not a tracked task and lands on the machine list: refresh
 	// the chip there so it does not keep counting the deleted machine.
 	afterNavigate(({ from, to }) => {
-		if (from !== null && to?.url.pathname === '/vms') void loadMachineCount();
+		if (from === null || to?.url.pathname !== '/vms' || session.principal === null || session.isAdmin) return;
+		// The drawer list carries the count too; reload it when it is on screen or holds pins.
+		if (machinesLoaded) void loadMachines();
+		else void loadMachineCount();
 	});
 
 	// Admin "Quota requests" chip: requests waiting for a decision. Refreshed
@@ -102,8 +106,11 @@
 		try {
 			// shortcut: pinned machines are found in the first 50 by name; add an ids filter if pools grow past that.
 			const result = await get<VmListResult>(`/api/v1/vms?pageSize=${pins.size > 0 ? 50 : DRAWER_LIMIT}&sortBy=vmid&sortDir=desc`);
-			machinesVms = result.items;
-			machineCount = result.total; // same total: no separate count request
+			// Same suppression as the machine list: Proxmox destroy is async, so the
+			// inventory can still report a VM this tab just deleted.
+			const items = result.items.filter((vm) => !isRecentlyDeletedVm(vm.cluster, vm.vmid));
+			machinesVms = items;
+			machineCount = Math.max(0, result.total - (result.items.length - items.length)); // same total: no separate count request
 			machinesLoaded = true;
 		} catch {
 			machinesVms = [];
@@ -232,9 +239,9 @@
 				</p>
 			{/if}
 			{#each mainNav as item (item.href)}
-				{@const active = isActive(item.href, !item.prefix)}
-				{@const count = item.count?.() ?? null}
-				{@const isMachines = item.href === resolve('/vms')}
+				{const active = $derived(isActive(item.href, !item.prefix))}
+				{const count = $derived(item.count?.() ?? null)}
+				{const isMachines = $derived(item.href === resolve('/vms'))}
 				<div class="flex flex-col">
 					<div
 						class="flex items-center rounded-lg text-sm font-medium transition-colors {active
@@ -295,9 +302,9 @@
 								<li class="px-2.5 py-1.5 text-xs text-muted-foreground-subtle">{m['chrome.sidebar.machinesEmpty']()}</li>
 							{:else}
 								{#each drawerVms as vm (vm.vmid + vm.cluster)}
-									{@const href = resolve('/vms/[cluster]/[vmid]', { cluster: vm.cluster, vmid: String(vm.vmid) })}
-									{@const pinned = pins.has(pinKey(vm))}
-									{@const vmActive = isActive(href, true)}
+									{const href = $derived(resolve('/vms/[cluster]/[vmid]', { cluster: vm.cluster, vmid: String(vm.vmid) }))}
+									{const pinned = $derived(pins.has(pinKey(vm)))}
+									{const vmActive = $derived(isActive(href, true))}
 									<li class="group/pin relative">
 										<a
 											{href}
@@ -386,8 +393,8 @@
 						{#if isGroupOpen(index)}
 							<ul id="admin-nav-group-{index}" class="ml-5 flex flex-col gap-0.5 border-l border-sidebar-border py-1 pl-2">
 								{#each group.items as item (item.href)}
-									{@const detail = item.detail?.(page.url.pathname) ?? null}
-									{@const active = detail === null && isActive(item.href, item.exact ?? true)}
+									{const detail = $derived(item.detail?.(page.url.pathname) ?? null)}
+									{const active = $derived(detail === null && isActive(item.href, item.exact ?? true))}
 									<li>
 										<a
 											href={item.href}

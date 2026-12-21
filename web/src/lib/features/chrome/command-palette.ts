@@ -39,7 +39,6 @@ export function navigationItems(isAdmin: boolean, role?: AdminRole, creationBloc
 	return [
 		...(canVisit(role, dashboard) ? [page(dashboard, m['chrome.sidebar.navDashboard']())] : []),
 		page(resolve('/search'), m['chrome.sidebar.navSearch']()),
-		page(resolve('/about'), m['chrome.sidebar.navAbout']()),
 		account,
 		...adminPages
 	];

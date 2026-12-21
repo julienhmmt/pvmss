@@ -103,12 +103,15 @@ var allowedNetworkModels = map[string]bool{
 	"vmxnet3": true,
 }
 
+// osTypeWin11 is the Proxmox ostype for Windows 11.
+const osTypeWin11 = "win11"
+
 // allowedOSTypes is the Proxmox ostype allowlist for ISO creates. Empty means
 // l26 (applied downstream in the Proxmox form). Clones inherit their template's.
 var allowedOSTypes = map[string]bool{
-	"l26":   true,
-	"win10": true,
-	"win11": true,
+	"l26":       true,
+	"win10":     true,
+	osTypeWin11: true,
 }
 
 // CreateRequest cannot combine an ISO with a template. Both wizard modes use

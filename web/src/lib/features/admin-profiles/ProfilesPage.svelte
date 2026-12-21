@@ -319,7 +319,7 @@
 				</thead>
 				<tbody>
 					{#each pager.rows as profile (profile.id)}
-						{@const index = profiles.findIndex((p) => p.id === profile.id)}
+						{const index = $derived(profiles.findIndex((p) => p.id === profile.id))}
 						<tr class="group transition-colors hover:bg-muted/40">
 							<td data-label={m['admin.profiles.select']()}>
 								<input type="checkbox" aria-label={m['admin.profiles.selectLabel']({ label: profile.label })} checked={selected.has(profile.id)} onchange={() => onToggleSelect(profile.id)} />
@@ -363,7 +363,7 @@
 							</td>
 							{#if !auditor}
 								<td data-label={m['common.actions']()}>
-									<div class="flex gap-2">
+									<div class="flex flex-wrap gap-2">
 										<Button variant="secondary" size="sm" label={m['admin.profiles.editLabel']({ label: profile.label })} onclick={() => openEdit(profile)}>{m['admin.profiles.edit']()}</Button>
 										<Button variant="destructive" size="sm" label={m['admin.profiles.deleteLabel']({ label: profile.label })} onclick={() => (pendingDelete = profile)}>{m['admin.profiles.delete']()}</Button>
 									</div>

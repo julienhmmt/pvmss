@@ -29,6 +29,36 @@ const (
 	ScopeAll  Scope = "all"
 )
 
+// OSFamily is the guest OS family derived from Proxmox's ostype. Proxmox does
+// not report a distribution, so nothing finer than this can be filtered on.
+type OSFamily string
+
+// OS families accepted by the list endpoint.
+const (
+	OSLinux   OSFamily = "linux"
+	OSWindows OSFamily = "windows"
+	OSOther   OSFamily = "other"
+)
+
+// ValidOSFamily reports whether family is a filterable value (empty is not).
+func ValidOSFamily(family OSFamily) bool {
+	return family == OSLinux || family == OSWindows || family == OSOther
+}
+
+// osFamilyOf mirrors the web app's osFamily(): l24/l26 are Linux, the w*/win*
+// ostypes are Windows, anything else (solaris, other, empty) is other.
+func osFamilyOf(ostype string) OSFamily {
+	value := strings.ToLower(strings.TrimSpace(ostype))
+	switch value {
+	case "l24", "l26":
+		return OSLinux
+	case "wxp", "w2k", "w2k3", "w2k8", "wvista", "win7", "win8", "win10", osTypeWin11:
+		return OSWindows
+	}
+
+	return OSOther
+}
+
 // SortBy is a column the list can be ordered by.
 type SortBy string
 
@@ -73,6 +103,8 @@ type ListQuery struct {
 	Search  string
 	Status  cluster.VMStatus
 	Node    string
+	// OS narrows to one guest OS family; empty means any.
+	OS OSFamily
 	// Pool narrows an admin's all-cluster listing to one personal pool.
 	Pool     string
 	SortBy   SortBy
@@ -353,28 +385,26 @@ func poolFacet(vms []cluster.VM) []string {
 }
 
 func filterVMs(vms []cluster.VM, query ListQuery) []cluster.VM {
-	if query.Status == "" && query.Node == "" && query.Pool == "" {
+	if query.Status == "" && query.Node == "" && query.Pool == "" && query.OS == "" {
 		return vms
 	}
 
 	filtered := make([]cluster.VM, 0, len(vms))
 	for _, machine := range vms {
-		if query.Status != "" && machine.Status != query.Status {
-			continue
+		if matchesQuery(machine, query) {
+			filtered = append(filtered, machine)
 		}
-
-		if query.Node != "" && machine.Node != query.Node {
-			continue
-		}
-
-		if query.Pool != "" && machine.Pool != query.Pool {
-			continue
-		}
-
-		filtered = append(filtered, machine)
 	}
 
 	return filtered
+}
+
+// matchesQuery reports whether a VM passes every non-empty filter.
+func matchesQuery(machine cluster.VM, query ListQuery) bool {
+	return (query.Status == "" || machine.Status == query.Status) &&
+		(query.Node == "" || machine.Node == query.Node) &&
+		(query.Pool == "" || machine.Pool == query.Pool) &&
+		(query.OS == "" || osFamilyOf(machine.OSType) == query.OS)
 }
 
 // sortVMs orders in place by the requested column, with VMID as the
