@@ -160,7 +160,7 @@ func TestCreate_DiskLayout_HappyPath(t *testing.T) {
 		{
 			name: "windows install pins every disk to sata",
 			mutate: func(r *vm.CreateRequest) {
-				r.OSType = "win11"
+				r.OSType = testWin11
 				r.Disk.Bus = string(cluster.DiskBusVirtio)
 				r.Disks = []vm.DiskRequest{
 					{Bus: string(cluster.DiskBusSCSI), Storage: cluster.FakeStorageLocalLVM, SizeGB: 5},

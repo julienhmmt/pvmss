@@ -29,7 +29,7 @@ func testIndex() *inventory.Index {
 	index := inventory.BuildIndex(cluster.Snapshot{
 		VMs: []cluster.VM{
 			{VMID: 100, Name: "web-01", OSType: "l26", Node: cluster.FakeNode01, Status: cluster.VMRunning, Pool: cluster.FakePoolAlice, Tags: []string{testPvmssTag, testWebTag}, CPUCores: 2, MemoryTotal: 4294967296},
-			{VMID: 101, Name: "web-02", OSType: "win11", Node: cluster.FakeNode01, Status: cluster.VMStopped, Pool: cluster.FakePoolAlice, Tags: []string{testPvmssTag, testWebTag}, CPUCores: 4, MemoryTotal: 2147483648},
+			{VMID: 101, Name: "web-02", OSType: testWin11, Node: cluster.FakeNode01, Status: cluster.VMStopped, Pool: cluster.FakePoolAlice, Tags: []string{testPvmssTag, testWebTag}, CPUCores: 4, MemoryTotal: 2147483648},
 			{VMID: 102, Name: "db-01", Node: cluster.FakeNode02, Status: cluster.VMRunning, Pool: cluster.FakePoolAlice, Tags: []string{testPvmssTag, "db"}, CPUCores: 8, MemoryTotal: 8589934592},
 			{VMID: 103, Name: "cache-01", Node: cluster.FakeNode01, Status: cluster.VMPaused, Pool: cluster.FakePoolBob, Tags: []string{testPvmssTag, "cache"}, CPUCores: 1, MemoryTotal: 1073741824},
 			{VMID: 104, Name: "build-01", Node: cluster.FakeNode02, Status: cluster.VMStopped, Pool: cluster.FakePoolBob, Tags: nil, CPUCores: 4, MemoryTotal: 8589934592},

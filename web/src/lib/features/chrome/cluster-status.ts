@@ -1,4 +1,5 @@
 import { m } from '#lib/paraglide/messages.js';
+import { formatTime } from '#lib/shared/format-date.js';
 import type { Severity } from './status.svelte';
 
 /** Dot colour for the cluster pill; the word from statusWord() carries the meaning. */
@@ -43,7 +44,7 @@ export function clusterTooltip(input: {
 		statusWord(input.severity) + (input.counts && input.counts.unreachable > 0 ? ` - ${m['chrome.cluster.tipUnreachable'](input.counts)}` : ''),
 		m['chrome.cluster.tipUser']({ user: input.user, provider: PROVIDER_LABEL[input.provider] ?? input.provider }),
 		...(input.pool ? [m['chrome.cluster.tipPool']({ pool: input.pool })] : []),
-		...(checked && !Number.isNaN(checked.getTime()) ? [m['chrome.cluster.tipChecked']({ time: checked.toLocaleTimeString() })] : [])
+		...(checked && !Number.isNaN(checked.getTime()) ? [m['chrome.cluster.tipChecked']({ time: formatTime(checked) })] : [])
 	];
 	return lines.join('\n');
 }

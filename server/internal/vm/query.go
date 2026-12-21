@@ -52,7 +52,7 @@ func osFamilyOf(ostype string) OSFamily {
 	switch value {
 	case "l24", "l26":
 		return OSLinux
-	case "wxp", "w2k", "w2k3", "w2k8", "wvista", "win7", "win8", "win10", "win11":
+	case "wxp", "w2k", "w2k3", "w2k8", "wvista", "win7", "win8", "win10", osTypeWin11:
 		return OSWindows
 	}
 
@@ -391,26 +391,20 @@ func filterVMs(vms []cluster.VM, query ListQuery) []cluster.VM {
 
 	filtered := make([]cluster.VM, 0, len(vms))
 	for _, machine := range vms {
-		if query.Status != "" && machine.Status != query.Status {
-			continue
+		if matchesQuery(machine, query) {
+			filtered = append(filtered, machine)
 		}
-
-		if query.Node != "" && machine.Node != query.Node {
-			continue
-		}
-
-		if query.Pool != "" && machine.Pool != query.Pool {
-			continue
-		}
-
-		if query.OS != "" && osFamilyOf(machine.OSType) != query.OS {
-			continue
-		}
-
-		filtered = append(filtered, machine)
 	}
 
 	return filtered
+}
+
+// matchesQuery reports whether a VM passes every non-empty filter.
+func matchesQuery(machine cluster.VM, query ListQuery) bool {
+	return (query.Status == "" || machine.Status == query.Status) &&
+		(query.Node == "" || machine.Node == query.Node) &&
+		(query.Pool == "" || machine.Pool == query.Pool) &&
+		(query.OS == "" || osFamilyOf(machine.OSType) == query.OS)
 }
 
 // sortVMs orders in place by the requested column, with VMID as the
