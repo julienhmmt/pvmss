@@ -6,8 +6,8 @@
 
 # Agents and local tooling
 .agents/
+.codex/
 .claude/
-.devin/
 # Legacy paths, now under .dev/ (one-time move in .dev/README.md; then delete these lines)
 .scratch/
 dev/
