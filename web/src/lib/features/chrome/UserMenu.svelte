@@ -44,6 +44,10 @@
 	<span class="flex h-8 w-8 items-center justify-center rounded-full bg-muted text-xs font-semibold text-foreground" aria-hidden="true">
 		{accountInitials(name)}
 	</span>
+	<span class="hidden min-w-0 flex-col text-left leading-tight min-[900px]:flex" aria-hidden="true">
+		<span class="max-w-36 truncate text-sm font-medium text-foreground">{name}</span>
+		<span class="max-w-36 truncate text-xs text-muted-foreground">{roleLabel}</span>
+	</span>
 	<ChevronDownIcon class="h-3.5 w-3.5" />
 </button>
 
