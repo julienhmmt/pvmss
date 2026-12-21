@@ -277,15 +277,30 @@
 		sendPatch(fullPatch());
 	}
 
+	// "Saved" is a short confirmation after a real save, not a permanent state.
+	const SAVED_FLASH_MS = 3000;
+	let savedFlash = $state(false);
+	let wasSaving = false;
+	$effect(() => {
+		const done = wasSaving && !saving && !saveError;
+		wasSaving = saving;
+		if (!done) return;
+		savedFlash = true;
+		const t = setTimeout(() => (savedFlash = false), SAVED_FLASH_MS);
+		return () => clearTimeout(t);
+	});
+
 	// One save model, one status: autosave state shown without a click.
-	type SaveStatus = 'saving' | 'failed' | 'invalid' | 'unsaved' | 'saved';
+	type SaveStatus = 'saving' | 'failed' | 'invalid' | 'unsaved' | 'saved' | 'idle';
 	const saveStatus = $derived.by((): SaveStatus => {
 		if (saving) return 'saving';
 		if (saveError) return 'failed';
 		if (!isValid) return 'invalid';
-		return isDirty ? 'unsaved' : 'saved';
+		if (isDirty) return 'unsaved';
+		return savedFlash ? 'saved' : 'idle';
 	});
 	const SAVE_STATUS_LABELS: Record<SaveStatus, () => string> = {
+		idle: () => '',
 		saving: m['policy.saving'],
 		failed: m['policy.statusFailed'],
 		invalid: m['policy.statusInvalid'],
@@ -434,6 +449,7 @@
 				{#if saveStatus === 'failed'}
 					<Button variant="secondary" size="sm" onclick={saveNow} data-testid="policy-save-retry">{m['policy.retry']()}</Button>
 				{/if}
+				<Button type="submit" size="sm" disabled={!isValid || saving} data-testid="policy-save">{m['common.save']()}</Button>
 			</div>
 		{/if}
 	</div>
