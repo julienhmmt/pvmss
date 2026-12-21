@@ -8,8 +8,8 @@ French version: [README.fr.md](README.fr.md)
 
 <!-- markdownlint-disable MD033 -->
 <picture>
-  <source media="(prefers-color-scheme: dark)" srcset="img/pvmss-v1.0.0-index-en-dark.webp">
-  <img src="img/pvmss-v1.0.0-index-en-light.webp" alt="PVMSS landing page showing the VM overview and main features" width="900">
+  <source media="(prefers-color-scheme: dark)" srcset="img/pvmss-v1.1.0-index-en-dark.webp">
+  <img src="img/pvmss-v1.1.0-index-en-light.webp" alt="PVMSS landing page showing the VM overview and main features" width="900">
 </picture>
 <!-- markdownlint-enable MD033 -->
 
@@ -49,9 +49,24 @@ The complete, route-by-route inventory lives in [docs/FEATURES.md](docs/FEATURES
 
 <!-- markdownlint-disable MD033 -->
 <picture>
-  <source media="(prefers-color-scheme: dark)" srcset="img/pvmss-v1.0.0-my-vms-en-dark.webp">
-  <img src="img/pvmss-v1.0.0-my-vms-en-light.webp" alt="My VMs page with live status, resource details, quotas, and power actions" width="900">
+  <source media="(prefers-color-scheme: dark)" srcset="img/pvmss-v1.1.0-my-vms-en-dark.webp">
+  <img src="img/pvmss-v1.1.0-my-vms-en-light.webp" alt="My machines with filters, allocated resources and power controls" width="900">
 </picture>
+
+<details>
+<summary>VM details and admin dashboard (demo data)</summary>
+
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="img/pvmss-v1.1.0-vm-details-en-dark.webp">
+  <img src="img/pvmss-v1.1.0-vm-details-en-light.webp" alt="SSH connection details and performance graphs for web-01" width="900">
+</picture>
+
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="img/pvmss-v1.1.0-admin-en-dark.webp">
+  <img src="img/pvmss-v1.1.0-admin-en-light.webp" alt="Admin dashboard showing the busiest VMs and node capacity" width="900">
+</picture>
+
+</details>
 <!-- markdownlint-enable MD033 -->
 
 ## Quick start

@@ -8,8 +8,8 @@ English version: [README.md](README.md)
 
 <!-- markdownlint-disable MD033 -->
 <picture>
-  <source media="(prefers-color-scheme: dark)" srcset="img/pvmss-v1.0.0-index-fr-dark.webp">
-  <img src="img/pvmss-v1.0.0-index-fr-light.webp" alt="Page d'accueil PVMSS avec présentation des VM et des principales fonctionnalités" width="900">
+  <source media="(prefers-color-scheme: dark)" srcset="img/pvmss-v1.1.0-index-fr-dark.webp">
+  <img src="img/pvmss-v1.1.0-index-fr-light.webp" alt="Page d'accueil PVMSS avec présentation des VM et des principales fonctionnalités" width="900">
 </picture>
 <!-- markdownlint-enable MD033 -->
 
@@ -49,9 +49,24 @@ L'inventaire complet, route par route, est dans [docs/FEATURES.md](docs/FEATURES
 
 <!-- markdownlint-disable MD033 -->
 <picture>
-  <source media="(prefers-color-scheme: dark)" srcset="img/pvmss-v1.0.0-my-vms-fr-dark.webp">
-  <img src="img/pvmss-v1.0.0-my-vms-fr-light.webp" alt="Page Mes machines avec statut en direct, ressources, quotas et actions d'alimentation" width="900">
+  <source media="(prefers-color-scheme: dark)" srcset="img/pvmss-v1.1.0-my-vms-fr-dark.webp">
+  <img src="img/pvmss-v1.1.0-my-vms-fr-light.webp" alt="Mes machines avec les filtres, les ressources et les actions disponibles" width="900">
 </picture>
+
+<details>
+<summary>Détails d’une VM et tableau de bord administrateur (données de démonstration)</summary>
+
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="img/pvmss-v1.1.0-vm-details-fr-dark.webp">
+  <img src="img/pvmss-v1.1.0-vm-details-fr-light.webp" alt="Connexion SSH et graphiques de performances de la VM web-01" width="900">
+</picture>
+
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="img/pvmss-v1.1.0-admin-fr-dark.webp">
+  <img src="img/pvmss-v1.1.0-admin-fr-light.webp" alt="Tableau de bord administrateur avec les VM les plus chargées et la capacité des nœuds" width="900">
+</picture>
+
+</details>
 <!-- markdownlint-enable MD033 -->
 
 ## Démarrage rapide
