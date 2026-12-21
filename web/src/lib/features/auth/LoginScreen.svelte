@@ -160,7 +160,7 @@
 							{/snippet}
 						</FormField>
 					{:else}
-						{@const suffix = form.username.includes('@') ? '' : `@${form.realm}`}
+						{const suffix = $derived(form.username.includes('@') ? '' : `@${form.realm}`)}
 						<FormField label={m['login.username']()} required>
 							{#snippet children({ id, describedBy, invalid })}
 								<div class="relative">

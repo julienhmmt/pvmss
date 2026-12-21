@@ -3,6 +3,7 @@
 	 * Shared multiline input with monospace, character-count, and auto-grow
 	 * variants for technical content.
 	 */
+	import type { Attachment } from 'svelte/attachments';
 	import { focusOnMount } from './focus-on-mount';
 
 	interface Props {
@@ -70,28 +71,21 @@
 		}
 	}
 
-	/** Svelte action: grow the textarea to fit its content, clamped to maxRows. */
-	function autogrow(node: HTMLTextAreaElement, enabled: boolean): { update(e: boolean): void; destroy(): void } {
-		let active = enabled;
-		const minPx = minRows * 1.25 * 16;
-		const maxPx = maxRows * 1.25 * 16;
-		const resize = (): void => {
-			if (!active) return;
-			node.style.height = 'auto';
-			node.style.height = `${Math.min(Math.max(node.scrollHeight, minPx), maxPx)}px`;
+	/** Svelte attachment: grow the textarea to fit its content, clamped to maxRows. */
+	const autogrow =
+		(enabled: boolean): Attachment<HTMLTextAreaElement> =>
+		(node) => {
+			const minPx = minRows * 1.25 * 16;
+			const maxPx = maxRows * 1.25 * 16;
+			const resize = (): void => {
+				if (!enabled) return;
+				node.style.height = 'auto';
+				node.style.height = `${Math.min(Math.max(node.scrollHeight, minPx), maxPx)}px`;
+			};
+			resize();
+			node.addEventListener('input', resize);
+			return () => node.removeEventListener('input', resize);
 		};
-		resize();
-		node.addEventListener('input', resize);
-		return {
-			update(e: boolean): void {
-				active = e;
-				resize();
-			},
-			destroy(): void {
-				node.removeEventListener('input', resize);
-			}
-		};
-	}
 </script>
 
 <div class="grid gap-1 {klass}">
@@ -108,8 +102,8 @@
 		aria-invalid={invalid ? 'true' : undefined}
 		aria-describedby={describedBy}
 		bind:value
-		use:autogrow={autoGrow}
-		use:focusOnMount={shouldFocusOnMount}
+		{@attach autogrow(autoGrow)}
+		{@attach focusOnMount(shouldFocusOnMount)}
 		onkeydown={handleKeydown}
 		{...rest}
 	></textarea>

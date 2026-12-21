@@ -285,7 +285,7 @@
 			     here makes assistive tech announce the same region twice. -->
 			<ul class="flex flex-col">
 				{#each items as machine (`${machine.cluster}:${machine.vmid}`)}
-					{@const status = statusOf(machine)}
+					{const status = $derived(statusOf(machine))}
 					<MachineRow
 						{machine}
 						{status}

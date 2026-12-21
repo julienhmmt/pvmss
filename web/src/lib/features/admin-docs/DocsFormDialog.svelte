@@ -207,7 +207,7 @@
 				/>
 			{/snippet}
 		</FormField>
-		<p class="text-right text-xs text-muted-foreground-subtle" class:text-destructive={bodyOverLimit}>
+		<p class={['text-right text-xs text-muted-foreground-subtle', bodyOverLimit && 'text-destructive']}>
 			{m['docs.bodyLength']({ count: String(bodyMd.length), max: String(MAX_DOC_BODY) })}
 		</p>
 		{#if saveError}

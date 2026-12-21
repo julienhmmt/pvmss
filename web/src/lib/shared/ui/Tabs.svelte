@@ -104,7 +104,7 @@
 
 <div role="tablist" class="{lists[look]} {klass}" aria-label={m['common.tabsAriaLabel']()}>
 	{#each tabs as tab, index (tab.id)}
-		{@const selected = shown === tab.id}
+		{const selected = $derived(shown === tab.id)}
 		<button
 			type="button"
 			id={`tab-${tab.id}`}
@@ -118,7 +118,7 @@
 			data-testid={`tab-${tab.id}`}
 		>
 			{#if tab.icon}
-				{@const Icon = tab.icon}
+				{const Icon = $derived(tab.icon)}
 				<Icon class="h-4 w-4 shrink-0" />
 			{/if}
 			{tab.label()}

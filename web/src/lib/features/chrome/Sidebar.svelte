@@ -232,9 +232,9 @@
 				</p>
 			{/if}
 			{#each mainNav as item (item.href)}
-				{@const active = isActive(item.href, !item.prefix)}
-				{@const count = item.count?.() ?? null}
-				{@const isMachines = item.href === resolve('/vms')}
+				{const active = $derived(isActive(item.href, !item.prefix))}
+				{const count = $derived(item.count?.() ?? null)}
+				{const isMachines = $derived(item.href === resolve('/vms'))}
 				<div class="flex flex-col">
 					<div
 						class="flex items-center rounded-lg text-sm font-medium transition-colors {active
@@ -295,9 +295,9 @@
 								<li class="px-2.5 py-1.5 text-xs text-muted-foreground-subtle">{m['chrome.sidebar.machinesEmpty']()}</li>
 							{:else}
 								{#each drawerVms as vm (vm.vmid + vm.cluster)}
-									{@const href = resolve('/vms/[cluster]/[vmid]', { cluster: vm.cluster, vmid: String(vm.vmid) })}
-									{@const pinned = pins.has(pinKey(vm))}
-									{@const vmActive = isActive(href, true)}
+									{const href = $derived(resolve('/vms/[cluster]/[vmid]', { cluster: vm.cluster, vmid: String(vm.vmid) }))}
+									{const pinned = $derived(pins.has(pinKey(vm)))}
+									{const vmActive = $derived(isActive(href, true))}
 									<li class="group/pin relative">
 										<a
 											{href}
@@ -386,8 +386,8 @@
 						{#if isGroupOpen(index)}
 							<ul id="admin-nav-group-{index}" class="ml-5 flex flex-col gap-0.5 border-l border-sidebar-border py-1 pl-2">
 								{#each group.items as item (item.href)}
-									{@const detail = item.detail?.(page.url.pathname) ?? null}
-									{@const active = detail === null && isActive(item.href, item.exact ?? true)}
+									{const detail = $derived(item.detail?.(page.url.pathname) ?? null)}
+									{const active = $derived(detail === null && isActive(item.href, item.exact ?? true))}
 									<li>
 										<a
 											href={item.href}

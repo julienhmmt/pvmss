@@ -10,6 +10,6 @@
 <svg viewBox="0 0 400 4" preserveAspectRatio="none" class="block h-1 w-full {className}" fill="none" aria-hidden="true" data-testid="cinematic-line" data-mode={mode}>
 	<path d="M0 2H400" stroke="currentColor" stroke-opacity={mode === 'still' ? 0.15 : 0.25} vector-effect="non-scaling-stroke" />
 	{#if mode !== 'still'}
-		<path class="pv-cinematic-flow" class:pv-cinematic-busy={mode === 'busy'} d="M0 2H400" stroke="currentColor" stroke-width="2" vector-effect="non-scaling-stroke" />
+		<path class={['pv-cinematic-flow', mode === 'busy' && 'pv-cinematic-busy']} d="M0 2H400" stroke="currentColor" stroke-width="2" vector-effect="non-scaling-stroke" />
 	{/if}
 </svg>

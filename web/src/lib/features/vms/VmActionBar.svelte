@@ -144,11 +144,11 @@
 {#if compact}
 	<!-- Space-constrained bar: the first applicable action keeps a visible
 	     icon button, the rest (and Delete) fold into the overflow menu. -->
-	{@const applicableActions = ACTIONS.filter(isApplicable)}
+	{const applicableActions = $derived(ACTIONS.filter(isApplicable))}
 	<!-- The visible slot belongs to the state-appropriate primary action;
 	     array order only decides when none applies. -->
-	{@const lead = applicableActions.find((action) => action.variant === 'primary') ?? applicableActions[0]}
-	{@const rest = applicableActions.filter((action) => action !== lead)}
+	{const lead = $derived(applicableActions.find((action) => action.variant === 'primary') ?? applicableActions[0])}
+	{const rest = $derived(applicableActions.filter((action) => action !== lead))}
 	<div class="flex flex-wrap items-center gap-2" data-testid="vm-action-bar">
 		{#if lead}
 			<Button
@@ -192,7 +192,7 @@
 	<!-- Detail header: the page renders the state-appropriate primary power
 	     button itself (start / shutdown); every other applicable action folds
 	     into this single overflow menu with Duplicate and Delete. -->
-	{@const menuActions = ACTIONS.filter((action) => isApplicable(action) && action.kind !== 'start' && action.kind !== 'shutdown')}
+	{const menuActions = $derived(ACTIONS.filter((action) => isApplicable(action) && action.kind !== 'start' && action.kind !== 'shutdown'))}
 	<Menu
 		size="md"
 		label={m['vms.action.more']()}

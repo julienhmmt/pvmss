@@ -48,7 +48,7 @@
 </script>
 
 {#snippet machineRow(vm: VmListItem, greyed: boolean)}
-	{@const href = resolve('/vms/[cluster]/[vmid]', { cluster: vm.cluster, vmid: String(vm.vmid) })}
+	{const href = $derived(resolve('/vms/[cluster]/[vmid]', { cluster: vm.cluster, vmid: String(vm.vmid) }))}
 	<li>
 		<a
 			{href}
@@ -192,7 +192,7 @@
 				<Card pad="none" title={m['dashboard.pinnedTitle']()}>
 					<ul class="divide-y divide-border" data-testid="dashboard-pinned">
 						{#each pinned as vm (`${vm.cluster}/${vm.vmid}`)}
-							{@const href = resolve('/vms/[cluster]/[vmid]', { cluster: vm.cluster, vmid: String(vm.vmid) })}
+							{const href = $derived(resolve('/vms/[cluster]/[vmid]', { cluster: vm.cluster, vmid: String(vm.vmid) }))}
 							<li>
 								<a {href} class="flex items-center gap-3 px-5 py-2.5 text-sm transition-colors hover:bg-accent pv-focus" data-testid="dashboard-pinned-vm">
 									<span

@@ -222,7 +222,7 @@
 				</thead>
 				<tbody>
 					{#each pager.rows as node (node.node)}
-						{@const isOpen = expanded === node.node}
+						{const isOpen = $derived(expanded === node.node)}
 						<!-- Offline is said by the status pill; dimming the row dragged every cell under AA. -->
 						<tr class="group relative transition-colors hover:bg-muted/40">
 							<th scope="row" class="text-left" data-label={m['policy.node']()}>

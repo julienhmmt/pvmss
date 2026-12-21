@@ -148,7 +148,7 @@
 		{:else}
 			<div class="flex flex-wrap gap-2" role="group" aria-label={m['vms.create.tags']()}>
 				{#each catalogTags as tag (tag.name)}
-					{@const isSelected = selected.has(tag.name)}
+					{const isSelected = $derived(selected.has(tag.name))}
 					<button
 						type="button"
 						aria-pressed={isSelected}

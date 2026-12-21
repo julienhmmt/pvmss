@@ -96,8 +96,8 @@
 	</thead>
 	<tbody>
 		{#each nodes as node (node.name)}
-			{@const cpuPct = Math.round(node.cpuUsage * 100)}
-			{@const memPct = memoryUsagePercent(node.memoryUsed, node.memoryTotal)}
+			{const cpuPct = $derived(Math.round(node.cpuUsage * 100))}
+			{const memPct = $derived(memoryUsagePercent(node.memoryUsed, node.memoryTotal))}
 			<tr class="group relative transition-colors {node.missing ? 'opacity-60' : 'hover:bg-muted/40'}" data-testid="node-row" data-node-name={node.name}>
 				<td class="font-mono font-medium" data-label={m['common.name']()}>
 					{#if node.missing}

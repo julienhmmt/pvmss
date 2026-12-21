@@ -180,8 +180,8 @@
 {/if}
 
 {#if pendingDecision}
-	{@const pending = pendingDecision}
-	{@const granted = typedAllowance(pending.request)}
+	{const pending = $derived(pendingDecision)}
+	{const granted = $derived(typedAllowance(pending.request))}
 	{#if pending.approve}
 		<ConfirmDialog
 			open

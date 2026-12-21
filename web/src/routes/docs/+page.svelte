@@ -98,7 +98,7 @@
 			{:else}
 				<div class="grid gap-3" data-testid="help-articles">
 					{#each visible as page, index (page.id + '-' + page.lang)}
-						{@const body = bodies[bodyKey(page)]}
+						{const body = $derived(bodies[bodyKey(page)])}
 						<details
 							class="group rounded-xl border border-border bg-card shadow-card"
 							open={index === 0}

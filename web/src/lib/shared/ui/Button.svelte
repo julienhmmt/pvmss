@@ -92,7 +92,7 @@
 	aria-label={label}
 	{onclick}
 	class="{base} {variant === 'link' ? '' : sizes[size]} {variants[variant]} {block ? 'w-full' : ''} {klass}"
-	use:focusOnMount={shouldFocusOnMount}
+	{@attach focusOnMount(shouldFocusOnMount)}
 	{...rest}
 >
 	{#if loading}

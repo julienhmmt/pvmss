@@ -161,7 +161,7 @@
 			<div role="group" aria-labelledby="palette-group-{group}">
 				<p id="palette-group-{group}" class="px-2 pb-1 text-2xs font-semibold uppercase tracking-[0.04em] text-muted-foreground">{GROUP_LABELS[group]()}</p>
 				{#each items as item (item.group + item.id)}
-					{@const index = results.indexOf(item)}
+					{const index = $derived(results.indexOf(item))}
 					<div
 						id="palette-option-{index}"
 						role="option"

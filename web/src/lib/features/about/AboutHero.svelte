@@ -71,7 +71,7 @@
 
 				<!-- Fan out to three machines that boot in turn. -->
 				{#each [0, 1, 2] as i (i)}
-					{@const y = 70 + i * 80}
+					{const y = $derived(70 + i * 80)}
 					<path d="M320 150C360 150 360 {y} 400 {y}" stroke="currentColor" stroke-opacity="0.3" />
 					<path class="pv-cinematic-flow" style:animation-delay="{i * 0.4}s" d="M320 150C360 150 360 {y} 400 {y}" stroke="currentColor" stroke-width="2" />
 					<g class="pv-cinematic-float" style:animation-delay="{i * 0.8}s">

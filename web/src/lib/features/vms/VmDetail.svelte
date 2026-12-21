@@ -263,7 +263,7 @@
 {:else if store.error}
 	<Alert data-testid="vm-detail-error">{store.error}</Alert>
 {:else if store.entity}
-	{@const entity = store.entity}
+	{const entity = $derived(store.entity)}
 	<header class="mb-6 border-b border-border pb-6" data-testid="vm-detail-header">
 		{#if backHref && backLabel}
 			<ButtonLink href={backHref} variant="secondary" size="sm" class="mb-4" data-testid="page-back-link">
@@ -455,8 +455,8 @@
 						</div>
 					{/if}
 					{#if entity.expiresAt}
-						{@const expiry = new Date(entity.expiresAt)}
-						{@const daysLeft = (expiry.getTime() - Date.now()) / 86_400_000}
+						{const expiry = $derived(new Date(entity.expiresAt))}
+						{const daysLeft = $derived((expiry.getTime() - Date.now()) / 86_400_000)}
 						<div class="flex flex-wrap items-baseline justify-between gap-x-4 gap-y-2" data-testid="vm-lease">
 							<dt class="text-xs text-muted-foreground">{m['vms.detail.fieldLease']()}</dt>
 							<dd class="flex flex-wrap items-center gap-2">

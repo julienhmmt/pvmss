@@ -199,7 +199,7 @@
 					</thead>
 					<tbody>
 						{#each pager.rows as account (account.id)}
-							{@const label = roles.find((role) => role.value === account.role)?.label}
+							{const label = $derived(roles.find((role) => role.value === account.role)?.label)}
 							<tr class="transition-colors hover:bg-muted/40">
 								<td class="font-mono text-xs" data-label={m['admin.accounts.username']()}>
 									{account.username}

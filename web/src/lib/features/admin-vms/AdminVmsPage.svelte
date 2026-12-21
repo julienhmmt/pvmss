@@ -266,8 +266,8 @@
 			</thead>
 			<tbody>
 				{#each items as machine (`${machine.cluster}:${machine.vmid}`)}
-					{@const status = statusOf(machine)}
-					{@const inFlight = busy(machine)}
+					{const status = $derived(statusOf(machine))}
+					{const inFlight = $derived(busy(machine))}
 					<tr class="relative" data-testid="admin-vm-row" data-status={status}>
 						<td data-card-head data-label={m['vms.list.columnMachine']()}>
 							<div class="flex min-w-0 flex-1 items-center gap-3 text-left">

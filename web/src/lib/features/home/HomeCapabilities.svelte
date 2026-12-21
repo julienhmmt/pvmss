@@ -51,7 +51,7 @@
 
 {#snippet moduleIcon(icon: Icon)}
 	{#if icon in featureIcons}
-		{@const FeatureIcon = featureIcons[icon as keyof typeof featureIcons]}
+		{const FeatureIcon = $derived(featureIcons[icon as keyof typeof featureIcons])}
 		<FeatureIcon class="h-5 w-5" />
 	{:else}
 		<CapabilityIcon name={icon as CapabilityId} class="h-5 w-5" />

@@ -319,7 +319,7 @@
 				</thead>
 				<tbody>
 					{#each pager.rows as profile (profile.id)}
-						{@const index = profiles.findIndex((p) => p.id === profile.id)}
+						{const index = $derived(profiles.findIndex((p) => p.id === profile.id))}
 						<tr class="group transition-colors hover:bg-muted/40">
 							<td data-label={m['admin.profiles.select']()}>
 								<input type="checkbox" aria-label={m['admin.profiles.selectLabel']({ label: profile.label })} checked={selected.has(profile.id)} onchange={() => onToggleSelect(profile.id)} />

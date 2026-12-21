@@ -182,7 +182,7 @@
 		<Skeleton class="h-10 w-full" />
 	</div>
 {:else}
-	{@const cat = form.catalog}
+	{const cat = $derived(form.catalog)}
 	<form
 		bind:this={formEl}
 		class="grid items-start gap-6 min-[700px]:grid-cols-[minmax(0,1fr)_272px]"
@@ -292,7 +292,7 @@
 					{:else}
 						<div class="flex flex-wrap gap-2" role="group" aria-label={m['vms.create.tags']()}>
 							{#each catalogTags as tag (tag.name)}
-								{@const isSelected = selectedTags.has(tag.name)}
+								{const isSelected = $derived(selectedTags.has(tag.name))}
 								<button
 									type="button"
 									aria-pressed={isSelected}

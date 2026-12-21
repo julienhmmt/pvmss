@@ -280,8 +280,8 @@
 				</thead>
 				<tbody>
 					{#each items as machine, index (`${machine.cluster}:${machine.vmid}`)}
-						{@const status = statusOf(machine)}
-						{@const inFlight = busy(machine)}
+						{const status = $derived(statusOf(machine))}
+						{const inFlight = $derived(busy(machine))}
 						<tr
 							id="search-result-{index}"
 							class="relative"

@@ -190,7 +190,7 @@
 {:else if store.error}
 	<Alert>{store.error}</Alert>
 {:else if store.summary}
-	{@const summary = store.summary}
+	{const summary = $derived(store.summary)}
 	<div role="status" aria-live="polite" class="sr-only">{m['admin.dashboard.loaded']()}</div>
 
 	<section class="space-y-6">
@@ -252,9 +252,9 @@
 				{/if}
 				<div class="grid grid-cols-1 gap-4 md:grid-cols-2 2xl:grid-cols-3" data-testid="dashboard-nodes-grid">
 					{#each group.nodes as node (`${node.cluster}/${node.name}`)}
-						{@const cpuPct = cpuPercent(node)}
-						{@const memPct = usagePercent(node.memoryUsedBytes, node.memoryTotalBytes)}
-						{@const badge = nodeBadge(node)}
+						{const cpuPct = $derived(cpuPercent(node))}
+						{const memPct = $derived(usagePercent(node.memoryUsedBytes, node.memoryTotalBytes))}
+						{const badge = $derived(nodeBadge(node))}
 						<button
 							type="button"
 							class="flex flex-col gap-4 rounded-xl border border-border bg-card p-4 text-left shadow-card transition-[box-shadow,border-color] duration-150 hover:border-muted-foreground-subtle hover:shadow-raised pv-focus"

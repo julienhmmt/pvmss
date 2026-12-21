@@ -1,5 +1,5 @@
 import { tick } from 'svelte';
-import type { Action, ActionReturn } from 'svelte/action';
+import type { Attachment } from 'svelte/attachments';
 
 /**
  * CSS selector for the elements that can receive keyboard focus inside a
@@ -30,14 +30,14 @@ function getFocusableElements(node: HTMLElement): HTMLElement[] {
 }
 
 /**
- * Focus-trap Svelte action.
+ * Focus-trap Svelte attachment.
  *
  * On mount it focuses the first focusable descendant of the attached element,
  * falling back to the element itself when no focusable child exists. Tab and
  * Shift+Tab wrap focus within the element, and the originally focused element
- * is restored when the action is destroyed (i.e. when the dialog closes).
+ * is restored when the attachment is cleaned up (i.e. when the dialog closes).
  */
-export const focusTrap = ((node: HTMLElement): ActionReturn => {
+export const focusTrap: Attachment<HTMLElement> = (node) => {
 	const trigger = document.activeElement;
 
 	function handleKeydown(event: KeyboardEvent) {
@@ -72,15 +72,13 @@ export const focusTrap = ((node: HTMLElement): ActionReturn => {
 		}
 	});
 
-	return {
-		destroy() {
-			node.removeEventListener('keydown', handleKeydown);
-			if (trigger instanceof HTMLElement && document.body.contains(trigger)) {
-				trigger.focus();
-			}
+	return () => {
+		node.removeEventListener('keydown', handleKeydown);
+		if (trigger instanceof HTMLElement && document.body.contains(trigger)) {
+			trigger.focus();
 		}
 	};
-}) satisfies Action<HTMLElement>;
+};
 
 /** Computes the tab index to focus when Shift+Tab wraps past the start. */
 function prevTabIndex(currentIndex: number, length: number): number {

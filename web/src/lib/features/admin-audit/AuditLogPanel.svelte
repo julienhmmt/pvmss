@@ -176,7 +176,7 @@
 				</thead>
 				<tbody>
 					{#each store.entries as entry (entry.id)}
-						{@const summary = detailSummary(entry)}
+						{const summary = $derived(detailSummary(entry))}
 						<tr>
 							<td class="text-muted-foreground" data-label={m['admin.audit.time']()}>{formatTimestamp(entry.timestamp)}</td>
 							<td data-label={m['admin.audit.actor']()}>{entry.actor}</td>
