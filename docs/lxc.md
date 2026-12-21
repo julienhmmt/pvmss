@@ -33,6 +33,8 @@ bash pvmss-lxc.sh --storage local-zfs --bridge vmbr0
 
 Get the script from the release you want, for example
 `https://raw.githubusercontent.com/julienhmmt/pvmss/v1.1.0/tools/lxc/pvmss-lxc.sh`.
+Until that tag exists, use the `main` branch copy:
+`https://raw.githubusercontent.com/julienhmmt/pvmss/main/tools/lxc/pvmss-lxc.sh`.
 
 The script stops at the first error. It refuses to run if the container id
 already exists, so a second run never touches the first container.
