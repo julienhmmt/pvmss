@@ -8,6 +8,7 @@
 .agents/
 .claude/
 .devin/
+# Legacy paths, now under .dev/ (one-time move in .dev/README.md; then delete these lines)
 .scratch/
 dev/
 /tools/*

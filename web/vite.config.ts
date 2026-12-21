@@ -24,7 +24,7 @@ globalThis.setTimeout = Object.assign(
 
 const backendUrl = process.env.VITE_BACKEND_URL ?? 'http://localhost:50000';
 
-// Backend behind mutual TLS (docker-compose.dev.yml): VITE_BACKEND_TLS_DIR
+// Backend behind mutual TLS (.dev/docker-compose.dev.yml): VITE_BACKEND_TLS_DIR
 // holds the dev PKI; the proxy presents proxy-client.crt and trusts ca.crt.
 const tlsDir = process.env.VITE_BACKEND_TLS_DIR;
 const backendTarget = tlsDir

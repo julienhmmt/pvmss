@@ -1,6 +1,6 @@
 #!/bin/sh
 # Dev PKI for the SIEM receiver (localhost only), written to the bind-mounted
-# dev/victorialogs/tls/ (gitignored):
+# .dev/victorialogs/tls/ (gitignored):
 #   ca.crt                 CA that pvmss-dev trusts via PVMSS_SYSLOG_TLS_CA_FILE
 #   server.crt/key         VictoriaLogs syslog listener cert (victorialogs, localhost)
 # Idempotent: keeps existing files, unless they predate the victorialogs SAN.

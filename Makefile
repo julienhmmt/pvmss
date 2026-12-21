@@ -2,10 +2,11 @@
 
 .DEFAULT_GOAL := help
 
-COMPOSE_DEV := docker compose -f docker-compose.dev.yml --profile oidc
+# Project directory stays the repo root: .env, build context and volume names do not change.
+COMPOSE_DEV := docker compose --project-directory . -f .dev/docker-compose.dev.yml --profile oidc
 # Every profile, so that down and reset leave no container behind.
 COMPOSE_ALL := $(COMPOSE_DEV) --profile siem --profile perf
-COMPOSE_E2E := docker compose -f docker-compose.e2e.yml
+COMPOSE_E2E := docker compose --project-directory . -f .dev/docker-compose.e2e.yml
 PROXIES     := proxy-haproxy proxy-nginx proxy-caddy proxy-traefik proxy-npm
 
 # golangci-lint pinned outside go.mod: 'go run @version' builds it with the
@@ -40,12 +41,12 @@ up-perf: ## up + Jaeger (http://127.0.0.1:16686), metrics and pprof (http://127.
 
 dev: up ## Live web dev: dev stack (mTLS) + Vite on http://localhost:5173
 	@for i in $$(seq 1 30); do \
-		[ -f dev/proxies/certs/proxy-client.crt ] && exit 0; \
+		[ -f .dev/proxies/certs/proxy-client.crt ] && exit 0; \
 		sleep 1; \
 	done; \
-	echo "Dev certs not found under dev/proxies/certs"; exit 1
+	echo "Dev certs not found under .dev/proxies/certs"; exit 1
 	cd web && bun install --frozen-lockfile
-	cd web && VITE_BACKEND_URL=https://localhost:50000 VITE_BACKEND_TLS_DIR=../dev/proxies/certs bun run dev
+	cd web && VITE_BACKEND_URL=https://localhost:50000 VITE_BACKEND_TLS_DIR=../.dev/proxies/certs bun run dev
 
 down: ## Stop and remove the dev containers
 	$(COMPOSE_ALL) down --remove-orphans
@@ -78,15 +79,15 @@ fmt: ## Format Go code and auto-fix web lint problems
 # --- End-to-end ---
 
 e2e: ## Full e2e suite in Docker against the fake cluster
-	@mkdir -p tmp/e2e-docker/test-results tmp/e2e-docker/playwright-report
+	@mkdir -p .dev/tmp/e2e-docker/test-results .dev/tmp/e2e-docker/playwright-report
 	@$(COMPOSE_E2E) up --build --force-recreate --abort-on-container-exit --exit-code-from playwright; \
 	status=$$?; \
 	$(COMPOSE_E2E) down --volumes --remove-orphans >/dev/null; \
 	exit $$status
 
 e2e-proxies: ## VNC console through each dev reverse proxy (fake cluster, Playwright)
-	$(COMPOSE_DEV) -f dev/proxies/docker-compose.fake.yml up -d --build --wait pvmss-dev $(PROXIES)
-	dev/proxies/npm-setup.sh
+	$(COMPOSE_DEV) -f .dev/proxies/docker-compose.fake.yml up -d --build --wait pvmss-dev $(PROXIES)
+	.dev/proxies/npm-setup.sh
 	# Always put pvmss-dev back on the .env config (real cluster, real DB) afterwards.
 	cd web && bunx playwright test -c playwright.proxies.config.ts; \
 		status=$$?; $(COMPOSE_DEV) up -d pvmss-dev; exit $$status
