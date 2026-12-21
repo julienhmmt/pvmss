@@ -224,12 +224,12 @@
 					{#each pager.rows as node (node.node)}
 						{@const isOpen = expanded === node.node}
 						<!-- Offline is said by the status pill; dimming the row dragged every cell under AA. -->
-						<tr class="group transition-colors hover:bg-muted/40">
+						<tr class="group relative transition-colors hover:bg-muted/40">
 							<th scope="row" class="text-left" data-label={m['policy.node']()}>
 								<span class="flex flex-wrap items-center gap-x-2 gap-y-1">
 									<a
 										href="{resolve('/admin/nodes/[cluster]/[node]', { cluster, node: node.node })}?from=policy"
-										class="pv-focus rounded-sm font-mono text-primary underline decoration-primary/40 underline-offset-2 hover:decoration-primary"
+										class="pv-focus rounded-sm font-mono text-primary underline decoration-primary/40 underline-offset-2 after:absolute after:inset-0 after:content-[''] hover:decoration-primary"
 										data-testid="node-details-link"
 									>
 										{node.node}
@@ -247,7 +247,7 @@
 							<td data-label={m['policy.colRam']()}><CapacityCell used={node.usedRamGb} cap={node.maxRamGb} unit="GB" /></td>
 							<td data-label={m['policy.colDisk']()}><CapacityCell used={node.usedDiskGb} cap={node.maxDiskGb} unit="GB" /></td>
 							<td data-label={m['policy.realLoad']()}><NodeLoadCell {node} /></td>
-							<td data-label={m['policy.actions']()} class="text-right">
+							<td data-label={m['policy.actions']()} class="relative z-10 text-right">
 								<div class="flex items-center justify-end gap-2">
 									<Button
 										variant="secondary"
