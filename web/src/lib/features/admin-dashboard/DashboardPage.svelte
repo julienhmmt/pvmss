@@ -14,6 +14,9 @@
 	import ButtonLink from '#lib/shared/ui/ButtonLink.svelte';
 	import UserIcon from '#lib/shared/ui/icons/UserIcon.svelte';
 	import FeatureQuotasIcon from '#lib/shared/ui/icons/FeatureQuotasIcon.svelte';
+	import FeatureMultiClusterIcon from '#lib/shared/ui/icons/FeatureMultiClusterIcon.svelte';
+	import MonitorIcon from '#lib/shared/ui/icons/MonitorIcon.svelte';
+	import HistoryIcon from '#lib/shared/ui/icons/HistoryIcon.svelte';
 	import Card from '#lib/shared/ui/Card.svelte';
 	import Skeleton from '#lib/shared/ui/Skeleton.svelte';
 	import EmptyState from '#lib/shared/ui/EmptyState.svelte';
@@ -94,6 +97,35 @@
 			.reduce((total, alert) => total + (alert.used ?? 0), 0)
 	);
 
+	const unreachableClusters = $derived((store.summary?.alerts ?? []).filter((alert) => alert.kind === 'cluster_unreachable').length);
+
+	// Auditors are read-only, so they get no "create" shortcut. `alert` tints a card that needs attention.
+	const quickActions = $derived([
+		...(auditor
+			? []
+			: [{ testid: 'dashboard-create-user', href: createUserHref, icon: UserIcon, label: m['admin.dashboard.createUser'](), hint: m['admin.dashboard.createUserHint'](), primary: true, alert: false }]),
+		{
+			testid: 'dashboard-quota-requests',
+			href: resolve('/admin/quota-requests'),
+			icon: FeatureQuotasIcon,
+			label: m['admin.quotaRequests.title'](),
+			hint: pendingQuotaCount > 0 ? m['admin.dashboard.quotaRequestsPending']({ count: pendingQuotaCount }) : m['admin.dashboard.quotaRequestsHint'](),
+			primary: false,
+			alert: pendingQuotaCount > 0
+		},
+		{
+			testid: 'dashboard-clusters',
+			href: resolve('/admin/clusters'),
+			icon: FeatureMultiClusterIcon,
+			label: m['admin.dashboard.quickClusters'](),
+			hint: unreachableClusters > 0 ? m['admin.dashboard.quickClustersDown']({ count: unreachableClusters }) : m['admin.dashboard.quickClustersHint'](),
+			primary: false,
+			alert: unreachableClusters > 0
+		},
+		{ testid: 'dashboard-machines', href: resolve('/admin/vms'), icon: MonitorIcon, label: m['admin.dashboard.quickMachines'](), hint: m['admin.dashboard.quickMachinesHint'](), primary: false, alert: false },
+		{ testid: 'dashboard-audit', href: resolve('/admin/settings'), icon: HistoryIcon, label: m['admin.dashboard.quickAudit'](), hint: m['admin.dashboard.quickAuditHint'](), primary: false, alert: false }
+	]);
+
 	// Two clusters can both have a "local" on "pve-node-01": name the cluster then.
 	const storagesSpanClusters = $derived(new Set((store.summary?.storages ?? []).map((s) => s.cluster)).size > 1);
 	const busiestStorages = $derived([...(store.summary?.storages ?? [])].sort((a, b) => b.percent - a.percent).slice(0, STORAGE_LIMIT));
@@ -130,37 +162,23 @@
 
 <section class="mb-6" aria-labelledby="dashboard-quick-actions">
 	<h2 id="dashboard-quick-actions" class="mb-3 text-sm font-semibold text-foreground">{m['admin.dashboard.quickActions']()}</h2>
-	<div class="grid grid-cols-2 gap-3 md:grid-cols-5">
-		{#if !auditor}
+	<!-- 1 column on phones, 2 on tablets (an odd last card spans both), 5 once the content area is wide enough. -->
+	<div class="grid grid-cols-1 gap-3 sm:grid-cols-2 xl:grid-cols-5">
+		{#each quickActions as action (action.testid)}
 			<a
-				href={createUserHref}
-				class="col-span-2 flex min-h-24 items-center gap-3 rounded-xl border border-primary/40 bg-card p-4 transition-colors duration-150 hover:border-primary/70 hover:shadow-raised md:col-span-1 pv-focus"
-				data-testid="dashboard-create-user"
+				href={action.href}
+				class="flex min-h-20 items-center gap-3 rounded-xl border bg-card p-4 transition-colors duration-150 hover:shadow-raised pv-focus sm:max-xl:[&:last-child:nth-child(odd)]:col-span-2 {action.primary ? 'border-primary/40 hover:border-primary/70' : 'border-border hover:border-muted-foreground-subtle'}"
+				data-testid={action.testid}
 			>
-				<span class="grid h-10 w-10 shrink-0 place-items-center rounded-lg bg-primary-solid text-primary-foreground">
-					<UserIcon class="h-5 w-5" />
+				<span class="grid h-10 w-10 shrink-0 place-items-center rounded-lg {action.primary ? 'bg-primary-solid text-primary-foreground' : action.alert ? 'bg-warning-soft text-warning-soft-foreground' : 'bg-muted text-muted-foreground'}">
+					<action.icon class="h-5 w-5" />
 				</span>
 				<span class="flex min-w-0 flex-col">
-					<span class="text-sm font-semibold text-foreground">{m['admin.dashboard.createUser']()}</span>
-					<span class="text-xs text-muted-foreground">{m['admin.dashboard.createUserHint']()}</span>
+					<span class="truncate text-sm font-semibold text-foreground">{action.label}</span>
+					<span class="line-clamp-2 text-xs {action.alert ? 'font-medium text-foreground' : 'text-muted-foreground'}">{action.hint}</span>
 				</span>
 			</a>
-		{/if}
-		<a
-			href={resolve('/admin/quota-requests')}
-			class="col-span-2 flex min-h-24 items-center gap-3 rounded-xl border border-border bg-card p-4 transition-colors duration-150 hover:border-muted-foreground-subtle hover:shadow-raised md:col-span-1 pv-focus"
-			data-testid="dashboard-quota-requests"
-		>
-			<span class="grid h-10 w-10 shrink-0 place-items-center rounded-lg {pendingQuotaCount > 0 ? 'bg-warning-soft text-warning-soft-foreground' : 'bg-muted text-muted-foreground'}">
-				<FeatureQuotasIcon class="h-5 w-5" />
-			</span>
-			<span class="flex min-w-0 flex-col">
-				<span class="text-sm font-semibold text-foreground">{m['admin.quotaRequests.title']()}</span>
-				<span class="text-xs {pendingQuotaCount > 0 ? 'font-medium text-foreground' : 'text-muted-foreground'}">
-					{pendingQuotaCount > 0 ? m['admin.dashboard.quotaRequestsPending']({ count: pendingQuotaCount }) : m['admin.dashboard.quotaRequestsHint']()}
-				</span>
-			</span>
-		</a>
+		{/each}
 	</div>
 </section>
 
