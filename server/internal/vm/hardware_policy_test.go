@@ -47,7 +47,7 @@ func TestUpdateHardware_NodeCapacityExcludesResizedVM(t *testing.T) {
 	deps.Index = index
 
 	deps.Policy = service
-	if err := vm.UpdateHardware(context.Background(), deps, vm.HardwarePatch{Cores: new(8)}); !errors.Is(err, policy.ErrNodeCapacityExceeded) {
+	if err := vm.UpdateHardware(context.Background(), deps, vm.HardwarePatch{Cores: new(4)}); !errors.Is(err, policy.ErrNodeCapacityExceeded) {
 		t.Fatalf("capacity error = %v, want ErrNodeCapacityExceeded", err)
 	}
 

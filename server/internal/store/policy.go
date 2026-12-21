@@ -160,7 +160,7 @@ func (s *Store) UpsertPolicyRow(ctx context.Context, row PolicyRow) error {
 const defaultPolicySeed = `INSERT INTO vm_limits (
 	cluster, max_sockets, max_cores, max_memory_mb, max_disk_per_vm_gb,
 	max_disks_per_vm, max_network_cards, max_snapshots, max_vm_per_user, isolation_vlan_tag, vmid_min, vmid_max
-) VALUES (?, 4, 8, 16384, 500, 0, 4, 5, -1, 0, 0, 0)
+) VALUES (?, 1, 4, 16384, 256, 2, 2, 5, -1, 0, 0, 0)
 ON CONFLICT(cluster) DO NOTHING`
 
 // NodePolicyRow reads one node's configured capacité. Missing rows are reported

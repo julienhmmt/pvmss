@@ -85,8 +85,8 @@ target node). The Proxmox service token needs `VM.Migrate` (see the
 
 ## Policy
 
-**Limits** sets the per-cluster gabarit (max sockets, cores, memory, disk per
-VM, network cards, snapshots, isolation VLAN) and the
+**Limits** sets the per-cluster gabarit (max sockets, cores, memory, disk size,
+disks per VM, network cards, snapshots, isolation VLAN) and the
 per-pool quota (max VMs). A pool can get its own allowance: set or remove an
 override on the pool's details page, review them all on the limits page.
 Users at their quota can file an increase request from the create page;

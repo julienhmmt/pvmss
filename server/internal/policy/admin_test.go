@@ -106,7 +106,7 @@ func TestUpdatePolicy_AppliesMutationAndReportsBeforeAfter(t *testing.T) {
 		t.Fatal("Changed = false, want true")
 	}
 
-	if update.Before.Gabarit.MaxSockets != 4 || update.Before.Allowed != -1 {
+	if update.Before.Gabarit.MaxSockets != 1 || update.Before.Allowed != -1 {
 		t.Fatalf("Before = %+v, want seeded defaults", update.Before)
 	}
 

@@ -311,7 +311,7 @@ A signed-in user without the required permission receives 403. Navigation comes 
 | Infrastructure | `/admin/nodes`, `/admin/clusters`, `/admin/vms` | Approve nodes; cluster CRUD with connection tests and the latest 100 results per cluster; every PVMSS machine of every user and pool with power actions |
 | Resources | `/admin/storages`, `/admin/isos`, `/admin/templates`, `/admin/bridges` | Toggle what users may pick; remove orphaned approvals for every discovered kind. Templates also show CPU, memory, disk and NIC details, a health badge per warning, and an optional admin-pinned description (never written to Proxmox) |
 | Provisioning | `/admin/profiles`, `/admin/tags` | CRUD for hardware profiles (label, sizing, bus, optional description) and curated tags |
-| Policy | `/admin/pools`, `/admin/policy`, `/admin/policy/nodes`, `/admin/quota-requests` | PVMSS sign-in users with dedicated VM pools and cascade delete; quotas, gabarit limits and per-pool overrides; per-node capacity; pending quota increase requests |
+| Policy | `/admin/pools`, `/admin/policy`, `/admin/policy/nodes`, `/admin/quota-requests` | PVMSS sign-in users with dedicated VM pools and cascade delete; quotas, gabarit limits (a new cluster starts at 1 socket, 4 cores, 16 GB memory, 256 GB per disk, 2 disks and 2 network cards per VM) and per-pool overrides; per-node capacity; pending quota increase requests |
 | System | `/admin/appinfo`, `/admin/docs`, `/admin/recovery`, `/admin/settings` | App info; documentation CMS; recovery assistant; audit log with retention (`GET/PUT /api/v1/admin/audit/config`, `GET …/audit/prune-preview`); DB export/import |
 
 ### Admin dashboard

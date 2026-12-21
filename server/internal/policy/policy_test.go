@@ -27,11 +27,12 @@ func TestPolicyReads_SeededDefaults(t *testing.T) {
 	}
 
 	want := policy.Gabarit{
-		MaxSockets:      4,
-		MaxCores:        8,
+		MaxSockets:      1,
+		MaxCores:        4,
 		MaxMemoryMB:     16384,
-		MaxDiskPerVMGB:  500,
-		MaxNetworkCards: 4,
+		MaxDiskPerVMGB:  256,
+		MaxDisksPerVM:   2,
+		MaxNetworkCards: 2,
 		MaxSnapshots:    5,
 	}
 	if gabarit != want {

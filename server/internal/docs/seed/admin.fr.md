@@ -91,8 +91,8 @@ source et le nœud cible). Le jeton du compte de service Proxmox doit disposer d
 
 ## Politique
 
-**Limites** définit le gabarit par cluster (sockets, cœurs, mémoire, disque
-par VM, cartes réseau, snapshots, VLAN d'isolation) et
+**Limites** définit le gabarit par cluster (sockets, cœurs, mémoire, taille de disque,
+disques par VM, cartes réseau, snapshots, VLAN d'isolation) et
 le quota par pool (VM max). Un pool peut avoir sa propre limite : définissez
 ou retirez une surcharge depuis la page de détail du pool, et relisez-les
 toutes sur la page des limites. Un utilisateur arrivé à son quota peut

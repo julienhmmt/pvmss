@@ -37,12 +37,12 @@ var (
 )
 
 const (
-	defaultMaxSockets      = 4
-	defaultMaxCores        = 8
+	defaultMaxSockets      = 1
+	defaultMaxCores        = 4
 	defaultMaxMemoryMB     = 16384
-	defaultMaxDiskPerVMGB  = 500
-	defaultMaxDisksPerVM   = 0
-	defaultMaxNetworkCards = 4
+	defaultMaxDiskPerVMGB  = 256
+	defaultMaxDisksPerVM   = 2
+	defaultMaxNetworkCards = 2
 	defaultMaxSnapshots    = 5
 	defaultMaxVMPerUser    = -1
 )

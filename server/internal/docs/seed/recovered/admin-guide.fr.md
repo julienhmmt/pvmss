@@ -235,7 +235,7 @@ Autres solutions :
 
 `/admin/policy` est par cluster et comporte deux parties :
 
-- **Gabarit** - le plafond d'une VM : sockets, cœurs, mémoire, disque par VM, cartes réseau, snapshots, et tag VLAN d'isolation.
+- **Gabarit** - le plafond d'une VM : sockets, cœurs, mémoire, taille maximale par disque, nombre de disques par VM, cartes réseau, snapshots, et tag VLAN d'isolation. Un nouveau cluster démarre avec 1 socket, 4 cœurs, 16 Go de mémoire, 256 Go par disque, 2 disques et 2 cartes réseau par VM ; les clusters existants gardent leurs valeurs.
 - **Quota** - nombre maximal de VM par pool par défaut. Une **surcharge par pool** donne à un pool sa propre limite sans toucher le plafond du cluster : définissez-la ou retirez-la sur la page de détail du pool (`/admin/pools/<nom>`), et relisez toutes les surcharges listées sur cette page.
 - **Plage de VMID** - premier et dernier VMID optionnels pour les nouvelles VM de ce cluster (0 et 0 = prochain identifiant libre de Proxmox). Le plus petit identifiant libre de la plage est utilisé, en évitant ceux déjà pris sur le cluster.
 

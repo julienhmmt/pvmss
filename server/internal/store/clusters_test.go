@@ -334,8 +334,8 @@ func TestCreateCluster_SeedsPolicyRow(t *testing.T) {
 		t.Fatalf("PolicyRow: %v", err)
 	}
 	want := store.PolicyRow{
-		Cluster: "seeded-policy", MaxSockets: 4, MaxCores: 8, MaxMemoryMB: 16384,
-		MaxDiskPerVMGB: 500, MaxNetworkCards: 4, MaxSnapshots: 5,
+		Cluster: "seeded-policy", MaxSockets: 1, MaxCores: 4, MaxMemoryMB: 16384,
+		MaxDiskPerVMGB: 256, MaxDisksPerVM: 2, MaxNetworkCards: 2, MaxSnapshots: 5,
 		MaxVMPerUser: -1,
 	}
 	if got != want {

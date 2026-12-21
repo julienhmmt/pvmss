@@ -206,7 +206,7 @@ func diskDependencies(index *inventory.Index, actor auth.Identity, vmid int) vm.
 		VMID:        vmid,
 		Writer:      cluster.Fake{},
 		Resources:   catalog.Resources{Storages: []catalog.Storage{{Name: testDiskStorage, Node: cluster.FakeNode01}}},
-		Gabarit:     policy.DefaultGabarit(),
+		Gabarit:     roomyGabarit(),
 		Audit:       noopAudit{},
 		Refresher:   noopRefresher{},
 	}
@@ -322,7 +322,7 @@ func TestDiskOperations_LimitIsPerVMTotal(t *testing.T) {
 		{Key: testBootDiskKey, Bus: cluster.DiskBusSCSI, BusIndex: 0, Storage: testDiskStorage, SizeGB: 300},
 		{Key: testSecondSCSIDisk, Bus: cluster.DiskBusSCSI, BusIndex: 1, Storage: testDiskStorage, SizeGB: 150},
 	}
-	gabarit := policy.DefaultGabarit()
+	gabarit := roomyGabarit()
 	gabarit.MaxDiskPerVMGB = 500
 
 	tests := []struct {
@@ -461,4 +461,12 @@ func TestDiskOperations_GrowthLimits(t *testing.T) {
 			}
 		})
 	}
+}
+
+// roomyGabarit lifts the disk-count cap so these tests do not depend on the shipped default.
+func roomyGabarit() policy.Gabarit {
+	gabarit := policy.DefaultGabarit()
+	gabarit.MaxDisksPerVM = 0
+
+	return gabarit
 }

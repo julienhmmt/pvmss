@@ -16,7 +16,7 @@ func TestPolicyCompat_SeededValuesMatchPriorTranches(t *testing.T) { //nolint:go
 		t.Fatalf("Gabarit: %v", err)
 	}
 
-	if gabarit.MaxSockets != 4 || gabarit.MaxCores != 8 || gabarit.MaxMemoryMB != 16384 || gabarit.MaxDiskPerVMGB != 500 || gabarit.MaxNetworkCards != 4 || gabarit.MaxSnapshots != 5 {
+	if gabarit.MaxSockets != 1 || gabarit.MaxCores != 4 || gabarit.MaxMemoryMB != 16384 || gabarit.MaxDiskPerVMGB != 256 || gabarit.MaxDisksPerVM != 2 || gabarit.MaxNetworkCards != 2 || gabarit.MaxSnapshots != 5 {
 		t.Fatalf("seeded gabarit = %+v", gabarit)
 	}
 

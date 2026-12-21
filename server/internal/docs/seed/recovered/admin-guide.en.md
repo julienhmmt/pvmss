@@ -227,7 +227,7 @@ Other ways:
 
 `/admin/policy` is per cluster and has two parts:
 
-- **Gabarit** - the ceiling for a single VM: max sockets, max cores, max memory, max disk per VM, max network cards, max snapshots, and the isolation VLAN tag.
+- **Gabarit** - the ceiling for a single VM: max sockets, max cores, max memory, max disk size per disk, max disks per VM, max network cards, max snapshots, and the isolation VLAN tag. A new cluster starts with 1 socket, 4 cores, 16 GB of memory, 256 GB per disk, 2 disks and 2 network cards per VM; existing clusters keep their values.
 - **Quota** - the default max VMs per pool. A **pool override** gives one pool its own allowance without touching the cluster cap: set or remove it on the pool's details page (`/admin/pools/<name>`), and review every override listed on this page.
 - **VMID range** - optional first and last VM id for new VMs on this cluster (both 0 = Proxmox's next free id). The lowest free id in the range is used, skipping ids in use on the cluster.
 
