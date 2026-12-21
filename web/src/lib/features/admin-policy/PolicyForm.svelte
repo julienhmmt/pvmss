@@ -187,6 +187,19 @@
 		return lo < 100 || hi > 999999999 || lo > hi ? m['policy.vmidRangeError']() : null;
 	});
 
+	// Shown only after the operator pauses typing, so a half-typed ID does not flash red.
+	const VMID_ERROR_DELAY_MS = 1200;
+	let vmidErrorShown = $state<string | null>(null);
+	$effect(() => {
+		const err = vmidRangeError;
+		if (!err) {
+			vmidErrorShown = null;
+			return;
+		}
+		const t = setTimeout(() => (vmidErrorShown = err), VMID_ERROR_DELAY_MS);
+		return () => clearTimeout(t);
+	});
+
 	const isValid = $derived(
 		!maxSocketsError &&
 			!maxCoresError &&
@@ -360,8 +373,8 @@
 				<p class="mt-1 text-xs leading-relaxed text-muted-foreground">{m['policy.vmidHint']()}</p>
 			</div>
 			<div class="divide-y divide-border border-t border-border">
-				<LimitField label={m['policy.vmidMin']()} min={0} max={999999999} bind:value={form.gabarit.vmidMin} error={vmidRangeError ?? serverErrorForField('vmidMin')} />
-				<LimitField label={m['policy.vmidMax']()} min={0} max={999999999} bind:value={form.gabarit.vmidMax} error={serverErrorForField('vmidMax')} />
+				<LimitField label={m['policy.vmidMin']()} min={0} max={999999999} bind:value={form.gabarit.vmidMin} error={serverErrorForField('vmidMin')} />
+				<LimitField label={m['policy.vmidMax']()} min={0} max={999999999} bind:value={form.gabarit.vmidMax} error={vmidErrorShown ?? serverErrorForField('vmidMax')} />
 			</div>
 		</Card>
 
