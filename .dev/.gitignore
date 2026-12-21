@@ -1,0 +1,17 @@
+# Local-only files under .dev/. Never committed. See README.md.
+
+# Dev PKI written by proxies/gen-cert.sh and victorialogs/gen-cert.sh
+proxies/certs/
+victorialogs/tls/
+
+# Scratch space, temporary files and local binaries
+scratch/
+tmp/
+bin/
+
+# Lint and analysis output, local SonarQube state
+sonar/
+sonar-projects/
+golint.txt
+coverage.out
+*.log

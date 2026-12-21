@@ -52,7 +52,7 @@ local setup and end-to-end tests, and the [Makefile](Makefile) for other targets
 
 - For planned features use `/grill-with-docs` → `/to-spec` → `/to-tickets` →
   `/implement`. Implementation includes TDD and review. Avoid duplicate agents.
-- Never commit `.scratch/`. Use `.scratch/<feature>/spec.md` and one
+- Never commit `.dev/scratch/`. Use `.dev/scratch/<feature>/spec.md` and one
   `issues/NN-<slug>.md` per ticket starting at `01`. Put `Status:` near the top
   and append discussion under `## Comments`.
 - For `/wayfinder`, track `Type:` and `Blocked by:`. Mark the first unblocked

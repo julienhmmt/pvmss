@@ -33,6 +33,6 @@ services:
     volumes:
       - ./web/e2e:/e2e/e2e:ro
       - ./web/playwright.config.ts:/e2e/playwright.config.ts:ro
-      - ./tmp/e2e-docker/test-results:/e2e/test-results
-      - ./tmp/e2e-docker/playwright-report:/e2e/playwright-report
+      - ./.dev/tmp/e2e-docker/test-results:/e2e/test-results
+      - ./.dev/tmp/e2e-docker/playwright-report:/e2e/playwright-report
     restart: "no"

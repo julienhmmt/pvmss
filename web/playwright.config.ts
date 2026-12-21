@@ -12,12 +12,12 @@ const webServer = externalBaseURL
 	: {
 			// The suite assumes a fresh database (admin-catalog expects an unapproved
 			// bridge, the others rely on what it approves), so start from none.
-			command: 'mkdir -p ../tmp && rm -f ../tmp/e2e-pvmss.db ../tmp/e2e-pvmss.db-wal ../tmp/e2e-pvmss.db-shm && cd ../server && go run ./cmd/pvmss',
+			command: 'mkdir -p ../.dev/tmp && rm -f ../.dev/tmp/e2e-pvmss.db ../.dev/tmp/e2e-pvmss.db-wal ../.dev/tmp/e2e-pvmss.db-shm && cd ../server && go run ./cmd/pvmss',
 			cwd: '.',
 			env: {
 				PVMSS_PORT: '50101',
 				PVMSS_CLUSTER_SOURCE: 'fake',
-				PVMSS_DB_PATH: '../tmp/e2e-pvmss.db',
+				PVMSS_DB_PATH: '../.dev/tmp/e2e-pvmss.db',
 				PVMSS_WEB_DIR: '../web/build',
 				LOG_LEVEL: 'info',
 				LOG_FORMAT: 'json',

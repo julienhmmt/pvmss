@@ -82,11 +82,13 @@ a second caller needs it. Explain exceptions in the pull request.
 
 ## Development stack
 
+Dev stacks, scratch space and local artefacts live under [`.dev/`](.dev/README.md).
+
 - `make up` starts `pvmss-dev` behind five reverse proxies (HAProxy on
   `https://localhost:50000`, nginx `:50001`, Caddy `:50002`, Traefik `:50003`,
   Nginx Proxy Manager `https://pvmss.localhost:50004`). Configs live in
-  [`dev/proxies/`](dev/proxies/). The stack runs mutual TLS on both hops:
-  import `dev/proxies/certs/client.p12` (password `pvmss`) and trust `ca.crt`
+  [`.dev/proxies/`](.dev/proxies/). The stack runs mutual TLS on both hops:
+  import `.dev/proxies/certs/client.p12` (password `pvmss`) and trust `ca.crt`
   once. Traefik (`:50003`) alone also accepts a browser without the client
   certificate. Details in [docs/tls.md](docs/tls.md).
 - `make e2e-proxies` checks the VNC console WebSocket through each proxy

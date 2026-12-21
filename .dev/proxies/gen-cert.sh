@@ -1,6 +1,6 @@
 #!/bin/sh
 # Dev PKI for the reverse-proxy stack (localhost only), written to the
-# bind-mounted dev/proxies/certs/ (gitignored):
+# bind-mounted .dev/proxies/certs/ (gitignored):
 #   ca.crt                         CA trusted by every hop
 #   tls.crt/key, haproxy.pem       proxies' server cert (localhost)
 #   pvmss.crt/key                  pvmss-dev server cert (pvmss-dev, pvmss.internal)

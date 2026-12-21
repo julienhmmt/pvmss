@@ -37,8 +37,8 @@ export default defineConfig({
 	webServer: {
 		env,
 		command: [
-			'mkdir -p ../tmp',
-			'rm -f ../tmp/e2e-pve.db ../tmp/e2e-pve.db-wal ../tmp/e2e-pve.db-shm',
+			'mkdir -p ../.dev/tmp',
+			'rm -f ../.dev/tmp/e2e-pve.db ../.dev/tmp/e2e-pve.db-wal ../.dev/tmp/e2e-pve.db-shm',
 			'set -a',
 			'test -n "$PROXMOX_URL"',
 			'test -n "$PROXMOX_API_TOKEN_NAME"',
@@ -46,7 +46,7 @@ export default defineConfig({
 			'unset PVMSS_TLS_CERT_FILE PVMSS_TLS_KEY_FILE PVMSS_TLS_CLIENT_CA_FILE',
 			'PVMSS_PORT=50102',
 			'PVMSS_CLUSTER_SOURCE=proxmox',
-			'PVMSS_DB_PATH=../tmp/e2e-pve.db',
+			'PVMSS_DB_PATH=../.dev/tmp/e2e-pve.db',
 			'PVMSS_WEB_DIR=../web/build',
 			'PVMSS_COOKIE_SECURE=false',
 			'LOG_LEVEL=info',
