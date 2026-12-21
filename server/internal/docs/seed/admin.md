@@ -45,9 +45,9 @@ their own account during the installation, from the browser console.
 
 ## Resources and provisioning
 
-The **Resources** group lets you approve or hide the storages, ISOs, VM
-templates, and bridges that VM creation may reference. The
-**Provisioning** group manages VM profiles and tags. Discovered resources appear
+The **Infrastructure** and **Catalog** groups let you approve or hide the
+storages, bridges, ISOs, and VM templates that VM creation may reference.
+The **Catalog** group also manages VM profiles and tags. Discovered resources appear
 automatically; toggle the enabled switch to control what users see. When a
 resource disappears from Proxmox, its stale approval is flagged so you can
 remove it.

@@ -111,9 +111,9 @@
 				</thead>
 				<tbody>
 					{#each pager.rows as cluster (cluster.name)}
-						<tr class="align-top">
+						<tr class="relative align-top">
 							<td data-label={m['common.name']()}>
-								<a class="font-medium hover:underline" href={resolve('/admin/clusters/[name]', { name: cluster.name })}>{cluster.displayName || cluster.name}</a>
+								<a class="font-medium hover:underline after:absolute after:inset-0 after:content-['']" href={resolve('/admin/clusters/[name]', { name: cluster.name })}>{cluster.displayName || cluster.name}</a>
 								<div class="text-xs text-muted-foreground">{cluster.name}</div>
 								<div class="max-w-xs truncate text-xs text-muted-foreground" title={cluster.url}>{cluster.url}</div>
 							</td>
@@ -128,11 +128,11 @@
 							<td class="text-muted-foreground" data-label={m['admin.clusters.version']()}>{cluster.proxmoxVersion ?? ' - '}</td>
 							<td data-label={m['admin.clusters.nodesVms']()}>{cluster.nodeCount} / {cluster.vmCount}</td>
 
-							<td data-label={m['admin.clusters.vmCreation']()}>
+							<td class="relative z-10" data-label={m['admin.clusters.vmCreation']()}>
 								<Switch label={m['admin.clusters.vmCreationLabel']({ name: cluster.displayName || cluster.name })} checked={cluster.vmCreationEnabled} disabled={auditor || store.rowBusy(cluster.name)} onToggle={() => void store.setVMCreation(cluster.name, !cluster.vmCreationEnabled)} />
 							</td>
 							{#if !auditor}
-								<td data-label={m['common.actions']()}>
+								<td class="relative z-10" data-label={m['common.actions']()}>
 									<div class="flex flex-wrap gap-2">
 										<Button variant="secondary" size="sm" disabled={store.rowBusy(cluster.name)} label={m['admin.clusters.testLabel']({ name: cluster.name })} onclick={() => void store.test(cluster.name)}>{m['admin.clusters.test']()}</Button>
 										<Menu

@@ -347,7 +347,7 @@ last until restart. Only the owner can reveal masked configuration on
 ### Create or edit a VM profile (expert mode)
 
 - **Audience** admin
-- **Entry** Sidebar → Administration → Provisioning → VM profiles → New profile / Edit, then **Expert mode** in the dialog
+- **Entry** Sidebar → Administration → Catalog → VM profiles → New profile / Edit, then **Expert mode** in the dialog
 - **Route** `/admin/profiles`
 - **API** `GET /api/v1/admin/profiles` → `POST /api/v1/admin/profiles` (create) or `PUT /api/v1/admin/profiles/{id}` (edit)
 - **Steps** 1. Open the create or edit dialog. 2. Click **Expert mode**: the editor is seeded with the current values as one JSON object (`label`, `sockets`, `cpuCores`, `memoryMB`, `diskGB`, `bus`, optional `description`). 3. Edit the JSON. 4. Submit: the browser validates field names, types and ranges against the PVMSS rules, then sends the same payload as the form. 5. Click **Form mode** at any time to return to the fields: the editor draft is discarded and the form values kept while it was open are restored, even when the JSON is invalid.
@@ -361,7 +361,7 @@ profiles. Descriptions support up to 500 characters of sanitized Markdown.
 ### Manage PVMSS users
 
 - **Audience** admin
-- **Entry** Sidebar → Administration → Users & limits → Users
+- **Entry** Sidebar → Administration → Users and limits → Users
 - **Route** `/admin/pools`
 - **API** `GET /api/v1/auth/clusters` → `GET /api/v1/admin/pools?cluster=` → `POST /api/v1/admin/pools?cluster=` → `DELETE /api/v1/admin/pools/{name}?cluster=`
 - **Steps** 1. Choose a cluster. 2. Create a user with a short name and optional VM-pool comment. PVMSS provisions a Proxmox account (`pvmss-{name}@pve`) and matching VM pool (`pvmss-{name}`). 3. Copy and securely share the generated sign-in credentials with the user. 4. Search existing users and review each account's VM count, or click an account to inspect it. 5. Delete a user only after reviewing the confirmation that its VM pool and VMs are permanently removed.
@@ -408,7 +408,7 @@ linked and SSO accounts.
 ### Browse every machine
 
 - **Audience** Administrator and Operator, Auditor for viewing only
-- **Entry** Sidebar -> Administration -> Overview -> All machines
+- **Entry** Sidebar -> Administration -> Operations -> Machines
 - **Route** `/admin/vms`, `/admin/vms/[cluster]/[vmid]`
 - **API** `GET /api/v1/auth/clusters` -> `GET /api/v1/vms?scope=all&pool=&status=&search=&cluster=` -> `POST /api/v1/vms/{cluster}/{vmid}/actions` -> `POST /api/v1/vms/status` (convergence) -> `GET /api/v1/vms/{cluster}/{vmid}` on the detail route
 - **Steps** 1. Pick one cluster or All clusters. 2. Search by name, tag, or ID, filter by pool and status, sort, and page through the list. 3. Start, force stop, or reset a machine from its row, or open its console in a new tab. 4. Click the row or its name to open the same detail view the owner sees (summary, disks, network, hardware, snapshots, activity); Back returns to All machines.
@@ -473,7 +473,7 @@ remove it from the catalog. Existing Proxmox VMs keep the tag.
 ### Decide a quota request
 
 - **Audience** Administrator and Operator, Auditor for viewing only
-- **Entry** "Quota requests waiting" row in the dashboard needs-attention block, or the "Quota requests" entry of the overview group in the admin sidebar (`/admin/quota-requests`)
+- **Entry** "Quota requests waiting" row in the dashboard needs-attention block, or the "Quota requests" entry of the Operations group in the admin sidebar (`/admin/quota-requests`)
 - **Route** `/admin/quota-requests`
 - **API** `GET /api/v1/admin/quota-requests?status=pending` → `POST /api/v1/admin/quota-requests/{id}/approve` (optional `quota`, `comment`) or `POST /api/v1/admin/quota-requests/{id}/deny` (optional `comment`)
 - **Steps** 1. Open the pending list: one row per request with requester, pool, current and requested allowance, and reason. 2. Optionally type a different allowance to grant and a comment for the user. 3. Approve: the allowance must be above the current one (400 `quota_not_increased`); a quota override for the requester's pool is written and the request is marked approved. Or deny: the allowance is left unchanged.
@@ -483,7 +483,7 @@ remove it from the catalog. Existing Proxmox VMs keep the tag.
 ### Set a per-pool quota override
 
 - **Audience** admin
-- **Entry** Administration -> Users & limits -> Users -> user row (`/admin/pools/[name]?cluster=`), allowance section; overrides listed on `/admin/policy`
+- **Entry** Administration -> Users and limits -> Users -> user row (`/admin/pools/[name]?cluster=`), allowance section; overrides listed on `/admin/policy`
 - **Route** `/admin/pools/[name]?cluster=`
 - **API** `GET /api/v1/admin/quota-overrides` (list) → `PUT /api/v1/admin/quota-overrides/{cluster}/{pool}` (set) or `DELETE /api/v1/admin/quota-overrides/{cluster}/{pool}` (remove)
 - **Steps** 1. Open the pool's details page: the allowance meter shows the effective allowance and whether it comes from the cluster policy or an override. 2. Set a different allowance: the pool gets its own cap, independent of the cluster policy. 3. Remove the override: the pool falls back to the cluster quota.

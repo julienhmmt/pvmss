@@ -50,9 +50,8 @@ l'installation, depuis la console du navigateur.
 
 ## Ressources et provisionnement
 
-Le groupe **Ressources** permet d'approuver ou masquer les stockages, ISO,
-modèles de VM et bridges que la création de VM peut
-référencer. Le groupe **Provisionnement** gère les profils VM et les tags. Les ressources découvertes apparaissent automatiquement ; l'interrupteur
+Les groupes **Infrastructure** et **Catalogue** permettent d'approuver ou masquer les stockages, bridges, ISO et modèles de VM que la création de VM peut
+référencer. Le groupe **Catalogue** gère aussi les profils VM et les tags. Les ressources découvertes apparaissent automatiquement ; l'interrupteur
 « activé » contrôle ce que voient les utilisateurs. Quand une ressource
 disparaît de Proxmox, son approbation obsolète est signalée pour que vous
 puissiez la retirer.
