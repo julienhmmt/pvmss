@@ -24,6 +24,7 @@
 	import { m } from '#lib/paraglide/messages.js';
 	import SidebarIcon from './SidebarIcon.svelte';
 	import { orderPinnedFirst, pinKey, readPins, togglePin } from './pinned-vms';
+	import { isRecentlyDeletedVm } from '#lib/features/vms/recently-deleted.js';
 
 	const session = getSessionContext();
 	const chrome = getChromeContext();
@@ -48,7 +49,10 @@
 	// A deletion is not a tracked task and lands on the machine list: refresh
 	// the chip there so it does not keep counting the deleted machine.
 	afterNavigate(({ from, to }) => {
-		if (from !== null && to?.url.pathname === '/vms') void loadMachineCount();
+		if (from === null || to?.url.pathname !== '/vms' || session.principal === null || session.isAdmin) return;
+		// The drawer list carries the count too; reload it when it is on screen or holds pins.
+		if (machinesLoaded) void loadMachines();
+		else void loadMachineCount();
 	});
 
 	// Admin "Quota requests" chip: requests waiting for a decision. Refreshed
@@ -102,8 +106,11 @@
 		try {
 			// shortcut: pinned machines are found in the first 50 by name; add an ids filter if pools grow past that.
 			const result = await get<VmListResult>(`/api/v1/vms?pageSize=${pins.size > 0 ? 50 : DRAWER_LIMIT}&sortBy=vmid&sortDir=desc`);
-			machinesVms = result.items;
-			machineCount = result.total; // same total: no separate count request
+			// Same suppression as the machine list: Proxmox destroy is async, so the
+			// inventory can still report a VM this tab just deleted.
+			const items = result.items.filter((vm) => !isRecentlyDeletedVm(vm.cluster, vm.vmid));
+			machinesVms = items;
+			machineCount = Math.max(0, result.total - (result.items.length - items.length)); // same total: no separate count request
 			machinesLoaded = true;
 		} catch {
 			machinesVms = [];
