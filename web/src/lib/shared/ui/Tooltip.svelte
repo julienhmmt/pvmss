@@ -84,7 +84,7 @@
 		bind:this={tooltipEl}
 		id={tooltipId}
 		role="tooltip"
-		class="pointer-events-none fixed z-[9999] w-max max-w-xs rounded-md border border-border bg-card px-2 py-1 text-xs text-foreground shadow-card"
+		class="pointer-events-none fixed z-[9999] w-max max-w-xs whitespace-pre-line rounded-md border border-border bg-card px-2 py-1 text-xs text-foreground shadow-card"
 		style="left: {left}px; top: {top}px;"
 	>
 		{text}
