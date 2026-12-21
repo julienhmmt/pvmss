@@ -100,8 +100,7 @@
 	</a>
 
 	{#if clusterName}
-		<span class="h-5 w-px shrink-0 bg-border max-[479px]:hidden" aria-hidden="true"></span>
-		<p class="flex min-w-0 max-w-44 items-center gap-2 text-sm text-muted-foreground max-[479px]:hidden" title={clusterName} data-testid="header-cluster">
+		<p class="ml-2 flex h-8 min-w-0 max-w-48 items-center gap-2 rounded-full border border-border bg-card px-3 text-sm text-muted-foreground min-[900px]:ml-4 max-[479px]:hidden" title={clusterName} data-testid="header-cluster">
 			<span class="h-2 w-2 shrink-0 rounded-full {STATUS_DOT[status.severity]}" aria-hidden="true"></span>
 			<span class="truncate">{clusterName}</span>
 		</p>
@@ -110,17 +109,14 @@
 	<div class="flex-1"></div>
 	<button
 		type="button"
-		class="inline-flex h-10 w-10 pointer-coarse:h-11 pointer-coarse:w-11 items-center justify-center gap-2 rounded-control text-muted-foreground transition-colors hover:bg-accent hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring min-[900px]:w-full min-[900px]:max-w-md min-[900px]:justify-start min-[900px]:border min-[900px]:border-muted-foreground-subtle min-[900px]:bg-card min-[900px]:px-3 min-[900px]:text-sm"
+		class="inline-flex h-10 w-10 shrink-0 items-center justify-center rounded-control border border-muted-foreground-subtle/50 bg-card text-foreground transition-colors pv-focus hover:border-muted-foreground-subtle hover:bg-muted"
 		aria-label={m['palette.open']()}
 		title={paletteKeys}
 		onclick={() => chrome.openPalette()}
 		data-testid="palette-open"
 	>
 		<SearchIcon class="h-4 w-4 shrink-0" />
-		<span class="hidden min-w-0 flex-1 truncate text-left min-[900px]:block">{m['palette.open']()}</span>
-		<kbd class="hidden rounded border border-border bg-muted px-1.5 font-mono text-2xs min-[900px]:block">{paletteKeys}</kbd>
 	</button>
-	<div class="hidden min-[900px]:block flex-1"></div>
 	{#if notifications}
 		<NotificationBell state={notifications} />
 	{/if}
