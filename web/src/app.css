@@ -871,6 +871,16 @@
   box-shadow: inset 2px 0 0 var(--primary);
 }
 
+/* Opt-out for tables whose rows are not clickable: no hover tint or rail. */
+.pv-table.pv-table-static tbody tr:hover {
+  background: transparent;
+}
+
+.pv-table.pv-table-static tbody tr:hover td:first-child,
+.pv-table.pv-table-static tbody tr:hover th:first-child {
+  box-shadow: inset 2px 0 0 transparent;
+}
+
 /* Numeric / identifier columns: tabular figures, right-aligned so digits
    line up down the column. Headers keep the sans face - only the cells are
    mono - so the header band stays one typographic voice. */

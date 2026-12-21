@@ -239,7 +239,7 @@
 			{/if}
 			<span class="ml-auto text-sm text-muted-foreground">{resultCountText}</span>
 		{/snippet}
-		<table class="pv-table pv-responsive-table">
+		<table class="pv-table pv-table-static pv-responsive-table">
 			<caption class="sr-only">{m['admin.pools.heading']()}</caption>
 			<thead>
 				<tr>
@@ -254,7 +254,7 @@
 			</thead>
 			<tbody>
 				{#each pager.rows as pool (pool.name)}
-					<tr class="group transition-colors hover:bg-muted/40">
+					<tr>
 						<td data-label={m['admin.pools.accountColumn']()}>
 							<div class="min-w-0">
 								<a
