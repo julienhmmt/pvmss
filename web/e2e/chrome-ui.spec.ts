@@ -88,7 +88,7 @@ test.describe('T19 chrome UI', () => {
 		for (const width of [320, 390]) {
 			test(`the public header with the theme control fits ${width}px`, async ({ page }) => {
 				await page.setViewportSize({ width, height: 844 });
-				for (const path of ['/', '/docs', '/about']) {
+				for (const path of ['/', '/docs']) {
 					await page.goto(path);
 					await expect(page.getByRole('button', { name: /^(Système|System)$/ }).first()).toBeVisible();
 					const overflow = await page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth);

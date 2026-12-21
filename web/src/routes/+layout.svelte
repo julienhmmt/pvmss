@@ -130,7 +130,6 @@
 	// clusters are unreachable. Everything else is covered by ClusterDownOverlay.
 	const clusterIndependentPaths = new Set([
 		'/',
-		'/about',
 		'/docs',
 		'/profile',
 		'/login',
@@ -287,7 +286,6 @@
 					</p>
 					<div class="flex items-center gap-4">
 						<MotionToggle />
-						<a href={resolvePath('/about')} class="hover:text-foreground hover:underline">{m['chrome.footer.about']()}</a>
 						<a href={GITHUB_URL} target="_blank" rel="noopener noreferrer" class="hover:text-foreground hover:underline">
 							{m['chrome.footer.github']()}<span aria-hidden="true"> ↗</span><span class="sr-only"> {m['chrome.footer.externalLink']()}</span>
 						</a>
@@ -335,7 +333,6 @@
 				{#if version}PVMSS {version}{/if}
 				<div class="mt-1 flex items-center justify-center gap-4">
 					<MotionToggle />
-					<a href={resolvePath('/about')} class="hover:text-foreground hover:underline">{m['chrome.footer.about']()}</a>
 					<a href={GITHUB_URL} target="_blank" rel="noopener noreferrer" class="hover:text-foreground hover:underline">
 						{m['chrome.footer.github']()}<span aria-hidden="true"> ↗</span><span class="sr-only"> {m['chrome.footer.externalLink']()}</span>
 					</a>
