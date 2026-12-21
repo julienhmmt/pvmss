@@ -1,5 +1,13 @@
 # Upgrading PVMSS
 
+## Binary and LXC installs
+
+For a systemd install from the release tarball, follow the upgrade steps in
+[INSTALL.md](../tools/dist/INSTALL.md#6-upgrade). It stops the service, backs
+up `/var/lib/pvmss`, replaces the binary and web build, then starts the service.
+For an LXC container, see [upgrade inside the container](lxc.md#upgrade-inside-the-container).
+The database migration and the rollback warning below apply to both.
+
 ## Between 1.x releases
 
 **Sign-in now needs an assigned pool.** A Proxmox account that PVMSS never gave

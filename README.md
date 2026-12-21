@@ -105,6 +105,8 @@ Requirements: Docker, a Proxmox VE 9.x cluster and an API token (see [Proxmox se
 
 Prefer `docker run`? Pass the same variables with `-e` and mount `-v pvmss_data:/data`. On Kubernetes, use the Helm chart in [`helm/`](helm/) (`helm install pvmss ./helm -n pvmss --create-namespace -f my-values.yaml`); [`helm/values.yaml`](helm/values.yaml) documents every value.
 
+No Docker? Each [release](https://github.com/julienhmmt/pvmss/releases) ships a static binary with a systemd unit: see [INSTALL.md](tools/dist/INSTALL.md) and [running the binary](docs/configuration.md#running-the-binary-without-docker). On Proxmox VE, [docs/lxc.md](docs/lxc.md) creates an LXC container and installs PVMSS in it with one script.
+
 Persist the whole `/data` directory, not only `pvmss.db`: SQLite runs in WAL mode and keeps `-wal`/`-shm` files next to it. Every variable is described in [docs/configuration.md](docs/configuration.md).
 
 ## Proxmox setup

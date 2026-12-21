@@ -10,7 +10,9 @@
 .devin/
 .scratch/
 dev/
-/tools/
+/tools/*
+!/tools/dist/
+!/tools/lxc/
 /sonar-projects/
 
 # Binaries
@@ -45,3 +47,6 @@ dev/victorialogs/tls/
 
 # Playwright MCP browser artifacts
 .playwright-mcp/
+
+# Release tarballs from `make dist`
+/dist/

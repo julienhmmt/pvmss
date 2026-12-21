@@ -1,0 +1,40 @@
+[Unit]
+Description=PVMSS - Proxmox VM self-service portal
+Documentation=file:///opt/pvmss/INSTALL.md
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+Type=simple
+User=pvmss
+Group=pvmss
+WorkingDirectory=/opt/pvmss
+EnvironmentFile=/etc/pvmss/pvmss.env
+Environment=PVMSS_DB_PATH=/var/lib/pvmss/pvmss.db
+Environment=PVMSS_WEB_DIR=/opt/pvmss/web/build
+ExecStart=/opt/pvmss/pvmss
+# Creates /var/lib/pvmss owned by the service user; the SQLite file lives there.
+StateDirectory=pvmss
+StateDirectoryMode=0700
+UMask=0077
+Restart=on-failure
+RestartSec=5
+
+# Hardening. The service needs no privileges, no home directory and no
+# writes outside its state directory.
+NoNewPrivileges=yes
+ProtectSystem=strict
+ProtectHome=yes
+PrivateTmp=yes
+PrivateDevices=yes
+ProtectKernelTunables=yes
+ProtectKernelModules=yes
+ProtectControlGroups=yes
+RestrictSUIDSGID=yes
+RestrictNamespaces=yes
+LockPersonality=yes
+CapabilityBoundingSet=
+AmbientCapabilities=
+
+[Install]
+WantedBy=multi-user.target
