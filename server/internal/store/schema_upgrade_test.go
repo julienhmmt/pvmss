@@ -3,43 +3,87 @@ package store_test
 import (
 	"context"
 	"database/sql"
+	"errors"
+	"fmt"
 	"path/filepath"
 	"pvmss/server/internal/store"
+	"strconv"
 	"testing"
 
 	_ "modernc.org/sqlite"
 )
 
-// A 1.0.0 database has the application ID, user_version 0 and no grant columns.
-func TestInitializeSchema_UpgradesA100Database(t *testing.T) {
-	t.Parallel()
+const roleAdmin = "admin"
 
-	ctx := context.Background()
+// schemaVersion reads PRAGMA user_version.
+func schemaVersion(ctx context.Context, t *testing.T, db *sql.DB) int {
+	t.Helper()
 
-	db, err := sql.Open("sqlite", filepath.Join(t.TempDir(), "old.db"))
-	if err != nil {
-		t.Fatalf("open: %v", err)
+	var version int
+	if err := db.QueryRowContext(ctx, "PRAGMA user_version").Scan(&version); err != nil {
+		t.Fatalf("read user_version: %v", err)
 	}
 
-	t.Cleanup(func() { _ = db.Close() })
+	return version
+}
 
-	if err := store.InitializeSchema(ctx, db); err != nil {
-		t.Fatalf("create: %v", err)
-	}
+// downgradeToV1 turns a current database into a PVMSS 1.0 (schema v1) one:
+// it drops every column added by v2 and stamps user_version 1.
+func downgradeToV1(ctx context.Context, t *testing.T, db *sql.DB) {
+	t.Helper()
 
 	for _, statement := range []string{
 		"ALTER TABLE clusters DROP COLUMN realm_policy",
 		"ALTER TABLE managed_pools DROP COLUMN approved_generation",
 		"ALTER TABLE clusters DROP COLUMN require_totp",
 		"ALTER TABLE local_accounts DROP COLUMN role",
-		"ALTER TABLE quota_requests DROP COLUMN granted_quota",
-		"ALTER TABLE quota_requests DROP COLUMN admin_comment",
-		"PRAGMA user_version = 0",
+		"PRAGMA user_version = 1",
 	} {
 		if _, err := db.ExecContext(ctx, statement); err != nil {
 			t.Fatalf("%s: %v", statement, err)
 		}
 	}
+}
+
+// assertRealmPending checks that a live cluster starts with realm migration
+// pending (NULL realm_policy) and that a removed one keeps the column default.
+func assertRealmPending(ctx context.Context, t *testing.T, db *sql.DB) {
+	t.Helper()
+
+	for name, wantPending := range map[string]bool{"legacy": true, "gone": false} {
+		var policy sql.NullString
+		if err := db.QueryRowContext(ctx, "SELECT realm_policy FROM clusters WHERE name = ?", name).Scan(&policy); err != nil {
+			t.Fatalf("realm_policy %s: %v", name, err)
+		}
+
+		if pending := !policy.Valid; pending != wantPending {
+			t.Errorf("%s realm migration pending = %v, want %v", name, pending, wantPending)
+		}
+	}
+}
+
+// A 1.0 (schema v1) database upgrades in one step to v2 and keeps its data.
+func TestInitializeSchema_UpgradesV1ToV2(t *testing.T) {
+	t.Parallel()
+
+	ctx := context.Background()
+	db := openTestDB(t)
+
+	if err := store.InitializeSchema(ctx, db); err != nil {
+		t.Fatalf("create: %v", err)
+	}
+
+	for _, statement := range []string{
+		"INSERT INTO clusters (name, url, token_id, created_at) VALUES ('legacy', 'https://pve.example', 'tok', '')",
+		"INSERT INTO clusters (name, url, token_id, created_at, removed_at) VALUES ('gone', 'https://old.example', 'tok', '', '2026-01-01T00:00:00Z')",
+		"INSERT INTO local_accounts (username, password_hash, created_at, updated_at) VALUES ('staff', 'hash', '', '')",
+	} {
+		if _, err := db.ExecContext(ctx, statement); err != nil {
+			t.Fatalf("%s: %v", statement, err)
+		}
+	}
+
+	downgradeToV1(ctx, t, db)
 
 	// Twice: the upgrade must be a no-op the second time.
 	for range 2 {
@@ -48,7 +92,62 @@ func TestInitializeSchema_UpgradesA100Database(t *testing.T) {
 		}
 	}
 
-	if _, err := db.ExecContext(ctx, "SELECT granted_quota, admin_comment FROM quota_requests"); err != nil {
-		t.Fatalf("columns after upgrade: %v", err)
+	if got := schemaVersion(ctx, t, db); got != 2 {
+		t.Fatalf("user_version = %d, want 2", got)
+	}
+
+	assertRealmPending(ctx, t, db)
+
+	var role string
+	if err := db.QueryRowContext(ctx, "SELECT role FROM local_accounts WHERE username = 'staff'").Scan(&role); err != nil || role != roleAdmin {
+		t.Fatalf("role = %q, err = %v", role, err)
+	}
+
+	for _, statement := range []string{
+		"SELECT require_totp FROM clusters",
+		"SELECT approved_generation FROM managed_pools",
+		"SELECT granted_quota, admin_comment FROM quota_requests",
+	} {
+		if _, err := db.ExecContext(ctx, statement); err != nil {
+			t.Fatalf("%s: %v", statement, err)
+		}
+	}
+}
+
+// A database stamped by a newer build (v3 or v4 dev databases) is refused
+// untouched instead of being run against an older schema.
+func TestInitializeSchema_RejectsNewerDatabase(t *testing.T) {
+	t.Parallel()
+
+	for _, version := range []int{3, 4} {
+		t.Run(strconv.Itoa(version), func(t *testing.T) {
+			t.Parallel()
+
+			ctx := context.Background()
+
+			db, err := sql.Open("sqlite", filepath.Join(t.TempDir(), "newer.db"))
+			if err != nil {
+				t.Fatal(err)
+			}
+
+			t.Cleanup(func() { _ = db.Close() })
+
+			if err := store.InitializeSchema(ctx, db); err != nil {
+				t.Fatalf("create: %v", err)
+			}
+
+			if _, err := db.ExecContext(ctx, fmt.Sprintf("PRAGMA user_version = %d", version)); err != nil {
+				t.Fatal(err)
+			}
+
+			err = store.InitializeSchema(ctx, db)
+			if !errors.Is(err, store.ErrIncompatibleSchema) {
+				t.Fatalf("want ErrIncompatibleSchema, got %v", err)
+			}
+
+			if got := schemaVersion(ctx, t, db); got != version {
+				t.Fatalf("user_version changed to %d, want %d", got, version)
+			}
+		})
 	}
 }

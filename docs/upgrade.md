@@ -17,12 +17,13 @@ added later are off. See [realm policy](oidc.md#realm-policy-and-grant-review).
 Between 1.x releases PVMSS upgrades its own database in place at startup. Back
 up the SQLite file before updating the image.
 
-Schema version 1 adds quota decision fields. Version 2 adds
-`local_accounts.role`. Version 3 adds `clusters.require_totp`. Version 4 adds
-`clusters.realm_policy` to store each cluster's realm settings. Existing clusters
-start with migration pending until their first successful realm discovery,
-and adds `managed_pools.approved_generation` for grant review.
-A 1.0 database receives all four upgrades in order.
+The schema is at version 2. A 1.0 database (schema version 1) upgrades to
+version 2 in one step. That step adds `local_accounts.role`,
+`clusters.require_totp`, `clusters.realm_policy` and
+`managed_pools.approved_generation`. Existing clusters start with realm
+migration pending until their first successful realm discovery.
+A database stamped with a higher version comes from an unreleased development
+build. PVMSS refuses to open it; `PVMSS_DB_RESET_ON_INCOMPATIBLE` can move it aside.
 
 Accounts retain full admin access until the owner assigns a restricted role.
 No Proxmox ACL changes are needed. See [local roles](configuration.md#local-administrator-roles).

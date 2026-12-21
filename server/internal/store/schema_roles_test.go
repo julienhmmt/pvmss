@@ -48,7 +48,7 @@ func TestInitializeSchema_UpgradesLocalRoles(t *testing.T) {
 			exec("SELECT granted_quota, admin_comment FROM quota_requests")
 
 			var role string
-			if err := db.QueryRowContext(ctx, "SELECT role FROM local_accounts WHERE username='staff'").Scan(&role); err != nil || role != "admin" {
+			if err := db.QueryRowContext(ctx, "SELECT role FROM local_accounts WHERE username='staff'").Scan(&role); err != nil || role != roleAdmin {
 				t.Fatalf("role = %q, err = %v", role, err)
 			}
 

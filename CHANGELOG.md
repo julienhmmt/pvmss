@@ -11,7 +11,8 @@
 
 - Quota decisions show the granted number (not the requested one) and accept an
   optional comment. An approval that does not raise the allowance is refused.
-- The database is upgraded in place at startup (first schema migration).
+- The database is upgraded in place at startup. The first schema migration (version 2)
+  takes 1.0 databases in one step; existing clusters start with realm migration pending.
 
 ## 1.0.0 (2026-12-13)
 
