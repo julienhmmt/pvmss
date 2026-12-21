@@ -13,6 +13,7 @@ dev/
 /tools/*
 !/tools/dist/
 !/tools/lxc/
+!/tools/version/
 /sonar-projects/
 
 # Binaries

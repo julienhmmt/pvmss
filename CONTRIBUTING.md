@@ -105,6 +105,20 @@ a second caller needs it. Explain exceptions in the pull request.
 
 ## Releases
 
+### Releasing a version
+
+1. Finalize the `CHANGELOG.md` entries under the new version heading.
+2. Run `make version V=X.Y.Z`. It writes `VERSION` and updates every current
+   version spot: the Go `appVersion`, `web/package.json`, the Helm chart
+   `version` and `appVersion`, and the image tags and "PVMSS X.Y.Z" sentence
+   in the READMEs, compose, Kubernetes and docs. `make version-check` (also in
+   `make lint` and CI) fails if any spot differs from `VERSION`. The spots are
+   listed in `tools/version/sync.sh`; add one there if a new place states the
+   version.
+3. Review `git diff`: only version lines should change. Open a PR to `main`.
+4. After merge, tag `vX.Y.Z` on `main`. The release workflow refuses the tag if
+   `VERSION` or any version string differs from it.
+
 Pushing a tag `vX.Y.Z` runs `.github/workflows/release.yml`. The tag must match
 the version in `server/cmd/pvmss/main.go`, `web/package.json` and
 `helm/Chart.yaml`, or the run stops before building. It then pushes the image

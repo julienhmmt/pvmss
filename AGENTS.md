@@ -22,6 +22,8 @@ SvelteKit SPA (`web/`, Svelte 5 runes, Bun) build separately.
 - Update [features and workflows](docs/FEATURES.md),
   [in-app docs](server/internal/docs/seed) (EN/FR) and [UI messages](web/messages)
   (EN/FR/DE/IT) as applicable. Leave generated Paraglide files alone.
+- Version strings: change `VERSION` with `make version V=X.Y.Z`, never by hand
+  (see [releasing](CONTRIBUTING.md#releasing-a-version)).
 - For deployment changes, check [configuration](docs/configuration.md),
   [TLS](docs/tls.md) and [upgrades](docs/upgrade.md).
 
