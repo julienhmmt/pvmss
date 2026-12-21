@@ -74,6 +74,8 @@ when a group holds an administrative role. Verify these reads before rollout.
 If verification fails, creation and cloning return HTTP 503. First-time SSO
 pool provisioning also requires a successful check.
 
+The [LXC installer](lxc.md) sets `ADMIN_PASSWORD_HASH` from the password chosen during installation.
+
 **Administrator sign-in.** There are two paths. A Proxmox user is an
 administrator when their ACL grants `Permissions.Modify` on `/` (the
 `Administrator` or `PVMSS_Admin` role; the built-in `PVEAdmin` role lacks

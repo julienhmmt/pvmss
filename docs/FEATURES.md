@@ -65,6 +65,8 @@ Sign out from the account menu (`POST /api/v1/auth/logout`).
 
 ### Sign in as admin
 
+The [LXC installer](lxc.md) prompts for the bootstrap `admin` password or reads it from `--admin-password-file`.
+
 - **Audience** admin
 - **Entry** `/admin/login`, or the **Administrator sign in** link at the bottom of `/login`
 - **Route** `/admin/login`

@@ -120,3 +120,5 @@ export / two-phase import. Resetting, disabling or deleting an account
 revokes its sessions; if the only owner loses access, set
 `ADMIN_PASSWORD_HASH` and restart to regain ownership - details in the
 [Administrator guide](/docs/admin-guide).
+
+On LXC installations made with the password prompt, sign in at `/admin/login` as `admin` with the password chosen during installation.

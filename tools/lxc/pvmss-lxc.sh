@@ -21,6 +21,8 @@ VERSION=""
 PVE_URL=""
 TOKEN_NAME=""
 TOKEN_FILE=""
+ADMIN_PASSWORD_FILE=""
+ADMIN_HASH=""
 PORT="50000"
 DRY_RUN=0
 
@@ -60,6 +62,7 @@ Options:
   --token-name NAME     Proxmox API token id, user@realm!name (asked if omitted)
   --token-file FILE     read the token secret from FILE (first line).
                         Without it the secret is asked for silently.
+  --admin-password-file FILE  first line is the local admin password (default: silent prompt)
   --port PORT           PVMSS listen port inside the container (default: 50000)
   --dry-run             print the commands and the plan; change nothing
   -h, --help            show this help
@@ -83,7 +86,7 @@ require_tools() {
 	local tool
 	[ "$DRY_RUN" = 1 ] && return 0
 	[ "$(id -u)" -eq 0 ] || die "run as root on the Proxmox VE node"
-	for tool in pct pveam pvesh curl openssl sha256sum; do
+	for tool in pct pveam pvesh curl openssl sha256sum python3; do
 		have "$tool" || die "$tool not found; run this on a Proxmox VE node"
 	done
 }
@@ -117,6 +120,7 @@ parse_args() {
 		--version) VERSION="${2:?--version needs a value}"; shift 2 ;;
 		--pve-url) PVE_URL="${2:?--pve-url needs a value}"; shift 2 ;;
 		--token-name) TOKEN_NAME="${2:?--token-name needs a value}"; shift 2 ;;
+		--admin-password-file) ADMIN_PASSWORD_FILE="${2:?--admin-password-file needs a value}"; shift 2 ;;
 		--token-file) TOKEN_FILE="${2:?--token-file needs a value}"; shift 2 ;;
 		--port) PORT="${2:?--port needs a value}"; shift 2 ;;
 		--dry-run) DRY_RUN=1; shift ;;
@@ -264,6 +268,39 @@ ask() {
 	fi
 }
 
+admin_password_hash() {
+	python3 -I - "$ADMIN_PASSWORD_FILE" <<'PYTHON'
+import getpass
+import sys
+import warnings
+
+try:
+    import bcrypt
+except ImportError:
+    sys.exit("Install python3-bcrypt on the Proxmox node first.")
+
+if sys.argv[1]:
+    with open(sys.argv[1], "rb") as source:
+        password = source.readline(75).removesuffix(b"\n").removesuffix(b"\r")
+else:
+    warnings.simplefilter("error", getpass.GetPassWarning)
+    try:
+        password = getpass.getpass("PVMSS admin password: ").encode()
+        if password != getpass.getpass("Confirm admin password: ").encode():
+            sys.exit("Admin passwords do not match.")
+    except getpass.GetPassWarning:
+        sys.exit("No terminal for the admin password. Use --admin-password-file.")
+
+try:
+    length = len(password.decode())
+except UnicodeDecodeError:
+    sys.exit("Admin password must be UTF-8.")
+if length < 8 or len(password) > 72 or b"\0" in password:
+    sys.exit("Admin password must be at least 8 characters and at most 72 bytes.")
+print(bcrypt.hashpw(password, bcrypt.gensalt()).decode())
+PYTHON
+}
+
 gather_settings() {
 	local host_ip
 	host_ip="$(hostname -I 2>/dev/null | awk '{print $1}')" || true
@@ -272,6 +309,9 @@ gather_settings() {
 	check_plain "Proxmox API URL" "$PVE_URL"
 	check_plain "API token id" "$TOKEN_NAME"
 	read_token_value
+	if [ "$DRY_RUN" = 0 ]; then
+		ADMIN_HASH="$(admin_password_hash)" || die "cannot set the admin password"
+	fi
 }
 
 write_env_file() {
@@ -292,6 +332,7 @@ write_env_file() {
 			"PROXMOX_URL='$PVE_URL'" \
 			"PROXMOX_API_TOKEN_NAME='$TOKEN_NAME'" \
 			"PROXMOX_API_TOKEN_VALUE='$TOKEN_VALUE'" \
+			"ADMIN_PASSWORD_HASH='$ADMIN_HASH'" \
 			"SESSION_SECRET='$session_secret'" \
 			"LOG_LEVEL=info" \
 			"LOG_FORMAT=console" \
@@ -372,6 +413,7 @@ report() {
 print_plan() {
 	say "Plan: container $CTID ($HOSTNAME_CT), $ARCH, ${MEMORY_MB} MB RAM, ${DISK_GB} GB on $STORAGE"
 	say "      template $TEMPLATE_STORAGE:vztmpl/$TEMPLATE, bridge $BRIDGE, unprivileged, nesting off"
+	say "      local bootstrap admin (bcrypt password)"
 	say "      release $TAG ($TARBALL), PVMSS port $PORT"
 	[ "$DRY_RUN" = 1 ] && say "      --dry-run: nothing is changed; commands are printed."
 	return 0
@@ -407,4 +449,6 @@ main() {
 	report
 }
 
-main "$@"
+if [[ -z "${BASH_SOURCE[0]:-}" || "${BASH_SOURCE[0]:-}" == "$0" ]]; then
+	main "$@"
+fi

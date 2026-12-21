@@ -8,6 +8,7 @@ Docker inside the container.
 ## Before you run it
 
 - A Proxmox VE node with root shell access, `pct`, `pveam` and `pvesh`.
+- Python 3 with `python3-bcrypt` on the node. If missing, run `apt install python3-bcrypt`.
 - Outbound HTTPS from the node to `github.com` (release files) and to the
   Debian template mirror (`pveam`).
 - A storage for container disks (`pvesm status`, often `local-lvm` or `local-zfs`)
@@ -27,7 +28,7 @@ Read the script before you run it as root. Then, on the node:
 # 1. Print the plan without changing anything (no token needed)
 bash pvmss-lxc.sh --dry-run --token-name 'pvmss@pve!pvmss' --pve-url https://192.0.2.10:8006/api2/json
 
-# 2. Create the container. The script asks for the token secret without echoing it.
+# 2. Create the container. Enter the token secret and choose a unique PVMSS admin password when prompted.
 bash pvmss-lxc.sh --storage local-zfs --bridge vmbr0
 ```
 
@@ -54,10 +55,13 @@ already exists, so a second run never touches the first container.
 | `--pve-url URL` | asked | Proxmox API URL that PVMSS uses |
 | `--token-name NAME` | asked | API token id, `user@realm!name` |
 | `--token-file FILE` | silent prompt | First line of FILE is the token secret |
+| `--admin-password-file FILE` | silent prompt with confirmation | First line of FILE is the local `admin` password |
 | `--port PORT` | `50000` | Port PVMSS listens on inside the container |
 | `--dry-run` | off | Print the commands, change nothing |
 
-Pass the secret with `--token-file` when you script the run. Command-line
+For unattended installs, supply both `--token-file` and `--admin-password-file`.
+Use separate root-only files (mode 0600). Choose a unique password of at
+least 8 characters and at most 72 UTF-8 bytes. There is no default password. Command-line
 arguments are visible to other users in `ps`, so the script never takes the
 secret as an argument.
 
@@ -73,7 +77,7 @@ secret as an argument.
 5. Pushes the tarball into the container and extracts it to `/opt/pvmss`.
    Creates the `pvmss` system user, installs `pvmss.service`.
 6. Writes `/etc/pvmss/pvmss.env` with mode 0640, owner `root:pvmss`. The file
-   holds the API token and a new `SESSION_SECRET` from `openssl rand -base64 48`.
+   holds the API token, the bcrypt `ADMIN_PASSWORD_HASH` and a new `SESSION_SECRET` from `openssl rand -base64 48`.
    The host copy is created with mode 0600 and deleted when the script exits.
 7. Enables and starts `pvmss.service`, then prints the URL.
 
@@ -87,6 +91,15 @@ plain HTTP. Choose one:
   recommended setup.
 - For a local test on a trusted network only, set `PVMSS_COOKIE_SECURE=false`
   in the container's `/etc/pvmss/pvmss.env`, then restart the service.
+
+Once HTTPS is ready, open `/admin/login`, select **PVMSS administrator account**
+and sign in as `admin` with the password you chose. This works even if the
+cluster is unreachable. The installer registers a cluster, so anonymous
+`/setup` cannot create the owner.
+
+For older containers or a forgotten password, set or replace
+`ADMIN_PASSWORD_HASH` in `/etc/pvmss/pvmss.env` with a fresh bcrypt hash
+and restart `pvmss`. See [configuration](configuration.md) for rotation.
 
 Useful commands, run on the node:
 
