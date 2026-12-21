@@ -15,7 +15,8 @@ the repository only shows production code, build and release files, and docs.
 | `sonar/`, `sonar-projects/`, `golint.txt`, `coverage.out`, `*.log` | no | Analysis output and local SonarQube state |
 
 The ignored entries are listed in [`.dev/.gitignore`](.gitignore). Never commit
-keys, `.env` files or scratch output.
+keys, `.env` files or scratch output. `make sonar` writes its coverage and lint
+reports to `.dev/sonar/` and reads the scanner settings from `.dev/sonar-projects/`.
 
 ## Start the dev stack
 
