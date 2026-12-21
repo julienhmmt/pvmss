@@ -154,3 +154,31 @@ audit timestamps.
 No longer read (startup warns for the SSH ones): `PVMSS_OFFLINE`, `PVMSS_ENV`,
 `JWT_SECRET`, `PROXMOX_VERIFY_SSL`, `LOG_FILE_PATH`, `PVMSS_SSH_KEY_FILE`,
 `PVMSS_SSH_USER`, `PVMSS_SSH_PORT`.
+
+## Running the binary without Docker
+
+Each release publishes `pvmss-<version>-linux-<arch>.tar.gz` (amd64 and arm64)
+with `SHA256SUMS`. The tarball holds the static binary, the SPA build in
+`web/build/`, an env template, a systemd unit and [INSTALL.md](../tools/dist/INSTALL.md).
+Follow INSTALL.md for the steps. On Proxmox VE, [docs/lxc.md](lxc.md) builds an
+LXC container with one script.
+
+Points that differ from the Docker image:
+
+- **Config is environment variables only.** The binary reads no config file and
+  no `.env` file. With systemd, put the variables in `/etc/pvmss/pvmss.env` and
+  point `EnvironmentFile=` at it.
+- **systemd does not expand `$`.** An `EnvironmentFile` takes values literally,
+  so write `ADMIN_PASSWORD_HASH='$2y$12$...'` with single quotes and no `$$`.
+  Docker Compose and `docker run --env-file` need `$$` for a literal `$`.
+- **The SPA is not embedded.** Set `PVMSS_WEB_DIR` to the `web/build` directory.
+  The unit sets `PVMSS_WEB_DIR=/opt/pvmss/web/build`. Without it, startup fails
+  with "web build directory not found".
+- **Default bind address is `127.0.0.1`.** Set `PVMSS_HOST=0.0.0.0` only behind
+  a TLS reverse proxy or with `PVMSS_TLS_*` set (see [TLS](tls.md)).
+- **Persistence.** Keep `PVMSS_DB_PATH` on a directory the service user owns.
+  The unit uses `/var/lib/pvmss/pvmss.db`. Back up the whole directory, including
+  the `-wal` and `-shm` files, and stop the service first.
+
+To build the tarball from a checkout, run `make dist` (or
+`make dist ARCH=arm64`). Output goes to `dist/`.

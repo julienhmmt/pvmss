@@ -19,7 +19,7 @@ PVMSS_TAG     ?= latest
 SONAR_HOME    ?= $(HOME)/sonarqube
 
 .PHONY: help up up-siem up-perf dev down logs reset test lint fmt \
-        e2e e2e-proxies e2e-pve image update sonar
+        e2e e2e-proxies e2e-pve image dist update sonar
 
 # The web check and builds regenerate shared files, so never run in parallel.
 .NOTPARALLEL:
@@ -63,6 +63,8 @@ reset: down ## Delete the database (dev volume and local pvmss.db*), then start 
 test: ## Run the Go and web unit tests
 	cd server && go test $(GO_TEST_FLAGS) -race -timeout=5m ./...
 	cd web && bun run test
+	tools/dist/test-package.sh
+	tools/lxc/test-dry-run.sh
 
 lint: ## Lint Go and web, then type-check the web
 	cd server && $(GOLANGCI_LINT) run -v --timeout=5m ./...
@@ -97,6 +99,9 @@ e2e-pve: ## Read-only e2e smoke test against the real Proxmox host from .env
 image: ## Build and push the multi-arch image by hand (PVMSS_TAG=v1.2.3); releases do it in CI
 	docker buildx inspect pvmss-builder >/dev/null 2>&1 || docker buildx create --name pvmss-builder --driver docker-container
 	docker buildx build --builder pvmss-builder --platform linux/amd64,linux/arm64 -t jhmmt/pvmss:$(PVMSS_TAG) --push .
+
+dist: ## Build the release tarball for this host (ARCH=arm64 for another arch; output in dist/)
+	tools/dist/package.sh $(if $(ARCH),--arch $(ARCH))
 
 update: ## Update the Go version, Go modules (patch) and Bun dependencies
 	cd server && go get go@latest && go get -u=patch ./... && go mod tidy

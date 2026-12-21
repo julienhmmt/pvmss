@@ -2,6 +2,12 @@
 
 ## Unreleased
 
+- Release tarballs for Linux amd64 and arm64 (binary, web build, env template,
+  systemd unit, INSTALL.md, LICENCE) with SHA256SUMS, attached to each GitHub
+  release. Build one locally with `make dist`.
+- `tools/lxc/pvmss-lxc.sh` creates an unprivileged Debian 13 LXC on Proxmox VE,
+  verifies and installs the release tarball in it, and starts the service.
+  See `docs/lxc.md`.
 - Live VM graphs show disk and network rates instead of running totals, and the
   history refreshes every minute.
 - Owners can assign Administrator, Operator and Auditor roles under Settings >
