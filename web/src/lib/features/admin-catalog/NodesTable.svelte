@@ -98,14 +98,14 @@
 		{#each nodes as node (node.name)}
 			{@const cpuPct = Math.round(node.cpuUsage * 100)}
 			{@const memPct = memoryUsagePercent(node.memoryUsed, node.memoryTotal)}
-			<tr class="group transition-colors {node.missing ? 'opacity-60' : 'hover:bg-muted/40'}" data-testid="node-row" data-node-name={node.name}>
+			<tr class="group relative transition-colors {node.missing ? 'opacity-60' : 'hover:bg-muted/40'}" data-testid="node-row" data-node-name={node.name}>
 				<td class="font-mono font-medium" data-label={m['common.name']()}>
 					{#if node.missing}
 						{node.name}
 					{:else}
 						<a
 							href={resolve('/admin/nodes/[cluster]/[node]', { cluster: clusterKey, node: node.name })}
-							class="pv-focus rounded-sm text-primary underline decoration-primary/40 underline-offset-2 hover:decoration-primary"
+							class="pv-focus rounded-sm text-primary underline decoration-primary/40 underline-offset-2 after:absolute after:inset-0 after:content-[''] hover:decoration-primary"
 							data-testid="node-details-link"
 						>
 							{node.name}
@@ -151,7 +151,7 @@
 						/>
 					{/if}
 				</td>
-				<td data-label={m['admin.catalog.statusColumn']()}>
+				<td class="relative z-10" data-label={m['admin.catalog.statusColumn']()}>
 					<ApprovalCell
 						enabled={node.enabled}
 						name={node.name}
