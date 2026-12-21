@@ -248,7 +248,20 @@
 							<td data-label={m['policy.colDisk']()}><CapacityCell used={node.usedDiskGb} cap={node.maxDiskGb} unit="GB" /></td>
 							<td data-label={m['policy.realLoad']()}><NodeLoadCell {node} /></td>
 							<td data-label={m['policy.actions']()} class="relative z-10 text-right">
-								<div class="flex items-center justify-end gap-2">
+								<!-- Wrap so a narrow column stacks the buttons instead of pushing Edit off-screen; Edit comes first as the main action. -->
+								<div class="flex flex-wrap items-center justify-end gap-2">
+									{#if !auditor}
+										<Button
+											class="whitespace-nowrap"
+											variant="secondary"
+											size="sm"
+											label={`${isOpen ? m['policy.closeEdit']() : m['policy.edit']()} ${node.node}`}
+											aria-expanded={isOpen}
+											onclick={() => toggleEditor(node.node)}
+										>
+											{isOpen ? m['policy.closeEdit']() : m['policy.edit']()}
+										</Button>
+									{/if}
 									<Button
 										variant="secondary"
 										size="sm"
@@ -267,16 +280,6 @@
 											onclick={() => (copySource = node)}
 										>
 											{m['policy.nodesCopy']()}
-										</Button>
-										<Button
-											class="whitespace-nowrap"
-											variant="secondary"
-											size="sm"
-											label={`${isOpen ? m['policy.closeEdit']() : m['policy.edit']()} ${node.node}`}
-											aria-expanded={isOpen}
-											onclick={() => toggleEditor(node.node)}
-										>
-											{isOpen ? m['policy.closeEdit']() : m['policy.edit']()}
 										</Button>
 									{/if}
 								</div>
