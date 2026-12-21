@@ -20,7 +20,7 @@ PVMSS_TAG     ?= latest
 SONAR_HOME    ?= $(HOME)/sonarqube
 
 .PHONY: help up up-siem up-perf dev down logs reset test lint fmt \
-        e2e e2e-proxies e2e-pve image dist update sonar
+        e2e e2e-proxies e2e-pve image dist update sonar version version-check
 
 # The web check and builds regenerate shared files, so never run in parallel.
 .NOTPARALLEL:
@@ -66,8 +66,10 @@ test: ## Run the Go and web unit tests
 	cd web && bun run test
 	tools/dist/test-package.sh
 	tools/lxc/test-dry-run.sh
+	tools/version/test-sync.sh
 
-lint: ## Lint Go and web, then type-check the web
+lint: ## Lint Go and web, then type-check the web and check the version strings
+	tools/version/sync.sh --check
 	cd server && $(GOLANGCI_LINT) run -v --timeout=5m ./...
 	cd web && bun run lint
 	cd web && bun run check
@@ -107,6 +109,12 @@ dist: ## Build the release tarball for this host (ARCH=arm64 for another arch; o
 update: ## Update the Go version, Go modules (patch) and Bun dependencies
 	cd server && go get go@latest && go get -u=patch ./... && go mod tidy
 	cd web && bun update
+
+version: ## Set the version everywhere (make version V=1.2.0)
+	tools/version/sync.sh --set "$(V)"
+
+version-check: ## Fail if a version string differs from VERSION
+	tools/version/sync.sh --check
 
 sonar: ## Coverage, ESLint and SonarQube scan (stop it: make -C ~/sonarqube down)
 	GO_TEST_FLAGS="$(GO_TEST_FLAGS)" SERVER_DIR=server tools/sonar-coverage.sh

@@ -38,6 +38,17 @@ jobs:
       - name: Scan Go dependencies for known vulnerabilities
         run: go run golang.org/x/vuln/cmd/govulncheck@v1.9.0 ./...
 
+  version:
+    runs-on: ubuntu-26.04
+    steps:
+      - uses: actions/checkout@v7
+
+      - name: Check version strings match VERSION
+        run: tools/version/sync.sh --check
+
+      - name: Test the version sync script
+        run: tools/version/test-sync.sh
+
   image:
     # The release workflow builds and publishes its own image.
     if: github.ref_type != 'tag'

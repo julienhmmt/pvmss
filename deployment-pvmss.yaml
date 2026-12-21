@@ -119,7 +119,7 @@ spec:
       terminationGracePeriodSeconds: 5
       containers:
         - name: pvmss
-          image: jhmmt/pvmss:1.0.0
+          image: jhmmt/pvmss:1.1.0
           imagePullPolicy: IfNotPresent
           ports:
             - name: http

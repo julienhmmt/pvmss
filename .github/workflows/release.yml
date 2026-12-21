@@ -27,8 +27,9 @@ jobs:
           go_v=$(sed -n 's/^[[:space:]]*appVersion = "\(.*\)"$/\1/p' server/cmd/pvmss/main.go)
           web_v=$(sed -n 's/^[[:space:]]*"version": "\(.*\)",$/\1/p' web/package.json)
           chart_v=$(sed -n 's/^appVersion: "\(.*\)"$/\1/p' helm/Chart.yaml)
+          repo_v=$(tr -d '[:space:]' < VERSION)
           status=0
-          for pair in "server/cmd/pvmss/main.go=$go_v" "web/package.json=$web_v" "helm/Chart.yaml=$chart_v"; do
+          for pair in "server/cmd/pvmss/main.go=$go_v" "web/package.json=$web_v" "helm/Chart.yaml=$chart_v" "VERSION=$repo_v"; do
             file="${pair%%=*}"
             got="${pair#*=}"
             if [ "$got" != "$want" ]; then

@@ -4,7 +4,7 @@
 # one is missing or malformed (LOG_LEVEL is lowercase only).
 services:
   pvmss:
-    image: jhmmt/pvmss:1.0.0
+    image: jhmmt/pvmss:1.1.0
     container_name: pvmss
     restart: unless-stopped
     ports:
