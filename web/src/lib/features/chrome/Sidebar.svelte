@@ -209,19 +209,6 @@
 	aria-label={m['chrome.sidebar.ariaLabel']()}
 	data-testid="app-sidebar"
 >
-	{#if session.principal?.clusterDisplayName || session.principal?.cluster}
-		{@const clusterName = session.principal.clusterDisplayName || session.principal.cluster}
-		<p class="mx-5 mt-4 flex min-w-0 items-center gap-1.5 text-xs text-muted-foreground" title={clusterName} data-testid="sidebar-cluster">
-			<svg viewBox="0 0 24 24" class="h-3.5 w-3.5 shrink-0" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
-				<rect x="3" y="4" width="18" height="7" rx="1.5" />
-				<rect x="3" y="13" width="18" height="7" rx="1.5" />
-				<line x1="7" y1="7.5" x2="7.01" y2="7.5" />
-				<line x1="7" y1="16.5" x2="7.01" y2="16.5" />
-			</svg>
-			<span class="truncate">{clusterName}</span>
-		</p>
-	{/if}
-
 	<div class="flex min-h-0 flex-1 flex-col gap-4 overflow-y-auto px-3 py-4">
 		<nav class="flex flex-col gap-0.5" aria-label={m['chrome.navbar.ariaLabel']()}>
 			{#if !session.isAdmin}

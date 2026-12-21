@@ -9,6 +9,7 @@
 	import { getTaskTrayContext } from '#lib/features/tasks/tasks.svelte.js';
 	import { getToastContext } from '#lib/shared/ui/toast.svelte.js';
 	import { getChromeContext } from './chrome.svelte';
+	import { getStatusContext, type Severity } from './status.svelte';
 	import MenuIcon from '#lib/shared/ui/icons/MenuIcon.svelte';
 	import SearchIcon from '#lib/shared/ui/icons/SearchIcon.svelte';
 	import Logo from '#lib/shared/ui/Logo.svelte';
@@ -25,6 +26,16 @@
 	const chrome = getChromeContext();
 	const toast = getToastContext();
 	const session = getSessionContext();
+	const status = getStatusContext();
+	const clusterName = $derived(session.principal?.clusterDisplayName || session.principal?.cluster || '');
+	// Colour is a hint only: the banner under the header states the full status.
+	const STATUS_DOT: Record<Severity, string> = {
+		none: 'bg-success',
+		info: 'bg-success',
+		degraded: 'bg-warning',
+		unhealthy: 'bg-destructive',
+		unknown: 'bg-muted-foreground-subtle'
+	};
 
 	// Pool users only: admins see pending work through the sidebar chips.
 	// The palette shortcut as the user's keyboard writes it.
@@ -88,17 +99,23 @@
 		<Logo class="text-foreground" />
 	</a>
 
+	{#if clusterName}
+		<p class="flex min-w-0 max-w-44 items-center gap-2 text-sm text-muted-foreground max-[479px]:hidden" title={clusterName} data-testid="header-cluster">
+			<span class="h-2 w-2 shrink-0 rounded-full {STATUS_DOT[status.severity]}" aria-hidden="true"></span>
+			<span class="truncate">{clusterName}</span>
+		</p>
+	{/if}
+
 	<div class="flex-1"></div>
 	<button
 		type="button"
-		class="inline-flex h-10 w-10 pointer-coarse:h-11 pointer-coarse:w-11 items-center justify-center gap-2 rounded-control text-muted-foreground transition-colors hover:bg-accent hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring min-[900px]:w-64 min-[900px]:justify-start min-[900px]:border min-[900px]:border-muted-foreground-subtle min-[900px]:px-2.5 min-[900px]:text-sm"
+		class="inline-flex h-10 w-10 pointer-coarse:h-11 pointer-coarse:w-11 items-center justify-center gap-2 rounded-control text-muted-foreground transition-colors hover:bg-accent hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
 		aria-label={m['palette.open']()}
+		title={paletteKeys}
 		onclick={() => chrome.openPalette()}
 		data-testid="palette-open"
 	>
 		<SearchIcon class="h-4 w-4 shrink-0" />
-		<span class="hidden min-w-0 flex-1 truncate text-left min-[900px]:block">{m['chrome.sidebar.navSearch']()}</span>
-		<kbd class="hidden rounded border border-border bg-muted px-1.5 font-mono text-2xs min-[900px]:block">{paletteKeys}</kbd>
 	</button>
 	{#if notifications}
 		<NotificationBell state={notifications} />

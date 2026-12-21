@@ -47,3 +47,21 @@ it('keeps task notifications across profile refreshes and clears them for a diff
 	flushSync();
 	expect(chrome.notifications).toBeNull();
 });
+
+it('shows the signed-in cluster in the header', ({ onTestFinished }) => {
+	let session!: SessionStore;
+	const app = mount(AppHeaderHarness, {
+		target: document.body,
+		props: {
+			ready: (user: SessionStore) => {
+				session = user;
+			}
+		}
+	});
+	onTestFinished(() => unmount(app));
+	flushSync();
+	expect(document.querySelector('[data-testid="header-cluster"]')).toBeNull();
+	session.principal = alice;
+	flushSync();
+	expect(document.querySelector('[data-testid="header-cluster"]')?.textContent).toContain('Lab');
+});
