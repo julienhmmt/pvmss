@@ -65,9 +65,9 @@ const applicationID = 0x50564D31 // PVM1
 var upgrades = []string{
 	`ALTER TABLE quota_requests ADD COLUMN granted_quota INTEGER;
 	 ALTER TABLE quota_requests ADD COLUMN admin_comment TEXT NOT NULL DEFAULT '';`,
-	`ALTER TABLE local_accounts ADD COLUMN role TEXT NOT NULL DEFAULT 'admin' CHECK (role IN ('admin', 'operator', 'auditor'));`,
-	`ALTER TABLE clusters ADD COLUMN require_totp INTEGER NOT NULL DEFAULT 0;`,
-	`ALTER TABLE clusters ADD COLUMN realm_policy TEXT DEFAULT '{}';
+	`ALTER TABLE local_accounts ADD COLUMN role TEXT NOT NULL DEFAULT 'admin' CHECK (role IN ('admin', 'operator', 'auditor'));
+	 ALTER TABLE clusters ADD COLUMN require_totp INTEGER NOT NULL DEFAULT 0;
+	 ALTER TABLE clusters ADD COLUMN realm_policy TEXT DEFAULT '{}';
 	 UPDATE clusters SET realm_policy = NULL WHERE removed_at IS NULL;
 	 ALTER TABLE managed_pools ADD COLUMN approved_generation INTEGER NOT NULL DEFAULT 0;`,
 }
@@ -82,7 +82,12 @@ func upgradeSchema(ctx context.Context, tx *sql.Tx) error {
 		return fmt.Errorf("invalid schema version %d", version)
 	}
 
-	// A newer database is left alone: upgrades only add columns.
+	// A newer database is refused, not run against this build's older schema.
+	// Only dev databases stamped 3 or 4 by the unreleased migrations hit this.
+	if version > len(upgrades) {
+		return fmt.Errorf("%w: schema version %d is newer than this build supports (%d)", ErrIncompatibleSchema, version, len(upgrades))
+	}
+
 	for ; version < len(upgrades); version++ {
 		if _, err := tx.ExecContext(ctx, upgrades[version]); err != nil {
 			return fmt.Errorf("upgrade schema from version %d: %w", version, err)
@@ -98,7 +103,7 @@ func upgradeSchema(ctx context.Context, tx *sql.Tx) error {
 
 const schema = `
 PRAGMA application_id = 0x50564D31;
-PRAGMA user_version = 4;
+PRAGMA user_version = 2;
 
 CREATE TABLE sessions (
 	token_hash BLOB PRIMARY KEY,
