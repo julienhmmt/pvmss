@@ -105,7 +105,7 @@ test.describe('T19 chrome UI', () => {
 			await page.goto('/');
 			await expect(page.locator('html')).toHaveClass(/dark/);
 			// The browser chrome follows the surface, not the orange accent.
-			await expect(page.locator('meta[name="theme-color"]')).toHaveAttribute('content', '#2a2826');
+			await expect(page.locator('meta[name="theme-color"]')).toHaveAttribute('content', '#100e0c');
 			await context.close();
 		});
 

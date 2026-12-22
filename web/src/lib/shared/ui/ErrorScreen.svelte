@@ -30,7 +30,7 @@
 				<Card pad="lg" class="flex flex-col gap-6">
 					<div class="flex flex-col items-center gap-4 text-center">
 						<div
-							class="rounded-full bg-destructive p-3 text-destructive-foreground"
+							class="rounded-full bg-destructive-solid p-3 text-destructive-foreground"
 							aria-hidden="true"
 						>
 							<ErrorIcon class="h-6 w-6" />

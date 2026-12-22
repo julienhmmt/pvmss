@@ -55,11 +55,11 @@
 	bind:this={panel}
 	id="user-menu"
 	popover="auto"
-	class="fixed inset-auto top-15 right-3 m-0 w-64 rounded-xl border border-border bg-card p-1 text-card-foreground shadow-overlay"
+	class="fixed inset-auto top-15 right-3 m-0 w-64 rounded-xl border border-border bg-popover p-1 text-popover-foreground shadow-overlay"
 >
 	<a
 		href={resolve('/profile')}
-		class="flex flex-col rounded-control px-2 py-1.5 hover:bg-muted focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+		class="flex flex-col rounded-control px-2 py-1.5 hover:bg-accent focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
 		onclick={() => panel?.hidePopover()}
 		data-testid="user-menu-profile"
 	>

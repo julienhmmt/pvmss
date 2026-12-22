@@ -351,6 +351,6 @@
 
 <style>
 	dialog::backdrop {
-		background-color: rgba(0, 0, 0, 0.4);
+		background-color: var(--backdrop);
 	}
 </style>

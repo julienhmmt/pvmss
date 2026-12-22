@@ -53,9 +53,10 @@ describe('UserDashboardPage fleet list', () => {
 		expect(document.querySelectorAll('[data-testid="dashboard-fleet-vm-on"]')).toHaveLength(1);
 		expect(document.querySelectorAll('[data-testid="dashboard-fleet-vm-off"]')).toHaveLength(2);
 		
-		// Greyed rows carry the deactivated look.
+		// Greyed through the text color, never row opacity: that drops below AA.
 		const offRow = document.querySelector('[data-testid="dashboard-fleet-vm-off"]');
-		expect(offRow?.className).toContain('opacity-60');
+		expect(offRow?.className).not.toContain('opacity');
+		expect(offRow?.querySelector('.text-muted-foreground.font-medium')?.textContent).toBe('off-one');
 	});
 
 	it('says all machines are off when none are started', () => {

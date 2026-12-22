@@ -5,6 +5,7 @@
 @custom-variant dark (&:is(.dark *));
 
 :root {
+  color-scheme: light;
   /* Layer B - PVMSS App mockup (specs/002-design-import/contracts/visual-language.md).
      Warm paper ground, white surfaces, orange accent, 12px surface radius, two mute steps. */
   --background: #f7f6f4;
@@ -48,6 +49,8 @@
   --accent: #f1eeeb;
   --accent-foreground: #1c1a19;
   --destructive: oklch(57.7% 0.245 27.325deg);
+  /* The fill under a label; --destructive is the text, icon and dot red. */
+  --destructive-solid: oklch(57.7% 0.245 27.325deg);
   --destructive-foreground: oklch(98.5% 0.001 106.423deg);
   --destructive-soft: oklch(96% 0.03 27.325deg);
   --destructive-soft-foreground: oklch(40% 0.18 27.325deg);
@@ -85,6 +88,7 @@
   --sidebar-accent-foreground: oklch(98.5% 0.012 80deg);
   --sidebar-border: #e8e4e0;
   --sidebar-ring: oklch(66% 0.185 51deg);
+  --backdrop: oklch(0% 0 0deg / 0.4);
   --navbar-height: 3.5rem;
   /* Single control radius. Every interactive control (button, input, select,
      icon button, tab) uses this; cards use --radius. Two values, no drift. */
@@ -103,90 +107,89 @@
 }
 
 .dark {
-  /* Hand-derived from the Layer B light ramp (research.md R3, tokens.md §2).
-     Warm near-black ground, lifted orange accent, two distinct mute steps. */
-  --background: oklch(17% 0.006 49deg);
-  --foreground: oklch(90% 0.004 95deg);
-  --card: oklch(21% 0.006 56deg);
-  --card-foreground: oklch(90% 0.004 95deg);
-  --popover: oklch(21% 0.006 56deg);
-  --popover-foreground: oklch(90% 0.004 95deg);
-  /* --primary stays the lifted accent here: on a near-black ground it is what
-     accent text, public illustration accents, dots and focus rings need
-     (7.30:1 on the background, 6.77:1 on a card). It is NOT used as a
-     label-bearing fill, because a fill dark enough for a white label (4.5:1)
-     is too dark to read as accent text (3.88:1) - one value cannot do both,
-     which is why the roles are split. */
-  --primary: oklch(72% 0.17 51deg);
-  /* Same deep orange as light mode, so a primary button is the same button in
-     both themes and the label stays warm white instead of flipping to dark ink.
-     Checked against the dark surfaces: 3.88:1 on --background, 3.59:1 on
-     --card, both over the 3:1 non-text floor, so the fill still reads as a
-     control without needing a border. */
+  /* Hand-derived from the Layer B light ramp. On a dark ground a drop shadow
+     barely shows, so height is carried by lightness: background 16.5%, sidebar
+     19%, card 22%, popover 26%, then the muted and accent fills. All neutrals
+     keep the warm 56deg tint. */
+  color-scheme: dark;
+
+  --background: oklch(16.5% 0.006 56deg);
+  --foreground: oklch(95% 0.006 80deg);
+  --card: oklch(22% 0.007 56deg);
+  --card-foreground: oklch(95% 0.006 80deg);
+  --popover: oklch(26% 0.008 56deg);
+  --popover-foreground: oklch(95% 0.006 80deg);
+  /* The lifted accent for text, dots, meters and focus rings. A fill dark
+     enough for a white label is too dark to read as accent text, so labeled
+     fills use --primary-solid instead. */
+  --primary: oklch(74% 0.165 53deg);
+  /* Same deep orange as light mode: a primary button is the same button in
+     both themes, with a warm-white label. */
   --primary-solid: oklch(56% 0.16 51deg);
   --primary-foreground: oklch(98.5% 0.012 80deg);
   /* Ink inverted for dark mode: a light warm fill with a dark warm label, so
      badges and step indicators keep the visual weight they have in light mode
      against the near-black ground (a dark fill would vanish into it). */
-  --ink: oklch(88% 0.012 80deg);
+  --ink: oklch(90% 0.012 80deg);
   --ink-foreground: oklch(25% 0.012 52deg);
-  --secondary: oklch(25% 0.006 56deg);
-  --secondary-foreground: oklch(90% 0.004 95deg);
-  --muted: oklch(25% 0.006 56deg);
-  --muted-foreground: oklch(65% 0.01 56deg);
-  /* Was 55% - 3.92:1 on this background, same AA gap as light mode's fix
-     above. 62% clears AA (5.24:1 on --background, 4.85:1 on --card) while
-     staying below --muted-foreground's 65%. */
-  --muted-foreground-subtle: oklch(62% 0.012 56deg);
-  --accent: oklch(25% 0.006 56deg);
-  --accent-foreground: oklch(90% 0.004 95deg);
-  /* Kept at the Layer B spec red (DESIGN.md §Semantic) rather than the lifted
-     oklch(70.4% ...) red used before: white foreground on that light red was
-     2.75:1, under AA, which is why it had been paired with dark ink. The spec
-     red carries white at 4.71:1 - matching light mode and DESIGN.md's
-     "destructive background, white foreground" - so the delete buttons read
-     as white text in dark mode without dropping below AA. */
-  --destructive: oklch(57.7% 0.245 27.325deg);
+  --secondary: oklch(28% 0.008 56deg);
+  --secondary-foreground: oklch(95% 0.006 80deg);
+  --muted: oklch(28% 0.008 56deg);
+  --muted-foreground: oklch(77% 0.012 70deg);
+  --muted-foreground-subtle: oklch(70% 0.012 70deg);
+  /* A step above --muted so a hovered row still shows on a popover. */
+  --accent: oklch(33% 0.01 56deg);
+  --accent-foreground: oklch(95% 0.006 80deg);
+  /* Same split as the brand orange: the lifted red is for error text, icons
+     and dots, the deep one carries the white label of delete buttons. */
+  --destructive: oklch(72% 0.17 25deg);
+  --destructive-solid: oklch(57.7% 0.215 27.325deg);
   --destructive-foreground: oklch(98.5% 0.001 106.423deg);
-  --destructive-soft: oklch(28% 0.07 27.325deg);
-  --destructive-soft-foreground: oklch(85% 0.12 22deg);
-  --destructive-soft-border: oklch(40% 0.13 27.325deg);
-  --success: oklch(70% 0.13 150deg);
-  --success-foreground: oklch(15% 0.04 145deg);
-  --success-soft: oklch(28% 0.06 145deg);
-  --success-soft-foreground: oklch(85% 0.13 145deg);
-  --success-soft-border: oklch(40% 0.1 145deg);
-  --warning: oklch(82% 0.13 88deg);
+  --destructive-soft: oklch(28% 0.055 25deg);
+  --destructive-soft-foreground: oklch(88% 0.07 22deg);
+  --destructive-soft-border: oklch(46% 0.11 25deg);
+  --success: oklch(76% 0.15 152deg);
+  --success-foreground: oklch(15% 0.04 150deg);
+  --success-soft: oklch(28% 0.042 155deg);
+  --success-soft-foreground: oklch(89% 0.09 152deg);
+  --success-soft-border: oklch(45% 0.075 153deg);
+  --warning: oklch(83% 0.14 85deg);
   --warning-foreground: oklch(20% 0.05 75deg);
-  --warning-soft: oklch(28% 0.06 75deg);
-  --warning-soft-foreground: oklch(85% 0.13 80deg);
-  --warning-soft-border: oklch(40% 0.1 75deg);
-  --info: oklch(70% 0.1 240deg);
+  --warning-soft: oklch(29% 0.045 75deg);
+  --warning-soft-foreground: oklch(90% 0.085 85deg);
+  --warning-soft-border: oklch(47% 0.08 78deg);
+  --info: oklch(75% 0.11 240deg);
   --info-foreground: oklch(15% 0.05 245deg);
-  --info-soft: oklch(28% 0.06 245deg);
-  --info-soft-foreground: oklch(85% 0.12 245deg);
-  --info-soft-border: oklch(40% 0.1 245deg);
-  --border: oklch(100% 0 0deg / 0.08);
-  --border-subtle: oklch(100% 0 0deg / 0.06);
-  --input: oklch(100% 0 0deg / 0.12);
-  --ring: oklch(72% 0.17 51deg);
-  --sidebar: oklch(21% 0.006 56deg);
-  --sidebar-foreground: oklch(90% 0.004 95deg);
-  --sidebar-primary: oklch(72% 0.17 51deg);
+  --info-soft: oklch(28% 0.04 245deg);
+  --info-soft-foreground: oklch(89% 0.055 240deg);
+  --info-soft-border: oklch(46% 0.07 243deg);
+  --border: oklch(95% 0.02 70deg / 0.14);
+  --border-subtle: oklch(95% 0.02 70deg / 0.09);
+  /* Stronger than --border: the edge of a field needs 3:1 to mark it as one. */
+  --input: oklch(95% 0.02 70deg / 0.38);
+  --ring: oklch(74% 0.165 53deg);
+  --sidebar: oklch(19% 0.006 56deg);
+  --sidebar-foreground: oklch(95% 0.006 80deg);
+  --sidebar-primary: oklch(74% 0.165 53deg);
   --sidebar-primary-foreground: oklch(98.5% 0.012 80deg);
   /* Same solid orange as light mode (see the light-theme note): a primary
      button keeps its fill across themes, and the selected nav state is the
      same role - the label stays warm white rather than flipping. */
   --sidebar-accent: oklch(56% 0.16 51deg);
   --sidebar-accent-foreground: oklch(98.5% 0.012 80deg);
-  --sidebar-border: oklch(100% 0 0deg / 0.1);
-  --sidebar-ring: oklch(72% 0.17 51deg);
+  --sidebar-border: oklch(95% 0.02 70deg / 0.12);
+  --sidebar-ring: oklch(74% 0.165 53deg);
+  --backdrop: oklch(0% 0 0deg / 0.65);
+  /* The inset line is the light catching the top edge of a raised surface. */
   --elev-rest:
-    0 1px 2px oklch(0% 0 0deg / 0.2), 0 1px 3px oklch(0% 0 0deg / 0.28);
+    inset 0 1px 0 oklch(100% 0 0deg / 0.03),
+    0 1px 2px oklch(0% 0 0deg / 0.3), 0 1px 3px oklch(0% 0 0deg / 0.3);
   --elev-raised:
-    0 2px 4px oklch(0% 0 0deg / 0.28), 0 6px 16px oklch(0% 0 0deg / 0.36);
+    inset 0 1px 0 oklch(100% 0 0deg / 0.05),
+    0 2px 4px oklch(0% 0 0deg / 0.35), 0 6px 16px oklch(0% 0 0deg / 0.4);
   --elev-overlay:
-    0 8px 24px oklch(0% 0 0deg / 0.5), 0 2px 6px oklch(0% 0 0deg / 0.3);
+    inset 0 1px 0 oklch(100% 0 0deg / 0.06),
+    0 12px 32px oklch(0% 0 0deg / 0.55), 0 2px 6px oklch(0% 0 0deg / 0.4);
 }
 
 @theme inline {
@@ -217,6 +220,7 @@
   --color-accent: var(--accent);
   --color-accent-foreground: var(--accent-foreground);
   --color-destructive: var(--destructive);
+  --color-destructive-solid: var(--destructive-solid);
   --color-destructive-foreground: var(--destructive-foreground);
   --color-destructive-soft: var(--destructive-soft);
   --color-destructive-soft-foreground: var(--destructive-soft-foreground);
@@ -646,7 +650,7 @@
 
 /* Shared Dialog backdrop (native ::backdrop of the top-layer <dialog>). */
 .pv-dialog::backdrop {
-  background: oklch(0% 0 0deg / 0.4);
+  background: var(--backdrop);
   backdrop-filter: blur(2px);
   animation: dialog-backdrop-in 160ms ease-out;
 }

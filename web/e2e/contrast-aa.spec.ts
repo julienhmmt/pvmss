@@ -27,6 +27,8 @@ interface Route {
 }
 
 const ROUTES: Route[] = [
+	// Stopped machines are listed in the quieter text color.
+	{ path: '/dashboard', signIn: signInAlice, ready: '[data-testid="dashboard-fleet-vm-off"]' },
 	// The wizard is behind the mode chooser.
 	{ path: '/vms/create', signIn: signInAlice, ready: '[data-testid="source-card-template"]', open: (page) => page.getByRole('button', { name: /Simple/ }).click() },
 	// VM 100 runs in the fake dataset, so its metrics stream shows "Live".

@@ -41,12 +41,12 @@
 	<span
 		class={[
 			'flex h-5 w-9 items-center rounded-full border border-border transition-colors group-focus-visible:ring-2 group-focus-visible:ring-ring',
-			checked ? 'bg-primary' : 'bg-input'
+			checked ? 'bg-primary dark:bg-primary-solid' : 'bg-input'
 		]}
 	>
 		<span
 			class={[
-				'pointer-events-none block h-4 w-4 rounded-full bg-background shadow-sm transition-transform',
+				'pointer-events-none block h-4 w-4 rounded-full bg-background shadow-sm dark:bg-foreground transition-transform',
 				checked ? 'translate-x-4' : 'translate-x-0.5'
 			]}
 		></span>

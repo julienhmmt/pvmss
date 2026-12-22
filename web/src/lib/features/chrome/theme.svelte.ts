@@ -20,7 +20,7 @@ export const THEME_STORAGE_KEY = 'pvmss-theme-v1';
  * statically and the dark one in its first-paint bootstrap.
  */
 export const THEME_COLOR_LIGHT = '#f7f6f4';
-export const THEME_COLOR_DARK = '#2a2826';
+export const THEME_COLOR_DARK = '#100e0c';
 
 /**
  * ThemeState owns the light/dark preference: a $state-backed current theme,
