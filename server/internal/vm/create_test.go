@@ -697,6 +697,37 @@ func TestCreate_Sockets_BeyondMaxSockets(t *testing.T) {
 	}
 }
 
+// TestCreate_Sockets_Negative - a negative count would pass the "not above the
+// maximum" ceilings and lower the node usage, so it is refused up front.
+//
+//nolint:paralleltest // serial: shared fake VM and database fixtures
+func TestCreate_Sockets_Negative(t *testing.T) {
+	fixture := newCreateFixture(t)
+
+	snapshot, err := fixture.fake.Snapshot(context.Background())
+	if err != nil {
+		t.Fatalf("Snapshot: %v", err)
+	}
+
+	index := inventory.BuildIndex(snapshot)
+	service := policyWithStaticProjection(fixture.store, inventory.NewProjectionFromIndex(&index), fixture.fake)
+
+	req := detailedRequest()
+	req.Sockets = -4
+	req.Name = "sockets-negative"
+
+	_, err = vm.Create(context.Background(), aliceIdentity(), req.Cluster, req, vm.CreateDeps{
+		Store: fixture.store, Creator: fixture.fake, Audit: fixture.store, Log: slog.New(slog.DiscardHandler), Policy: service,
+	})
+	if !errors.Is(err, vm.ErrOutOfRange) {
+		t.Fatalf("error = %v, want ErrOutOfRange", err)
+	}
+
+	if calls := cluster.FakeCalls(); len(calls) != 0 {
+		t.Fatalf("rejected create reached cluster: %+v", calls)
+	}
+}
+
 // TestCreate_Sockets_NodeCapacityCountsSocketsTimesCores - CheckNodeCapacity
 // multiplies sockets*cores: with sockets=2, cores=4 (8 vCPU) and MaxVCPUs
 // set to UsedVCPUs+4, the request is rejected because 8 > 4. If only cores

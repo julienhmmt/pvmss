@@ -5,6 +5,7 @@ import (
 	"fmt"
 	"net/http"
 	"net/url"
+	"regexp"
 	"strconv"
 	"strings"
 )
@@ -256,9 +257,13 @@ func (p Proxmox) TaskStatus(ctx context.Context, upid string) (TaskStatus, error
 	return result, nil
 }
 
+var upidNode = regexp.MustCompile(`^[A-Za-z0-9](?:[A-Za-z0-9.-]*[A-Za-z0-9])?$`)
+
 func proxmoxUPIDNode(upid string) (string, error) {
 	parts := strings.Split(upid, ":")
-	if len(parts) < 2 || parts[0] != "UPID" || parts[1] == "" {
+	// The UPID comes from the caller and pveproxy decodes escaped slashes
+	// before routing, so nothing that could shape the path is let through.
+	if len(parts) < 2 || parts[0] != "UPID" || !upidNode.MatchString(parts[1]) || strings.ContainsAny(upid, "/\\ \t\r\n") {
 		return "", fmt.Errorf("%w: malformed upid %q", ErrNotFound, upid)
 	}
 
