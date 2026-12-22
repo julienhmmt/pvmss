@@ -2,6 +2,8 @@ package httpapi
 
 import (
 	"context"
+	"net/http"
+	"net/http/httptest"
 	"pvmss/server/internal/cluster"
 	"slices"
 	"testing"
@@ -86,5 +88,26 @@ func TestAuthenticatePVE_AttemptOrder(t *testing.T) {
 				t.Errorf("tried %v, want %v", stub.tried, tc.want)
 			}
 		})
+	}
+}
+
+func TestClientIPKey(t *testing.T) {
+	t.Parallel()
+
+	cases := map[string]string{
+		"198.51.100.7:1":          "198.51.100.7",
+		"[::ffff:198.51.100.7]:1": "198.51.100.7",
+		"[2001:db8:1:2::9]:1":     "2001:db8:1:2::/64",
+		"[fe80::1%eth0]:1":        "fe80::/64",
+		"not-an-address":          "not-an-address",
+	}
+
+	for remote, want := range cases {
+		request := httptest.NewRequestWithContext(t.Context(), http.MethodGet, "/", nil)
+		request.RemoteAddr = remote
+
+		if got := clientIPKey(request, 0); got != want {
+			t.Errorf("clientIPKey(%q) = %q, want %q", remote, got, want)
+		}
 	}
 }
