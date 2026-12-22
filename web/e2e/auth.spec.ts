@@ -36,6 +36,9 @@ test.describe('T02 authentication', () => {
 		await expect(page.getByRole('tab')).toHaveCount(0);
 		await page.getByTestId('admin-login-link').click();
 		await expect(page).toHaveURL(/\/admin\/login$/);
+		// The URL changes before the page does: without this wait, the password can
+		// land in the user form that is about to be replaced.
+		await expect(page.getByTestId('admin-login-screen')).toBeVisible();
 		await page.locator('input[autocomplete="current-password"]').fill('pvmss-e2e-admin');
 		await page.locator('button[type="submit"]').click();
 		await expect(page).toHaveURL(/\/admin$/);
