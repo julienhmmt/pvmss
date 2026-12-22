@@ -4,11 +4,13 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"maps"
 	"pvmss/server/internal/auth"
 	"pvmss/server/internal/catalog"
 	"pvmss/server/internal/cluster"
 	"pvmss/server/internal/inventory"
 	"pvmss/server/internal/policy"
+	"slices"
 )
 
 var (
@@ -22,6 +24,8 @@ var (
 	ErrInvalidNetworkIndex = errors.New("invalid network interface index")
 	// ErrDuplicateNetworkIndex reports repeated interface indexes.
 	ErrDuplicateNetworkIndex = errors.New("duplicate network interface index")
+	// ErrLastNetworkCard reports a non-admin removing every NIC.
+	ErrLastNetworkCard = errors.New("at least one network card must remain")
 )
 
 // NetworkDependencies contains the resolved VM write dependencies for network updates.
@@ -84,6 +88,12 @@ func mergeNetworkRequest(deps NetworkDependencies, requested []cluster.NetworkIn
 	existing := networkByIndex(entity.NetworkInterfaces)
 	updated := make([]cluster.NetworkInterface, 0, len(requested))
 
+	// The VM's NICs hold its VLAN and rate limit: removing them all, then adding
+	// one back, would shed both.
+	if !deps.Actor.IsAdmin && len(requested) == 0 && len(existing) > 0 {
+		return nil, ErrLastNetworkCard
+	}
+
 	seen := make(map[int]bool, len(requested))
 	for _, iface := range requested {
 		if iface.Index < 0 || iface.Index >= cluster.NetworkSlots {
@@ -110,7 +120,13 @@ func mergeNetworkRequest(deps NetworkDependencies, requested []cluster.NetworkIn
 		iface.MTU = current.MTU
 
 		if !deps.Actor.IsAdmin {
-			iface = keepTenantIsolation(iface, current, gabarit.IsolationVLANTag)
+			// A NIC in a new slot has no limits of its own: it takes those of the VM's first NIC.
+			limits, known := existing[iface.Index]
+			if !known && len(entity.NetworkInterfaces) > 0 {
+				limits = existing[slices.Min(slices.Collect(maps.Keys(existing)))]
+			}
+
+			iface = keepTenantIsolation(iface, limits, gabarit.IsolationVLANTag)
 		}
 
 		updated = append(updated, iface)
@@ -120,15 +136,15 @@ func mergeNetworkRequest(deps NetworkDependencies, requested []cluster.NetworkIn
 }
 
 // keepTenantIsolation pins the VLAN and rate limit of a non-admin's NIC: they
-// isolate tenants, so the NIC stays on the imposed isolation VLAN (or its
-// current one) at its current rate, whatever the request asked.
-func keepTenantIsolation(iface, current cluster.NetworkInterface, isolationVLANTag int) cluster.NetworkInterface {
-	iface.VLAN = current.VLAN
+// isolate tenants, so the NIC stays on the imposed isolation VLAN (or the one
+// in limits) at the rate in limits, whatever the request asked.
+func keepTenantIsolation(iface, limits cluster.NetworkInterface, isolationVLANTag int) cluster.NetworkInterface {
+	iface.VLAN = limits.VLAN
 	if isolationVLANTag > 0 {
 		iface.VLAN = &isolationVLANTag
 	}
 
-	iface.RateMbps = current.RateMbps
+	iface.RateMbps = limits.RateMbps
 
 	return iface
 }

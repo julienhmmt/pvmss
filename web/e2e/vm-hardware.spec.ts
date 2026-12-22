@@ -8,7 +8,22 @@ async function signInAlice(request: APIRequestContext): Promise<void> {
   expect(response.status()).toBe(200);
 }
 
+async function setMaxDisksPerVm(request: APIRequestContext, maxDisksPerVm: number): Promise<void> {
+  const login = await request.post("/api/v1/auth/admin-login", { data: { password: "pvmss-e2e-admin" } });
+  expect(login.status()).toBe(200);
+  const response = await request.put("/api/v1/admin/policy", {
+    headers: await csrfHeaders(request),
+    data: { cluster: "default", gabarit: { maxDisksPerVm } },
+  });
+  expect(response.status()).toBe(200);
+}
+
 test.describe("T07 VM hardware (disks, CD-ROM, network, sockets/cores/RAM/tags)", () => {
+  // web-02 already holds the default maximum of 2 disks, so adding one needs a
+  // higher cap. The policy is global server state: restore it for later specs.
+  test.beforeAll(({ request }) => setMaxDisksPerVm(request, 3));
+  test.afterAll(({ request }) => setMaxDisksPerVm(request, 2));
+
   test("add a disk, resize it while running, refuse boot-disk delete, delete the added disk", async ({
     page,
   }) => {

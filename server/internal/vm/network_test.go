@@ -23,6 +23,7 @@ func TestUpdateNetwork_ValidatesBridgeAndCardCount(t *testing.T) {
 		{name: "approved bridge", interfaces: []cluster.NetworkInterface{{Index: 0, Bridge: testBridgeVMbr1, Model: testModelVirtio}}},
 		{name: "negative index", interfaces: []cluster.NetworkInterface{{Index: -1, Bridge: testBridgeVMbr1, Model: testModelVirtio}}, wantErr: vm.ErrInvalidNetworkIndex},
 		{name: "index past last slot", interfaces: []cluster.NetworkInterface{{Index: 32, Bridge: testBridgeVMbr1, Model: testModelVirtio}}, wantErr: vm.ErrInvalidNetworkIndex},
+		{name: "no interface left", interfaces: []cluster.NetworkInterface{}, wantErr: vm.ErrLastNetworkCard},
 		{name: "unapproved bridge", interfaces: []cluster.NetworkInterface{{Index: 0, Bridge: "vmbr9", Model: testModelVirtio}}, wantErr: vm.ErrBridgeNotApproved},
 		{name: "invalid model", interfaces: []cluster.NetworkInterface{{Index: 0, Bridge: testBridgeVMbr1, Model: "unknown"}}, wantErr: vm.ErrInvalidNetworkModel},
 		{name: testNonOwnerCase, interfaces: []cluster.NetworkInterface{{Index: 0, Bridge: testBridgeVMbr1, Model: testModelVirtio}}, actor: bobIdentity(), wantErr: vm.ErrForbidden},
@@ -258,5 +259,37 @@ func assertNICRate(t *testing.T, got cluster.NetworkInterface, wantRate *int, cu
 
 	if got.RateMbps == nil || *got.RateMbps != currentRate {
 		t.Errorf("RateMbps = %v, want %d (kept from live NIC)", got.RateMbps, currentRate)
+	}
+}
+
+// TestUpdateNetwork_NewSlotKeepsTenantLimits: moving a NIC to another slot, or
+// adding one, must not shed the VLAN and rate limit an admin set on the VM.
+//
+//nolint:paralleltest // serial: shared fake cluster dataset
+func TestUpdateNetwork_NewSlotKeepsTenantLimits(t *testing.T) {
+	cluster.ResetFake()
+	t.Cleanup(cluster.ResetFake)
+
+	vlan, rate := 100, 10
+
+	seeded := []cluster.NetworkInterface{{Index: 0, Bridge: testBridgeVMbr0, Model: testModelVirtio, VLAN: &vlan, RateMbps: &rate}}
+	if err := (cluster.Fake{}).UpdateNetwork(context.Background(), cluster.FakeNode01, 101, seeded); err != nil {
+		t.Fatalf("seed NIC: %v", err)
+	}
+
+	deps := networkDependencies(diskTestIndex(t, 101, cluster.VMRunning), aliceIdentity(), 101)
+
+	result, err := vm.UpdateNetwork(context.Background(), deps, []cluster.NetworkInterface{{Index: 1, Bridge: testBridgeVMbr0, Model: testModelVirtio}})
+	if err != nil {
+		t.Fatalf("UpdateNetwork: %v", err)
+	}
+
+	got := result[0]
+	if got.VLAN == nil || *got.VLAN != vlan {
+		t.Errorf("VLAN = %v, want %d", got.VLAN, vlan)
+	}
+
+	if got.RateMbps == nil || *got.RateMbps != rate {
+		t.Errorf("RateMbps = %v, want %d", got.RateMbps, rate)
 	}
 }

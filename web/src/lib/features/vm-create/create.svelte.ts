@@ -846,7 +846,7 @@ export class VmCreateStore {
 		try {
 			const request: VMCreateRequest = this.buildRequest();
 			const accepted: VmCreateAccepted = await post<VmCreateAccepted>('/api/v1/vms', request);
-			const stoppedByWarning = (accepted.warnings?.length ?? 0) > 0;
+			const stoppedByWarning = accepted.warnings?.some((warning) => warning.endsWith('the VM was left stopped')) ?? false;
 			return { ...accepted, expectedStatus: stoppedByWarning || !request.startAfterCreate ? 'stopped' : 'running' };
 		} catch (error: unknown) {
 			this.submitError = translateSubmitError(error, this.mode);
