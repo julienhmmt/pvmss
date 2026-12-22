@@ -110,6 +110,76 @@ func TestUpdateHardware_GuestNeverStopsChangesNothing(t *testing.T) {
 	}
 }
 
+// failingHardwareWriter stops at once, then refuses the config write.
+type failingHardwareWriter struct {
+	slowStopWriter
+}
+
+var errHardwareRefused = errors.New("config refused")
+
+func (w failingHardwareWriter) UpdateHardware(context.Context, string, int, int, int, int, []string) error {
+	*w.log = append(*w.log, actionUpdateHW)
+	return errHardwareRefused
+}
+
+//nolint:paralleltest // mutates the package stop-wait timings
+func TestUpdateHardware_FailedWriteRestartsVM(t *testing.T) {
+	cluster.ResetFake()
+	vm.SetStopWaitForTest(t, time.Millisecond, time.Second)
+
+	var log []string
+
+	polls := 0
+	deps := hardwareDependencies(diskTestIndex(t, 101, cluster.VMRunning), aliceIdentity(), 101)
+	deps.Writer = failingHardwareWriter{slowStopWriter{polls: &polls, log: &log}}
+
+	err := vm.UpdateHardware(context.Background(), deps, vm.HardwarePatch{Cores: new(4)})
+	if !errors.Is(err, errHardwareRefused) {
+		t.Fatalf("err = %v, want the config error", err)
+	}
+
+	want := []string{actionShutdown, "observed-stopped", actionUpdateHW, actionStart}
+	if !slices.Equal(log, want) {
+		t.Fatalf("sequence = %v, want %v", log, want)
+	}
+}
+
+// cancelingStopWriter drops the request while the guest is shutting down.
+type cancelingStopWriter struct {
+	slowStopWriter
+	cancel context.CancelFunc
+}
+
+func (w cancelingStopWriter) VMStatus(ctx context.Context, node string, vmid int) (cluster.VMLiveStatus, error) {
+	w.cancel()
+
+	return w.slowStopWriter.VMStatus(ctx, node, vmid)
+}
+
+//nolint:paralleltest // mutates the package stop-wait timings
+func TestUpdateHardware_CancelledRequestStillRestartsVM(t *testing.T) {
+	cluster.ResetFake()
+	vm.SetStopWaitForTest(t, time.Millisecond, time.Second)
+
+	ctx, cancel := context.WithCancel(context.Background())
+	defer cancel()
+
+	var log []string
+
+	polls := 0
+	deps := hardwareDependencies(diskTestIndex(t, 101, cluster.VMRunning), aliceIdentity(), 101)
+	deps.Writer = cancelingStopWriter{stopAfter: 2, polls: &polls, log: &log, cancel: cancel}
+
+	if err := vm.UpdateHardware(ctx, deps, vm.HardwarePatch{Cores: new(4)}); err != nil {
+		t.Fatalf("UpdateHardware: %v", err)
+	}
+
+	want := []string{actionShutdown, "observed-stopped", actionUpdateHW, actionStart}
+	if !slices.Equal(log, want) {
+		t.Fatalf("sequence = %v, want %v", log, want)
+	}
+}
+
 //nolint:paralleltest // serial: shared fake cluster dataset
 func TestUpdateHardware_TagsOnlyStaysLive(t *testing.T) {
 	cluster.ResetFake()
