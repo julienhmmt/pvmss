@@ -72,9 +72,8 @@ test.describe('T03 inventory projection', () => {
 		await page.goto('/admin/policy/nodes');
 
 		const refreshedAt = page.locator('[data-testid="refreshed-at"] time');
-		await expect(refreshedAt).toBeVisible();
-		const firstTime = await refreshedAt.getAttribute('datetime');
-		expect(firstTime).not.toBeNull();
+		// The page shows a placeholder without datetime until the inventory loads.
+		await expect(refreshedAt).toHaveAttribute('datetime', /^\d{4}-/);
 	});
 
 	test('manual refresh updates the displayed time', async ({ page }) => {
@@ -83,20 +82,18 @@ test.describe('T03 inventory projection', () => {
 
 		const refreshedAt = page.locator('[data-testid="refreshed-at"] time');
 		const refreshButton = page.locator('[data-testid="refresh-button"]');
-		await expect(refreshedAt).toBeVisible();
-		const firstTime = await refreshedAt.getAttribute('datetime');
+		await expect(refreshedAt).toHaveAttribute('datetime', /^\d{4}-/);
+		const firstTime = (await refreshedAt.getAttribute('datetime')) ?? '';
 
 		// An admin session refreshes every cluster at once: the endpoint
 		// always answers 202 and marks guarded clusters "too_soon" instead of
 		// failing the call, so a click inside the 2s window is silently
 		// dropped for "default". Wait for the shown timestamp to age past the
 		// guard so the click is accepted for certain.
-		if (firstTime !== null) {
-			const age = Date.now() - Date.parse(firstTime);
-			if (age < 2500) await page.waitForTimeout(2600 - age);
-		}
+		const age = Date.now() - Date.parse(firstTime);
+		if (age < 2500) await page.waitForTimeout(2600 - age);
 		await refreshButton.click();
-		await expect(refreshedAt).not.toHaveAttribute('datetime', firstTime ?? '', { timeout: 20000 });
+		await expect(refreshedAt).not.toHaveAttribute('datetime', firstTime, { timeout: 20000 });
 	});
 
 	// The 429 guard is only reachable for a cluster-scoped session: an admin
