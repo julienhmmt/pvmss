@@ -1,6 +1,6 @@
 apiVersion: v2
 name: pvmss
-description: Helm chart for Proxmox VM Self-Service (PVMSS)
+description: Self-service web portal where users create, manage and open their Proxmox VE virtual machines
 type: application
 version: 1.1.0
 appVersion: "1.1.0"
@@ -13,5 +13,35 @@ maintainers:
     email: julien@hommet.net
 keywords:
   - proxmox
+  - proxmox-ve
+  - virtual-machines
   - vm
+  - self-service
   - pvmss
+annotations:
+  artifacthub.io/category: web-applications
+  artifacthub.io/license: AGPL-3.0-only
+  # Listed by hand: the default values do not render without a session secret.
+  artifacthub.io/images: |
+    - name: pvmss
+      image: jhmmt/pvmss:1.1.0
+      platforms:
+        - linux/amd64
+        - linux/arm64
+  artifacthub.io/links: |
+    - name: support
+      url: https://github.com/julienhmmt/pvmss/issues
+    - name: Documentation
+      url: https://github.com/julienhmmt/pvmss/tree/main/docs
+    - name: Docker Hub
+      url: https://hub.docker.com/r/jhmmt/pvmss
+  # Tag URLs: image names change with each version, tags do not move.
+  artifacthub.io/screenshots: |
+    - title: Home
+      url: https://raw.githubusercontent.com/julienhmmt/pvmss/v1.1.0/img/pvmss-v1.1.0-index-en-light.webp
+    - title: My machines
+      url: https://raw.githubusercontent.com/julienhmmt/pvmss/v1.1.0/img/pvmss-v1.1.0-my-vms-en-light.webp
+    - title: Machine details
+      url: https://raw.githubusercontent.com/julienhmmt/pvmss/v1.1.0/img/pvmss-v1.1.0-vm-details-en-light.webp
+    - title: Administration
+      url: https://raw.githubusercontent.com/julienhmmt/pvmss/v1.1.0/img/pvmss-v1.1.0-admin-en-light.webp
