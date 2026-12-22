@@ -247,12 +247,26 @@ type postCloneConfig struct {
 	HardwareOverride bool
 }
 
+// Post-clone warnings. The creation UI matches these texts to translate them, and
+// reads leftStopped to know the power state (post-submit.ts, create.svelte.ts).
+const (
+	leftStopped         = "; the VM was left stopped"
+	warnTagFailed       = "the pvmss tag could not be set" + leftStopped
+	warnHardwareFailed  = "the hardware settings could not be applied"
+	warnResizeFailed    = "the disk could not be resized"
+	warnStartFailed     = "the VM could not be started" + leftStopped
+	warnExtraDiskFailed = "extra disk %d could not be added" + leftStopped
+)
+
 // applyPostCloneConfig runs hardware overrides, the boot resize, extra disk
-// writes, then the optional start. Hardware and resize failures stay
-// best-effort, but an extra disk failure is partial success: the clone is
-// kept, later disks and the start are skipped so the user can inspect it.
+// writes, then the optional start. Every failure is a partial success: the
+// clone is kept and the user gets a warning. A failed tag or extra disk also
+// skips the start, so an unmanageable or incomplete VM never runs.
 func applyPostCloneConfig(ctx context.Context, cfg postCloneConfig, result *CreateResult) {
-	applyCloneHardware(ctx, cfg, result)
+	if !applyCloneHardware(ctx, cfg, result) {
+		return
+	}
+
 	applyCloneDiskResize(ctx, cfg, result)
 
 	if !applyCloneExtraDisks(ctx, cfg, result) {
@@ -261,6 +275,8 @@ func applyPostCloneConfig(ctx context.Context, cfg postCloneConfig, result *Crea
 
 	if cfg.StartAfterCreate && cfg.Deps.Writer != nil {
 		if err := cfg.Deps.Writer.Action(ctx, cfg.Node, cfg.VMID, "start"); err != nil {
+			result.Warnings = append(result.Warnings, warnStartFailed)
+
 			cfg.Deps.Log.ErrorContext(ctx, "post-clone start failed", "component", "vm", "cluster", cfg.ClusterName, "vmid", cfg.VMID, "error", err)
 		}
 	}
@@ -277,7 +293,7 @@ func applyCloneExtraDisks(ctx context.Context, cfg postCloneConfig, result *Crea
 	inheritedDisks := max(cfg.Template.DiskCount, 1)
 	for index, extra := range cfg.Plan.extraDisks {
 		if _, err := cfg.Deps.Writer.AddDisk(ctx, cfg.Node, cfg.VMID, extra.bus, extra.storage, extra.sizeGB); err != nil {
-			warning := fmt.Sprintf("extra disk %d could not be added; the VM was left stopped", inheritedDisks+index+1)
+			warning := fmt.Sprintf(warnExtraDiskFailed, inheritedDisks+index+1)
 			result.Warnings = append(result.Warnings, warning)
 
 			cfg.Deps.Log.WarnContext(ctx, "post-clone extra disk add failed", "component", "vm", "cluster", cfg.ClusterName, "vmid", cfg.VMID, "bus", extra.bus, "storage", extra.storage, "sizeGb", extra.sizeGB, "error", err)
@@ -291,39 +307,46 @@ func applyCloneExtraDisks(ctx context.Context, cfg postCloneConfig, result *Crea
 
 // applyCloneHardware applies hardware overrides when the caller explicitly
 // supplied a profile or CPU/memory, and always stamps the mandatory pvmss tag.
-// In simple template mode (no hardware override), SetTags is used so the
-// clone inherits the template's hardware unchanged - UpdateHardware would
-// shrink it to the plan's minimums (1 vCPU / 128 MB).
-func applyCloneHardware(ctx context.Context, cfg postCloneConfig, _ *CreateResult) {
+// Without an override only SetTags runs: UpdateHardware would shrink the clone
+// to the plan's minimums (1 vCPU / 128 MB). It returns false when the tag could
+// not be set: Resolve() then answers ErrNotFound and nobody can manage the VM.
+func applyCloneHardware(ctx context.Context, cfg postCloneConfig, result *CreateResult) bool {
 	if cfg.Deps.Writer == nil {
-		return
+		return true
 	}
 
 	if cfg.HardwareOverride {
-		if err := cfg.Deps.Writer.UpdateHardware(ctx, cfg.Node, cfg.VMID, cfg.Plan.sockets, cfg.Plan.cpuCores, cfg.Plan.memoryMB, cfg.Tags); err != nil {
-			cfg.Deps.Log.ErrorContext(ctx, "post-clone hardware update failed", "component", "vm", "cluster", cfg.ClusterName, "vmid", cfg.VMID, "error", err)
-			return
+		err := cfg.Deps.Writer.UpdateHardware(ctx, cfg.Node, cfg.VMID, cfg.Plan.sockets, cfg.Plan.cpuCores, cfg.Plan.memoryMB, cfg.Tags)
+		if err == nil {
+			return true
 		}
 
-		return
+		result.Warnings = append(result.Warnings, warnHardwareFailed)
+
+		cfg.Deps.Log.ErrorContext(ctx, "post-clone hardware update failed", "component", "vm", "cluster", cfg.ClusterName, "vmid", cfg.VMID, "error", err)
 	}
 
-	// No hardware override - still stamp the pvmss tag so the clone is
-	// visible to PVMSS. Without this, a simple-mode clone exists in
-	// Proxmox but Resolve() returns ErrNotFound.
 	if err := cfg.Deps.Writer.SetTags(ctx, cfg.Node, cfg.VMID, cfg.Tags); err != nil {
+		result.Warnings = append(result.Warnings, warnTagFailed)
+
 		cfg.Deps.Log.ErrorContext(ctx, "post-clone set tags failed", "component", "vm", "cluster", cfg.ClusterName, "vmid", cfg.VMID, "error", err)
+
+		return false
 	}
+
+	return true
 }
 
 // applyCloneDiskResize enlarges the clone's disk when the plan's size exceeds
 // the template's (Proxmox does not reduce disks).
-func applyCloneDiskResize(ctx context.Context, cfg postCloneConfig, _ *CreateResult) {
+func applyCloneDiskResize(ctx context.Context, cfg postCloneConfig, result *CreateResult) {
 	if cfg.Deps.Writer == nil || cfg.Plan.diskGB <= cfg.Template.DiskSizeGB || cfg.DiskKey == "" {
 		return
 	}
 
 	if err := cfg.Deps.Writer.ResizeDisk(ctx, cfg.Node, cfg.VMID, cfg.DiskKey, cfg.Plan.diskGB); err != nil {
+		result.Warnings = append(result.Warnings, warnResizeFailed)
+
 		cfg.Deps.Log.ErrorContext(ctx, "post-clone disk resize failed", "component", "vm", "cluster", cfg.ClusterName, "vmid", cfg.VMID, "error", err)
 	}
 }

@@ -217,7 +217,7 @@ func dispatchClone(ctx context.Context, deps CreateDeps, clusterName string, act
 	}
 
 	if waitErr := awaitCloneTask(ctx, deps.Creator, upid); waitErr != nil {
-		cleanupFailedClone(ctx, deps, actor, clusterName, finalVMID, source.Node, waitErr)
+		cleanupFailedClone(ctx, deps, actor, clusterName, finalVMID, source.Node, name, waitErr)
 
 		return CreateResult{}, fmt.Errorf("%w: clone task: %w", ErrClusterCreate, waitErr)
 	}

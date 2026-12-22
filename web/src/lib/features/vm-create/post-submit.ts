@@ -13,12 +13,20 @@ export interface PostSubmitDeps {
 	toast: ToastRegion;
 }
 
-/** Translates the one structured post-clone warning the server emits today.
- *  The fallback stays generic rather than echoing raw English server text. */
+/** Fixed post-clone warnings (server/internal/vm/create_dispatch.go). */
+const FIXED_WARNINGS: Partial<Record<string, (params: { name: string }) => string>> = {
+	'the pvmss tag could not be set; the VM was left stopped': m['toast.vmCreateTagWarning'],
+	'the hardware settings could not be applied': m['toast.vmCreateHardwareWarning'],
+	'the disk could not be resized': m['toast.vmCreateResizeWarning'],
+	'the VM could not be started; the VM was left stopped': m['toast.vmCreateStartWarning']
+};
+
+/** Translates a post-clone warning. The fallback stays generic rather than
+ *  echoing raw English server text. */
 function createWarningMessage(warning: string, name: string): string {
 	const match = warning.match(/^extra disk (\d+) could not be added; the VM was left stopped$/);
 	if (match !== null) return m['toast.vmCreateExtraDiskWarning']({ name, index: Number(match[1] ?? '0') });
-	return m['toast.vmCreatePartialWarning']({ name });
+	return (FIXED_WARNINGS[warning] ?? m['toast.vmCreatePartialWarning'])({ name });
 }
 
 /**
