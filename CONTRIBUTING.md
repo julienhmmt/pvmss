@@ -99,7 +99,8 @@ Dev stacks, scratch space and local artefacts live under [`.dev/`](.dev/README.m
   suites are `make e2e-pve` (read-only smoke against the real Proxmox
   endpoint configured in `.env`), `make e2e-proxies`, and the
   `cd web && bun run test:e2e` fallback; those need
-  `cd web && bun run test:e2e:install` once. All Playwright tests run locally.
+  `cd web && bun run test:e2e:install` once. CI runs the
+  fake-cluster suite on every pull request; the other two only run locally.
   The fake-cluster suite includes the accessibility checks.
 - `make sonar` scans `pvmss-server` and `pvmss-web` into the shared local
   SonarQube (`~/sonarqube`); results at `http://localhost:9000/projects`,
