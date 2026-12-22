@@ -124,9 +124,22 @@ Dev stacks, scratch space and local artefacts live under [`.dev/`](.dev/README.m
 Pushing a tag `vX.Y.Z` runs `.github/workflows/release.yml`. The tag must match
 the version in `server/cmd/pvmss/main.go`, `web/package.json` and
 `helm/Chart.yaml`, or the run stops before building. It then pushes the image
-`jhmmt/pvmss:X.Y.Z` and `jhmmt/pvmss:latest` and uploads the Helm chart as a
-workflow artifact. The repository needs two secrets (names only):
-`DOCKERHUB_USERNAME` and `DOCKERHUB_TOKEN`.
+`jhmmt/pvmss:X.Y.Z` and `jhmmt/pvmss:latest`, attaches the packaged Helm chart
+to the GitHub release and pushes it to `oci://ghcr.io/julienhmmt/charts/pvmss`.
+The repository needs two secrets (names only): `DOCKERHUB_USERNAME` and
+`DOCKERHUB_TOKEN`.
+
+The chart is pushed only if `jhmmt/pvmss:X.Y.Z` is on Docker Hub, and a
+published chart version is never replaced. To publish the chart without a tag,
+run the `chart` workflow by hand from `main`.
+
+### Artifact Hub
+
+Artifact Hub reads the chart from `oci://ghcr.io/julienhmmt/charts/pvmss`; the
+package must be public. For the "Verified publisher" badge, create
+`helm/artifacthub-repo.yml` with one line, `repositoryID: <ID shown in the
+Artifact Hub control panel>`, then run the `chart` workflow. The display
+metadata lives in the `annotations` of `helm/Chart.yaml`.
 
 ## Need help?
 

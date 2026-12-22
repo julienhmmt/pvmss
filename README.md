@@ -118,7 +118,7 @@ Requirements: Docker, a Proxmox VE 9.x cluster and an API token (see [Proxmox se
    docker compose up -d
    ```
 
-Prefer `docker run`? Pass the same variables with `-e` and mount `-v pvmss_data:/data`. On Kubernetes, use the Helm chart in [`helm/`](helm/) (`helm install pvmss ./helm -n pvmss --create-namespace -f my-values.yaml`); [`helm/values.yaml`](helm/values.yaml) documents every value.
+Prefer `docker run`? Pass the same variables with `-e` and mount `-v pvmss_data:/data`. On Kubernetes, use the Helm chart in [`helm/`](helm/) (`helm install pvmss oci://ghcr.io/julienhmmt/charts/pvmss -n pvmss --create-namespace -f my-values.yaml`); [`helm/values.yaml`](helm/values.yaml) documents every value.
 
 No Docker? Each [release](https://github.com/julienhmmt/pvmss/releases) ships a static binary with a systemd unit: see [INSTALL.md](tools/dist/INSTALL.md) and [running the binary](docs/configuration.md#running-the-binary-without-docker). On Proxmox VE, [docs/lxc.md](docs/lxc.md) creates an LXC container and installs PVMSS in it with one script.
 

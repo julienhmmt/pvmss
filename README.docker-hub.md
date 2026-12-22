@@ -181,10 +181,10 @@ docker logs -f pvmss
 
 ### Deployment on Kubernetes
 
-PVMSS ships a Helm chart in the repository under [`helm/`](https://github.com/julienhmmt/pvmss/tree/main/helm):
+The Helm chart is published as an OCI package ([source and values](https://github.com/julienhmmt/pvmss/tree/main/helm)):
 
 ```bash
-helm install pvmss ./helm -n pvmss --create-namespace -f my-values.yaml
+helm install pvmss oci://ghcr.io/julienhmmt/charts/pvmss -n pvmss --create-namespace -f my-values.yaml
 ```
 
 ## Architecture
