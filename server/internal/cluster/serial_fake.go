@@ -1,18 +1,23 @@
-// Package cluster echoes fake serial input in Proxmox frames for offline xterm.js sessions.
+// Package cluster echoes fake serial input as raw terminal output for offline xterm.js sessions.
 package cluster
 
 import (
+	"bufio"
 	"context"
 	"errors"
 	"fmt"
 	"io"
+	"strconv"
+	"strings"
 )
 
-// serialFakeServe reads raw bytes from peer (the browser's xterm.js keystroke
-// frames) and echoes each read back as a Proxmox-style "0:len:data" data frame.
-// It blocks until peer closes or the context is cancelled. The browser-side
-// xterm.js layer encodes keystrokes as "0:len:data"; this fake mirrors that
-// framing on output so a connected terminal visibly renders typed characters.
+// maxSerialFrame caps one input frame, like the 128 KiB limit of Proxmox's websocket proxy.
+const maxSerialFrame = 128 * 1024
+
+// serialFakeServe plays Proxmox's termproxy: it parses the browser's input
+// frames ("0:len:data" keystrokes, "1:cols:rows:" resize, "2" keepalive) and
+// echoes the keystrokes back as raw bytes, the way a terminal returns output.
+// It blocks until peer closes or the context is cancelled.
 func serialFakeServe(ctx context.Context, peer io.ReadWriteCloser) error {
 	defer func() { _ = peer.Close() }()
 
@@ -20,39 +25,75 @@ func serialFakeServe(ctx context.Context, peer io.ReadWriteCloser) error {
 	stop := context.AfterFunc(ctx, func() { _ = peer.Close() })
 	defer stop()
 
-	buf := make([]byte, 4096)
+	reader := bufio.NewReader(peer)
 
 	for {
-		if ctx.Err() != nil {
-			return ctx.Err()
-		}
-
-		n, err := peer.Read(buf)
-		if n > 0 {
-			if werr := echoFrame(peer, buf[:n]); werr != nil {
-				return werr
-			}
-		}
-
+		data, err := readSerialFrame(reader)
 		if err != nil {
+			return readError(ctx, err)
+		}
+
+		if len(data) == 0 {
+			continue
+		}
+
+		if _, err := peer.Write(data); err != nil {
 			return readError(ctx, err)
 		}
 	}
 }
 
-// echoFrame echoes the bytes back as a single "0:len:data" frame so xterm.js
-// renders the typed characters. Written as one peer.Write so it arrives as one
-// WebSocket message (NetConn maps each Write to a message); splitting the
-// header and payload would deliver them as two separate frames.
-func echoFrame(peer io.Writer, data []byte) error {
-	frame := fmt.Sprintf("0:%d:", len(data))
-	out := make([]byte, 0, len(frame)+len(data))
-	out = append(out, frame...)
-	out = append(out, data...)
+// readSerialFrame consumes one input frame and returns its keystrokes, nil for
+// a resize or a keepalive. Unknown bytes are skipped, as termproxy does.
+func readSerialFrame(reader *bufio.Reader) ([]byte, error) {
+	kind, err := reader.ReadByte()
+	if err != nil {
+		return nil, err
+	}
 
-	_, err := peer.Write(out)
+	switch kind {
+	case '0':
+		if _, err := reader.Discard(1); err != nil {
+			return nil, err
+		}
 
-	return err
+		size, err := readSerialNumber(reader)
+		if err != nil {
+			return nil, err
+		}
+
+		data := make([]byte, size)
+		_, err = io.ReadFull(reader, data)
+
+		return data, err
+	case '1':
+		if _, err := reader.Discard(1); err != nil {
+			return nil, err
+		}
+
+		for range 2 {
+			if _, err := readSerialNumber(reader); err != nil {
+				return nil, err
+			}
+		}
+	}
+
+	return nil, nil
+}
+
+// readSerialNumber reads a decimal number and the ':' that ends it.
+func readSerialNumber(reader *bufio.Reader) (int, error) {
+	field, err := reader.ReadString(':')
+	if err != nil {
+		return 0, err
+	}
+
+	number, err := strconv.Atoi(strings.TrimSuffix(field, ":"))
+	if err != nil || number < 0 || number > maxSerialFrame {
+		return 0, fmt.Errorf("invalid serial frame number %q", field)
+	}
+
+	return number, nil
 }
 
 // readError maps a peer read failure to the serve result: a cancellation wins

@@ -127,7 +127,7 @@ func (h *VMSerialConsole) handleSerialTicket(w http.ResponseWriter, r *http.Requ
 // WebSocket, and relays raw bytes until either side closes. Mirrors
 // handleWebSocket.
 //
-//nolint:dupl // VNC and serial websocket handlers are intentionally parallel: different relay interfaces (ConsoleRelay vs TerminalRelay), proxy ticket types (VNCProxyTicket vs TermProxyTicket), and websocket message types (Binary vs Text). The shared setup is extracted into acceptConsoleWebSocket; the relay-specific tail cannot be unified without erasing the type safety that distinguishes the two paths.
+//nolint:dupl // VNC and serial websocket handlers are intentionally parallel: different relay interfaces (ConsoleRelay vs TerminalRelay) and proxy ticket types (VNCProxyTicket vs TermProxyTicket). The shared setup is extracted into acceptConsoleWebSocket; the relay-specific tail cannot be unified without erasing the type safety that distinguishes the two paths.
 func (h *VMSerialConsole) handleSerialWebSocket(w http.ResponseWriter, r *http.Request) {
 	ticket, conn, ok := acceptConsoleWebSocket(w, r, h.consoleEnv(),
 		consoleWebSocketParams{
@@ -143,12 +143,9 @@ func (h *VMSerialConsole) handleSerialWebSocket(w http.ResponseWriter, r *http.R
 	}
 	defer func() { _ = conn.CloseNow() }()
 
-	// Serial tunnels speak TEXT frames (Proxmox's "type:payload" protocol and
-	// the browser's xterm.js client both send text). VNC uses MessageBinary
-	// (RFB); the serial path must use MessageText on both legs or the relay
-	// fails with "unexpected frame type read (expected MessageBinary):
-	// MessageText" the moment Proxmox sends its first text frame.
-	peer := websocket.NetConn(context.Background(), conn, websocket.MessageText)
+	// Terminal output is raw bytes, and a chunk may end inside a UTF-8 character:
+	// browsers close the socket on invalid text frames, so both ways are binary.
+	peer := websocket.NetConn(context.Background(), conn, websocket.MessageBinary)
 	defer func() { _ = peer.Close() }()
 
 	relay, err := resolveCapability(h.clients, h.relay, ticket.Cluster, "TerminalRelay")
