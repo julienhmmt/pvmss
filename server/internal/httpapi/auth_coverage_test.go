@@ -718,3 +718,56 @@ func TestAuthCoverage_AdminLogin_ThrottlesBootstrapFailuresPerIP(t *testing.T) {
 		t.Fatalf("other IP status = %d, want 200", code)
 	}
 }
+
+func TestAuthCoverage_AdminLogin_ThrottlesAWholeIPv6Network(t *testing.T) {
+	t.Parallel()
+
+	handler := newAuthHandler(t)
+	login := func(ip, password string) int {
+		request := httptest.NewRequest(http.MethodPost, "/api/v1/auth/admin-login", strings.NewReader(`{"password":"`+password+`"}`))
+		request.RemoteAddr = "[" + ip + "]:1000"
+		response := httptest.NewRecorder()
+		handler.AdminLogin(response, request)
+
+		return response.Code
+	}
+
+	for i, ip := range []string{"2001:db8:0:1::1", "2001:db8:0:1::2", "2001:db8:0:1::3", "2001:db8:0:1::4", "2001:db8:0:1::5"} {
+		if code := login(ip, "wrong-admin-password"); code != http.StatusUnauthorized {
+			t.Fatalf("failure %d status = %d, want 401", i+1, code)
+		}
+	}
+
+	if code := login("2001:db8:0:1:ffff::9", "pvmss-local-admin"); code != http.StatusTooManyRequests {
+		t.Fatalf("same /64 status = %d, want 429", code)
+	}
+
+	if code := login("2001:db8:0:2::1", "pvmss-local-admin"); code != http.StatusOK {
+		t.Fatalf("other /64 status = %d, want 200", code)
+	}
+}
+
+func TestAuthCoverage_Login_SpellingsShareOneFailureBudget(t *testing.T) {
+	t.Parallel()
+
+	handler := newAuthHandler(t)
+	login := func(username string) int {
+		request := httptest.NewRequest(http.MethodPost, "/api/v1/auth/login", strings.NewReader(`{"username":"`+username+`","password":"wrong-password"}`))
+		response := httptest.NewRecorder()
+		handler.Login(response, request)
+
+		return response.Code
+	}
+
+	for i, username := range []string{"nobody", "nobody@pve", "pvmss-nobody", "pvmss-nobody@pve", "NOBODY"} {
+		if code := login(username); code != http.StatusUnauthorized {
+			t.Fatalf("failure %d (%s) status = %d, want 401", i+1, username, code)
+		}
+	}
+
+	for _, username := range []string{"nobody", "pvmss-nobody@pve", "Nobody"} {
+		if code := login(username); code != http.StatusTooManyRequests {
+			t.Fatalf("%s status = %d, want 429", username, code)
+		}
+	}
+}

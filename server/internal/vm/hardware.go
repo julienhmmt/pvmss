@@ -81,6 +81,10 @@ func UpdateHardware(ctx context.Context, deps HardwareDependencies, patch Hardwa
 	}
 
 	needsRestart := entity.Status == cluster.VMRunning && hardwareChanged(entity, sockets, cores, memoryMB)
+
+	ctx, cancel := restartContext(ctx, needsRestart)
+	defer cancel()
+
 	if err := applyHardware(ctx, deps, entity, hardwareApply{
 		Sockets: sockets, Cores: cores, MemoryMB: memoryMB, Tags: tags, NeedsRestart: needsRestart,
 	}); err != nil {
@@ -88,6 +92,16 @@ func UpdateHardware(ctx context.Context, deps HardwareDependencies, patch Hardwa
 	}
 
 	return finalizeHardwareWrite(ctx, deps)
+}
+
+// restartContext detaches a restart from the request: a closed browser tab must
+// not strand the VM between its shutdown and its start.
+func restartContext(ctx context.Context, needsRestart bool) (context.Context, context.CancelFunc) {
+	if !needsRestart {
+		return ctx, func() {}
+	}
+
+	return context.WithTimeout(context.WithoutCancel(ctx), stopWaitTimeout+hardwareWriteMargin)
 }
 
 // finalizeHardwareWrite records the audit entry and refreshes the inventory
@@ -122,6 +136,10 @@ var (
 	stopWaitTimeout  = 75 * time.Second
 )
 
+// hardwareWriteMargin leaves time after the shutdown wait to write the config,
+// start the VM and refresh the inventory.
+const hardwareWriteMargin = 40 * time.Second
+
 func applyHardware(ctx context.Context, deps HardwareDependencies, entity Entity, apply hardwareApply) error {
 	if apply.NeedsRestart {
 		if err := shutdownAndWait(ctx, deps.Writer, entity); err != nil {
@@ -130,7 +148,17 @@ func applyHardware(ctx context.Context, deps HardwareDependencies, entity Entity
 	}
 
 	if err := deps.Writer.UpdateHardware(ctx, entity.Node, entity.VMID, apply.Sockets, apply.Cores, apply.MemoryMB, apply.Tags); err != nil {
-		return fmt.Errorf("update hardware: %w", err)
+		err = fmt.Errorf("update hardware: %w", err)
+		if !apply.NeedsRestart {
+			return err
+		}
+
+		// The VM was running before the change: bring it back on its old hardware.
+		if startErr := deps.Writer.Action(ctx, entity.Node, entity.VMID, "start"); startErr != nil {
+			return errors.Join(err, fmt.Errorf("restart vm after failed hardware update: %w", startErr))
+		}
+
+		return err
 	}
 
 	if !apply.NeedsRestart {

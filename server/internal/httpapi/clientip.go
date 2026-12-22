@@ -3,6 +3,7 @@ package httpapi
 import (
 	"net"
 	"net/http"
+	"net/netip"
 	"strings"
 )
 
@@ -42,4 +43,24 @@ func clientIP(r *http.Request, trustedProxyHops int) string {
 	}
 
 	return host
+}
+
+// clientIPKey is clientIP reduced to what a rate limiter must count as one
+// client. An IPv6 host owns a whole /64, so it is counted per /64; an IPv4
+// address, also when mapped into IPv6, is counted alone. Logs and audit rows
+// keep the full address from clientIP.
+func clientIPKey(r *http.Request, trustedProxyHops int) string {
+	ip := clientIP(r, trustedProxyHops)
+
+	addr, err := netip.ParseAddr(ip)
+	if err != nil {
+		return ip
+	}
+
+	addr = addr.Unmap().WithZone("")
+	if addr.Is4() {
+		return addr.String()
+	}
+
+	return netip.PrefixFrom(addr, 64).Masked().String()
 }

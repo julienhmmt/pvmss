@@ -238,9 +238,12 @@ func (runningTaskCreator) TaskStatus(_ context.Context, upid string) (cluster.Ta
 }
 
 // deleteRecorder is a Writer that records each Delete call and whether its
-// context was already cancelled when the rollback ran.
+// context was already cancelled when the rollback ran. The fake cluster only
+// lists a clone once its task succeeds, so vmName stands for the VM found
+// behind the failed clone's VMID.
 type deleteRecorder struct {
 	cluster.Fake
+	vmName       string
 	deletes      int
 	ctxCancelled bool
 }
@@ -250,6 +253,10 @@ func (w *deleteRecorder) Delete(ctx context.Context, node string, vmid int) erro
 	w.ctxCancelled = ctx.Err() != nil
 
 	return w.Fake.Delete(ctx, node, vmid)
+}
+
+func (w *deleteRecorder) SnapshotConfig(context.Context, string, int, string) (map[string]string, error) {
+	return map[string]string{"name": w.vmName}, nil
 }
 
 // TestCloneOwn_CancelledRequestStillPurgesFailedClone - the request is
@@ -266,7 +273,7 @@ func TestCloneOwn_CancelledRequestStillPurgesFailedClone(t *testing.T) {
 	ctx, cancel := context.WithCancel(context.Background())
 	defer cancel()
 
-	writer := &deleteRecorder{Fake: fixture.fake}
+	writer := &deleteRecorder{Fake: fixture.fake, vmName: "cancelled-clone"}
 
 	deps := fixture.deps()
 	deps.Creator = &cancelingTaskCreator{Fake: fixture.fake, cancel: cancel}
@@ -328,8 +335,8 @@ func TestCreate_TemplateClone_CancelledRequestStillPurgesFailedClone(t *testing.
 	ctx, cancel := context.WithCancel(context.Background())
 	defer cancel()
 
-	writer := &deleteRecorder{Fake: fixture.fake}
 	req := templateRequest(9000)
+	writer := &deleteRecorder{Fake: fixture.fake, vmName: req.Name}
 
 	_, err := vm.Create(ctx, aliceIdentity(), req.Cluster, req, vm.CreateDeps{
 		Store:     fixture.store,

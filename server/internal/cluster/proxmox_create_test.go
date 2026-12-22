@@ -216,8 +216,10 @@ func TestProxmoxUPIDNode(t *testing.T) {
 		t.Errorf("node = %q, want pve1", node)
 	}
 
-	if _, err := proxmoxUPIDNode("not-a-upid"); err == nil {
-		t.Error("expected an error for a malformed UPID")
+	for _, upid := range []string{"not-a-upid", "UPID::x:", "UPID:..:x:", "UPID:pve1/../x:1:", "UPID:pve1:1:2:3:t:1:a@pve:/../../qemu"} {
+		if _, err := proxmoxUPIDNode(upid); err == nil {
+			t.Errorf("proxmoxUPIDNode(%q) accepted a malformed UPID", upid)
+		}
 	}
 }
 

@@ -183,8 +183,10 @@ func newIPRateLimiter(maxRequests int, window time.Duration, trustedProxyHops in
 func (l *ipRateLimiter) middleware(next http.Handler) http.Handler {
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		ip := clientIP(r, l.trustedProxyHops)
-		if allowed, _ := l.allow(ip, time.Now()); !allowed {
-			l.recordRateLimited(r.Context(), r, ip, ip, "ip")
+		key := clientIPKey(r, l.trustedProxyHops)
+
+		if allowed, _ := l.allow(key, time.Now()); !allowed {
+			l.recordRateLimited(r.Context(), r, key, ip, "ip")
 			writeAuthError(w, http.StatusTooManyRequests, "rate_limited", "too many requests, try again later")
 
 			return
@@ -209,7 +211,7 @@ func newUserRateLimiter(maxRequests int, window time.Duration, trustedProxyHops 
 // request is unauthenticated, client IP is used as a fallback key.
 func (l *userRateLimiter) middleware(authHandler *Auth, next http.Handler) http.Handler {
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		key := clientIP(r, l.trustedProxyHops)
+		key := clientIPKey(r, l.trustedProxyHops)
 		actor := ""
 
 		identity, err := authHandler.Principal(r)
