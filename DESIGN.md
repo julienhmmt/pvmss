@@ -19,9 +19,9 @@ colors:
   warning: "oklch(78% 0.14 88deg)"
   info: "oklch(58% 0.1 240deg)"
   sidebar: "#ffffff"
-  background-dark: "oklch(16.5% 0.006 56deg)"
-  card-dark: "oklch(22% 0.007 56deg)"
-  popover-dark: "oklch(26% 0.008 56deg)"
+  background-dark: "oklch(17.5% 0.011 64deg)"
+  card-dark: "oklch(23.5% 0.013 64deg)"
+  popover-dark: "oklch(28% 0.014 64deg)"
 typography:
   heading:
     fontFamily: "'Archivo Variable', sans-serif"
@@ -149,7 +149,8 @@ Keep buttons flat at rest. Use `.shadow-card` for cards, `.shadow-raised`
 for raised surfaces and `.shadow-overlay` for menus and dialogs.
 
 In dark mode, lightness shows height: background, sidebar, card, then popover.
-Keep each step lighter than the one below it.
+Keep each step lighter than the one below it. Tint dark neutrals toward the
+brand hue and keep borders opaque.
 
 ## 4. Motion
 

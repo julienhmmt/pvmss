@@ -108,17 +108,18 @@
 
 .dark {
   /* Hand-derived from the Layer B light ramp. On a dark ground a drop shadow
-     barely shows, so height is carried by lightness: background 16.5%, sidebar
-     19%, card 22%, popover 26%, then the muted and accent fills. All neutrals
-     keep the warm 56deg tint. */
+     barely shows, so height is carried by lightness: background, sidebar, card, popover, then
+     the muted and accent fills. The neutrals lean toward the brand hue so the
+     ground reads as warm charcoal, the night version of the paper. Borders are
+     opaque: a translucent one changes contrast with whatever sits behind it. */
   color-scheme: dark;
 
-  --background: oklch(16.5% 0.006 56deg);
-  --foreground: oklch(95% 0.006 80deg);
-  --card: oklch(22% 0.007 56deg);
-  --card-foreground: oklch(95% 0.006 80deg);
-  --popover: oklch(26% 0.008 56deg);
-  --popover-foreground: oklch(95% 0.006 80deg);
+  --background: oklch(17.5% 0.011 64deg);
+  --foreground: oklch(95.5% 0.008 75deg);
+  --card: oklch(23.5% 0.013 64deg);
+  --card-foreground: oklch(95.5% 0.008 75deg);
+  --popover: oklch(28% 0.014 64deg);
+  --popover-foreground: oklch(95.5% 0.008 75deg);
   /* The lifted accent for text, dots, meters and focus rings. A fill dark
      enough for a white label is too dark to read as accent text, so labeled
      fills use --primary-solid instead. */
@@ -132,17 +133,17 @@
      against the near-black ground (a dark fill would vanish into it). */
   --ink: oklch(90% 0.012 80deg);
   --ink-foreground: oklch(25% 0.012 52deg);
-  --secondary: oklch(28% 0.008 56deg);
-  --secondary-foreground: oklch(95% 0.006 80deg);
-  --muted: oklch(28% 0.008 56deg);
-  --muted-foreground: oklch(77% 0.012 70deg);
-  --muted-foreground-subtle: oklch(70% 0.012 70deg);
+  --secondary: oklch(30.5% 0.014 64deg);
+  --secondary-foreground: oklch(95.5% 0.008 75deg);
+  --muted: oklch(30.5% 0.014 64deg);
+  --muted-foreground: oklch(79% 0.016 68deg);
+  --muted-foreground-subtle: oklch(73% 0.016 66deg);
   /* A step above --muted so a hovered row still shows on a popover. */
-  --accent: oklch(33% 0.01 56deg);
-  --accent-foreground: oklch(95% 0.006 80deg);
+  --accent: oklch(35% 0.016 64deg);
+  --accent-foreground: oklch(95.5% 0.008 75deg);
   /* Same split as the brand orange: the lifted red is for error text, icons
      and dots, the deep one carries the white label of delete buttons. */
-  --destructive: oklch(72% 0.17 25deg);
+  --destructive: oklch(75% 0.15 25deg);
   --destructive-solid: oklch(57.7% 0.215 27.325deg);
   --destructive-foreground: oklch(98.5% 0.001 106.423deg);
   --destructive-soft: oklch(28% 0.055 25deg);
@@ -163,13 +164,13 @@
   --info-soft: oklch(28% 0.04 245deg);
   --info-soft-foreground: oklch(89% 0.055 240deg);
   --info-soft-border: oklch(46% 0.07 243deg);
-  --border: oklch(95% 0.02 70deg / 0.14);
-  --border-subtle: oklch(95% 0.02 70deg / 0.09);
+  --border: oklch(37% 0.015 64deg);
+  --border-subtle: oklch(31.5% 0.013 64deg);
   /* Stronger than --border: the edge of a field needs 3:1 to mark it as one. */
-  --input: oklch(95% 0.02 70deg / 0.38);
+  --input: oklch(56% 0.018 64deg);
   --ring: oklch(74% 0.165 53deg);
-  --sidebar: oklch(19% 0.006 56deg);
-  --sidebar-foreground: oklch(95% 0.006 80deg);
+  --sidebar: oklch(20% 0.012 64deg);
+  --sidebar-foreground: oklch(95.5% 0.008 75deg);
   --sidebar-primary: oklch(74% 0.165 53deg);
   --sidebar-primary-foreground: oklch(98.5% 0.012 80deg);
   /* Same solid orange as light mode (see the light-theme note): a primary
@@ -177,7 +178,7 @@
      same role - the label stays warm white rather than flipping. */
   --sidebar-accent: oklch(56% 0.16 51deg);
   --sidebar-accent-foreground: oklch(98.5% 0.012 80deg);
-  --sidebar-border: oklch(95% 0.02 70deg / 0.12);
+  --sidebar-border: oklch(32% 0.014 64deg);
   --sidebar-ring: oklch(74% 0.165 53deg);
   --backdrop: oklch(0% 0 0deg / 0.65);
   /* The inset line is the light catching the top edge of a raised surface. */
@@ -280,8 +281,17 @@
     @apply border-border;
   }
 
+  /* Browser-drawn parts wear the brand too: native radios and checkboxes, the
+     text caret and the selection highlight are otherwise the browser's blue. */
   html {
     -webkit-text-size-adjust: none;
+    accent-color: var(--primary);
+    caret-color: var(--primary);
+  }
+
+  ::selection {
+    background: var(--primary-solid);
+    color: var(--primary-foreground);
   }
 
   html,
