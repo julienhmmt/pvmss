@@ -86,7 +86,7 @@ func createFromTemplate(ctx context.Context, policyService *policy.Policy, deps 
 
 	// Configuration requires a completed clone. Purge failed clones to release quota.
 	if waitErr := awaitCloneTask(ctx, deps.Creator, upid); waitErr != nil {
-		cleanupFailedClone(ctx, deps, actor, clusterName, finalVMID, tmpl.Node, waitErr)
+		cleanupFailedClone(ctx, deps, actor, clusterName, finalVMID, tmpl.Node, req.Name, waitErr)
 
 		if err := deps.Audit.RecordAction(ctx, actor.Username, clusterName, finalVMID, "vm_create"); err != nil {
 			deps.Log.ErrorContext(ctx, auditLogMsg, "component", "vm", "cluster", clusterName, "vmid", finalVMID, "error", err)

@@ -93,7 +93,7 @@ func awaitCloneTask(ctx context.Context, creator cluster.Creator, upid string) e
 // out of time leaves the VM possibly mid-clone, and Proxmox refuses to delete a
 // locked VM, so it is only logged for manual cleanup. Any other failure purges
 // the half-made VM on a context the cancelled request cannot reach.
-func cleanupFailedClone(ctx context.Context, deps CreateDeps, actor auth.Identity, clusterName string, vmid int, node string, waitErr error) {
+func cleanupFailedClone(ctx context.Context, deps CreateDeps, actor auth.Identity, clusterName string, vmid int, node, name string, waitErr error) {
 	if errors.Is(waitErr, ErrCreateTaskTimeout) || errors.Is(waitErr, context.DeadlineExceeded) {
 		deps.Log.ErrorContext(ctx, "clone task still running, vm needs manual cleanup", "component", "vm", "cluster", clusterName, "vmid", vmid, "node", node, "error", waitErr)
 
@@ -105,7 +105,28 @@ func cleanupFailedClone(ctx context.Context, deps CreateDeps, actor auth.Identit
 	bounded, cancel := context.WithTimeout(context.WithoutCancel(ctx), createRollbackTimeout)
 	defer cancel()
 
+	if !ownsFailedClone(bounded, deps, vmid, node, name) {
+		deps.Log.WarnContext(ctx, "rollback skipped, vmid does not hold the failed clone", "component", "vm", "cluster", clusterName, "vmid", vmid, "node", node)
+
+		return
+	}
+
 	rollbackFailedCreate(bounded, deps, actor, clusterName, vmid, node, "clone task failed")
+}
+
+// ownsFailedClone reports whether vmid still holds the clone that failed.
+// Proxmox frees the VMID of a failed clone itself, and another create may have
+// taken it since: only a VM carrying the requested name is purged. An
+// unreadable config proves nothing, so the VM is kept.
+func ownsFailedClone(ctx context.Context, deps CreateDeps, vmid int, node, name string) bool {
+	reader, ok := deps.Writer.(cluster.SnapshotConfigReader)
+	if !ok {
+		return false
+	}
+
+	cfg, err := reader.SnapshotConfig(ctx, node, vmid, "current")
+
+	return err == nil && cfg["name"] == name
 }
 
 // tailLog appends up to 3 trailing log lines to an error message so support
