@@ -93,7 +93,7 @@ func (h *Auth) OIDCCallback(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	failKey := clusterName + "|oidc|" + clientIP(r, h.trustedProxyHops)
+	failKey := clusterName + "|oidc|" + clientIPKey(r, h.trustedProxyHops)
 	if h.pveFailures.exhausted(failKey, time.Now()) {
 		h.oidcFail(w, r, "rate_limited", nil)
 		return

@@ -180,7 +180,7 @@ func (h *Auth) Login(w http.ResponseWriter, r *http.Request) {
 	// userRateLimiter key, so the same name on two clusters stays two
 	// distinct budgets. Mirroring bootstrapLogin, a throttled request gets a
 	// 429 and a log line but no audit row.
-	pveKey := clusterName + "|" + username
+	pveKey := pveFailureKey(clusterName, username)
 	if h.pveFailures.exhausted(pveKey, time.Now()) {
 		logctx.FromOr(r.Context(), h.log).WarnContext(r.Context(), "pve login throttled", "component", "httpapi", "event", "auth", "result", "throttled", "user", username)
 		writeAuthError(w, http.StatusTooManyRequests, "rate_limited", "too many requests, try again later")
@@ -364,8 +364,8 @@ func (h *Auth) AdminLogin(w http.ResponseWriter, r *http.Request) {
 // bootstrapLogin checks ADMIN_PASSWORD_HASH. The bootstrap admin is the
 // immutable owner: it is never locked, disabled, or listed in local_accounts.
 func (h *Auth) bootstrapLogin(w http.ResponseWriter, r *http.Request, password string) {
-	ip := clientIP(r, h.trustedProxyHops)
-	if h.bootstrapFailures.exhausted(ip, time.Now()) {
+	key := clientIPKey(r, h.trustedProxyHops)
+	if h.bootstrapFailures.exhausted(key, time.Now()) {
 		logctx.FromOr(r.Context(), h.log).WarnContext(r.Context(), "bootstrap login throttled", "component", "httpapi", "event", "auth", "result", "throttled", "user", bootstrapUsername)
 		writeAuthError(w, http.StatusTooManyRequests, "rate_limited", "too many requests, try again later")
 		return
@@ -380,7 +380,7 @@ func (h *Auth) bootstrapLogin(w http.ResponseWriter, r *http.Request, password s
 
 	matches := bcrypt.CompareHashAndPassword(hash, []byte(password)) == nil
 	if password == "" || h.adminHash == "" || !matches {
-		h.bootstrapFailures.allow(ip, time.Now())
+		h.bootstrapFailures.allow(key, time.Now())
 		// Admin login failures write no audit row (keeps /activity unchanged),
 		// so the log stream is the only record. Never log the password.
 		telemetry.RecordLogin(r.Context(), "failure")
@@ -389,7 +389,7 @@ func (h *Auth) bootstrapLogin(w http.ResponseWriter, r *http.Request, password s
 		return
 	}
 
-	h.bootstrapFailures.reset(ip)
+	h.bootstrapFailures.reset(key)
 	h.startSession(w, r, auth.Identity{Username: bootstrapUsername, DisplayName: bootstrapUsername, IsAdmin: true, Provider: auth.ProviderBootstrap, IsOwner: true})
 }
 
@@ -985,6 +985,18 @@ func withPoolPrefix(username string) (prefixed string, ok bool) {
 	}
 
 	return pools.PoolPrefix + local + "@" + realm, true
+}
+
+// pveFailureKey is the failure budget of one Proxmox account. authenticatePVE
+// tries a short name and its "pvmss-" form, and some realms ignore case, so
+// every spelling of an account shares one budget.
+func pveFailureKey(clusterName, username string) string {
+	username = strings.ToLower(username)
+	if prefixed, ok := withPoolPrefix(username); ok {
+		username = prefixed
+	}
+
+	return clusterName + "|" + username
 }
 
 func writeAuthJSON(w http.ResponseWriter, status int, value any) {

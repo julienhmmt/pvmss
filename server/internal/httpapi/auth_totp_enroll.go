@@ -77,7 +77,7 @@ func (h *Auth) EnrollTOTP(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	key := clusterName + "|" + username
+	key := pveFailureKey(clusterName, username)
 	if h.pveFailures.exhausted(key, time.Now()) {
 		writeAuthError(w, http.StatusTooManyRequests, "rate_limited", "too many requests, try again later")
 		return
@@ -174,7 +174,7 @@ func (h *Auth) EnrollOwnTOTP(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	key := clusterName + "|" + identity.Username
+	key := pveFailureKey(clusterName, identity.Username)
 	if h.pveFailures.exhausted(key, time.Now()) {
 		writeAuthError(w, http.StatusTooManyRequests, "rate_limited", "too many requests, try again later")
 		return
@@ -186,7 +186,7 @@ func (h *Auth) EnrollOwnTOTP(w http.ResponseWriter, r *http.Request) {
 func (h *Auth) enroll(w http.ResponseWriter, r *http.Request, manager cluster.TOTPManager, account pendingLogin, password, secret, code string) {
 	keys, err := manager.EnrollTOTP(r.Context(), account.username, password, secret, code)
 	if err != nil {
-		h.pveFailures.allow(account.cluster+"|"+account.username, time.Now())
+		h.pveFailures.allow(pveFailureKey(account.cluster, account.username), time.Now())
 		writeTOTPError(w, err)
 
 		return
@@ -242,7 +242,7 @@ func (h *Auth) GenerateRecoveryKeys(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	key := clusterName + "|" + identity.Username
+	key := pveFailureKey(clusterName, identity.Username)
 	if h.pveFailures.exhausted(key, time.Now()) {
 		writeAuthError(w, http.StatusTooManyRequests, "rate_limited", "too many requests, try again later")
 		return
