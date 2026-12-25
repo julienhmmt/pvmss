@@ -239,6 +239,9 @@ type postCloneConfig struct {
 	HardwareOverride bool
 	// Login is the account to create on first boot; nil keeps the template's.
 	Login *cluster.CloudInitLogin
+	// Address is the fixed address reserved for the VM; nil keeps the template's
+	// network options.
+	Address *addressLease
 }
 
 // Post-clone warnings. The creation UI matches these texts to translate them, and
@@ -249,20 +252,22 @@ const (
 	warnHardwareFailed  = "the hardware settings could not be applied"
 	warnResizeFailed    = "the disk could not be resized"
 	warnLoginFailed     = "the login could not be applied" + leftStopped
+	warnAddressFailed   = "the network address could not be applied" + leftStopped
 	warnStartFailed     = "the VM could not be started" + leftStopped
 	warnExtraDiskFailed = "extra disk %d could not be added" + leftStopped
 )
 
-// applyPostCloneConfig runs hardware overrides, the cloud-init login, the boot
-// resize, extra disk writes, then the optional start. Every failure is a
+// applyPostCloneConfig runs hardware overrides, the network address, the
+// cloud-init login, the boot resize, extra disk writes, then the optional start. Every failure is a
 // partial success: the clone is kept and the user gets a warning. A failed tag,
-// login or extra disk also skips the start, so an unmanageable, locked or
+// address, login or extra disk also skips the start, so an unmanageable, locked or
 // incomplete VM never runs.
 func applyPostCloneConfig(ctx context.Context, cfg postCloneConfig, result *CreateResult) {
 	if !applyCloneHardware(ctx, cfg, result) {
 		return
 	}
 
+	addressApplied := applyCloneAddress(ctx, cfg, result)
 	loginApplied := applyCloneLogin(ctx, cfg, result)
 
 	applyCloneDiskResize(ctx, cfg, result)
@@ -271,13 +276,32 @@ func applyPostCloneConfig(ctx context.Context, cfg postCloneConfig, result *Crea
 		return
 	}
 
-	if cfg.StartAfterCreate && loginApplied && cfg.Deps.Writer != nil {
+	if cfg.StartAfterCreate && addressApplied && loginApplied && cfg.Deps.Writer != nil {
 		if err := cfg.Deps.Writer.Action(ctx, cfg.Node, cfg.VMID, "start"); err != nil {
 			result.Warnings = append(result.Warnings, warnStartFailed)
 
 			cfg.Deps.Log.ErrorContext(ctx, "post-clone start failed", "component", "vm", "cluster", cfg.ClusterName, "vmid", cfg.VMID, "error", err)
 		}
 	}
+}
+
+// applyCloneAddress gives the VM its reserved address before the first start.
+// It returns false when the VM must stay stopped: with the template's own
+// address it could disturb another machine.
+func applyCloneAddress(ctx context.Context, cfg postCloneConfig, result *CreateResult) bool {
+	if cfg.Address == nil || cfg.Deps.Writer == nil {
+		return true
+	}
+
+	if err := cfg.Address.apply(ctx, cfg.Deps, cfg.Node, cfg.VMID); err != nil {
+		result.Warnings = append(result.Warnings, warnAddressFailed)
+
+		cfg.Deps.Log.ErrorContext(ctx, "post-clone network address failed", "component", "vm", "cluster", cfg.ClusterName, "vmid", cfg.VMID, "error", err)
+
+		return false
+	}
+
+	return true
 }
 
 // applyCloneLogin sets the requested account before the first start. It returns

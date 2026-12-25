@@ -81,6 +81,8 @@ func (h *VMCreate) ServeClone(w http.ResponseWriter, r *http.Request) {
 		Name:    result.Name,
 		Node:    result.Node,
 		UPID:    result.UPID,
+
+		Warnings: result.Warnings,
 	})
 }
 

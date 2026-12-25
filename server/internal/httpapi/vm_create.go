@@ -187,10 +187,12 @@ type catalogTemplateDTO struct {
 	Node             string `json:"node"`
 	Name             string `json:"name"`
 	CloudInitCapable bool   `json:"cloudInitCapable"`
-	DiskSizeGB       int    `json:"diskSizeGB"`
-	DiskStorage      string `json:"diskStorage"`
-	DiskBus          string `json:"diskBus"`
-	DiskCount        int    `json:"diskCount"`
+	// FixedAddress: PVMSS gives the clone an address from the administrator's range.
+	FixedAddress bool   `json:"fixedAddress"`
+	DiskSizeGB   int    `json:"diskSizeGB"`
+	DiskStorage  string `json:"diskStorage"`
+	DiskBus      string `json:"diskBus"`
+	DiskCount    int    `json:"diskCount"`
 }
 
 type catalogTagDTO struct {

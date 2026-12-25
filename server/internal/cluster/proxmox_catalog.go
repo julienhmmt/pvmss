@@ -294,6 +294,7 @@ func templateFromConfig(vmid int, node, name string, cfg proxmoxVMConfig) Templa
 		Tags:              splitProxmoxTags(cfg.str("tags")),
 		Agent:             agentEnabled(cfg.str("agent")),
 		CloudInitCapable:  hasCloudInitDrive(cfg),
+		CustomNetwork:     hasCustomSnippet(cfg, "network"),
 		CustomUserData:    hasCustomSnippet(cfg, "user"),
 	}
 }

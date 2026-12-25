@@ -22,8 +22,8 @@ type catalogData struct {
 	profiles         []catalog.Profile
 	proxmoxTemplates []catalog.Template
 	tags             []catalog.TagWithCount
-	// loginTemplates holds the VMIDs whose clones accept a cloud-init login.
-	loginTemplates map[int]bool
+	// cloudInitTemplates holds what cloud-init can set on a clone, by VMID.
+	cloudInitTemplates map[int]templateCloudInit
 }
 
 // loadCatalogData fetches every catalog slice from the store and the live
@@ -57,7 +57,9 @@ func (h *VMCreate) loadCatalogData(ctx context.Context, client cluster.Client, c
 	}
 
 	data.proxmoxTemplates = proxmoxTemplates
-	data.loginTemplates = h.discoverLoginTemplates(ctx, client, clusterName, len(proxmoxTemplates))
+	if data.cloudInitTemplates, err = h.discoverCloudInitTemplates(ctx, client, clusterName, len(proxmoxTemplates)); err != nil {
+		return catalogData{}, fmt.Errorf("ip ranges: %w", err)
+	}
 
 	// Admin-created tags only - the mandatory pvmss
 	// tag is added server-side and never offered as a user choice here.
@@ -75,11 +77,23 @@ func (h *VMCreate) loadCatalogData(ctx context.Context, client cluster.Client, c
 // per template, so a slow cluster cannot hold the create form.
 const templateDiscoveryTimeout = 5 * time.Second
 
-// discoverLoginTemplates reads which templates accept a cloud-init login. A
-// failure only hides the login fields: the template stays usable without them.
-func (h *VMCreate) discoverLoginTemplates(ctx context.Context, client cluster.Client, clusterName string, approved int) map[int]bool {
+// templateCloudInit is what cloud-init sets on a clone of one template.
+type templateCloudInit struct {
+	login        bool
+	fixedAddress bool
+}
+
+// discoverCloudInitTemplates reads which templates accept a cloud-init login
+// and which get an address from an administrator's range. A failed discovery
+// only hides both: the template stays usable without them.
+func (h *VMCreate) discoverCloudInitTemplates(ctx context.Context, client cluster.Client, clusterName string, approved int) (map[int]templateCloudInit, error) {
 	if approved == 0 {
-		return nil
+		return nil, nil
+	}
+
+	ranges, err := h.store.ListIPRanges(ctx, clusterName)
+	if err != nil {
+		return nil, err
 	}
 
 	ctx, cancel := context.WithTimeout(ctx, templateDiscoveryTimeout)
@@ -89,15 +103,19 @@ func (h *VMCreate) discoverLoginTemplates(ctx context.Context, client cluster.Cl
 	if err != nil {
 		h.log.WarnContext(ctx, "template discovery failed, cloud-init login not offered", "component", "httpapi", "cluster", clusterName, "error", err)
 
-		return nil
+		return nil, nil
 	}
 
-	capable := make(map[int]bool, len(templates))
+	capable := make(map[int]templateCloudInit, len(templates))
 	for _, tmpl := range templates {
-		capable[tmpl.VMID] = vm.SupportsCloudInitLogin(tmpl)
+		_, _, ranged := vm.RangeForNICs(ranges, clusterName, tmpl.NetworkInterfaces)
+		capable[tmpl.VMID] = templateCloudInit{
+			login:        vm.SupportsCloudInitLogin(tmpl),
+			fixedAddress: ranged && vm.SupportsCloudInitAddress(tmpl),
+		}
 	}
 
-	return capable
+	return capable, nil
 }
 
 // loadClusterDiscovery fills the live-discovery half of the catalog: the
@@ -149,7 +167,7 @@ func buildCatalogDTO(clusterName string, data catalogData) catalogDTO {
 		ISOs:             catalogFileDTOs(data.resources.ISOs, catalogISOKey, liveISOKeys(data.isos), catalogISOView),
 		Profiles:         mapCatalogSlice(data.profiles, catalogProfileView),
 		Templates: mapCatalogSlice(data.proxmoxTemplates, func(tmpl catalog.Template) catalogTemplateDTO {
-			return catalogTemplateView(tmpl, data.loginTemplates[tmpl.VMID])
+			return catalogTemplateView(tmpl, data.cloudInitTemplates[tmpl.VMID])
 		}),
 		Tags:     catalogTagDTOs(data.tags),
 		BusSlots: busSlotCounts(),
@@ -280,9 +298,10 @@ func catalogProfileView(profile catalog.Profile) catalogProfileDTO {
 	}
 }
 
-func catalogTemplateView(tmpl catalog.Template, loginCapable bool) catalogTemplateDTO {
+func catalogTemplateView(tmpl catalog.Template, support templateCloudInit) catalogTemplateDTO {
 	return catalogTemplateDTO{
-		CloudInitCapable: loginCapable,
+		CloudInitCapable: support.login,
+		FixedAddress:     support.fixedAddress,
 		VMID:             tmpl.VMID,
 		Node:             tmpl.Node,
 		Name:             tmpl.Name,

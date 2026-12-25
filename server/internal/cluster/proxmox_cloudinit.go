@@ -175,6 +175,79 @@ func hasCustomSnippet(cfg proxmoxVMConfig, part string) bool {
 	return false
 }
 
+// addressEditable reports whether the native address options reach the guest.
+func addressEditable(cfg proxmoxVMConfig) bool {
+	return hasCloudInitDrive(cfg) && !hasCustomSnippet(cfg, "network")
+}
+
+// SetCloudInitAddress configures a new clone's network cards: the one named by
+// address gets it, and the others use DHCP. A fixed address inherited from the
+// source is never kept, because two VMs would then share it.
+func (p Proxmox) SetCloudInitAddress(ctx context.Context, node string, vmid int, address CloudInitAddress) error {
+	rest := p.rest()
+
+	cfg, err := fetchVMConfig(ctx, rest, node, vmid)
+	if err != nil {
+		return err
+	}
+
+	if !addressEditable(cfg) {
+		return ErrNoCloudInitDrive
+	}
+
+	if cfg.str(fmt.Sprintf("net%d", address.NIC)) == "" {
+		return fmt.Errorf("%w: network card %d", ErrNotFound, address.NIC)
+	}
+
+	form := url.Values{}
+
+	for index := range NetworkSlots {
+		if cfg.str(fmt.Sprintf("net%d", index)) == "" {
+			continue
+		}
+
+		ipv4 := "ip=dhcp"
+		if index == address.NIC && address.CIDR != "" {
+			ipv4 = "ip=" + address.CIDR
+			if address.Gateway != "" {
+				ipv4 += ",gw=" + address.Gateway
+			}
+		}
+
+		key := fmt.Sprintf("ipconfig%d", index)
+		form.Set(key, ipv4+automaticIPv6(cfg.str(key)))
+	}
+
+	if address.DNS != "" {
+		form.Set("nameserver", address.DNS)
+	}
+
+	_, err = rest.do(ctx, http.MethodPut, vmConfigPath(node, vmid), form)
+
+	return err
+}
+
+// automaticIPv6 returns the ip6= option of an ipconfigN value when it is
+// automatic. A fixed IPv6 address belongs to the source VM.
+func automaticIPv6(raw string) string {
+	for option := range strings.SplitSeq(raw, ",") {
+		if option == "ip6=auto" || option == "ip6=dhcp" {
+			return "," + option
+		}
+	}
+
+	return ""
+}
+
+// staticIPv4 returns the fixed address of an ipconfigN value, if any.
+func staticIPv4(raw string) string {
+	var config CloudInitConfig
+
+	parseIPConfig(raw, &config)
+
+	return config.IPAddress
+}
+
 func parseCloudInitConfig(cfg proxmoxVMConfig) CloudInitConfig {
 	result := CloudInitConfig{
 		IPMode: CloudInitIPModeDHCP, User: cfg.str("ciuser"), Agent: agentEnabled(cfg.str("agent")),

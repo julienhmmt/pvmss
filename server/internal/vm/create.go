@@ -172,6 +172,7 @@ type HardwareUpdater interface {
 	ResizeDisk(ctx context.Context, node string, vmid int, diskKey string, sizeGB int) error
 	AddDisk(ctx context.Context, node string, vmid int, bus, storage string, sizeGB int) (string, error)
 	SetCloudInitLogin(ctx context.Context, node string, vmid int, login cluster.CloudInitLogin) error
+	SetCloudInitAddress(ctx context.Context, node string, vmid int, address cluster.CloudInitAddress) error
 	Action(ctx context.Context, node string, vmid int, action string) error
 	Delete(ctx context.Context, node string, vmid int) error
 }

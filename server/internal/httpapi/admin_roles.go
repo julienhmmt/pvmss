@@ -59,7 +59,7 @@ func allowsRole(role auth.AdminRole, pattern string) bool {
 		"GET /api/v1/admin/audit/prune-preview", "GET /api/v1/admin/dashboard", "GET /api/v1/admin/docs",
 		"GET /api/v1/admin/nodes", "GET /api/v1/admin/nodes/{cluster}/{name}", "GET /api/v1/admin/nodes/{cluster}/{name}/health",
 		"GET /api/v1/admin/nodes/{cluster}/{name}/network", "GET /api/v1/admin/nodes/{cluster}/{name}/pci",
-		"GET /api/v1/admin/storages", "GET /api/v1/admin/bridges", "GET /api/v1/admin/isos",
+		"GET /api/v1/admin/storages", "GET /api/v1/admin/bridges", "GET /api/v1/admin/ip-ranges", "GET /api/v1/admin/isos",
 		"GET /api/v1/admin/templates", "GET /api/v1/admin/profiles", "GET /api/v1/admin/tags",
 		"GET /api/v1/admin/policy", "GET /api/v1/admin/policy/nodes", "GET /api/v1/admin/quota-overrides",
 		"GET /api/v1/admin/pools", "GET /api/v1/admin/pools/{name}", "GET /api/v1/admin/recovery",
