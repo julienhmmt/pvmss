@@ -38,7 +38,8 @@ func NewRegistry(rows []store.ClusterRow) (*Registry, error) {
 	return NewRegistryWithLogger(rows, nil)
 }
 
-// NewRegistryWithLogger is NewRegistry with a logger handed to every client as the fallback for calls made outside a request.
+// NewRegistryWithLogger is NewRegistry with a logger handed to every client as
+// the fallback for calls made outside a request.
 func NewRegistryWithLogger(rows []store.ClusterRow, log *slog.Logger) (*Registry, error) {
 	return NewRegistryWithFactory(proxmoxFactory(log), rows)
 }

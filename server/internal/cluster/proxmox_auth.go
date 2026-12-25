@@ -21,8 +21,8 @@ import (
 const proxmoxFormPassword = "password"
 
 // Authenticate implements Client by exchanging username/password for a PVE
-// ticket (proving the credentials are correct - ErrNotFound on a rejection), then using that ticket, as that user, to
-// determine admin status (Permissions.Modify at "/", granted by the
+// ticket (proving the credentials are correct - ErrNotFound on a rejection),
+// then using that ticket, as that user, to determine admin status (Permissions.Modify at "/", granted by the
 // PVMSS_Admin role per proxmox-permissions.md) and - for non-admins - the
 // personal pool PVMSS provisioned for them (EnsurePoolUser's own
 // "<pool>@pve" convention, mirrored here in reverse).

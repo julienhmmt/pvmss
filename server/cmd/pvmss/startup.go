@@ -98,9 +98,9 @@ func initCluster(st *store.Store, logger *slog.Logger) (*cluster.Registry, error
 	}
 	names := clusterRegistry.List()
 	if len(names) == 0 {
-		// Zero clusters is the first-run state without
-		// PROXMOX_* credentials: the server boots in setup mode and
-		// the wizard registers the first cluster over the API.
+		// Zero clusters is the first-run state without PROXMOX_* credentials:
+		// the server boots in setup mode and the wizard registers the first
+		// cluster over the API.
 		logger.Info("no clusters configured, starting in setup mode", "component", "main")
 		return clusterRegistry, nil
 	}
