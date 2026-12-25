@@ -98,7 +98,7 @@ e2e-proxies: ## VNC console through each dev reverse proxy (mock clusters, Playw
 	$(COMPOSE_DEV) -f .dev/proxies/docker-compose.mock.yml up -d --build --wait pvmss-dev pvemock $(PROXIES)
 	.dev/proxies/npm-setup.sh
 	# Always put pvmss-dev back on the .env config (real cluster, real DB) afterwards.
-	cd web && bunx playwright test -c playwright.proxies.config.ts; \
+	(cd web && bunx playwright test -c playwright.proxies.config.ts); \
 		status=$$?; $(COMPOSE_DEV) -f .dev/proxies/docker-compose.mock.yml rm -sf pvemock; $(COMPOSE_DEV) up -d pvmss-dev; exit $$status
 
 e2e-pve: ## Read-only e2e smoke test against the real Proxmox host from .env
