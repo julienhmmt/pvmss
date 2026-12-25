@@ -6,16 +6,17 @@ import (
 	"errors"
 	"path/filepath"
 	"pvmss/server/internal/cluster"
+	"pvmss/server/internal/clustertest"
 	"pvmss/server/internal/config"
 	"pvmss/server/internal/inventory"
 	"pvmss/server/internal/pools"
+	"pvmss/server/internal/pvemock"
 	"pvmss/server/internal/store"
 	"testing"
 )
 
 func TestDetail_ReturnsMembersAndIdentity(t *testing.T) {
-	t.Cleanup(cluster.ResetFake)
-	client := cluster.Fake{}
+	client := clustertest.For(t)
 	snapshot, err := client.Snapshot(context.Background())
 	if err != nil {
 		t.Fatalf("Snapshot: %v", err)
@@ -23,15 +24,15 @@ func TestDetail_ReturnsMembersAndIdentity(t *testing.T) {
 	index := inventory.BuildIndex(snapshot)
 	projection := inventory.NewProjectionFromIndex(&index)
 
-	detail, err := pools.Detail(context.Background(), client, projection, nil, "", cluster.FakePoolAlice)
+	detail, err := pools.Detail(context.Background(), client, projection, nil, "", pvemock.PoolAlice)
 	if err != nil {
 		t.Fatalf("Detail: %v", err)
 	}
-	if detail.Name != cluster.FakePoolAlice {
-		t.Fatalf("name = %q, want %q", detail.Name, cluster.FakePoolAlice)
+	if detail.Name != pvemock.PoolAlice {
+		t.Fatalf("name = %q, want %q", detail.Name, pvemock.PoolAlice)
 	}
-	if detail.Username != cluster.FakePoolAlice+"@pve" {
-		t.Fatalf("username = %q, want %q@pve", detail.Username, cluster.FakePoolAlice)
+	if detail.Username != pvemock.PoolAlice+"@pve" {
+		t.Fatalf("username = %q, want %q@pve", detail.Username, pvemock.PoolAlice)
 	}
 	if detail.Comment != "Alice's personal pool" {
 		t.Fatalf("comment = %q", detail.Comment)
@@ -45,9 +46,7 @@ func TestDetail_ReturnsMembersAndIdentity(t *testing.T) {
 }
 
 func TestDetail_ManagedPoolCarriesRegistration(t *testing.T) {
-	cluster.ResetFake()
-	t.Cleanup(cluster.ResetFake)
-	client := cluster.Fake{}
+	client := clustertest.New(t)
 	snapshot, err := client.Snapshot(context.Background())
 	if err != nil {
 		t.Fatalf("Snapshot: %v", err)
@@ -61,11 +60,11 @@ func TestDetail_ManagedPoolCarriesRegistration(t *testing.T) {
 	}
 	t.Cleanup(func() { _ = st.Close() })
 
-	if err := st.RegisterManagedPool(context.Background(), "default", cluster.FakePoolBob); err != nil {
+	if err := st.RegisterManagedPool(context.Background(), "default", pvemock.PoolBob); err != nil {
 		t.Fatalf("RegisterManagedPool: %v", err)
 	}
 
-	detail, err := pools.Detail(context.Background(), client, projection, st, "default", cluster.FakePoolBob)
+	detail, err := pools.Detail(context.Background(), client, projection, st, "default", pvemock.PoolBob)
 	if err != nil {
 		t.Fatalf("Detail: %v", err)
 	}
@@ -75,7 +74,7 @@ func TestDetail_ManagedPoolCarriesRegistration(t *testing.T) {
 }
 
 func TestDetail_NotFound(t *testing.T) {
-	client := cluster.Fake{}
+	client := clustertest.For(t)
 	projection := inventory.NewProjectionFromIndex(&inventory.Index{ByPool: map[string][]cluster.VM{}})
 
 	_, err := pools.Detail(context.Background(), client, projection, nil, "", "no-such-pool")
@@ -85,10 +84,10 @@ func TestDetail_NotFound(t *testing.T) {
 }
 
 func TestDetail_ProjectionNotReady(t *testing.T) {
-	client := cluster.Fake{}
+	client := clustertest.For(t)
 	projection := inventory.NewProjection()
 
-	_, err := pools.Detail(context.Background(), client, projection, nil, "", cluster.FakePoolAlice)
+	_, err := pools.Detail(context.Background(), client, projection, nil, "", pvemock.PoolAlice)
 	if !errors.Is(err, pools.ErrProjectionNotReady) {
 		t.Fatalf("err = %v, want ErrProjectionNotReady", err)
 	}

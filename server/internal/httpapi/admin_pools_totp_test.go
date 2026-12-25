@@ -3,7 +3,7 @@ package httpapi_test
 import (
 	"context"
 	"net/http"
-	"pvmss/server/internal/cluster"
+	"pvmss/server/internal/clustertest"
 	"strings"
 	"testing"
 )
@@ -36,14 +36,12 @@ func TestAdminPools_ResetTOTP(t *testing.T) {
 		t.Fatalf("password status = %d: %s", rec.Code, rec.Body.String())
 	}
 
-	if _, err := (cluster.Fake{}).EnrollTOTP(context.Background(), "pvmss-team-r@pve", "supplied-secret-1", "", "123456"); err != nil {
-		t.Fatal(err)
-	}
+	clustertest.For(t).EnrollSecondFactor(t, "pvmss-team-r@pve", "supplied-secret-1")
 
 	reset(`{"adminUsername":"admin@pve","adminPassword":"wrong-password"}`, http.StatusUnauthorized, "invalid_credentials")
 	reset(admin, http.StatusNoContent, "")
 
-	if _, err := (cluster.Fake{}).Authenticate(context.Background(), "pvmss-team-r@pve", "supplied-secret-1"); err != nil {
+	if _, err := clustertest.For(t).Authenticate(context.Background(), "pvmss-team-r@pve", "supplied-secret-1"); err != nil {
 		t.Fatalf("second factor still asked: %v", err)
 	}
 }

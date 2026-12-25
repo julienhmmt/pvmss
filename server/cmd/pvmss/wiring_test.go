@@ -4,8 +4,7 @@ import (
 	"context"
 	"net/http"
 	"net/http/httptest"
-	"pvmss/server/internal/cluster"
-	"pvmss/server/internal/store"
+	"pvmss/server/internal/clustertest"
 	"sync"
 	"sync/atomic"
 	"testing"
@@ -29,10 +28,7 @@ func serveBody(h http.Handler) string {
 func newSwapFixture(t *testing.T, calls *atomic.Int32) *setupRouterSwap {
 	t.Helper()
 
-	registry, err := cluster.NewRegistry("fake", []store.ClusterRow{{Name: "c1"}})
-	if err != nil {
-		t.Fatalf("NewRegistry: %v", err)
-	}
+	registry := clustertest.Registry(t, "c1")
 
 	return newSetupRouterSwap(bodyHandler("setup"), registry, func() http.Handler {
 		calls.Add(1)

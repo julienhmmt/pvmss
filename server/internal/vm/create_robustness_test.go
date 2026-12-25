@@ -4,10 +4,13 @@ import (
 	"context"
 	"errors"
 	"log/slog"
+	"net/http"
 	"pvmss/server/internal/auth"
 	"pvmss/server/internal/cluster"
+	"pvmss/server/internal/clustertest"
 	"pvmss/server/internal/inventory"
 	"pvmss/server/internal/policy"
+	"pvmss/server/internal/pvemock"
 	"pvmss/server/internal/store"
 	"pvmss/server/internal/vm"
 	"slices"
@@ -74,7 +77,7 @@ func TestCreate_VMIDCollisionRetry_SucceedsOnSecondAttempt(t *testing.T) {
 	fixture := newCreateFixture(t)
 
 	// Inject one collision; the second CreateVM call succeeds.
-	cluster.SetFakeCreateError(cluster.ErrVMIDTaken, 1)
+	collideCreates(fixture.fake, 1)
 
 	result, err := fixture.create(t, aliceIdentity(), detailedRequest())
 	if err != nil {
@@ -95,17 +98,17 @@ func TestCreate_VMIDCollisionRetry_SucceedsOnSecondAttempt(t *testing.T) {
 		t.Fatalf("created VM %d not in snapshot", result.VMID)
 	}
 
-	// Only one create call should have landed (the retry used a fresh VMID).
+	// The first call collided, the retry used a fresh VMID.
 	createCalls := 0
 
-	for _, c := range cluster.FakeCalls() {
-		if c.Action == testActionCreate {
+	for _, step := range clustertest.Steps(clustertest.For(t).Writes()) {
+		if step == testActionCreate {
 			createCalls++
 		}
 	}
 
-	if createCalls != 1 {
-		t.Errorf("create calls = %d, want 1 (the collision was rejected, retry succeeded)", createCalls)
+	if createCalls != 2 {
+		t.Errorf("create calls = %d, want 2 (one collision, one success)", createCalls)
 	}
 }
 
@@ -116,8 +119,8 @@ func TestCreate_VMIDCollisionRetry_SucceedsOnSecondAttempt(t *testing.T) {
 func TestCreate_VMIDCollisionRetry_ExhaustsAfterThreeAttempts(t *testing.T) {
 	fixture := newCreateFixture(t)
 
-	// Inject unlimited collisions (count=0 = unlimited).
-	cluster.SetFakeCreateError(cluster.ErrVMIDTaken, 0)
+	// Inject unlimited collisions .
+	collideCreates(fixture.fake, 1000)
 
 	_, err := fixture.create(t, aliceIdentity(), detailedRequest())
 	if !errors.Is(err, vm.ErrClusterCreate) {
@@ -137,7 +140,7 @@ func TestCreate_VMIDCollisionRetry_ExhaustsAfterThreeAttempts(t *testing.T) {
 func TestCreate_RollbackOnFailedCloneTask_PurgesHalfMadeVM(t *testing.T) {
 	fixture := newCreateFixture(t)
 
-	cluster.SetFakeTaskError("clone: disk allocation failed")
+	fixture.fake.Mock.FailNextTask("clone: disk allocation failed")
 
 	before, err := fixture.fake.Snapshot(context.Background())
 	if err != nil {
@@ -184,7 +187,7 @@ func TestCreate_NameUniqueness_RejectsDuplicateInSamePool(t *testing.T) {
 		t.Fatalf("error = %v, want ErrNameTaken", err)
 	}
 
-	if calls := cluster.FakeCalls(); len(calls) == 0 {
+	if calls := clustertest.For(t).Writes(); len(calls) == 0 {
 		t.Fatalf("expected at least one call from the first create")
 	}
 }
@@ -215,4 +218,10 @@ func TestCreate_NameUniqueness_AllowsSameNameInDifferentPool(t *testing.T) {
 	if err != nil {
 		t.Fatalf("Bob Create with same name in different pool: %v, want nil", err)
 	}
+}
+
+// collideCreates makes the next times creates hit a VMID that another client just took.
+func collideCreates(c *clustertest.Cluster, times int) {
+	c.Mock.Fail(http.MethodPost, "/nodes/"+pvemock.Node01+"/qemu", http.StatusInternalServerError,
+		"unable to create VM 125 - VM 125 already exists on node '"+pvemock.Node01+"'", times)
 }

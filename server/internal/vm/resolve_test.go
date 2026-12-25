@@ -5,7 +5,9 @@ import (
 	"errors"
 	"pvmss/server/internal/auth"
 	"pvmss/server/internal/cluster"
+	"pvmss/server/internal/clustertest"
 	"pvmss/server/internal/inventory"
+	"pvmss/server/internal/pvemock"
 	"pvmss/server/internal/vm"
 	"testing"
 	"time"
@@ -16,7 +18,7 @@ import (
 func buildResolveIndex(t *testing.T) *inventory.Index {
 	t.Helper()
 
-	snap, err := (cluster.Fake{}).Snapshot(context.Background())
+	snap, err := clustertest.For(t).Snapshot(context.Background())
 	if err != nil {
 		t.Fatalf("Snapshot: %v", err)
 	}
@@ -33,8 +35,8 @@ func buildResolveIndex(t *testing.T) *inventory.Index {
 func TestResolve(t *testing.T) {
 	idx := buildResolveIndex(t)
 
-	alice := auth.Identity{Username: cluster.FakeUserAlice, Pool: cluster.FakePoolAlice}
-	bob := auth.Identity{Username: cluster.FakeUserBob, Pool: cluster.FakePoolBob}
+	alice := auth.Identity{Username: pvemock.UserAlice, Pool: pvemock.PoolAlice}
+	bob := auth.Identity{Username: pvemock.UserBob, Pool: pvemock.PoolBob}
 	admin := auth.Identity{Username: testAdminUser, IsAdmin: true}
 
 	cases := []struct {
@@ -50,8 +52,8 @@ func TestResolve(t *testing.T) {
 			actor:    alice,
 			vmid:     100,
 			wantErr:  nil,
-			wantNode: cluster.FakeNode01,
-			wantPool: cluster.FakePoolAlice,
+			wantNode: pvemock.Node01,
+			wantPool: pvemock.PoolAlice,
 		},
 		{
 			name:    "found + tagged + non-owner forbidden",
@@ -60,7 +62,7 @@ func TestResolve(t *testing.T) {
 			wantErr: vm.ErrForbidden,
 		},
 		{
-			name:    "found + untagged any caller not found (legacy-01, pool-carol, no pvmss tag)",
+			name:    "found + untagged any caller not found (legacy-01, pvmss-carol, no pvmss tag)",
 			actor:   alice,
 			vmid:    109,
 			wantErr: vm.ErrNotFound,
@@ -74,10 +76,10 @@ func TestResolve(t *testing.T) {
 		{
 			name:     "admin sees any tagged VM regardless of pool",
 			actor:    admin,
-			vmid:     103, // pool-bob, tagged pvmss
+			vmid:     103, // pvmss-bob, tagged pvmss
 			wantErr:  nil,
-			wantNode: cluster.FakeNode01,
-			wantPool: cluster.FakePoolBob,
+			wantNode: pvemock.Node01,
+			wantPool: pvemock.PoolBob,
 		},
 	}
 
@@ -152,7 +154,7 @@ func TestResolve_AdminStillRequiresPvmssTag(t *testing.T) {
 //nolint:paralleltest // serial: shared fake VM fixture
 func TestResolve_NodeAlwaysFromIndex(t *testing.T) {
 	idx := buildResolveIndex(t)
-	alice := auth.Identity{Username: cluster.FakeUserAlice, Pool: cluster.FakePoolAlice}
+	alice := auth.Identity{Username: pvemock.UserAlice, Pool: pvemock.PoolAlice}
 
 	entity, err := vm.Resolve(idx, alice, testClusterName, 102)
 	if err != nil {
@@ -171,7 +173,7 @@ func TestResolve_NodeAlwaysFromIndex(t *testing.T) {
 //nolint:paralleltest // serial: shared fake VM fixture
 func TestResolve_EntityCarriesDetailFields(t *testing.T) {
 	idx := buildResolveIndex(t)
-	alice := auth.Identity{Username: cluster.FakeUserAlice, Pool: cluster.FakePoolAlice}
+	alice := auth.Identity{Username: pvemock.UserAlice, Pool: pvemock.PoolAlice}
 
 	entity, err := vm.Resolve(idx, alice, testClusterName, 100) // web-01, running
 	if err != nil {
@@ -209,7 +211,7 @@ func TestResolve_EntityCarriesDetailFields(t *testing.T) {
 //nolint:paralleltest // serial: shared fake VM fixture
 func TestResolve_StoppedVmHasZeroUptime(t *testing.T) {
 	idx := buildResolveIndex(t)
-	alice := auth.Identity{Username: cluster.FakeUserAlice, Pool: cluster.FakePoolAlice}
+	alice := auth.Identity{Username: pvemock.UserAlice, Pool: pvemock.PoolAlice}
 
 	entity, err := vm.Resolve(idx, alice, testClusterName, 101) // web-02, stopped
 	if err != nil {
@@ -224,7 +226,7 @@ func TestResolve_StoppedVmHasZeroUptime(t *testing.T) {
 //nolint:paralleltest // serial: shared fake VM fixture
 func TestResolve_EntityCarriesHardwareFields(t *testing.T) {
 	idx := buildResolveIndex(t)
-	alice := auth.Identity{Username: cluster.FakeUserAlice, Pool: cluster.FakePoolAlice}
+	alice := auth.Identity{Username: pvemock.UserAlice, Pool: pvemock.PoolAlice}
 
 	entity, err := vm.Resolve(idx, alice, testClusterName, 101)
 	if err != nil {
@@ -235,7 +237,7 @@ func TestResolve_EntityCarriesHardwareFields(t *testing.T) {
 		t.Errorf("hardware = %d sockets x %d cores, want 1 x 2", entity.Sockets, entity.Cores)
 	}
 
-	if len(entity.Disks) != 2 || entity.Disks[0].Key != "scsi0" {
+	if len(entity.Disks) != 2 || entity.Disks[0].Key != testBootDiskKey {
 		t.Errorf("disks = %+v, want scsi0 and scsi1", entity.Disks)
 	}
 

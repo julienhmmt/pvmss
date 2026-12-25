@@ -6,6 +6,7 @@ import (
 	"net/http"
 	"net/http/httptest"
 	"pvmss/server/internal/cluster"
+	"pvmss/server/internal/clustertest"
 	"pvmss/server/internal/httpapi"
 	"pvmss/server/internal/inventory"
 	"strings"
@@ -14,9 +15,8 @@ import (
 
 func newRegistryStatusBatch(t *testing.T) (*httpapi.VMStatusBatch, *httpapi.Auth) {
 	t.Helper()
-	t.Cleanup(cluster.ResetFake)
 
-	snapshot, err := cluster.Fake{}.Snapshot(context.Background())
+	snapshot, err := clustertest.For(t).Snapshot(context.Background())
 	if err != nil {
 		t.Fatalf("Snapshot: %v", err)
 	}
@@ -28,7 +28,7 @@ func newRegistryStatusBatch(t *testing.T) (*httpapi.VMStatusBatch, *httpapi.Auth
 	return httpapi.NewVMStatusBatch(httpapi.VMStatusBatchDeps{
 		Source:  registry,
 		Auth:    authHandler,
-		Clients: vmCreateClientProvider{clients: map[string]cluster.Client{auditTestCluster: cluster.Fake{}}},
+		Clients: vmCreateClientProvider{clients: map[string]cluster.Client{auditTestCluster: clustertest.For(t)}},
 		Log:     testLogger(t),
 	}), authHandler
 }

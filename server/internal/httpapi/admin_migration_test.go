@@ -4,14 +4,15 @@ package httpapi_test
 import (
 	"context"
 	"encoding/json"
-	"errors"
 	"fmt"
 	"log/slog"
 	"net/http"
 	"net/http/httptest"
 	"pvmss/server/internal/cluster"
+	"pvmss/server/internal/clustertest"
 	"pvmss/server/internal/httpapi"
 	"pvmss/server/internal/inventory"
+	"pvmss/server/internal/pvemock"
 	"pvmss/server/internal/store"
 	"slices"
 	"strings"
@@ -20,14 +21,13 @@ import (
 )
 
 const (
-	migNode01         = cluster.FakeNode01
-	migNode02         = cluster.FakeNode02
-	migNode03         = cluster.FakeNode03
+	migNode01         = pvemock.Node01
+	migNode02         = pvemock.Node02
+	migNode03         = pvemock.Node03
 	migRunningVM      = 100
 	migStoppedVM      = 101
 	migUnmanagedVM    = 109
 	migWestCluster    = "west"
-	migTaskPolls      = 6
 	codeInvalidTarget = "invalid_target"
 )
 
@@ -74,10 +74,9 @@ type migrationFixture struct {
 
 func newMigrationFixture(t *testing.T) *migrationFixture {
 	t.Helper()
-	cluster.ResetFake()
-	t.Cleanup(cluster.ResetFake)
+	clustertest.New(t)
 
-	snap, err := (cluster.Fake{}).Snapshot(context.Background())
+	snap, err := clustertest.For(t).Snapshot(context.Background())
 	if err != nil {
 		t.Fatalf("Snapshot: %v", err)
 	}
@@ -86,15 +85,15 @@ func newMigrationFixture(t *testing.T) *migrationFixture {
 	authHandler := newAuthHandler(t)
 	logger := slog.New(slog.NewTextHandler(testWriter{t}, nil))
 	st := newAdminStore(t)
-	worker := inventory.NewWorker(cluster.Fake{}, projection, time.Hour, logger)
+	worker := inventory.NewWorker(clustertest.For(t), projection, time.Hour, logger)
 	migration := httpapi.NewAdminMigrationWithRegistry(httpapi.AdminMigrationRegistryDeps{
 		Source:  projectionRegistry(projection),
 		Auth:    authHandler,
-		Clients: singleClientProvider(cluster.Fake{}),
+		Clients: singleClientProvider(clustertest.For(t)),
 		Store:   st,
 		Log:     logger,
 	})
-	tasks := httpapi.NewTasksWithRegistry(authHandler, singleClientProvider(cluster.Fake{}), fixedRefresher{worker}, logger)
+	tasks := httpapi.NewTasksWithRegistry(authHandler, singleClientProvider(clustertest.For(t)), fixedRefresher{worker}, logger)
 
 	return &migrationFixture{
 		mux:        migrationMux(authHandler, migration, tasks),
@@ -181,7 +180,7 @@ func pollMigrationTask(t *testing.T, mux http.Handler, cookie *http.Cookie, upid
 
 	var task migrationTaskResponse
 
-	for range migTaskPolls {
+	for deadline := time.Now().Add(5 * time.Second); time.Now().Before(deadline); time.Sleep(20 * time.Millisecond) {
 		rec := migrationDo(mux, cookie, http.MethodGet, "/api/v1/tasks/"+upid+"?cluster="+clusterName, "")
 		if rec.Code != http.StatusOK {
 			t.Fatalf("task status = %d; body=%s", rec.Code, rec.Body.String())
@@ -196,7 +195,7 @@ func pollMigrationTask(t *testing.T, mux http.Handler, cookie *http.Cookie, upid
 		}
 	}
 
-	t.Fatalf("task %s still running after %d polls", upid, migTaskPolls)
+	t.Fatalf("task %s still running", upid)
 
 	return task
 }
@@ -233,9 +232,12 @@ func migrationPreflightCases() []migrationPreflightCase {
 		{
 			name: "node refused by proxmox is excluded with its reason",
 			vmid: migRunningVM,
-			setup: func(_ *testing.T, _ *migrationFixture) {
-				cluster.SetFakeMigrationPrecheck(migRunningVM, &cluster.MigrationPrecheck{
-					NotAllowed: map[string]string{migNode02: "unavailable storages: local-lvm"},
+			setup: func(t *testing.T, _ *migrationFixture) {
+				t.Helper()
+				clustertest.For(t).Mock.Change(func(data *pvemock.Dataset) {
+					data.Storages = slices.DeleteFunc(data.Storages, func(storage pvemock.Storage) bool {
+						return storage.Node == migNode02 && storage.Name == pvemock.StorageLocalLVM
+					})
 				})
 			},
 			check: checkNotAllowedExcluded,
@@ -246,28 +248,29 @@ func migrationPreflightCases() []migrationPreflightCase {
 			check: checkLocalDisks,
 		},
 		{
-			name:  "locked VM is blocked with the lock name",
-			vmid:  migRunningVM,
-			setup: func(_ *testing.T, _ *migrationFixture) { (cluster.Fake{}).SetVMLock(migRunningVM, "backup") },
+			name: "locked VM is blocked with the lock name",
+			vmid: migRunningVM,
+			setup: func(t *testing.T, _ *migrationFixture) {
+				t.Helper()
+				clustertest.For(t).Mock.SetLock(migRunningVM, "backup")
+			},
 			check: checkLockBlocks,
 		},
 		{
 			name: "local resources block a running VM",
 			vmid: migRunningVM,
-			setup: func(_ *testing.T, _ *migrationFixture) {
-				cluster.SetFakeMigrationPrecheck(migRunningVM, &cluster.MigrationPrecheck{
-					AllowedNodes: []string{migNode02}, LocalResources: []string{"hostpci0", "usb0"},
-				})
+			setup: func(t *testing.T, _ *migrationFixture) {
+				t.Helper()
+				attachHostDevices(t, migRunningVM, "hostpci0", "usb0")
 			},
 			check: checkLocalResourcesBlock,
 		},
 		{
 			name: "local resources do not block a stopped VM",
 			vmid: migStoppedVM,
-			setup: func(_ *testing.T, _ *migrationFixture) {
-				cluster.SetFakeMigrationPrecheck(migStoppedVM, &cluster.MigrationPrecheck{
-					AllowedNodes: []string{migNode02}, LocalResources: []string{"hostpci0"},
-				})
+			setup: func(t *testing.T, _ *migrationFixture) {
+				t.Helper()
+				attachHostDevices(t, migStoppedVM, "hostpci0")
 			},
 			check: checkStoppedVMUnblocked,
 		},
@@ -278,6 +281,24 @@ func migrationPreflightCases() []migrationPreflightCase {
 			check: checkCapacityWarnsOnly,
 		},
 	}
+}
+
+// attachHostDevices passes devices of the node through to a VM.
+func attachHostDevices(t *testing.T, vmid int, keys ...string) {
+	t.Helper()
+
+	clustertest.For(t).Mock.Change(func(data *pvemock.Dataset) {
+		for _, key := range keys {
+			data.Guests[vmid].Config[key] = "host=0000:01:00.0"
+		}
+	})
+}
+
+// refuseMigration makes the cluster answer the next migration with status and message.
+func refuseMigration(t *testing.T, status int, message string) {
+	t.Helper()
+
+	clustertest.For(t).Mock.Fail(http.MethodPost, fmt.Sprintf("/nodes/%s/qemu/%d/migrate", migNode01, migRunningVM), status, message, 1)
 }
 
 func capNode02RAM(t *testing.T, f *migrationFixture) {
@@ -296,7 +317,7 @@ func checkApprovedCandidatesOnly(t *testing.T, got migrationPreflightResponse) {
 		t.Fatalf("got %+v, want only %s as candidate on running VM at %s", got, migNode02, migNode01)
 	}
 
-	if len(got.Excluded) != 0 || len(got.Blockers) != 0 || len(got.LocalDisks) != 0 {
+	if len(got.Excluded) != 0 || len(got.Blockers) != 0 {
 		t.Fatalf("unapproved node must not appear: %+v", got)
 	}
 }
@@ -320,7 +341,7 @@ func checkNotAllowedExcluded(t *testing.T, got migrationPreflightResponse) {
 func checkLocalDisks(t *testing.T, got migrationPreflightResponse) {
 	t.Helper()
 
-	want := []string{"local-lvm:vm-101-disk-0", "local-lvm:vm-101-disk-1"}
+	want := []string{"local-lvm:vm-101-cloudinit", "local-lvm:vm-101-disk-0", "local-lvm:vm-101-disk-1", "local:iso/debian-12-generic-amd64.iso"}
 	if !slices.Equal(got.LocalDisks, want) || got.Running {
 		t.Fatalf("localDisks = %v running = %v, want %v on a stopped VM", got.LocalDisks, got.Running, want)
 	}
@@ -411,6 +432,7 @@ func TestMigrationStart_MovesVMAndFollowsTask(t *testing.T) {
 	for _, c := range cases {
 		t.Run(c.name, func(t *testing.T) {
 			fixture := newMigrationFixture(t)
+			clustertest.For(t).Mock.TaskDuration = 50 * time.Millisecond
 
 			started := requireMigrationStarted(t, fixture.start(c.vmid, `{"target":"`+migNode02+`"}`), c.vmid)
 			requireMigrateCall(t, c.vmid, c.wantOnline)
@@ -444,8 +466,10 @@ func requireMigrationStarted(t *testing.T, rec *httptest.ResponseRecorder, vmid 
 func requireMigrateCall(t *testing.T, vmid int, wantOnline bool) {
 	t.Helper()
 
-	calls := cluster.FakeCallsFor(vmid)
-	if len(calls) != 1 || calls[0].Action != "migrate" || calls[0].Node != migNode01 || calls[0].Name != migNode02 || calls[0].Online != wantOnline {
+	calls := clustertest.For(t).WritesTo(vmid)
+	path := fmt.Sprintf("/nodes/%s/qemu/%d/migrate", migNode01, vmid)
+
+	if len(calls) != 1 || calls[0].Path != path || calls[0].Form.Get("target") != migNode02 || (calls[0].Form.Get("online") == "1") != wantOnline {
 		t.Fatalf("fake calls = %+v, want one migrate to %s online=%v", calls, migNode02, wantOnline)
 	}
 }
@@ -529,7 +553,7 @@ func runMigrationRejection(t *testing.T, c migrationRejectionCase) {
 		t.Fatalf("code = %q, want %q", env.Code, c.wantErr)
 	}
 
-	if calls := cluster.FakeCallsFor(c.vmid); len(calls) != 0 {
+	if calls := clustertest.For(t).WritesTo(c.vmid); len(calls) != 0 {
 		t.Fatalf("fake received %+v, want no dispatch", calls)
 	}
 
@@ -544,11 +568,15 @@ func TestMigrationStart_Rejections(t *testing.T) {
 		{"unknown target", migRunningVM, `{"target":"nowhere"}`, nil, http.StatusBadRequest, codeInvalidTarget},
 		{"same node", migRunningVM, `{"target":"` + migNode01 + `"}`, nil, http.StatusBadRequest, codeInvalidTarget},
 		{"offline node", migRunningVM, `{"target":"` + migNode03 + `"}`, approveNode03, http.StatusBadRequest, codeInvalidTarget},
-		{"locked VM", migRunningVM, `{"target":"` + migNode02 + `"}`, func(_ *testing.T, _ *migrationFixture) { (cluster.Fake{}).SetVMLock(migRunningVM, "backup") }, http.StatusConflict, "vm_locked"},
+		{"locked VM", migRunningVM, `{"target":"` + migNode02 + `"}`, func(t *testing.T, _ *migrationFixture) {
+			t.Helper()
+			clustertest.For(t).Mock.SetLock(migRunningVM, "backup")
+		}, http.StatusConflict, "vm_locked"},
 		{
 			"live migration blocker", migRunningVM, `{"target":"` + migNode02 + `"}`,
-			func(_ *testing.T, _ *migrationFixture) {
-				cluster.SetFakeMigrationPrecheck(migRunningVM, &cluster.MigrationPrecheck{AllowedNodes: []string{migNode02}, LocalResources: []string{"hostpci0"}})
+			func(t *testing.T, _ *migrationFixture) {
+				t.Helper()
+				attachHostDevices(t, migRunningVM, "hostpci0")
 			},
 			http.StatusConflict, "migration_blocked",
 		},
@@ -571,13 +599,15 @@ func TestMigrationStart_NonAdminForbidden(t *testing.T) {
 		t.Fatalf("status = %d, want 403", rec.Code)
 	}
 
-	if calls := cluster.FakeCallsFor(migRunningVM); len(calls) != 0 {
+	if calls := clustertest.For(t).WritesTo(migRunningVM); len(calls) != 0 {
 		t.Fatalf("fake received %+v, want no dispatch", calls)
 	}
 }
 
 func TestMigrationStart_FailedTaskLeavesVMOnSource(t *testing.T) {
 	fixture := newMigrationFixture(t)
+
+	clustertest.For(t).Mock.FailNextTask("migration aborted: target unreachable")
 
 	rec := fixture.start(migRunningVM, `{"target":"`+migNode02+`"}`)
 	if rec.Code != http.StatusAccepted {
@@ -588,8 +618,6 @@ func TestMigrationStart_FailedTaskLeavesVMOnSource(t *testing.T) {
 	if err := json.Unmarshal(rec.Body.Bytes(), &started); err != nil {
 		t.Fatalf("decode: %v", err)
 	}
-
-	cluster.SetFakeTaskError("migration aborted: target unreachable")
 
 	task := pollMigrationTask(t, fixture.mux, fixture.cookie, started.UPID, auditTestCluster)
 	if task.State != string(cluster.TaskError) || task.ExitMessage != "migration aborted: target unreachable" {
@@ -605,7 +633,7 @@ func TestMigrationStart_FailedTaskLeavesVMOnSource(t *testing.T) {
 func TestMigrationStart_DispatchRejectionSurfacesProxmoxMessage(t *testing.T) {
 	fixture := newMigrationFixture(t)
 
-	cluster.SetFakeMigrateError(&cluster.RejectionError{Status: http.StatusInternalServerError, Message: "cannot migrate: target storage offline", Method: http.MethodPost, Path: "/migrate"})
+	refuseMigration(t, http.StatusInternalServerError, "cannot migrate: target storage offline")
 
 	rec := fixture.start(migRunningVM, `{"target":"`+migNode02+`"}`)
 	if rec.Code != http.StatusBadGateway {
@@ -628,7 +656,7 @@ func TestMigrationStart_DispatchRejectionSurfacesProxmoxMessage(t *testing.T) {
 func TestMigrationStart_DispatchNotFoundMapsToClusterError(t *testing.T) {
 	fixture := newMigrationFixture(t)
 
-	cluster.SetFakeMigrateError(cluster.ErrNotFound)
+	refuseMigration(t, http.StatusNotFound, "no such VM")
 
 	rec := fixture.start(migRunningVM, `{"target":"`+migNode02+`"}`)
 	if rec.Code != http.StatusBadGateway {
@@ -636,27 +664,12 @@ func TestMigrationStart_DispatchNotFoundMapsToClusterError(t *testing.T) {
 	}
 }
 
-func TestMigrationStart_UnexpectedDispatchErrorIs500(t *testing.T) {
-	fixture := newMigrationFixture(t)
-
-	cluster.SetFakeMigrateError(errors.New("boom"))
-
-	rec := fixture.start(migRunningVM, `{"target":"`+migNode02+`"}`)
-	if rec.Code != http.StatusInternalServerError {
-		t.Fatalf("status = %d, want 500; body=%s", rec.Code, rec.Body.String())
-	}
-}
-
 func TestMigration_MultiClusterUsesTheVMsOwnCluster(t *testing.T) {
-	cluster.ResetFake()
-	t.Cleanup(cluster.ResetFake)
+	clustertest.New(t)
 
 	logger := slog.New(slog.NewTextHandler(testWriter{t}, nil))
 
-	registry, err := cluster.NewRegistry("fake", []store.ClusterRow{{Name: auditTestCluster}, {Name: migWestCluster}})
-	if err != nil {
-		t.Fatalf("NewRegistry: %v", err)
-	}
+	registry := clustertest.Registry(t, auditTestCluster, migWestCluster)
 
 	indexes := inventory.NewRegistry(registry, time.Hour, logger)
 

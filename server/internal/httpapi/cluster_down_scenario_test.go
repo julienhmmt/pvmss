@@ -8,6 +8,7 @@ import (
 	"net/http/httptest"
 	"pvmss/server/internal/auth"
 	"pvmss/server/internal/cluster"
+	"pvmss/server/internal/clustertest"
 	"pvmss/server/internal/config"
 	"pvmss/server/internal/httpapi"
 	"pvmss/server/internal/inventory"
@@ -31,10 +32,7 @@ func TestClusterDownScenario(t *testing.T) {
 	// One cluster named "offline-demo" - the fake returns ErrUnreachable for
 	// that name on every call, mirroring a single-cluster instance whose
 	// Proxmox node is down.
-	clusterRegistry, err := cluster.NewRegistry(cluster.SourceFake, []store.ClusterRow{{Name: "offline-demo"}})
-	if err != nil {
-		t.Fatalf("NewRegistry: %v", err)
-	}
+	clusterRegistry := clustertest.Registry(t, "offline-demo")
 
 	logger := slog.New(slog.NewTextHandler(testWriter{t}, &slog.HandlerOptions{Level: slog.LevelError}))
 

@@ -4,7 +4,7 @@ import (
 	"encoding/json"
 	"log/slog"
 	"net/http"
-	"pvmss/server/internal/cluster"
+	"pvmss/server/internal/clustertest"
 	"pvmss/server/internal/inventory"
 	"pvmss/server/internal/vm"
 	"testing"
@@ -23,7 +23,7 @@ func TestVMCreate_ProjectionContainsVMAfterTaskCompletes(t *testing.T) {
 
 	projection := inventory.NewProjection()
 	logger := slog.New(slog.NewTextHandler(testWriter{t}, nil))
-	worker := inventory.NewWorker(cluster.Fake{}, projection, time.Hour, logger)
+	worker := inventory.NewWorker(clustertest.For(t), projection, time.Hour, logger)
 	handler.SetInventoryRefreshers(fixedRefresher{worker})
 
 	response := postVMCreate(t, handler,

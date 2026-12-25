@@ -442,7 +442,7 @@ func (h recordHandler) Handle(_ context.Context, r slog.Record) error {
 }
 
 // fakeFreeSpaceChecker is a minimal FreeSpaceChecker for unit-testing
-// checkLiveDiskSpace without pulling in the cluster.Fake dataset.
+// checkLiveDiskSpace without pulling in the *clustertest.Cluster dataset.
 type fakeFreeSpaceChecker struct {
 	free  int64
 	err   error

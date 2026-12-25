@@ -25,7 +25,7 @@ If you'd like to contribute, here's how:
 ## Simple guidelines
 
 - Clear commit messages in English
-- Test your code before submitting: `make test` (Go uses the `fake` cluster - no Proxmox needed) and `make lint` (includes the web type-check)
+- Test your code before submitting: `make test` (Go uses the mock Proxmox server - no Proxmox needed) and `make lint` (includes the web type-check)
 - Touching a user-facing feature? Update [features and workflows](docs/FEATURES.md) and the in-app pages under `server/internal/docs/seed/` (EN + FR) and the UI strings in `web/messages/` (EN, FR, DE, IT)
 - Follow existing code style. Read [AGENTS.md](AGENTS.md) for project rules before a non-trivial change.
 - Touching logging or the SIEM sink? Update `docs/observability.md` (and the `PVMSS_SYSLOG_*` rows in the READMEs)
@@ -110,9 +110,11 @@ Dev stacks, scratch space and local artefacts live under [`.dev/`](.dev/README.m
   over HTTP. Point PVMSS at them with `PVMSS_CLUSTER_SOURCE=proxmox`,
   `PROXMOX_URL=http://127.0.0.1:18006` and the API token it prints. Requests go
   through the real Proxmox client. The mock is a development tool and is not in
-  the released binary or image. Its code is in `server/internal/pvemock`; Its `-seed`
+  the released binary or image. Its code is in `server/internal/pvemock`; its `-seed`
   option fills a PVMSS through the admin API (`server/cmd/pvemock/seed.go`). Go
-  tests can start it with `httptest.NewServer(pvemock.New(pvemock.Demo()))`.
+  tests get a private mock cluster and the real client connected to it with
+  `clustertest.New(t)`: `Writes` and `Steps` tell what PVMSS asked, `Mock.Fail`
+  and `Mock.Change` prepare the case.
   When PVMSS calls a new Proxmox endpoint, add it there with the parameters,
   status codes and messages of the real API. It imitates Proxmox from its
   documentation and code, so still check changes to the client on a real one.

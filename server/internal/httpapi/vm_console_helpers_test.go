@@ -8,8 +8,10 @@ import (
 	"net/http/httptest"
 	"path/filepath"
 	"pvmss/server/internal/cluster"
+	"pvmss/server/internal/clustertest"
 	"pvmss/server/internal/config"
 	"pvmss/server/internal/httpapi"
+	"pvmss/server/internal/pvemock"
 	"pvmss/server/internal/store"
 	"pvmss/server/internal/vm"
 	"testing"
@@ -64,7 +66,7 @@ func assertTicketBoundToDifferentVMRejected(t *testing.T, p consoleTestParams) {
 
 	// The ticket is NOT consumed by the mismatched attempt - it remains valid
 	// for its real (cluster, vmid). Verify by consuming it directly.
-	if _, err := p.tickets.Consume(p.kind, ticket.Token, cluster.FakeUserAlice, "default", 100, "http://example.com"); err != nil {
+	if _, err := p.tickets.Consume(p.kind, ticket.Token, pvemock.UserAlice, "default", 100, "http://example.com"); err != nil {
 		t.Fatalf("ticket was consumed by the mismatched attempt: %v", err)
 	}
 }
@@ -76,9 +78,8 @@ func assertTicketBoundToDifferentVMRejected(t *testing.T, p consoleTestParams) {
 // (Fake for normal tests, a failing relay for 502 tests).
 func buildConsoleTestHandler(t *testing.T, port int, dbPath string, newHandler func(cluster.Snapshot, *httpapi.Auth, *vm.ConsoleTicketStore, *store.Store, *slog.Logger) http.Handler) (http.Handler, *httpapi.Auth, *http.Cookie) {
 	t.Helper()
-	t.Cleanup(cluster.ResetFake)
 
-	snap, err := (cluster.Fake{}).Snapshot(context.Background())
+	snap, err := clustertest.For(t).Snapshot(context.Background())
 	if err != nil {
 		t.Fatalf("Snapshot: %v", err)
 	}
@@ -110,7 +111,7 @@ func buildConsoleTestHandler(t *testing.T, port int, dbPath string, newHandler f
 
 // buildFailingRelayHandler is a thin alias for buildConsoleTestHandler kept
 // for readability at 502-test call sites - the constructor passed in wires a
-// failing relay rather than cluster.Fake{}.
+// failing relay rather than clustertest.For(t).
 func buildFailingRelayHandler(t *testing.T, port int, dbPath string, newHandler func(cluster.Snapshot, *httpapi.Auth, *vm.ConsoleTicketStore, *store.Store, *slog.Logger) http.Handler) (http.Handler, *httpapi.Auth, *http.Cookie) {
 	t.Helper()
 

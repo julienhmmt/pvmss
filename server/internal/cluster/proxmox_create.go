@@ -2,6 +2,7 @@ package cluster
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"net/http"
 	"net/url"
@@ -216,6 +217,11 @@ func (p Proxmox) TaskStatus(ctx context.Context, upid string) (TaskStatus, error
 		ExitStatus string `json:"exitstatus"` // "OK" on success; present only once stopped
 	}
 	if err := rest.read(ctx, http.MethodGet, fmt.Sprintf("/nodes/%s/tasks/%s/status", url.PathEscape(node), url.PathEscape(upid)), nil, "task status", &status); err != nil {
+		// Proxmox answers 400, not 404, for a task that is unknown or purged.
+		if rejection, ok := errors.AsType[*RejectionError](err); ok && rejection.Status == http.StatusBadRequest {
+			return TaskStatus{}, fmt.Errorf("%w: task %s", ErrNotFound, upid)
+		}
+
 		return TaskStatus{}, err
 	}
 

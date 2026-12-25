@@ -9,7 +9,7 @@ import (
 	"net/http/httptest"
 	"os"
 	"path/filepath"
-	"pvmss/server/internal/cluster"
+	"pvmss/server/internal/clustertest"
 	"pvmss/server/internal/httpapi"
 	"pvmss/server/internal/inventory"
 	"strings"
@@ -43,7 +43,7 @@ func TestRouter_SPAFallback(t *testing.T) {
 	clusterRefresh := httpapi.NewClusterRefreshWithRegistry(refreshRegistryFor(projection,
 		inventory.NewRefresher(inventory.NewWorker(&stubClusterClient{}, projection, time.Hour, logger), 5*time.Second)), nil, newAuthHandler(t), logger)
 	vms := httpapi.NewVMsWithRegistry(emptyRegistry(), newAuthHandler(t), 100, -1, logger, nil, nil)
-	vmDetail := httpapi.NewVMDetailWithRegistry(httpapi.VMDetailDeps{Source: emptyRegistry(), Auth: newAuthHandler(t), Clients: singleClientProvider(cluster.Fake{}), Log: logger}, nil)
+	vmDetail := httpapi.NewVMDetailWithRegistry(httpapi.VMDetailDeps{Source: emptyRegistry(), Auth: newAuthHandler(t), Clients: singleClientProvider(clustertest.For(t)), Log: logger}, nil)
 	mux := httpapi.NewRouter(httpapi.RouterConfig{
 		Health: health, ClusterNodes: clusterNodes, ClusterRefresh: clusterRefresh,
 		VMs: vms, VMDetail: vmDetail, Auth: newAuthHandler(t), WebBuildDir: dir, Log: logger,
@@ -97,7 +97,7 @@ func TestRouter_BootCDROMRouteRegistered(t *testing.T) {
 	clusterNodes := httpapi.NewClusterNodesWithRegistry(projectionRegistry(projection), newAuthHandler(t), logger)
 	clusterRefresh := httpapi.NewClusterRefreshWithRegistry(refreshRegistryFor(projection, inventory.NewRefresher(inventory.NewWorker(&stubClusterClient{}, projection, time.Hour, logger), 5*time.Second)), nil, newAuthHandler(t), logger)
 	vms := httpapi.NewVMsWithRegistry(projectionRegistry(projection), authHandler, 100, -1, logger, nil, nil)
-	vmDetail := httpapi.NewVMDetailWithRegistry(httpapi.VMDetailDeps{Source: projectionRegistry(projection), Auth: authHandler, Clients: singleClientProvider(cluster.Fake{}), Log: logger}, nil)
+	vmDetail := httpapi.NewVMDetailWithRegistry(httpapi.VMDetailDeps{Source: projectionRegistry(projection), Auth: authHandler, Clients: singleClientProvider(clustertest.For(t)), Log: logger}, nil)
 	mux := httpapi.NewRouter(httpapi.RouterConfig{
 		Health: health, ClusterNodes: clusterNodes, ClusterRefresh: clusterRefresh,
 		VMs: vms, VMDetail: vmDetail, Auth: authHandler, Log: logger,
@@ -124,7 +124,7 @@ func newMinimalRouter(t *testing.T) http.Handler {
 	clusterRefresh := httpapi.NewClusterRefreshWithRegistry(refreshRegistryFor(projection,
 		inventory.NewRefresher(inventory.NewWorker(&stubClusterClient{}, projection, time.Hour, logger), 5*time.Second)), nil, newAuthHandler(t), logger)
 	vms := httpapi.NewVMsWithRegistry(emptyRegistry(), newAuthHandler(t), 100, -1, logger, nil, nil)
-	vmDetail := httpapi.NewVMDetailWithRegistry(httpapi.VMDetailDeps{Source: emptyRegistry(), Auth: newAuthHandler(t), Clients: singleClientProvider(cluster.Fake{}), Log: logger}, nil)
+	vmDetail := httpapi.NewVMDetailWithRegistry(httpapi.VMDetailDeps{Source: emptyRegistry(), Auth: newAuthHandler(t), Clients: singleClientProvider(clustertest.For(t)), Log: logger}, nil)
 
 	return httpapi.NewRouter(httpapi.RouterConfig{
 		Health: health, ClusterNodes: clusterNodes, ClusterRefresh: clusterRefresh,
@@ -168,7 +168,7 @@ func TestRouter_DocsRoutesRegistered(t *testing.T) {
 	clusterNodes := httpapi.NewClusterNodesWithRegistry(projectionRegistry(projection), newAuthHandler(t), logger)
 	clusterRefresh := httpapi.NewClusterRefreshWithRegistry(refreshRegistryFor(projection, inventory.NewRefresher(inventory.NewWorker(&stubClusterClient{}, projection, time.Hour, logger), 5*time.Second)), nil, newAuthHandler(t), logger)
 	vms := httpapi.NewVMsWithRegistry(projectionRegistry(projection), authHandler, 100, -1, logger, nil, nil)
-	vmDetail := httpapi.NewVMDetailWithRegistry(httpapi.VMDetailDeps{Source: projectionRegistry(projection), Auth: authHandler, Clients: singleClientProvider(cluster.Fake{}), Log: logger}, nil)
+	vmDetail := httpapi.NewVMDetailWithRegistry(httpapi.VMDetailDeps{Source: projectionRegistry(projection), Auth: authHandler, Clients: singleClientProvider(clustertest.For(t)), Log: logger}, nil)
 	docs := httpapi.NewDocsAPIHandler(authHandler, st, logger)
 	adminDocs := httpapi.NewAdminDocs(authHandler, st, docs, logger)
 	mux := httpapi.NewRouter(httpapi.RouterConfig{

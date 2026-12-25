@@ -4,7 +4,7 @@ import (
 	"context"
 	"errors"
 	"log/slog"
-	"pvmss/server/internal/cluster"
+	"pvmss/server/internal/clustertest"
 	"pvmss/server/internal/policy"
 	"pvmss/server/internal/vm"
 	"slices"
@@ -21,7 +21,7 @@ const (
 
 // partialWriter refuses the listed post-clone steps and records the actions.
 type partialWriter struct {
-	cluster.Fake
+	*clustertest.Cluster
 	refuse  []string
 	actions *[]string
 }
@@ -83,7 +83,7 @@ func TestCreate_TemplateClone_PartialFailuresWarn(t *testing.T) {
 
 			result, err := vm.Create(context.Background(), aliceIdentity(), req.Cluster, req, vm.CreateDeps{
 				Store: fixture.store, Creator: fixture.fake, FreeSpace: fixture.fake, Audit: fixture.store,
-				Writer: partialWriter{Fake: fixture.fake, refuse: test.refuse, actions: &actions},
+				Writer: partialWriter{Cluster: fixture.fake, refuse: test.refuse, actions: &actions},
 				Log:    slog.New(slog.DiscardHandler), Policy: policy.New(fixture.store, nil),
 			})
 			if err != nil {
@@ -110,9 +110,9 @@ func TestCreate_TemplateClone_FailedCloneSparesRecycledVMID(t *testing.T) {
 
 	fixture := newCreateFixture(t)
 
-	cluster.SetFakeTaskError("clone: disk allocation failed")
+	fixture.fake.Mock.FailNextTask("clone: disk allocation failed")
 
-	writer := &deleteRecorder{Fake: fixture.fake, vmName: "someone-elses-vm"}
+	writer := &deleteRecorder{Cluster: fixture.fake, vmName: "someone-elses-vm"}
 	req := templateRequest(9000)
 
 	_, err := vm.Create(context.Background(), aliceIdentity(), req.Cluster, req, vm.CreateDeps{

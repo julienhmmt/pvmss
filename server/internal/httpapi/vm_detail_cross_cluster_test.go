@@ -8,8 +8,10 @@ import (
 	"net/http"
 	"net/http/httptest"
 	"pvmss/server/internal/cluster"
+	"pvmss/server/internal/clustertest"
 	"pvmss/server/internal/httpapi"
 	"pvmss/server/internal/inventory"
+	"pvmss/server/internal/pvemock"
 	"testing"
 )
 
@@ -17,11 +19,11 @@ const crossSecondaryCluster = "secondary"
 
 //nolint:paralleltest // detail fixture shares fake authentication state
 func TestVMDetail_CrossClusterVMIDReturnsDistinctEntities(t *testing.T) {
-	defaultIndex := inventory.BuildIndexForCluster(auditTestCluster, cluster.Snapshot{VMs: []cluster.VM{{VMID: 101, Name: "default-web", Node: "default-node", Pool: cluster.FakePoolAlice, Tags: []string{extraPvmssTag}}}})
-	secondaryIndex := inventory.BuildIndexForCluster(crossSecondaryCluster, cluster.Snapshot{VMs: []cluster.VM{{VMID: 101, Name: "secondary-web", Node: "secondary-node", Pool: cluster.FakePoolAlice, Tags: []string{extraPvmssTag}}}})
+	defaultIndex := inventory.BuildIndexForCluster(auditTestCluster, cluster.Snapshot{VMs: []cluster.VM{{VMID: 101, Name: "default-web", Node: "default-node", Pool: pvemock.PoolAlice, Tags: []string{extraPvmssTag}}}})
+	secondaryIndex := inventory.BuildIndexForCluster(crossSecondaryCluster, cluster.Snapshot{VMs: []cluster.VM{{VMID: 101, Name: "secondary-web", Node: "secondary-node", Pool: pvemock.PoolAlice, Tags: []string{extraPvmssTag}}}})
 	registry := inventory.NewRegistryFromIndexes(map[string]*inventory.Index{auditTestCluster: &defaultIndex, crossSecondaryCluster: &secondaryIndex})
 	authHandler := newAuthHandler(t)
-	handler := httpapi.NewVMDetailWithRegistry(httpapi.VMDetailDeps{Source: registry, Auth: authHandler, Clients: vmCreateClientProvider{clients: map[string]cluster.Client{auditTestCluster: cluster.Fake{}, crossSecondaryCluster: cluster.Fake{}}}, Log: slog.Default()}, nil)
+	handler := httpapi.NewVMDetailWithRegistry(httpapi.VMDetailDeps{Source: registry, Auth: authHandler, Clients: vmCreateClientProvider{clients: map[string]cluster.Client{auditTestCluster: clustertest.For(t), crossSecondaryCluster: clustertest.For(t)}}, Log: slog.Default()}, nil)
 	cookie := adminCookie(t, authHandler)
 
 	get := func(name string) string {

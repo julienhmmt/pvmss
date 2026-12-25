@@ -7,8 +7,8 @@ import (
 	"net/http"
 	"net/http/httptest"
 	"pvmss/server/internal/auth"
-	"pvmss/server/internal/cluster"
 	"pvmss/server/internal/httpapi"
+	"pvmss/server/internal/pvemock"
 	"strings"
 	"testing"
 )
@@ -361,8 +361,8 @@ func TestAuthCoverage_Login_PoolPrefixRetry(t *testing.T) {
 		t.Fatalf("decode: %v", err)
 	}
 
-	if identity.Username != cluster.FakeUserAlice {
-		t.Errorf("username = %q, want %q", identity.Username, cluster.FakeUserAlice)
+	if identity.Username != pvemock.UserAlice {
+		t.Errorf("username = %q, want %q", identity.Username, pvemock.UserAlice)
 	}
 }
 
@@ -440,8 +440,8 @@ func TestAuthCoverage_Me_WithStoreAndNoDisplayName(t *testing.T) {
 		t.Fatalf("decode: %v", err)
 	}
 
-	if identity.Username != cluster.FakeUserAlice {
-		t.Errorf("username = %q, want %q", identity.Username, cluster.FakeUserAlice)
+	if identity.Username != pvemock.UserAlice {
+		t.Errorf("username = %q, want %q", identity.Username, pvemock.UserAlice)
 	}
 }
 

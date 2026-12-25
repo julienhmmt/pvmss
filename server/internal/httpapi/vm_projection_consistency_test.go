@@ -3,7 +3,6 @@ package httpapi_test
 import (
 	"net/http"
 	"net/http/httptest"
-	"pvmss/server/internal/cluster"
 	"testing"
 )
 
@@ -17,7 +16,6 @@ import (
 func TestVMDetail_MutationsKeepProjectionConsistent(t *testing.T) {
 	handler, authHandler, _, _ := newVMDetailHandler(t)
 	cookie := aliceCookie(t, authHandler)
-	t.Cleanup(cluster.ResetFake)
 
 	if rec, _ := serveDetail(handler, detailRequest(http.MethodPatch, "/api/v1/vms/default/101", `{"name":"b-renamed"}`, cookie)); rec.Code != http.StatusOK {
 		t.Fatalf("rename status = %d; body=%s", rec.Code, rec.Body.String())

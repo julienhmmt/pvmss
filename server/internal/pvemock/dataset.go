@@ -31,6 +31,11 @@ const (
 	StorageLocalLVM = "local-lvm"
 	StorageCeph     = "ceph-data"
 
+	// Version is the Proxmox VE version the cluster reports.
+	Version = "9.1.4"
+	// CreationTime is when the seeded guests were created, in Unix seconds.
+	CreationTime = 1700000000
+
 	// OpenIDCode is the only authorization code the OpenID realm accepts.
 	OpenIDCode = "pvemock-oidc-code"
 
@@ -261,6 +266,9 @@ func seedGuests(data *Dataset, seeds []guestSeed) {
 	delete(data.Guests[101].Config, "serial0")
 }
 
+// metaOf is the property Proxmox writes itself when it creates a guest.
+func metaOf(created int64) string { return fmt.Sprintf("creation-qemu=9.0.2,ctime=%d", created) }
+
 func (seed guestSeed) guest() *Guest {
 	ostype := seed.ostype
 	if ostype == "" {
@@ -277,7 +285,7 @@ func (seed guestSeed) guest() *Guest {
 		"ostype": ostype, "scsihw": "virtio-scsi-single", "cpu": "x86-64-v2-AES", "serial0": "socket",
 		"scsi0": fmt.Sprintf("%s,discard=on,iothread=1,size=%dG", volume, seed.diskGB),
 		"net0":  fmt.Sprintf("virtio=BC:24:11:00:%02X:%02X,bridge=vmbr0,firewall=1", seed.vmid>>8, seed.vmid&0xFF),
-		"boot":  "order=scsi0", keyAgent: "1",
+		"boot":  "order=scsi0", keyAgent: "1", keyMeta: metaOf(CreationTime),
 	}
 	if seed.tags != "" {
 		config[keyTags] = seed.tags

@@ -7,7 +7,7 @@ import (
 	"log/slog"
 	"net/http"
 	"net/http/httptest"
-	"pvmss/server/internal/cluster"
+	"pvmss/server/internal/clustertest"
 	"pvmss/server/internal/httpapi"
 	"pvmss/server/internal/inventory"
 	"strings"
@@ -31,10 +31,9 @@ type metricsHistoryResponse struct {
 
 func newVMMetricsHandler(t *testing.T) (*httpapi.VMMetrics, *httpapi.Auth) {
 	t.Helper()
-	cluster.ResetFake()
-	t.Cleanup(cluster.ResetFake)
+	clustertest.New(t)
 
-	snapshot, err := (cluster.Fake{}).Snapshot(context.Background())
+	snapshot, err := clustertest.For(t).Snapshot(context.Background())
 	if err != nil {
 		t.Fatalf("Snapshot: %v", err)
 	}
@@ -45,7 +44,7 @@ func newVMMetricsHandler(t *testing.T) (*httpapi.VMMetrics, *httpapi.Auth) {
 	authHandler := newAuthHandler(t)
 	logger := slog.New(slog.NewTextHandler(testWriter{t}, nil))
 
-	return httpapi.NewVMMetricsWithRegistry(projectionRegistry(projection), authHandler, singleClientProvider(cluster.Fake{}), logger), authHandler
+	return httpapi.NewVMMetricsWithRegistry(projectionRegistry(projection), authHandler, singleClientProvider(clustertest.For(t)), logger), authHandler
 }
 
 func metricsRequest(path string, cookie *http.Cookie) *http.Request {

@@ -7,6 +7,7 @@ import (
 	"log/slog"
 	"net/http"
 	"pvmss/server/internal/cluster"
+	"pvmss/server/internal/clustertest"
 	"pvmss/server/internal/httpapi"
 	"testing"
 )
@@ -27,7 +28,7 @@ const (
 )
 
 type duplicateISOHTTPClient struct {
-	cluster.Fake
+	*clustertest.Cluster
 }
 
 func (duplicateISOHTTPClient) ListISOs(_ context.Context) ([]cluster.ISOImage, error) {
@@ -43,7 +44,7 @@ func newDuplicateISOAdminHandler(t *testing.T) (*httpapi.AdminCatalog, *httpapi.
 	authHandler := newAuthHandler(t)
 	st := newAdminStore(t)
 	logger := slog.New(slog.NewTextHandler(testWriter{t}, nil))
-	handler := httpapi.NewAdminCatalogWithRegistry(authHandler, st, singleClientProvider(duplicateISOHTTPClient{}), nil, logger)
+	handler := httpapi.NewAdminCatalogWithRegistry(authHandler, st, singleClientProvider(duplicateISOHTTPClient{Cluster: clustertest.For(t)}), nil, logger)
 
 	return handler, authHandler
 }

@@ -5,6 +5,7 @@ import (
 	"errors"
 	"pvmss/server/internal/auth"
 	"pvmss/server/internal/cluster"
+	"pvmss/server/internal/clustertest"
 	"pvmss/server/internal/pools"
 	"slices"
 	"testing"
@@ -14,7 +15,7 @@ var errStep = errors.New("step failed")
 
 // stepClient records the provisioning calls and fails the one named failAt.
 type stepClient struct {
-	cluster.Fake
+	*clustertest.Cluster
 
 	failAt string
 	calls  []string
@@ -77,13 +78,13 @@ func TestProvisioning_StepOrderAndFailures(t *testing.T) {
 		t.Run(name, func(t *testing.T) {
 			t.Parallel()
 
-			client := &stepClient{}
+			client := &stepClient{Cluster: clustertest.For(t)}
 			if err := flow.run(t.Context(), client); err != nil || !slices.Equal(client.calls, flow.steps) {
 				t.Fatalf("calls = %v, %v, want %v", client.calls, err, flow.steps)
 			}
 
 			for i, step := range flow.steps {
-				client := &stepClient{failAt: step}
+				client := &stepClient{Cluster: clustertest.For(t), failAt: step}
 
 				var failure *pools.ProvisionError
 				if err := flow.run(t.Context(), client); !errors.As(err, &failure) || failure.Step != step || !errors.Is(err, errStep) {

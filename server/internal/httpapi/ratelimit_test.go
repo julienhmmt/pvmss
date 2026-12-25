@@ -8,8 +8,9 @@ import (
 	"net/http/httptest"
 	"path/filepath"
 	"pvmss/server/internal/auth"
-	"pvmss/server/internal/cluster"
+	"pvmss/server/internal/clustertest"
 	"pvmss/server/internal/config"
+	"pvmss/server/internal/pvemock"
 	"pvmss/server/internal/store"
 	"strconv"
 	"testing"
@@ -169,7 +170,7 @@ func TestUserRateLimiter_MiddlewareSetsRetryAfter(t *testing.T) {
 		t.Fatalf("NewSessionManager: %v", err)
 	}
 
-	authHandler := NewAuthWithRegistry(fakeSingleProvider{client: cluster.Fake{}}, nil, sessions, "", slog.New(slog.DiscardHandler))
+	authHandler := NewAuthWithRegistry(fakeSingleProvider{client: clustertest.For(t)}, nil, sessions, "", slog.New(slog.DiscardHandler))
 	handler := newUserRateLimiter(1, time.Minute, 0, nil).middleware(authHandler, okHandler())
 
 	if rec := serveFrom(handler, "192.0.2.1:1000"); rec.Code != http.StatusNoContent {
@@ -237,11 +238,11 @@ func TestUserRateLimiter_ClusterScopedBudget(t *testing.T) {
 		t.Fatalf("NewSessionManager: %v", err)
 	}
 
-	authHandler := NewAuthWithRegistry(fakeSingleProvider{client: cluster.Fake{}}, nil, sessions, "", slog.New(slog.DiscardHandler))
+	authHandler := NewAuthWithRegistry(fakeSingleProvider{client: clustertest.For(t)}, nil, sessions, "", slog.New(slog.DiscardHandler))
 	handler := newUserRateLimiter(2, time.Minute, 0, nil).middleware(authHandler, okHandler())
 
-	clusterASession := sessionCookie(t, sessions, auth.Identity{Username: cluster.FakeUserBob, Cluster: "a"})
-	clusterBSession := sessionCookie(t, sessions, auth.Identity{Username: cluster.FakeUserBob, Cluster: "b"})
+	clusterASession := sessionCookie(t, sessions, auth.Identity{Username: pvemock.UserBob, Cluster: "a"})
+	clusterBSession := sessionCookie(t, sessions, auth.Identity{Username: pvemock.UserBob, Cluster: "b"})
 
 	serve := func(cookie *http.Cookie) *httptest.ResponseRecorder {
 		req := httptest.NewRequestWithContext(context.Background(), http.MethodPost, "/", nil)

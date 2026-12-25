@@ -4,8 +4,8 @@ import (
 	"context"
 	"errors"
 	"pvmss/server/internal/auth"
-	"pvmss/server/internal/cluster"
 	"pvmss/server/internal/policy"
+	"pvmss/server/internal/pvemock"
 	"testing"
 )
 
@@ -14,7 +14,7 @@ func TestCheckQuota_UsesCurrentPoolAndAdminBypass(t *testing.T) {
 	service, projection := newPolicyService(t)
 	ctx := context.Background()
 
-	quota, err := service.Quota(ctx, "default", auth.Identity{Username: testUserAlice, Pool: cluster.FakePoolAlice})
+	quota, err := service.Quota(ctx, "default", auth.Identity{Username: testUserAlice, Pool: pvemock.PoolAlice})
 	if err != nil {
 		t.Fatalf("Quota: %v", err)
 	}
@@ -27,11 +27,11 @@ func TestCheckQuota_UsesCurrentPoolAndAdminBypass(t *testing.T) {
 		t.Fatalf("admin quota check: %v", err)
 	}
 
-	if err := service.CheckQuota(ctx, "default", auth.Identity{Username: testUserAlice, Pool: cluster.FakePoolAlice}); !errors.Is(err, policy.ErrQuotaExceeded) {
+	if err := service.CheckQuota(ctx, "default", auth.Identity{Username: testUserAlice, Pool: pvemock.PoolAlice}); !errors.Is(err, policy.ErrQuotaExceeded) {
 		t.Fatalf("quota check error = %v, want ErrQuotaExceeded", err)
 	}
 
-	if len(projection.Load().ByPool[cluster.FakePoolAlice]) == 0 {
+	if len(projection.Load().ByPool[pvemock.PoolAlice]) == 0 {
 		t.Fatal("fixture must provide an owned VM")
 	}
 }
@@ -91,7 +91,7 @@ func TestCheckNodeCapacity_ExcludesVMAndRejectsAdditionalUsage(t *testing.T) {
 	service, projection := newPolicyService(t)
 	ctx := context.Background()
 
-	machine, ok := projection.Load().ByNode[cluster.FakeNode02][0], true
+	machine, ok := projection.Load().ByNode[pvemock.Node02][0], true
 	if !ok {
 		t.Fatal("fixture must provide a VM on the first node")
 	}
@@ -139,7 +139,7 @@ func TestCheckQuota_AuditCarriesClientIP(t *testing.T) {
 	recorder := &recordingAuditor{}
 	service.SetQuotaAuditor(recorder)
 
-	actor := auth.Identity{Username: testUserAlice, Pool: cluster.FakePoolAlice}
+	actor := auth.Identity{Username: testUserAlice, Pool: pvemock.PoolAlice}
 
 	quota, err := service.Quota(ctx, "default", actor)
 	if err != nil {

@@ -11,6 +11,7 @@ import (
 	"pvmss/server/internal/cluster"
 	"pvmss/server/internal/httpapi"
 	"pvmss/server/internal/inventory"
+	"pvmss/server/internal/pvemock"
 	"testing"
 	"time"
 )
@@ -110,7 +111,7 @@ func TestClusterNodes_Success(t *testing.T) {
 	snap := cluster.Snapshot{
 		Nodes: []cluster.Node{
 			{
-				Name:         cluster.FakeNode01,
+				Name:         pvemock.Node01,
 				Status:       cluster.NodeOnline,
 				CPUCores:     32,
 				CPUUsage:     0.42,
@@ -121,8 +122,8 @@ func TestClusterNodes_Success(t *testing.T) {
 			},
 		},
 		VMs: []cluster.VM{
-			{VMID: 100, Name: "web-01", Node: cluster.FakeNode01, Pool: cluster.FakePoolAlice},
-			{VMID: 101, Name: "web-02", Node: cluster.FakeNode01, Pool: cluster.FakePoolAlice},
+			{VMID: 100, Name: "web-01", Node: pvemock.Node01, Pool: pvemock.PoolAlice},
+			{VMID: 101, Name: "web-02", Node: pvemock.Node01, Pool: pvemock.PoolAlice},
 		},
 	}
 	refreshedAt := time.Date(2026, 8, 1, 12, 0, 0, 0, time.UTC)

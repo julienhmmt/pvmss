@@ -6,6 +6,7 @@ import (
 	"path/filepath"
 	"pvmss/server/internal/catalog"
 	"pvmss/server/internal/cluster"
+	"pvmss/server/internal/clustertest"
 	"pvmss/server/internal/config"
 	"pvmss/server/internal/store"
 	"pvmss/server/internal/testfixture"
@@ -85,7 +86,7 @@ func TestAdminListNodes_IncludesAllDiscoveredNodes(t *testing.T) {
 	st := openAdminStore(t)
 	ctx := context.Background()
 
-	nodes, err := catalog.AdminListNodes(ctx, st, cluster.Fake{}, "default")
+	nodes, err := catalog.AdminListNodes(ctx, st, clustertest.For(t), "default")
 	if err != nil {
 		t.Fatalf("AdminListNodes: %v", err)
 	}
@@ -120,7 +121,7 @@ func TestSetNodeEnabled_UpsertNeverDeletes(t *testing.T) {
 	ctx := context.Background()
 
 	// Before toggle: pve-node-03 is discovered but not approved.
-	nodes, err := catalog.AdminListNodes(ctx, st, cluster.Fake{}, "default")
+	nodes, err := catalog.AdminListNodes(ctx, st, clustertest.For(t), "default")
 	if err != nil {
 		t.Fatalf("AdminListNodes: %v", err)
 	}
@@ -130,11 +131,11 @@ func TestSetNodeEnabled_UpsertNeverDeletes(t *testing.T) {
 		t.Fatal("pve-node-03 should start disabled")
 	}
 
-	if err := catalog.SetNodeEnabled(ctx, st, cluster.Fake{}, "default", "pve-node-03", true); err != nil {
+	if err := catalog.SetNodeEnabled(ctx, st, clustertest.For(t), "default", "pve-node-03", true); err != nil {
 		t.Fatalf("SetNodeEnabled true: %v", err)
 	}
 
-	after, err := catalog.AdminListNodes(ctx, st, cluster.Fake{}, "default")
+	after, err := catalog.AdminListNodes(ctx, st, clustertest.For(t), "default")
 	if err != nil {
 		t.Fatalf("AdminListNodes after toggle: %v", err)
 	}
@@ -144,11 +145,11 @@ func TestSetNodeEnabled_UpsertNeverDeletes(t *testing.T) {
 		t.Fatal("pve-node-03 should be enabled after toggle on")
 	}
 
-	if err := catalog.SetNodeEnabled(ctx, st, cluster.Fake{}, "default", "pve-node-03", false); err != nil {
+	if err := catalog.SetNodeEnabled(ctx, st, clustertest.For(t), "default", "pve-node-03", false); err != nil {
 		t.Fatalf("SetNodeEnabled false: %v", err)
 	}
 
-	off, err := catalog.AdminListNodes(ctx, st, cluster.Fake{}, "default")
+	off, err := catalog.AdminListNodes(ctx, st, clustertest.For(t), "default")
 	if err != nil {
 		t.Fatalf("AdminListNodes after toggle off: %v", err)
 	}
@@ -177,19 +178,19 @@ func TestSetNodeEnabled_UpsertNeverDeletes(t *testing.T) {
 func TestAdminListStorages_ExcludesPBSAndBackupOnly(t *testing.T) {
 	st := openAdminStore(t)
 
-	storages, err := catalog.AdminListStorages(context.Background(), st, cluster.Fake{}, "default")
+	storages, err := catalog.AdminListStorages(context.Background(), st, clustertest.For(t), "default")
 	if err != nil {
 		t.Fatalf("AdminListStorages: %v", err)
 	}
 
 	for _, storage := range storages {
-		if storage.Name == cluster.FakeStorageBackupNFS || storage.Name == cluster.FakeStoragePBS {
+		if storage.Name == "backup-nfs" || storage.Name == "pbs-backup" {
 			t.Errorf("ineligible storage %q returned in admin catalog: %+v", storage.Name, storage)
 		}
 	}
 
-	if len(storages) != 4 {
-		t.Errorf("got %d VM-capable storages, want 4: %+v", len(storages), storages)
+	if len(storages) != 5 {
+		t.Errorf("got %d VM-capable storages, want 5: %+v", len(storages), storages)
 	}
 }
 
@@ -203,7 +204,7 @@ func TestSetStorageEnabled_PerPairIsolation(t *testing.T) {
 	ctx := context.Background()
 
 	// local@pve-node-02 is approved (seed); local@pve-node-01 is not.
-	storages, err := catalog.AdminListStorages(ctx, st, cluster.Fake{}, "default")
+	storages, err := catalog.AdminListStorages(ctx, st, clustertest.For(t), "default")
 	if err != nil {
 		t.Fatalf("AdminListStorages: %v", err)
 	}
@@ -218,16 +219,16 @@ func TestSetStorageEnabled_PerPairIsolation(t *testing.T) {
 		t.Error("local@pve-node-01 should not be enabled")
 	}
 
-	if err := catalog.SetStorageEnabled(ctx, st, cluster.Fake{}, "default", "local", "pve-node-02", false); err != nil {
+	if err := catalog.SetStorageEnabled(ctx, st, clustertest.For(t), "default", "local", "pve-node-02", false); err != nil {
 		t.Fatalf("SetStorageEnabled: %v", err)
 	}
 
 	// local@pve-node-01 is unaffected - still disabled (its own state).
-	if err := catalog.SetStorageEnabled(ctx, st, cluster.Fake{}, "default", "local", "pve-node-01", true); err != nil {
+	if err := catalog.SetStorageEnabled(ctx, st, clustertest.For(t), "default", "local", "pve-node-01", true); err != nil {
 		t.Fatalf("SetStorageEnabled pve-node-01: %v", err)
 	}
 
-	after, err := catalog.AdminListStorages(ctx, st, cluster.Fake{}, "default")
+	after, err := catalog.AdminListStorages(ctx, st, clustertest.For(t), "default")
 	if err != nil {
 		t.Fatalf("AdminListStorages after: %v", err)
 	}
@@ -251,13 +252,13 @@ func TestAdminListBridges_IncludesSuperset(t *testing.T) {
 	st := openAdminStore(t)
 	ctx := context.Background()
 
-	bridges, err := catalog.AdminListBridges(ctx, st, cluster.Fake{}, "default")
+	bridges, err := catalog.AdminListBridges(ctx, st, clustertest.For(t), "default")
 	if err != nil {
 		t.Fatalf("AdminListBridges: %v", err)
 	}
 
-	if len(bridges) != 3 {
-		t.Fatalf("expected 3 bridges, got %d: %+v", len(bridges), bridges)
+	if len(bridges) != 4 {
+		t.Fatalf("expected 4 bridges, got %d: %+v", len(bridges), bridges)
 	}
 
 	for _, b := range bridges {
@@ -268,7 +269,7 @@ func TestAdminListBridges_IncludesSuperset(t *testing.T) {
 }
 
 type duplicateBridgeClient struct {
-	cluster.Fake
+	*clustertest.Cluster
 }
 
 func (duplicateBridgeClient) ListBridges(_ context.Context) ([]cluster.Bridge, error) {
@@ -282,7 +283,7 @@ func (duplicateBridgeClient) ListBridges(_ context.Context) ([]cluster.Bridge, e
 func TestSetBridgeEnabled_SameNameOnTwoNodesTogglesIndependently(t *testing.T) {
 	st := openAdminStore(t)
 	ctx := context.Background()
-	client := duplicateBridgeClient{}
+	client := duplicateBridgeClient{Cluster: clustertest.For(t)}
 
 	if err := catalog.SetBridgeEnabled(ctx, st, client, "default", node01, bridgeVMbr0, true); err != nil {
 		t.Fatalf("SetBridgeEnabled vmbr0: %v", err)
@@ -310,7 +311,7 @@ func TestAdminListISOs_IncludesSuperset(t *testing.T) {
 	st := openAdminStore(t)
 	ctx := context.Background()
 
-	isos, err := catalog.AdminListISOs(ctx, st, cluster.Fake{}, "default")
+	isos, err := catalog.AdminListISOs(ctx, st, clustertest.For(t), "default")
 	if err != nil {
 		t.Fatalf("AdminListISOs: %v", err)
 	}
@@ -334,11 +335,11 @@ func TestSetISOEnabled_ToggleIsolatesByStorageFile(t *testing.T) {
 	st := openAdminStore(t)
 	ctx := context.Background()
 
-	if err := catalog.SetISOEnabled(ctx, st, cluster.Fake{}, "default", catalog.ISORef{Node: node02, Storage: storageLocal, File: "rocky-9-generic-x86_64.iso"}, true); err != nil {
+	if err := catalog.SetISOEnabled(ctx, st, clustertest.For(t), "default", catalog.ISORef{Node: node02, Storage: storageLocal, File: "rocky-9-generic-x86_64.iso"}, true); err != nil {
 		t.Fatalf("SetISOEnabled rocky-9: %v", err)
 	}
 
-	isos, err := catalog.AdminListISOs(ctx, st, cluster.Fake{}, "default")
+	isos, err := catalog.AdminListISOs(ctx, st, clustertest.For(t), "default")
 	if err != nil {
 		t.Fatalf("AdminListISOs: %v", err)
 	}
@@ -362,7 +363,7 @@ func TestSetNodeEnabled_UnknownNodeReturnsError(t *testing.T) {
 	st := openAdminStore(t)
 	ctx := context.Background()
 
-	err := catalog.SetNodeEnabled(ctx, st, cluster.Fake{}, "default", "pve-node-99", true)
+	err := catalog.SetNodeEnabled(ctx, st, clustertest.For(t), "default", "pve-node-99", true)
 	if err == nil {
 		t.Fatal("expected error for unknown node, got nil")
 	}
@@ -377,12 +378,12 @@ func TestSetStorageEnabled_UnknownReturnsError(t *testing.T) {
 	st := openAdminStore(t)
 	ctx := context.Background()
 
-	if err := catalog.SetStorageEnabled(ctx, st, cluster.Fake{}, "default", "missing", "pve-node-01", true); !errors.Is(err, cluster.ErrNotFound) {
+	if err := catalog.SetStorageEnabled(ctx, st, clustertest.For(t), "default", "missing", "pve-node-01", true); !errors.Is(err, cluster.ErrNotFound) {
 		t.Fatalf("SetStorageEnabled unknown: got %v, want cluster.ErrNotFound", err)
 	}
 
 	// Right name, wrong node - still not discovered.
-	if err := catalog.SetStorageEnabled(ctx, st, cluster.Fake{}, "default", "local", "pve-node-99", true); !errors.Is(err, cluster.ErrNotFound) {
+	if err := catalog.SetStorageEnabled(ctx, st, clustertest.For(t), "default", "local", "pve-node-99", true); !errors.Is(err, cluster.ErrNotFound) {
 		t.Fatalf("SetStorageEnabled wrong node: got %v, want cluster.ErrNotFound", err)
 	}
 }
@@ -395,11 +396,11 @@ func TestSetBridgeEnabled_UnknownReturnsError(t *testing.T) {
 	st := openAdminStore(t)
 	ctx := context.Background()
 
-	if err := catalog.SetBridgeEnabled(ctx, st, cluster.Fake{}, "default", "pve-node-01", "vmbr99", true); !errors.Is(err, cluster.ErrNotFound) {
+	if err := catalog.SetBridgeEnabled(ctx, st, clustertest.For(t), "default", "pve-node-01", "vmbr99", true); !errors.Is(err, cluster.ErrNotFound) {
 		t.Fatalf("SetBridgeEnabled unknown: got %v, want cluster.ErrNotFound", err)
 	}
 
-	if err := catalog.SetBridgeEnabled(ctx, st, cluster.Fake{}, "default", "pve-node-02", bridgeVMbr0, true); !errors.Is(err, cluster.ErrNotFound) {
+	if err := catalog.SetBridgeEnabled(ctx, st, clustertest.For(t), "default", "pve-node-02", "vmbr1", true); !errors.Is(err, cluster.ErrNotFound) {
 		t.Fatalf("SetBridgeEnabled wrong node: got %v, want cluster.ErrNotFound", err)
 	}
 }
@@ -412,17 +413,17 @@ func TestSetISOEnabled_UnknownReturnsError(t *testing.T) {
 	st := openAdminStore(t)
 	ctx := context.Background()
 
-	if err := catalog.SetISOEnabled(ctx, st, cluster.Fake{}, "default", catalog.ISORef{Node: node01, Storage: storageLocal, File: "missing.iso"}, true); !errors.Is(err, cluster.ErrNotFound) {
+	if err := catalog.SetISOEnabled(ctx, st, clustertest.For(t), "default", catalog.ISORef{Node: node01, Storage: storageLocal, File: "missing.iso"}, true); !errors.Is(err, cluster.ErrNotFound) {
 		t.Fatalf("SetISOEnabled unknown file: got %v, want cluster.ErrNotFound", err)
 	}
 
 	// Right file, wrong storage - still not discovered.
-	if err := catalog.SetISOEnabled(ctx, st, cluster.Fake{}, "default", catalog.ISORef{Node: node01, Storage: "missing", File: debianGenericISO}, true); !errors.Is(err, cluster.ErrNotFound) {
+	if err := catalog.SetISOEnabled(ctx, st, clustertest.For(t), "default", catalog.ISORef{Node: node01, Storage: "missing", File: debianGenericISO}, true); !errors.Is(err, cluster.ErrNotFound) {
 		t.Fatalf("SetISOEnabled wrong storage: got %v, want cluster.ErrNotFound", err)
 	}
 
 	// Right file and storage, wrong node - still not discovered.
-	if err := catalog.SetISOEnabled(ctx, st, cluster.Fake{}, "default", catalog.ISORef{Node: "pve-node-99", Storage: storageLocal, File: debianGenericISO}, true); !errors.Is(err, cluster.ErrNotFound) {
+	if err := catalog.SetISOEnabled(ctx, st, clustertest.For(t), "default", catalog.ISORef{Node: "pve-node-99", Storage: storageLocal, File: debianGenericISO}, true); !errors.Is(err, cluster.ErrNotFound) {
 		t.Fatalf("SetISOEnabled wrong node: got %v, want cluster.ErrNotFound", err)
 	}
 }
@@ -437,11 +438,11 @@ func TestSetStorageEnabled_TogglePersists(t *testing.T) {
 	ctx := context.Background()
 
 	// local@pve-node-01 is discovered but not approved (seed approves only local@pve-node-02).
-	if err := catalog.SetStorageEnabled(ctx, st, cluster.Fake{}, "default", "local", "pve-node-01", true); err != nil {
+	if err := catalog.SetStorageEnabled(ctx, st, clustertest.For(t), "default", "local", "pve-node-01", true); err != nil {
 		t.Fatalf("SetStorageEnabled on: %v", err)
 	}
 
-	after, err := catalog.AdminListStorages(ctx, st, cluster.Fake{}, "default")
+	after, err := catalog.AdminListStorages(ctx, st, clustertest.For(t), "default")
 	if err != nil {
 		t.Fatalf("AdminListStorages: %v", err)
 	}
@@ -450,11 +451,11 @@ func TestSetStorageEnabled_TogglePersists(t *testing.T) {
 		t.Error("local@pve-node-01 should be enabled after toggle on")
 	}
 
-	if err := catalog.SetStorageEnabled(ctx, st, cluster.Fake{}, "default", "local", "pve-node-01", false); err != nil {
+	if err := catalog.SetStorageEnabled(ctx, st, clustertest.For(t), "default", "local", "pve-node-01", false); err != nil {
 		t.Fatalf("SetStorageEnabled off: %v", err)
 	}
 
-	after, err = catalog.AdminListStorages(ctx, st, cluster.Fake{}, "default")
+	after, err = catalog.AdminListStorages(ctx, st, clustertest.For(t), "default")
 	if err != nil {
 		t.Fatalf("AdminListStorages after off: %v", err)
 	}
@@ -472,11 +473,11 @@ func TestSetBridgeEnabled_ToggleOffPersists(t *testing.T) {
 	st := openAdminStore(t)
 	ctx := context.Background()
 
-	if err := catalog.SetBridgeEnabled(ctx, st, cluster.Fake{}, "default", "pve-node-01", bridgeVMbr0, false); err != nil {
+	if err := catalog.SetBridgeEnabled(ctx, st, clustertest.For(t), "default", "pve-node-01", bridgeVMbr0, false); err != nil {
 		t.Fatalf("SetBridgeEnabled off: %v", err)
 	}
 
-	bridges, err := catalog.AdminListBridges(ctx, st, cluster.Fake{}, "default")
+	bridges, err := catalog.AdminListBridges(ctx, st, clustertest.For(t), "default")
 	if err != nil {
 		t.Fatalf("AdminListBridges: %v", err)
 	}
@@ -487,17 +488,17 @@ func TestSetBridgeEnabled_ToggleOffPersists(t *testing.T) {
 		}
 	}
 
-	if err := catalog.SetBridgeEnabled(ctx, st, cluster.Fake{}, "default", "pve-node-01", bridgeVMbr0, true); err != nil {
+	if err := catalog.SetBridgeEnabled(ctx, st, clustertest.For(t), "default", "pve-node-01", bridgeVMbr0, true); err != nil {
 		t.Fatalf("SetBridgeEnabled on: %v", err)
 	}
 
-	bridges, err = catalog.AdminListBridges(ctx, st, cluster.Fake{}, "default")
+	bridges, err = catalog.AdminListBridges(ctx, st, clustertest.For(t), "default")
 	if err != nil {
 		t.Fatalf("AdminListBridges after on: %v", err)
 	}
 
 	for _, b := range bridges {
-		if b.Name == bridgeVMbr0 && !b.Enabled {
+		if b.Node == "pve-node-01" && b.Name == bridgeVMbr0 && !b.Enabled {
 			t.Error("vmbr0 should be enabled after re-toggle on")
 		}
 	}
@@ -511,11 +512,11 @@ func TestSetISOEnabled_ToggleOffPersists(t *testing.T) {
 	st := openAdminStore(t)
 	ctx := context.Background()
 
-	if err := catalog.SetISOEnabled(ctx, st, cluster.Fake{}, "default", catalog.ISORef{Node: node01, Storage: storageLocal, File: debianGenericISO}, false); err != nil {
+	if err := catalog.SetISOEnabled(ctx, st, clustertest.For(t), "default", catalog.ISORef{Node: node01, Storage: storageLocal, File: debianGenericISO}, false); err != nil {
 		t.Fatalf("SetISOEnabled off: %v", err)
 	}
 
-	isos, err := catalog.AdminListISOs(ctx, st, cluster.Fake{}, "default")
+	isos, err := catalog.AdminListISOs(ctx, st, clustertest.For(t), "default")
 	if err != nil {
 		t.Fatalf("AdminListISOs: %v", err)
 	}
@@ -526,11 +527,11 @@ func TestSetISOEnabled_ToggleOffPersists(t *testing.T) {
 		}
 	}
 
-	if err := catalog.SetISOEnabled(ctx, st, cluster.Fake{}, "default", catalog.ISORef{Node: node01, Storage: storageLocal, File: debianGenericISO}, true); err != nil {
+	if err := catalog.SetISOEnabled(ctx, st, clustertest.For(t), "default", catalog.ISORef{Node: node01, Storage: storageLocal, File: debianGenericISO}, true); err != nil {
 		t.Fatalf("SetISOEnabled on: %v", err)
 	}
 
-	isos, err = catalog.AdminListISOs(ctx, st, cluster.Fake{}, "default")
+	isos, err = catalog.AdminListISOs(ctx, st, clustertest.For(t), "default")
 	if err != nil {
 		t.Fatalf("AdminListISOs after on: %v", err)
 	}
@@ -619,7 +620,7 @@ func countTagsByName(tags []catalog.TagWithCount, name string) int {
 // so tests can simulate drift (a template moved/resized after approval) and
 // orphans (an approval whose template Proxmox no longer reports).
 type templateSetClient struct {
-	cluster.Fake
+	*clustertest.Cluster
 	templates []cluster.TemplateVM
 }
 
@@ -667,7 +668,7 @@ func TestAdminListTemplates_DiscoveryWinsOnValues(t *testing.T) {
 		VMID: 9100, Node: node01, Name: "debian-13-cloud",
 		DiskStorage: storageLocalLVM, DiskSizeGB: 40, DiskBus: testProfileBus, DiskCount: 3,
 	}
-	client := templateSetClient{Fake: cluster.Fake{}, templates: []cluster.TemplateVM{fresh}}
+	client := templateSetClient{Cluster: clustertest.For(t), templates: []cluster.TemplateVM{fresh}}
 
 	approvals, err := catalog.AdminListTemplates(ctx, st, client, "default")
 	if err != nil {
@@ -734,7 +735,7 @@ func TestAdminListTemplates_SurfacesOrphanApprovals(t *testing.T) {
 	}
 
 	// Discovery only reports 9000 - 9999 is gone from Proxmox.
-	client := templateSetClient{Fake: cluster.Fake{}, templates: []cluster.TemplateVM{
+	client := templateSetClient{Cluster: clustertest.For(t), templates: []cluster.TemplateVM{
 		{VMID: 9000, Node: node02, Name: "debian-12-cloud", DiskStorage: storageLocalLVM, DiskSizeGB: 8, DiskBus: testProfileBus},
 	}}
 
@@ -765,7 +766,7 @@ func TestAdminListTemplates_SurfacesOrphanApprovals(t *testing.T) {
 // unreadableTemplateClient simulates a template whose disk config cannot be
 // read: TemplateByVMID returns a DiskUnreadable row.
 type unreadableTemplateClient struct {
-	cluster.Fake
+	*clustertest.Cluster
 	vmid int
 }
 
@@ -779,7 +780,7 @@ func (c unreadableTemplateClient) TemplateByVMID(_ context.Context, vmid int) (c
 
 // staticTemplateClient returns one configured template for TemplateByVMID.
 type staticTemplateClient struct {
-	cluster.Fake
+	*clustertest.Cluster
 	template cluster.TemplateVM
 }
 
@@ -799,7 +800,7 @@ func (c staticTemplateClient) TemplateByVMID(_ context.Context, vmid int) (clust
 func TestSetTemplateEnabled_StoresDiskCount(t *testing.T) {
 	st := openAdminStore(t)
 	ctx := context.Background()
-	client := staticTemplateClient{template: cluster.TemplateVM{
+	client := staticTemplateClient{Cluster: clustertest.For(t), template: cluster.TemplateVM{
 		VMID: 9100, Node: node02, Name: "multi-disk-template",
 		DiskStorage: storageLocalLVM, DiskSizeGB: 8, DiskBus: testProfileBus, DiskCount: 3,
 	}}
@@ -836,7 +837,7 @@ func TestSetTemplateEnabled_RejectsUnreadableOnApprove(t *testing.T) {
 	st := openAdminStore(t)
 	ctx := context.Background()
 
-	client := unreadableTemplateClient{Fake: cluster.Fake{}, vmid: 9100}
+	client := unreadableTemplateClient{Cluster: clustertest.For(t), vmid: 9100}
 
 	err := catalog.SetTemplateEnabled(ctx, st, client, "default", catalog.TemplateRef{VMID: 9100}, true)
 	if !errors.Is(err, catalog.ErrTemplateUnreadable) {
@@ -872,7 +873,7 @@ func TestSetTemplateEnabled_AllowsDisablingUnreadable(t *testing.T) {
 		t.Fatalf("InsertTemplate: %v", err)
 	}
 
-	client := unreadableTemplateClient{Fake: cluster.Fake{}, vmid: 9100}
+	client := unreadableTemplateClient{Cluster: clustertest.For(t), vmid: 9100}
 
 	if err := catalog.SetTemplateEnabled(ctx, st, client, "default", catalog.TemplateRef{VMID: 9100}, false); err != nil {
 		t.Fatalf("SetTemplateEnabled(disable) = %v, want nil", err)
@@ -909,7 +910,7 @@ func TestAdminListTemplates_UnreadableDoesNotClobberStoredRow(t *testing.T) {
 	}
 
 	// Discovery still reports the template but cannot read its config.
-	client := templateSetClient{Fake: cluster.Fake{}, templates: []cluster.TemplateVM{
+	client := templateSetClient{Cluster: clustertest.For(t), templates: []cluster.TemplateVM{
 		{VMID: 9100, Node: node02, Name: "approved-template", DiskUnreadable: true},
 	}}
 
@@ -951,7 +952,7 @@ func TestAdminListStorages_SharedOnceAndFansOut(t *testing.T) {
 	st := openAdminStore(t)
 	ctx := context.Background()
 
-	list, err := catalog.AdminListStorages(ctx, st, cluster.Fake{}, "default")
+	list, err := catalog.AdminListStorages(ctx, st, clustertest.For(t), "default")
 	if err != nil {
 		t.Fatalf("AdminListStorages: %v", err)
 	}
@@ -961,11 +962,11 @@ func TestAdminListStorages_SharedOnceAndFansOut(t *testing.T) {
 		t.Fatalf("ceph-data rows = %+v, want one shared enabled row with empty node", shared)
 	}
 
-	if err := catalog.SetStorageEnabled(ctx, st, cluster.Fake{}, "default", "ceph-data", "", false); err != nil {
+	if err := catalog.SetStorageEnabled(ctx, st, clustertest.For(t), "default", "ceph-data", "", false); err != nil {
 		t.Fatalf("SetStorageEnabled disable: %v", err)
 	}
 
-	if err := catalog.SetStorageEnabled(ctx, st, cluster.Fake{}, "default", "ceph-data", "", true); err != nil {
+	if err := catalog.SetStorageEnabled(ctx, st, clustertest.For(t), "default", "ceph-data", "", true); err != nil {
 		t.Fatalf("SetStorageEnabled shared: %v", err)
 	}
 
@@ -979,7 +980,7 @@ func TestAdminListStorages_SharedOnceAndFansOut(t *testing.T) {
 		t.Fatalf("SetStorageEnabled store: %v", err)
 	}
 
-	after, err := catalog.AdminListStorages(ctx, st, cluster.Fake{}, "default")
+	after, err := catalog.AdminListStorages(ctx, st, clustertest.For(t), "default")
 	if err != nil {
 		t.Fatalf("AdminListStorages after: %v", err)
 	}

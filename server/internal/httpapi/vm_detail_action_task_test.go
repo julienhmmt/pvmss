@@ -8,6 +8,7 @@ import (
 	"net/http/httptest"
 	"path/filepath"
 	"pvmss/server/internal/cluster"
+	"pvmss/server/internal/clustertest"
 	"pvmss/server/internal/config"
 	"pvmss/server/internal/httpapi"
 	"pvmss/server/internal/inventory"
@@ -20,7 +21,7 @@ import (
 // taskClient is the Fake plus a Proxmox-style UPID for every power action and
 // one fixed task status.
 type taskClient struct {
-	cluster.Fake
+	*clustertest.Cluster
 	upid   string
 	status cluster.TaskStatus
 }
@@ -43,9 +44,8 @@ const testActionUPID = "UPID:pve-node-01:000A1B2C:0F00:6500ABCD:qmstart:101:root
 // task reader. The VM is the seeded stopped web-02 (VMID 101) owned by alice.
 func newActionTaskHandler(t *testing.T, status cluster.TaskStatus) (*httpapi.VMDetail, *httpapi.Auth) {
 	t.Helper()
-	t.Cleanup(cluster.ResetFake)
 
-	snap, err := (cluster.Fake{}).Snapshot(context.Background())
+	snap, err := clustertest.For(t).Snapshot(context.Background())
 	if err != nil {
 		t.Fatalf("Snapshot: %v", err)
 	}
@@ -70,11 +70,11 @@ func newActionTaskHandler(t *testing.T, status cluster.TaskStatus) (*httpapi.VMD
 	testfixture.SeedDemoFixtures(t, st)
 	seedBridgeApprovals(t, st)
 
-	worker := inventory.NewWorker(cluster.Fake{}, projection, time.Hour, logger)
+	worker := inventory.NewWorker(clustertest.For(t), projection, time.Hour, logger)
 	handler := httpapi.NewVMDetailWithRegistry(httpapi.VMDetailDeps{
 		Source:     projectionRegistry(projection),
 		Auth:       authHandler,
-		Clients:    singleClientProvider(taskClient{upid: testActionUPID, status: status}),
+		Clients:    singleClientProvider(taskClient{Cluster: clustertest.For(t), upid: testActionUPID, status: status}),
 		Store:      st,
 		Refreshers: fixedRefresher{worker},
 		Log:        logger,

@@ -6,7 +6,7 @@ import (
 	"log/slog"
 	"net/http"
 	"net/http/httptest"
-	"pvmss/server/internal/cluster"
+	"pvmss/server/internal/clustertest"
 	"pvmss/server/internal/httpapi"
 	"pvmss/server/internal/inventory"
 	"pvmss/server/internal/store"
@@ -17,9 +17,8 @@ import (
 
 func newLeaseDetail(t *testing.T) (*httpapi.VMDetail, *httpapi.Auth, *store.Store) {
 	t.Helper()
-	t.Cleanup(cluster.ResetFake)
 
-	fake := cluster.NewFake(auditTestCluster)
+	fake := clustertest.New(t)
 
 	snap, err := fake.Snapshot(context.Background())
 	if err != nil {

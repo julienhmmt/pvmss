@@ -5,7 +5,9 @@ import (
 	"errors"
 	"pvmss/server/internal/auth"
 	"pvmss/server/internal/cluster"
+	"pvmss/server/internal/clustertest"
 	"pvmss/server/internal/inventory"
+	"pvmss/server/internal/pvemock"
 	"pvmss/server/internal/vm"
 	"slices"
 	"testing"
@@ -22,7 +24,7 @@ const (
 func bootTestIndex(t *testing.T, vmid int, status cluster.VMStatus, bootOrder []string) *inventory.Index {
 	t.Helper()
 
-	snapshot, err := (cluster.Fake{}).Snapshot(context.Background())
+	snapshot, err := clustertest.For(t).Snapshot(context.Background())
 	if err != nil {
 		t.Fatalf("Snapshot: %v", err)
 	}
@@ -39,9 +41,9 @@ func bootTestIndex(t *testing.T, vmid int, status cluster.VMStatus, bootOrder []
 	return &built
 }
 
-// bootWriter wraps cluster.Fake and records SetBootOrder calls and actions.
+// bootWriter wraps *clustertest.Cluster and records SetBootOrder calls and actions.
 type bootWriter struct {
-	cluster.Fake
+	*clustertest.Cluster
 	orders    [][]string
 	actions   []string
 	failStart bool
@@ -59,7 +61,7 @@ func (w *bootWriter) Action(ctx context.Context, node string, vmid int, action s
 		return errors.New("start rejected")
 	}
 
-	return w.Fake.Action(ctx, node, vmid, action)
+	return w.Cluster.Action(ctx, node, vmid, action)
 }
 
 func (w *bootWriter) SetBootOrder(ctx context.Context, node string, vmid int, order []string) error {
@@ -69,13 +71,12 @@ func (w *bootWriter) SetBootOrder(ctx context.Context, node string, vmid int, or
 
 	w.orders = append(w.orders, append([]string(nil), order...))
 
-	return w.Fake.SetBootOrder(ctx, node, vmid, order)
+	return w.Cluster.SetBootOrder(ctx, node, vmid, order)
 }
 
 //nolint:paralleltest // serial: shared fake dataset + global var mutation
 func TestBootFromCDROM_Success(t *testing.T) {
-	cluster.ResetFake()
-	t.Cleanup(cluster.ResetFake)
+	clustertest.New(t)
 
 	originalPoll := vm.BootPollInterval
 	vm.BootPollInterval = time.Millisecond
@@ -84,11 +85,11 @@ func TestBootFromCDROM_Success(t *testing.T) {
 
 	// VM 101: stopped, alice's, CDROM mounted with an ISO, no recorded boot order.
 	idx := bootTestIndex(t, 101, cluster.VMStopped, nil)
-	writer := &bootWriter{Fake: cluster.Fake{}}
+	writer := &bootWriter{Cluster: clustertest.For(t)}
 
 	err := vm.BootFromCDROM(context.Background(), vm.BootDependencies{
 		Index: idx, Actor: aliceIdentity(), ClusterName: testClusterName, VMID: 101,
-		Writer: writer, Audit: noopAudit{}, Refresher: noopRefresher{}, StatusReader: cluster.Fake{},
+		Writer: writer, Audit: noopAudit{}, Refresher: noopRefresher{}, StatusReader: clustertest.For(t),
 	})
 	if err != nil {
 		t.Fatalf("BootFromCDROM: %v", err)
@@ -103,7 +104,7 @@ func TestBootFromCDROM_Success(t *testing.T) {
 		t.Errorf("actions = %v, want [start]", writer.actions)
 	}
 
-	snap, snapErr := (cluster.Fake{}).Snapshot(context.Background())
+	snap, snapErr := clustertest.For(t).Snapshot(context.Background())
 	if snapErr != nil {
 		t.Fatalf("Snapshot: %v", snapErr)
 	}
@@ -137,18 +138,17 @@ func TestBootFromCDROM_Rejections(t *testing.T) {
 
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {
-			cluster.ResetFake()
-			t.Cleanup(cluster.ResetFake)
+			clustertest.New(t)
 
 			if tc.mountOn != 0 {
-				if err := (cluster.Fake{}).SetCDROM(context.Background(), cluster.FakeNode01, tc.mountOn, cluster.CDROMState{State: cluster.CDROMMounted, ISOVolID: "local:iso/debian-12-generic-amd64.iso"}); err != nil {
+				if err := clustertest.For(t).SetCDROM(context.Background(), pvemock.Node01, tc.mountOn, cluster.CDROMState{State: cluster.CDROMMounted, ISOVolID: "local:iso/debian-12-generic-amd64.iso"}); err != nil {
 					t.Fatalf("SetCDROM: %v", err)
 				}
 			}
 
 			err := vm.BootFromCDROM(context.Background(), vm.BootDependencies{
 				Index: buildResolveIndex(t), Actor: tc.actor, ClusterName: testClusterName, VMID: tc.vmid,
-				Writer: cluster.Fake{}, Audit: noopAudit{}, Refresher: noopRefresher{}, StatusReader: cluster.Fake{},
+				Writer: clustertest.For(t), Audit: noopAudit{}, Refresher: noopRefresher{}, StatusReader: clustertest.For(t),
 			})
 			if !errors.Is(err, tc.wantErr) {
 				t.Fatalf("err = %v, want %v", err, tc.wantErr)
@@ -159,26 +159,25 @@ func TestBootFromCDROM_Rejections(t *testing.T) {
 
 //nolint:paralleltest // serial: shared fake dataset
 func TestBootFromCDROM_StartFails_RestoresOrder(t *testing.T) {
-	cluster.ResetFake()
-	t.Cleanup(cluster.ResetFake)
+	clustertest.New(t)
 
 	original := vm.BootPollInterval
 	vm.BootPollInterval = time.Millisecond
 
 	t.Cleanup(func() { vm.BootPollInterval = original })
 
-	writer := &bootWriter{Fake: cluster.Fake{}, failStart: true}
+	writer := &bootWriter{Cluster: clustertest.For(t), failStart: true}
 
 	err := vm.BootFromCDROM(context.Background(), vm.BootDependencies{
 		Index: buildResolveIndex(t), Actor: aliceIdentity(), ClusterName: testClusterName, VMID: 101,
-		Writer: writer, Audit: noopAudit{}, Refresher: noopRefresher{}, StatusReader: cluster.Fake{},
+		Writer: writer, Audit: noopAudit{}, Refresher: noopRefresher{}, StatusReader: clustertest.For(t),
 	})
 	if err == nil {
 		t.Fatal("expected start failure")
 	}
 
-	// The deferred restore must have put the original (empty) order back.
-	if len(writer.orders) != 2 || len(writer.orders[1]) != 0 {
+	// The deferred restore must have put the original order back.
+	if len(writer.orders) != 2 || !slices.Equal(writer.orders[1], []string{testBootDiskKey}) {
 		t.Fatalf("boot orders = %v, want CD-first then restore", writer.orders)
 	}
 }
@@ -188,8 +187,7 @@ func TestBootFromCDROM_StartFails_RestoresOrder(t *testing.T) {
 //
 //nolint:paralleltest // serial: shared fake dataset
 func TestBootFromCDROM_CancelledRequest_StillRestoresOrder(t *testing.T) {
-	cluster.ResetFake()
-	t.Cleanup(cluster.ResetFake)
+	clustertest.New(t)
 
 	original := vm.BootPollInterval
 	vm.BootPollInterval = time.Millisecond
@@ -199,14 +197,14 @@ func TestBootFromCDROM_CancelledRequest_StillRestoresOrder(t *testing.T) {
 	ctx, cancel := context.WithCancel(context.Background())
 	defer cancel()
 
-	writer := &bootWriter{Fake: cluster.Fake{}, cancelOnStart: cancel}
+	writer := &bootWriter{Cluster: clustertest.For(t), cancelOnStart: cancel}
 
 	_ = vm.BootFromCDROM(ctx, vm.BootDependencies{
 		Index: buildResolveIndex(t), Actor: aliceIdentity(), ClusterName: testClusterName, VMID: 101,
-		Writer: writer, Audit: noopAudit{}, Refresher: noopRefresher{}, StatusReader: cluster.Fake{},
+		Writer: writer, Audit: noopAudit{}, Refresher: noopRefresher{}, StatusReader: clustertest.For(t),
 	})
 
-	if len(writer.orders) != 2 || len(writer.orders[1]) != 0 {
+	if len(writer.orders) != 2 || !slices.Equal(writer.orders[1], []string{testBootDiskKey}) {
 		t.Fatalf("boot orders = %v, want CD-first then restore", writer.orders)
 	}
 }

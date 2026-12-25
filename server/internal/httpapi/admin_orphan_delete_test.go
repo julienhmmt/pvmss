@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"net/http"
 	"pvmss/server/internal/cluster"
+	"pvmss/server/internal/clustertest"
 	"pvmss/server/internal/httpapi"
 	"pvmss/server/internal/store"
 	"testing"
@@ -22,10 +23,10 @@ type adminISODTOWithMissing struct {
 }
 
 // emptyDiscoveryListClient reports no nodes, storages, bridges, or ISOs so
-// every stored approval is an orphan. It embeds cluster.Fake so Snapshot
+// every stored approval is an orphan. It embeds *clustertest.Cluster so Snapshot
 // returns a valid (empty-overridden) snapshot.
 type emptyDiscoveryListClient struct {
-	cluster.Fake
+	*clustertest.Cluster
 }
 
 func (emptyDiscoveryListClient) Snapshot(_ context.Context) (cluster.Snapshot, error) {
@@ -47,7 +48,7 @@ func newAdminHandlerWithEmptyDiscovery(t *testing.T) (*httpapi.AdminCatalog, *ht
 	t.Helper()
 	authHandler := newAuthHandler(t)
 	st := newAdminStore(t)
-	registry := emptyDiscoveryRegistry{client: emptyDiscoveryListClient{}}
+	registry := emptyDiscoveryRegistry{client: emptyDiscoveryListClient{Cluster: clustertest.For(t)}}
 	handler := httpapi.NewAdminCatalogWithRegistry(authHandler, st, registry, nil, testLogger(t))
 
 	return handler, authHandler, st

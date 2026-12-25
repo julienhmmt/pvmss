@@ -23,6 +23,7 @@ const (
 	keyName    = "name"
 	keyTags    = "tags"
 	keyAgent   = "agent"
+	keyMeta    = "meta"
 )
 
 // Guest is one QEMU guest. Config holds the raw Proxmox configuration, as written in the .conf file.

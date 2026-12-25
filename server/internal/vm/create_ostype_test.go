@@ -3,7 +3,8 @@ package vm_test
 import (
 	"context"
 	"errors"
-	"pvmss/server/internal/cluster"
+	"pvmss/server/internal/clustertest"
+	"pvmss/server/internal/pvemock"
 	"pvmss/server/internal/vm"
 	"testing"
 )
@@ -12,7 +13,7 @@ import (
 func seedISOApproval(t *testing.T, fixture createFixture) {
 	t.Helper()
 
-	if err := fixture.store.SetISOEnabled(context.Background(), testClusterName, cluster.FakeNode01, cluster.FakeStorageLocal, testISOFile, true); err != nil {
+	if err := fixture.store.SetISOEnabled(context.Background(), testClusterName, pvemock.Node01, pvemock.StorageLocal, testISOFile, true); err != nil {
 		t.Fatalf("seed iso approval: %v", err)
 	}
 }
@@ -22,7 +23,7 @@ func seedISOApproval(t *testing.T, fixture createFixture) {
 func isoRequest(ostype string) vm.CreateRequest {
 	req := detailedRequest()
 	req.OSType = ostype
-	req.ISO = &vm.ISORequest{Storage: cluster.FakeStorageLocal, File: testISOFile}
+	req.ISO = &vm.ISORequest{Storage: pvemock.StorageLocal, File: testISOFile}
 
 	return req
 }
@@ -78,7 +79,7 @@ func TestCreate_OSTypeISOPath_RejectsUnknown(t *testing.T) {
 		t.Fatalf("error = %v, want %v", err, vm.ErrInvalidRequest)
 	}
 
-	if calls := cluster.FakeCalls(); len(calls) != 0 {
+	if calls := clustertest.For(t).Writes(); len(calls) != 0 {
 		t.Fatalf("rejected request reached the cluster: %+v", calls)
 	}
 }

@@ -9,7 +9,7 @@ import (
 )
 
 const (
-	version    = "9.1.4"
+	version    = Version
 	kernel     = "6.17.4-2-pve"
 	bytesPerGB = 1 << 30
 	bytesPerMB = 1 << 20

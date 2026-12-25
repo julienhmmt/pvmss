@@ -3,13 +3,13 @@ package httpapi_test
 import (
 	"net/http"
 	"net/http/httptest"
-	"pvmss/server/internal/cluster"
+	"pvmss/server/internal/clustertest"
 	"testing"
 )
 
 //nolint:paralleltest // serial: shared fake cluster dataset
 func TestVMDetail_DiskDelete_ProtectsBootDiskBeforeClusterCall(t *testing.T) {
-	cluster.ResetFake()
+	clustertest.New(t)
 
 	handler, authHandler, _, _ := newVMDetailHandler(t)
 	cookie := aliceCookie(t, authHandler)
@@ -25,14 +25,14 @@ func TestVMDetail_DiskDelete_ProtectsBootDiskBeforeClusterCall(t *testing.T) {
 
 	assertAPIError(t, recorder.Body.Bytes(), "boot_disk_protected")
 
-	if calls := cluster.FakeCallsFor(101); len(calls) != 0 {
+	if calls := clustertest.For(t).WritesTo(101); len(calls) != 0 {
 		t.Fatalf("fake calls = %+v, want none", calls)
 	}
 }
 
 //nolint:paralleltest // serial: shared fake cluster dataset
 func TestVMDetail_DiskAdd_UsesApprovedStorage(t *testing.T) {
-	cluster.ResetFake()
+	clustertest.New(t)
 
 	handler, authHandler, _, _ := newVMDetailHandler(t)
 	cookie := aliceCookie(t, authHandler)
@@ -44,8 +44,8 @@ func TestVMDetail_DiskAdd_UsesApprovedStorage(t *testing.T) {
 		t.Fatalf("status = %d, want %d; body=%s", recorder.Code, http.StatusOK, recorder.Body.String())
 	}
 
-	calls := cluster.FakeCallsFor(101)
-	if len(calls) != 1 || calls[0].Action != "add_disk" {
-		t.Fatalf("fake calls = %+v, want one add_disk call", calls)
+	calls := clustertest.For(t).WritesTo(101)
+	if len(calls) != 1 || clustertest.Steps(calls)[0] != "config scsi2" {
+		t.Fatalf("fake calls = %+v, want one scsi2 write", calls)
 	}
 }

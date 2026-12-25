@@ -5,11 +5,14 @@ import (
 	"context"
 	"encoding/json"
 	"log/slog"
+	"maps"
 	"net/http"
 	"net/http/httptest"
 	"pvmss/server/internal/cluster"
+	"pvmss/server/internal/clustertest"
 	"pvmss/server/internal/httpapi"
 	"pvmss/server/internal/inventory"
+	"pvmss/server/internal/pvemock"
 	"strings"
 	"testing"
 	"time"
@@ -78,19 +81,21 @@ type recoveryAdoptResultDTO struct {
 // plus a custom inventory index that simulates leftovers from a previous
 // install: a pvmss-old pool with member VMs, a loose pvmss-tagged VM, and
 // tags unknown to the fresh catalog.
-func newAdminRecoveryHandler(t *testing.T, cooldown ...time.Duration) (*httpapi.AdminRecovery, *httpapi.Auth, *inventory.Projection, cluster.Fake) {
+func newAdminRecoveryHandler(t *testing.T, cooldown ...time.Duration) (*httpapi.AdminRecovery, *httpapi.Auth, *inventory.Projection, *clustertest.Cluster) {
 	t.Helper()
-	t.Cleanup(cluster.ResetFake)
 	authHandler := newAuthHandler(t)
-	client := cluster.Fake{}
+	client := clustertest.For(t)
+	client.Mock.Change(func(data *pvemock.Dataset) {
+		maps.DeleteFunc(data.Pools, func(name, _ string) bool { return strings.HasPrefix(name, "pvmss-") })
+	})
 	if err := client.CreatePool(context.Background(), recoveryOldPool, "previous install"); err != nil {
 		t.Fatalf("CreatePool: %v", err)
 	}
 	index := inventory.BuildIndex(cluster.Snapshot{VMs: []cluster.VM{
-		{VMID: 900, Name: "web-old-01", Node: cluster.FakeNode01, Status: cluster.VMRunning, Pool: recoveryOldPool, Tags: []string{extraPvmssTag, recoveryOldTag}},
-		{VMID: 901, Name: "web-old-02", Node: cluster.FakeNode01, Status: cluster.VMStopped, Pool: recoveryOldPool, Tags: []string{extraPvmssTag}},
-		{VMID: 902, Name: "solo-old", Node: cluster.FakeNode02, Status: cluster.VMStopped, Tags: []string{extraPvmssTag, recoveryOldTag}},
-		{VMID: 903, Name: "foreign", Node: cluster.FakeNode02, Status: cluster.VMRunning, Pool: cluster.FakePoolShared},
+		{VMID: 900, Name: "web-old-01", Node: pvemock.Node01, Status: cluster.VMRunning, Pool: recoveryOldPool, Tags: []string{extraPvmssTag, recoveryOldTag}},
+		{VMID: 901, Name: "web-old-02", Node: pvemock.Node01, Status: cluster.VMStopped, Pool: recoveryOldPool, Tags: []string{extraPvmssTag}},
+		{VMID: 902, Name: "solo-old", Node: pvemock.Node02, Status: cluster.VMStopped, Tags: []string{extraPvmssTag, recoveryOldTag}},
+		{VMID: 903, Name: "foreign", Node: pvemock.Node02, Status: cluster.VMRunning, Pool: pvemock.PoolShared},
 	}})
 	projection := inventory.NewProjectionFromIndex(&index)
 	st := newAdminStore(t)
@@ -309,15 +314,17 @@ func TestAdminRecovery_ExpiredCooldownRescans(t *testing.T) {
 // closed store, unpopulated projection).
 func newRecoveryDeps(t *testing.T) (httpapi.AdminRecoveryDeps, *httpapi.Auth) {
 	t.Helper()
-	t.Cleanup(cluster.ResetFake)
 
 	authHandler := newAuthHandler(t)
-	client := cluster.Fake{}
+	client := clustertest.For(t)
+	client.Mock.Change(func(data *pvemock.Dataset) {
+		maps.DeleteFunc(data.Pools, func(name, _ string) bool { return strings.HasPrefix(name, "pvmss-") })
+	})
 	if err := client.CreatePool(context.Background(), recoveryOldPool, "previous install"); err != nil {
 		t.Fatalf("CreatePool: %v", err)
 	}
 	index := inventory.BuildIndex(cluster.Snapshot{VMs: []cluster.VM{
-		{VMID: 900, Name: "web-old-01", Node: cluster.FakeNode01, Status: cluster.VMRunning, Pool: recoveryOldPool, Tags: []string{extraPvmssTag}},
+		{VMID: 900, Name: "web-old-01", Node: pvemock.Node01, Status: cluster.VMRunning, Pool: recoveryOldPool, Tags: []string{extraPvmssTag}},
 	}})
 
 	return httpapi.AdminRecoveryDeps{
@@ -420,7 +427,7 @@ func TestAdminRecovery_ScanBadJSON(t *testing.T) {
 // With several clusters registered an empty cluster field is ambiguous.
 func TestAdminRecovery_ScanClusterRequired(t *testing.T) {
 	deps, authHandler := newRecoveryDeps(t)
-	deps.Clients = vmCreateClientProvider{clients: map[string]cluster.Client{"a": cluster.Fake{}, "b": cluster.Fake{}}}
+	deps.Clients = vmCreateClientProvider{clients: map[string]cluster.Client{"a": clustertest.For(t), "b": clustertest.For(t)}}
 	handler := httpapi.NewAdminRecovery(deps)
 
 	rec := adminRecoveryRequest(t, handler.ServeScan, http.MethodPost, "/api/v1/admin/recovery/scan", adminCookie(t, authHandler), `{"cluster":""}`)
@@ -439,7 +446,7 @@ func TestAdminRecovery_AdoptBadJSON(t *testing.T) {
 
 func TestAdminRecovery_AdoptClusterRequired(t *testing.T) {
 	deps, authHandler := newRecoveryDeps(t)
-	deps.Clients = vmCreateClientProvider{clients: map[string]cluster.Client{"a": cluster.Fake{}, "b": cluster.Fake{}}}
+	deps.Clients = vmCreateClientProvider{clients: map[string]cluster.Client{"a": clustertest.For(t), "b": clustertest.For(t)}}
 	handler := httpapi.NewAdminRecovery(deps)
 
 	rec := adminRecoveryRequest(t, handler.ServeAdopt, http.MethodPost, "/api/v1/admin/recovery", adminCookie(t, authHandler), `{"cluster":"","pools":["pvmss-old"]}`)
@@ -548,7 +555,7 @@ func TestAdminRecovery_HideBadJSON(t *testing.T) {
 
 func TestAdminRecovery_HideClusterRequired(t *testing.T) {
 	deps, authHandler := newRecoveryDeps(t)
-	deps.Clients = vmCreateClientProvider{clients: map[string]cluster.Client{"a": cluster.Fake{}, "b": cluster.Fake{}}}
+	deps.Clients = vmCreateClientProvider{clients: map[string]cluster.Client{"a": clustertest.For(t), "b": clustertest.For(t)}}
 	handler := httpapi.NewAdminRecovery(deps)
 
 	rec := adminRecoveryRequest(t, handler.ServeHide, http.MethodPost, "/api/v1/admin/recovery/hide", adminCookie(t, authHandler), `{"cluster":"","pools":["pvmss-old"]}`)

@@ -5,6 +5,8 @@ import (
 	"errors"
 	"pvmss/server/internal/catalog"
 	"pvmss/server/internal/cluster"
+	"pvmss/server/internal/clustertest"
+	"pvmss/server/internal/pvemock"
 	"pvmss/server/internal/vm"
 	"testing"
 )
@@ -15,7 +17,7 @@ type stubISOLister struct{ images []cluster.ISOImage }
 
 func (s stubISOLister) ListISOs(context.Context) ([]cluster.ISOImage, error) { return s.images, nil }
 
-type failingCDROMWriter struct{ *cluster.Fake }
+type failingCDROMWriter struct{ *clustertest.Cluster }
 
 func (failingCDROMWriter) SetCDROM(context.Context, string, int, cluster.CDROMState) error {
 	return errors.New("vm locked")
@@ -30,7 +32,7 @@ func (r *recordingAudit) RecordAction(_ context.Context, _, _ string, _ int, act
 func cdromOf(t *testing.T, vmid int) cluster.CDROMState {
 	t.Helper()
 
-	snap, err := (cluster.Fake{}).Snapshot(context.Background())
+	snap, err := clustertest.For(t).Snapshot(context.Background())
 	if err != nil {
 		t.Fatalf("Snapshot: %v", err)
 	}
@@ -48,7 +50,7 @@ func cdromOf(t *testing.T, vmid int) cluster.CDROMState {
 
 //nolint:paralleltest // serial: shared fake VM fixture
 func TestActionOutcome_StartEjectsUnavailableISO(t *testing.T) {
-	approved := []catalog.ISO{{Storage: cluster.FakeStorageLocal, File: guardISOFile}}
+	approved := []catalog.ISO{{Storage: pvemock.StorageLocal, File: guardISOFile}}
 
 	tests := []struct {
 		name       string
@@ -73,7 +75,7 @@ func TestActionOutcome_StartEjectsUnavailableISO(t *testing.T) {
 
 			var images []cluster.ISOImage
 			if test.present {
-				images = []cluster.ISOImage{{Storage: cluster.FakeStorageLocal, Node: entity.Node, File: guardISOFile}}
+				images = []cluster.ISOImage{{Storage: pvemock.StorageLocal, Node: entity.Node, File: guardISOFile}}
 			}
 
 			audit := &recordingAudit{}
@@ -141,7 +143,7 @@ func TestBulkAction_StartEjectsDisabledISOPerCluster(t *testing.T) {
 	var guardedClusters []string
 
 	results := vm.BulkAction(context.Background(), vm.BulkDeps{
-		Resolver: resolver, Actor: aliceIdentity(), Writer: cluster.Fake{},
+		Resolver: resolver, Actor: aliceIdentity(), Writer: clustertest.For(t),
 		Audit: noopAudit{}, Refresher: noopRefresher{},
 		ISOGuardFor: func(_ context.Context, clusterName string) (*vm.ISOGuard, error) {
 			guardedClusters = append(guardedClusters, clusterName)

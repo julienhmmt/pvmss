@@ -4,7 +4,7 @@ import (
 	"encoding/json"
 	"net/http"
 	"pvmss/server/internal/auth"
-	"pvmss/server/internal/cluster"
+	"pvmss/server/internal/pvemock"
 	"strings"
 	"testing"
 )
@@ -28,7 +28,7 @@ func TestAuth_Login_PVEAdminIdentity(t *testing.T) {
 		t.Fatalf("decode identity: %v", err)
 	}
 
-	if identity.Username != cluster.FakeUserAdmin || !identity.IsAdmin || identity.Pool != "" {
+	if identity.Username != pvemock.UserAdmin || !identity.IsAdmin || identity.Pool != "" {
 		t.Fatalf("identity = %+v, want cluster admin with no pool", identity)
 	}
 

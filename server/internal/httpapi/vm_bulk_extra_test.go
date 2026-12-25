@@ -4,7 +4,7 @@ import (
 	"log/slog"
 	"net/http"
 	"path/filepath"
-	"pvmss/server/internal/cluster"
+	"pvmss/server/internal/clustertest"
 	"pvmss/server/internal/config"
 	"pvmss/server/internal/httpapi"
 	"pvmss/server/internal/inventory"
@@ -35,8 +35,6 @@ func TestVMBulk_InvalidBody(t *testing.T) {
 //
 //nolint:paralleltest // serial: shared fake authentication state
 func TestVMBulk_NilInventoryProducesErrorEntry(t *testing.T) {
-	t.Cleanup(cluster.ResetFake)
-
 	authHandler := newAuthHandler(t)
 	logger := slog.New(slog.NewTextHandler(testWriter{t}, nil))
 
@@ -53,7 +51,7 @@ func TestVMBulk_NilInventoryProducesErrorEntry(t *testing.T) {
 	t.Cleanup(func() { _ = st.Close() })
 
 	projection := inventory.NewProjection()
-	handler := httpapi.NewVMBulkWithRegistry(httpapi.VMBulkRegistryDeps{Registry: projectionRegistry(projection), Auth: authHandler, Clients: singleClientProvider(cluster.Fake{}), Store: st, Refreshers: fixedRefresher{bulkNoopRefresher{}}, Log: logger})
+	handler := httpapi.NewVMBulkWithRegistry(httpapi.VMBulkRegistryDeps{Registry: projectionRegistry(projection), Auth: authHandler, Clients: singleClientProvider(clustertest.For(t)), Store: st, Refreshers: fixedRefresher{bulkNoopRefresher{}}, Log: logger})
 	cookie := aliceCookie(t, authHandler)
 
 	rec, resp := serveBulk(handler, bulkRequest(bulkBody("start", bulkTargets(101)), cookie))

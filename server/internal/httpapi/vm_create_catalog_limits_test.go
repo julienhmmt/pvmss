@@ -8,6 +8,7 @@ import (
 	"net/http/httptest"
 	"path/filepath"
 	"pvmss/server/internal/cluster"
+	"pvmss/server/internal/clustertest"
 	"pvmss/server/internal/config"
 	"pvmss/server/internal/httpapi"
 	"pvmss/server/internal/inventory"
@@ -18,7 +19,6 @@ import (
 
 func newVMCreateHandlerWithPolicy(t *testing.T) (*httpapi.VMCreate, *httpapi.Auth) {
 	t.Helper()
-	t.Cleanup(cluster.ResetFake)
 
 	authHandler := newAuthHandler(t)
 
@@ -39,14 +39,14 @@ func newVMCreateHandlerWithPolicy(t *testing.T) (*httpapi.VMCreate, *httpapi.Aut
 	seedISOApprovals(t, st)
 	seedTagApprovals(t, st)
 
-	snapshot, err := cluster.Fake{}.Snapshot(context.Background())
+	snapshot, err := clustertest.For(t).Snapshot(context.Background())
 	if err != nil {
 		t.Fatalf("Snapshot: %v", err)
 	}
 
 	index := inventory.BuildIndex(snapshot)
-	service := policyWithStaticProjection(st, inventory.NewProjectionFromIndex(&index), cluster.Fake{})
-	provider := vmCreateClientProvider{clients: map[string]cluster.Client{auditTestCluster: cluster.Fake{}}}
+	service := policyWithStaticProjection(st, inventory.NewProjectionFromIndex(&index), clustertest.For(t))
+	provider := vmCreateClientProvider{clients: map[string]cluster.Client{auditTestCluster: clustertest.For(t)}}
 
 	return httpapi.NewVMCreateWithRegistry(authHandler, st, provider, slog.New(slog.DiscardHandler), service), authHandler
 }
