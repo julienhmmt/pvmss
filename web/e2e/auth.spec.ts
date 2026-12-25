@@ -7,7 +7,9 @@ test.describe('T02 authentication', () => {
 		// US3: the sign-in route has no signed-in sidebar landmark.
 		await expect(page.getByRole('complementary')).toHaveCount(0);
 		await expect(page.getByTestId('app-sidebar')).toHaveCount(0);
-		// Only pve is open on a fresh cluster, so there is nothing to choose.
+		// Only pve is open on this cluster, so there is nothing to choose. Earlier
+		// specs open a directory on the default one.
+		await page.locator('#login-cluster').selectOption('secondary');
 		await expect(page.getByRole('group', { name: 'How do you sign in?' })).toHaveCount(0);
 
 		await page.locator('input[autocomplete="username"]').fill('alice');
