@@ -77,7 +77,9 @@ func encodeSSHKeys(keys []string) string {
 //   - no package upgrade on first boot, which can only time out on a
 //     disconnected network.
 //
-// A value already set on the template wins over both.
+// A value already set on the template wins over both. The template's password
+// and SSH keys do not: left in place, they would open the user's own account to
+// everyone who knows them.
 func (p Proxmox) SetCloudInitLogin(ctx context.Context, node string, vmid int, login CloudInitLogin) error {
 	rest := p.rest()
 
@@ -86,7 +88,7 @@ func (p Proxmox) SetCloudInitLogin(ctx context.Context, node string, vmid int, l
 		return err
 	}
 
-	if !hasCloudInitDrive(cfg) {
+	if !hasCloudInitDrive(cfg) || hasCustomSnippet(cfg, "user") {
 		return ErrNoCloudInitDrive
 	}
 
@@ -98,6 +100,10 @@ func (p Proxmox) SetCloudInitLogin(ctx context.Context, node string, vmid int, l
 
 	if len(login.SSHKeys) > 0 {
 		form.Set("sshkeys", encodeSSHKeys(login.SSHKeys))
+	}
+
+	if inherited := inheritedSecrets(cfg, login); len(inherited) > 0 {
+		form.Set("delete", strings.Join(inherited, ","))
 	}
 
 	for index := range NetworkSlots {
@@ -114,6 +120,33 @@ func (p Proxmox) SetCloudInitLogin(ctx context.Context, node string, vmid int, l
 	_, err = rest.do(ctx, http.MethodPut, vmConfigPath(node, vmid), form)
 
 	return err
+}
+
+// inheritedSecrets lists the template's login secrets that login does not replace.
+func inheritedSecrets(cfg proxmoxVMConfig, login CloudInitLogin) []string {
+	var keys []string
+
+	if login.Password == "" && cfg.str("cipassword") != "" {
+		keys = append(keys, "cipassword")
+	}
+
+	if len(login.SSHKeys) == 0 && cfg.str("sshkeys") != "" {
+		keys = append(keys, "sshkeys")
+	}
+
+	return keys
+}
+
+// hasCustomSnippet reports whether a cicustom file replaces what Proxmox
+// generates for part ("user", "network").
+func hasCustomSnippet(cfg proxmoxVMConfig, part string) bool {
+	for option := range strings.SplitSeq(cfg.str("cicustom"), ",") {
+		if strings.HasPrefix(option, part+"=") {
+			return true
+		}
+	}
+
+	return false
 }
 
 func parseCloudInitConfig(cfg proxmoxVMConfig) CloudInitConfig {

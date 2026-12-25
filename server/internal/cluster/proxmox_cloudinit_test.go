@@ -224,3 +224,30 @@ func TestProxmox_SetCloudInitLogin_NoDrive(t *testing.T) {
 		t.Errorf("err = %v, form = %v, want ErrNoCloudInitDrive and no write", err, form)
 	}
 }
+
+// The template's shared secrets must not open the account the user asked for.
+func TestProxmox_SetCloudInitLogin_DropsTemplateSecrets(t *testing.T) {
+	t.Parallel()
+
+	const template = `{"ide2":"local-lvm:vm-101-cloudinit","ciupgrade":0,"cipassword":"**********","sshkeys":"ssh-rsa%20AAAA"}`
+
+	for want, login := range map[string]CloudInitLogin{
+		"sshkeys":    {User: FakeCloudInitUser, Password: "password"},
+		"cipassword": {User: FakeCloudInitUser, SSHKeys: []string{"ssh-rsa BBBB"}},
+		"":           {User: FakeCloudInitUser, Password: "password", SSHKeys: []string{"ssh-rsa BBBB"}},
+	} {
+		form, err := setLogin(t, template, login)
+		if err != nil || form.Get("delete") != want {
+			t.Errorf("delete = %q, %v, want %q", form.Get("delete"), err, want)
+		}
+	}
+}
+
+func TestProxmox_SetCloudInitLogin_CustomUserData(t *testing.T) {
+	t.Parallel()
+
+	form, err := setLogin(t, `{"ide2":"local-lvm:vm-101-cloudinit","cicustom":"user=local:snippets/u.yml"}`, CloudInitLogin{User: FakeCloudInitUser})
+	if !errors.Is(err, ErrNoCloudInitDrive) || form != nil {
+		t.Errorf("err = %v, form = %v, want ErrNoCloudInitDrive and no write", err, form)
+	}
+}
