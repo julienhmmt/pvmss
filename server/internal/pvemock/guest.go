@@ -392,11 +392,14 @@ func (s *Server) unlinkDisk(c call, g *Guest) (any, error) {
 		return nil, err
 	}
 
-	for key := range strings.SplitSeq(c.Form.Get("idlist"), ",") {
-		if g.Config[key] == "" {
+	keys := strings.Split(c.Form.Get("idlist"), ",")
+	for _, key := range keys {
+		if !diskKey.MatchString(key) || g.Config[key] == "" {
 			return nil, dief("disk '%s' does not exist", key)
 		}
+	}
 
+	for _, key := range keys {
 		delete(g.Config, key)
 	}
 
