@@ -334,6 +334,7 @@ func Delete(ctx context.Context, deps WriteDeps) error {
 	// The VMID is free now: a lease left behind would bind to whatever VM
 	// reuses it.
 	dropLeaseRow(ctx, deps.Store, deps.Log, deps.ClusterName, deps.VMID)
+	dropAddressRows(ctx, deps)
 
 	if deps.Policy != nil {
 		deps.Policy.ForgetCreate(deps.ClusterName, entity.Pool, entity.Name)

@@ -196,36 +196,29 @@ func checkCloneCapacity(ctx context.Context, policyService *policy.Policy, clust
 // wait error rolls the half-made VM back and the caller releases the name and
 // quota reservation. A cancelled wait is treated the same way (create does too).
 func dispatchClone(ctx context.Context, deps CreateDeps, clusterName string, actor auth.Identity, source Entity, name string) (CreateResult, error) {
-	newVMID, err := allocateVMID(ctx, deps)
-	if err != nil {
-		return CreateResult{}, allocateVMIDError(err)
-	}
-
-	spec := cluster.CloneSpec{
-		SourceVMID:  source.VMID,
-		SourceNode:  source.Node,
-		NewVMID:     newVMID,
-		Name:        name,
-		Full:        true,
-		Pool:        actor.Pool,
-		SourceDisks: slices.Clone(source.Disks),
-	}
-
-	finalVMID, upid, err := dispatchCloneWithRetry(ctx, deps, spec)
+	lease, err := leaseCopyAddress(ctx, deps, clusterName, source.NetworkInterfaces)
 	if err != nil {
 		return CreateResult{}, err
 	}
 
-	if waitErr := awaitCloneTask(ctx, deps.Creator, upid); waitErr != nil {
-		cleanupFailedClone(ctx, deps, actor, clusterName, finalVMID, source.Node, name, waitErr)
-
-		return CreateResult{}, fmt.Errorf("%w: clone task: %w", ErrClusterCreate, waitErr)
+	spec := cluster.CloneSpec{
+		SourceVMID: source.VMID, SourceNode: source.Node, Name: name, Full: true, Pool: actor.Pool,
+		SourceDisks: slices.Clone(source.Disks),
 	}
+
+	result, err := runClone(ctx, deps, clusterName, actor, spec, false)
+	if err != nil {
+		lease.release(ctx, deps)
+
+		return CreateResult{}, err
+	}
+
+	applyCloneAddress(ctx, postCloneConfig{Deps: deps, ClusterName: clusterName, VMID: result.VMID, Node: source.Node, Address: lease}, &result)
 
 	detail := fmt.Sprintf("cloned from vmid %d", source.VMID)
-	if err := deps.Store.RecordVMActionDetail(ctx, actor.Username, clusterName, finalVMID, auditVMClone, detail); err != nil {
-		deps.Log.ErrorContext(ctx, auditLogMsg, "component", "vm", "cluster", clusterName, "vmid", finalVMID, "error", err)
+	if err := deps.Store.RecordVMActionDetail(ctx, actor.Username, clusterName, result.VMID, auditVMClone, detail); err != nil {
+		deps.Log.ErrorContext(ctx, auditLogMsg, "component", "vm", "cluster", clusterName, "vmid", result.VMID, "error", err)
 	}
 
-	return CreateResult{Cluster: clusterName, VMID: finalVMID, Name: name, Node: source.Node, UPID: upid}, nil
+	return result, nil
 }

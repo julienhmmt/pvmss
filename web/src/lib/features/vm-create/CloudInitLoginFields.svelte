@@ -33,6 +33,9 @@
 	<div {onfocusout} data-testid="vm-create-login">
 		<FormSection {...step !== undefined && { step }} legend={m['vms.create.login.title']()} description={m['vms.create.login.help']()}>
 			<LoginFieldInputs bind:user={form.loginUser} bind:password={form.loginPassword} bind:sshKeys={form.loginSshKeys} {errors} />
+			{#if form.selectedTemplate()?.fixedAddress}
+				<p class="mt-4 text-sm text-muted-foreground" data-testid="vm-create-fixed-address">{m['vms.create.fixedAddress']()}</p>
+			{/if}
 		</FormSection>
 	</div>
 {/if}

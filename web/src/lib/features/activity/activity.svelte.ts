@@ -88,6 +88,8 @@ const ACTION_LABELS: Record<string, () => string> = {
 	'admin.storages.delete': () => m['activity.action.admin_storages_delete'](),
 	'admin.bridges.toggle': () => m['activity.action.admin_bridges_toggle'](),
 	'admin.bridges.delete': () => m['activity.action.admin_bridges_delete'](),
+	'admin.ip_ranges.update': () => m['activity.action.admin_ip_ranges_update'](),
+	'admin.ip_ranges.delete': () => m['activity.action.admin_ip_ranges_delete'](),
 	'admin.nodes.toggle': () => m['activity.action.admin_nodes_toggle'](),
 	'admin.nodes.delete': () => m['activity.action.admin_nodes_delete'](),
 	'admin.templates.toggle': () => m['activity.action.admin_templates_toggle'](),

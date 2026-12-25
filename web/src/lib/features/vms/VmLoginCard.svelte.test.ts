@@ -76,6 +76,14 @@ describe('VmLoginCard', () => {
 		expect(byTestId('vm-login')).toBeNull();
 	});
 
+	it('shows the fixed address, and nothing on DHCP', async () => {
+		await render({ ...login, ipAddress: '10.0.0.10/24' });
+		expect(byTestId('vm-fixed-address')?.textContent).toContain('10.0.0.10/24');
+		await unmount(component as ReturnType<typeof mount>);
+		await render(login);
+		expect(byTestId('vm-fixed-address')).toBeNull();
+	});
+
 	it('does not ask for the login of a Windows machine', async () => {
 		await render(login, 'win11');
 		expect(fetchMock).not.toHaveBeenCalled();

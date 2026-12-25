@@ -57,46 +57,67 @@ func createFromTemplate(ctx context.Context, policyService *policy.Policy, deps 
 		return CreateResult{}, err
 	}
 
+	lease, err := leaseTemplateAddress(ctx, deps, clusterName, live)
+	if err != nil {
+		return CreateResult{}, err
+	}
+
+	result, err := runClone(ctx, deps, clusterName, actor, buildCloneSpec(tmpl, live, plan, req, 0, actor.Pool), true)
+	if err != nil {
+		lease.release(ctx, deps)
+
+		return CreateResult{}, err
+	}
+
+	applyPostCloneConfig(ctx, postCloneConfig{
+		Deps: deps, Actor: actor, ClusterName: clusterName,
+		VMID: result.VMID, Node: tmpl.Node, Plan: plan, Template: tmpl,
+		StartAfterCreate: req.StartAfterCreate,
+		Tags:             buildTags(req), DiskKey: primaryDiskKey(tmpl.DiskBus),
+		HardwareOverride: hardwareOverride,
+		Login:            login,
+		Address:          lease,
+	}, &result)
+
+	recordCreate(ctx, deps, actor, clusterName, result.VMID)
+
+	return result, nil
+}
+
+// runClone spends a VMID on spec and waits for the clone, because the
+// configuration requires a completed one. A failed clone is purged to release
+// its quota; auditFailed also records it as a creation.
+func runClone(ctx context.Context, deps CreateDeps, clusterName string, actor auth.Identity, spec cluster.CloneSpec, auditFailed bool) (CreateResult, error) {
 	vmid, err := allocateVMID(ctx, deps)
 	if err != nil {
 		return CreateResult{}, allocateVMIDError(err)
 	}
 
-	cloneSpec := buildCloneSpec(tmpl, live, plan, req, vmid, actor.Pool)
+	spec.NewVMID = vmid
 
-	finalVMID, upid, err := dispatchCloneWithRetry(ctx, deps, cloneSpec)
+	finalVMID, upid, err := dispatchCloneWithRetry(ctx, deps, spec)
 	if err != nil {
 		return CreateResult{}, err
 	}
 
-	cloneSpec.NewVMID = finalVMID
-	result := CreateResult{Cluster: clusterName, VMID: finalVMID, Name: req.Name, Node: tmpl.Node, UPID: upid}
-
-	// Configuration requires a completed clone. Purge failed clones to release quota.
 	if waitErr := awaitCloneTask(ctx, deps.Creator, upid); waitErr != nil {
-		cleanupFailedClone(ctx, deps, actor, clusterName, finalVMID, tmpl.Node, req.Name, waitErr)
+		cleanupFailedClone(ctx, deps, actor, clusterName, finalVMID, spec.SourceNode, spec.Name, waitErr)
 
-		if err := deps.Audit.RecordAction(ctx, actor.Username, clusterName, finalVMID, "vm_create"); err != nil {
-			deps.Log.ErrorContext(ctx, auditLogMsg, "component", "vm", "cluster", clusterName, "vmid", finalVMID, "error", err)
+		if auditFailed {
+			recordCreate(ctx, deps, actor, clusterName, finalVMID)
 		}
 
 		return CreateResult{}, fmt.Errorf("%w: clone task: %w", ErrClusterCreate, waitErr)
 	}
 
-	applyPostCloneConfig(ctx, postCloneConfig{
-		Deps: deps, Actor: actor, ClusterName: clusterName,
-		VMID: finalVMID, Node: tmpl.Node, Plan: plan, Template: tmpl,
-		StartAfterCreate: req.StartAfterCreate,
-		Tags:             buildTags(req), DiskKey: primaryDiskKey(tmpl.DiskBus),
-		HardwareOverride: hardwareOverride,
-		Login:            login,
-	}, &result)
+	return CreateResult{Cluster: clusterName, VMID: finalVMID, Name: spec.Name, Node: spec.SourceNode, UPID: upid}, nil
+}
 
-	if err := deps.Audit.RecordAction(ctx, actor.Username, clusterName, finalVMID, "vm_create"); err != nil {
-		deps.Log.ErrorContext(ctx, auditLogMsg, "component", "vm", "cluster", clusterName, "vmid", finalVMID, "error", err)
+// recordCreate writes the audit entry. A failure is logged: the VM exists.
+func recordCreate(ctx context.Context, deps CreateDeps, actor auth.Identity, clusterName string, vmid int) {
+	if err := deps.Audit.RecordAction(ctx, actor.Username, clusterName, vmid, "vm_create"); err != nil {
+		deps.Log.ErrorContext(ctx, auditLogMsg, "component", "vm", "cluster", clusterName, "vmid", vmid, "error", err)
 	}
-
-	return result, nil
 }
 
 // checkTemplateClone runs the last gates before a VMID is spent and returns

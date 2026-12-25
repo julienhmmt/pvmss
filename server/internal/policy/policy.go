@@ -198,6 +198,11 @@ func (service *Policy) indexFor(clusterName string) (*inventory.Index, error) {
 	return projection.Load(), nil
 }
 
+// Inventory returns the cluster's cached VMs, or nil before the first refresh.
+func (service *Policy) Inventory(clusterName string) (*inventory.Index, error) {
+	return service.indexFor(clusterName)
+}
+
 // DefaultGabarit returns the compatibility values shipped.
 func DefaultGabarit() Gabarit {
 	return Gabarit{

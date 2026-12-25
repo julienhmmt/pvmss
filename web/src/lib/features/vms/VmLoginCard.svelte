@@ -21,6 +21,7 @@
 		sshKeys: string[];
 		passwordSet: boolean;
 		loginEditable: boolean;
+		ipAddress?: string;
 	}
 
 	const store = getVmDetailContext();
@@ -98,6 +99,9 @@
 						? m['vms.detail.login.summaryNone']()
 						: m['vms.detail.login.summary']({ user: login.user, count: login.sshKeys.length })}
 				</p>
+				{#if login.ipAddress}
+					<p class="mt-1 text-sm text-muted-foreground" data-testid="vm-fixed-address">{m['vms.detail.login.address']({ address: login.ipAddress })}</p>
+				{/if}
 			</div>
 			<Button variant="secondary" onclick={edit} data-testid="vm-login-edit">{m['vms.detail.login.edit']()}</Button>
 		</div>

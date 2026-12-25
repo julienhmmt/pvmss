@@ -38,6 +38,8 @@ const ERROR_CODE_MAP: Record<string, () => string> = {
 	vm_not_stopped: () => m['error.vm_not_stopped'](),
 	invalid_cloudinit: () => m['vms.create.login.errorRejected'](),
 	cloudinit_unsupported: () => m['error.cloudinit_unsupported'](),
+	invalid_ip_range: () => m['error.invalid_ip_range'](),
+	no_free_address: () => m['error.no_free_address'](),
 	not_approved: () => m['error.not_approved'](),
 	max_snapshots_reached: () => m['error.max_snapshots_reached'](),
 	retain_exceeds_max_snapshots: () => m['error.retain_exceeds_max_snapshots'](),

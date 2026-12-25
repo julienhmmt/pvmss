@@ -1,0 +1,72 @@
+package store_test
+
+import (
+	"context"
+	"database/sql"
+	"errors"
+	"pvmss/server/internal/store"
+	"testing"
+)
+
+func TestIPRanges(t *testing.T) {
+	t.Parallel()
+
+	ctx := context.Background()
+	st := openClusterStore(t)
+	network := store.IPNetwork{Cluster: testStoreCluster, Bridge: "vmbr0", VLAN: 20}
+	row := store.IPRange{IPNetwork: network, FirstIP: "10.0.0.10", LastIP: "10.0.0.20", Prefix: 24, Gateway: "10.0.0.1"}
+
+	for _, last := range []string{"10.0.0.20", "10.0.0.30"} {
+		row.LastIP = last
+		if err := st.UpsertIPRange(ctx, row); err != nil {
+			t.Fatal(err)
+		}
+	}
+
+	if rows, err := st.ListIPRanges(ctx, testStoreCluster); err != nil || len(rows) != 1 || rows[0] != row {
+		t.Fatalf("ranges = %+v, %v, want only %+v", rows, err, row)
+	}
+
+	if err := st.DeleteIPRange(ctx, network); err != nil {
+		t.Fatal(err)
+	}
+
+	if err := st.DeleteIPRange(ctx, network); !errors.Is(err, sql.ErrNoRows) {
+		t.Fatalf("second delete = %v, want ErrNoRows", err)
+	}
+}
+
+func TestIPAllocations(t *testing.T) {
+	t.Parallel()
+
+	ctx := context.Background()
+	st := openClusterStore(t)
+	network := store.IPNetwork{Cluster: testStoreCluster, Bridge: "vmbr0", VLAN: 20}
+
+	for _, want := range []bool{true, false} {
+		if got, err := st.ReserveIPAddress(ctx, network, "10.0.0.10"); err != nil || got != want {
+			t.Fatalf("reserve = %v, %v, want %v", got, err, want)
+		}
+	}
+
+	// The same address on another VLAN is another machine.
+	if got, err := st.ReserveIPAddress(ctx, store.IPNetwork{Cluster: testStoreCluster, Bridge: "vmbr0"}, "10.0.0.10"); err != nil || !got {
+		t.Fatalf("reserve on another VLAN = %v, %v, want true", got, err)
+	}
+
+	if err := st.BindIPAddress(ctx, network, "10.0.0.10", 100); err != nil {
+		t.Fatal(err)
+	}
+
+	if rows, err := st.ListIPAllocations(ctx, network); err != nil || len(rows) != 1 || rows[0].VMID != 100 {
+		t.Fatalf("allocations = %+v, %v, want VM 100 to keep its address", rows, err)
+	}
+
+	if err := st.ReleaseVMIPAddresses(ctx, testStoreCluster, 100); err != nil {
+		t.Fatal(err)
+	}
+
+	if rows, err := st.ListIPAllocations(ctx, network); err != nil || len(rows) != 0 {
+		t.Fatalf("allocations = %+v, %v, want none", rows, err)
+	}
+}

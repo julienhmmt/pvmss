@@ -66,17 +66,64 @@ func (fake Fake) SetCloudInitLogin(_ context.Context, node string, vmid int, log
 		return ErrNotFound
 	}
 
-	config := CloudInitConfig{
-		User: login.User, Password: login.Password, SSHKeys: login.SSHKeys, IPMode: CloudInitIPModeDHCP,
-		Agent: true, PasswordSet: login.Password != "", LoginEditable: true,
-	}
+	config := state.newCloudInitConfig(node, vmid)
+	config.User, config.Password, config.SSHKeys = login.User, login.Password, login.SSHKeys
+	config.PasswordSet = login.Password != ""
 
+	state.cloudInitConfigs[fakeCloudInitKey{node: node, vmid: vmid}] = cloneCloudInitConfig(config)
+	state.record(FakeCall{Node: node, VMID: vmid, Action: "set_cloudinit_login", CloudInitData: config})
+
+	return nil
+}
+
+// newCloudInitConfig returns the options already set on a clone, or a clone's
+// defaults. The caller holds vmMu.
+func (state *fakeState) newCloudInitConfig(node string, vmid int) CloudInitConfig {
 	if state.cloudInitConfigs == nil {
 		state.cloudInitConfigs = make(map[fakeCloudInitKey]CloudInitConfig)
 	}
 
-	state.cloudInitConfigs[fakeCloudInitKey{node: node, vmid: vmid}] = cloneCloudInitConfig(config)
-	state.record(FakeCall{Node: node, VMID: vmid, Action: "set_cloudinit_login", CloudInitData: config})
+	if config, ok := state.cloudInitConfigs[fakeCloudInitKey{node: node, vmid: vmid}]; ok {
+		return config
+	}
+
+	return CloudInitConfig{IPMode: CloudInitIPModeDHCP, Agent: true, LoginEditable: true}
+}
+
+// SetCloudInitAddress mirrors Proxmox.SetCloudInitAddress on the fake state.
+func (fake Fake) SetCloudInitAddress(_ context.Context, node string, vmid int, address CloudInitAddress) error {
+	state := fake.stateOrDefault()
+
+	state.vmMu.Lock()
+	defer state.vmMu.Unlock()
+
+	index := state.findVM(node, vmid)
+	if index < 0 {
+		return ErrNotFound
+	}
+
+	config := state.newCloudInitConfig(node, vmid)
+	config.IPMode, config.IPAddress, config.Gateway = CloudInitIPModeDHCP, address.CIDR, address.Gateway
+
+	if address.CIDR != "" {
+		config.IPMode = CloudInitIPModeStatic
+	}
+
+	if address.DNS != "" {
+		config.DNSServer = address.DNS
+	}
+
+	state.cloudInitConfigs[fakeCloudInitKey{node: node, vmid: vmid}] = config
+
+	nics := state.vms[index].NetworkInterfaces
+	for i := range nics {
+		nics[i].StaticIP = ""
+		if nics[i].Index == address.NIC {
+			nics[i].StaticIP = address.CIDR
+		}
+	}
+
+	state.record(FakeCall{Node: node, VMID: vmid, Action: "set_cloudinit_address", CloudInitData: config})
 
 	return nil
 }

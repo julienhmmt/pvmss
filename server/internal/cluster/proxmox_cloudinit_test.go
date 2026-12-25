@@ -10,13 +10,18 @@ import (
 	"testing"
 )
 
+const (
+	ipconfig0 = "ipconfig0"
+	ipDHCP    = "ip=dhcp"
+)
+
 func TestParseCloudInitConfig(t *testing.T) {
 	t.Parallel()
 
 	cfg := proxmoxVMConfig{
 		"ciuser":       FakeCloudInitUser,
 		"sshkeys":      url.QueryEscape("ssh-ed25519 AAAA demo@laptop\nssh-ed25519 BBBB demo2@laptop"),
-		"ipconfig0":    "ip=10.0.0.42/24,gw=10.0.0.1",
+		ipconfig0:      "ip=10.0.0.42/24,gw=10.0.0.1",
 		"nameserver":   FakeCloudInitDNS,
 		"searchdomain": "example.internal",
 	}
@@ -195,7 +200,7 @@ func TestProxmox_SetCloudInitLogin(t *testing.T) {
 	encoded := form.Get("sshkeys")
 	form.Del("sshkeys")
 
-	want := url.Values{"ciuser": {FakeCloudInitUser}, "cipassword": {"p@ss w+rd"}, "ipconfig0": {"ip=dhcp"}, "ciupgrade": {"0"}}
+	want := url.Values{"ciuser": {FakeCloudInitUser}, "cipassword": {"p@ss w+rd"}, ipconfig0: {ipDHCP}, "ciupgrade": {"0"}}
 	if !reflect.DeepEqual(form, want) {
 		t.Errorf("form = %v, want %v", form, want)
 	}
@@ -264,5 +269,64 @@ func TestProxmox_UpdateCloudInitLogin(t *testing.T) {
 				t.Errorf("form = %v, err = %v, want %v, %v", form, err, testCase.want, testCase.err)
 			}
 		})
+	}
+}
+
+func TestProxmox_SetCloudInitAddress(t *testing.T) {
+	t.Parallel()
+
+	const nics = `"ide2":"local-lvm:vm-101-cloudinit","net0":"virtio=AA:BB:CC:DD:EE:01,bridge=vmbr0","net1":"virtio=AA:BB:CC:DD:EE:02,bridge=vmbr1"`
+
+	fixed := CloudInitAddress{CIDR: "10.0.0.10/24", Gateway: "10.0.0.1", DNS: "10.0.0.2 10.0.0.3"}
+
+	for name, testCase := range map[string]struct {
+		config  string
+		address CloudInitAddress
+		want    url.Values
+		err     error
+	}{
+		"fixed address, the other card on DHCP": {
+			config:  `{` + nics + `,"ipconfig0":"ip=10.0.0.99/24,ip6=auto","ipconfig1":"ip=192.0.2.9/24,ip6=2001:db8::9/64"}`,
+			address: fixed,
+			want:    url.Values{ipconfig0: {"ip=10.0.0.10/24,gw=10.0.0.1,ip6=auto"}, "ipconfig1": {ipDHCP}, "nameserver": {"10.0.0.2 10.0.0.3"}},
+		},
+		"DHCP drops the inherited address": {
+			config: `{` + nics + `,"ipconfig0":"ip=10.0.0.99/24,gw=10.0.0.1"}`,
+			want:   url.Values{ipconfig0: {ipDHCP}, "ipconfig1": {ipDHCP}},
+		},
+		"no drive":          {config: `{"net0":"virtio,bridge=vmbr0"}`, address: fixed, err: ErrNoCloudInitDrive},
+		"custom network":    {config: `{` + nics + `,"cicustom":"network=local:snippets/n.yml"}`, address: fixed, err: ErrNoCloudInitDrive},
+		"card is not there": {config: `{` + nics + `}`, address: CloudInitAddress{NIC: 4, CIDR: "10.0.0.10/24"}, err: ErrNotFound},
+	} {
+		t.Run(name, func(t *testing.T) {
+			t.Parallel()
+
+			form, err := writeLogin(t, testCase.config, CloudInitLogin{}, func(p Proxmox, ctx context.Context, node string, vmid int, _ CloudInitLogin) error {
+				return p.SetCloudInitAddress(ctx, node, vmid, testCase.address)
+			})
+			if !errors.Is(err, testCase.err) || !reflect.DeepEqual(form, testCase.want) {
+				t.Errorf("form = %v, err = %v, want %v, %v", form, err, testCase.want, testCase.err)
+			}
+		})
+	}
+}
+
+func TestParseNetworkInterfaces_StaticIP(t *testing.T) {
+	t.Parallel()
+
+	cfg := proxmoxVMConfig{
+		"net0": "virtio=AA:BB:CC:DD:EE:01,bridge=vmbr0", ipconfig0: "ip=10.0.0.42/24,gw=10.0.0.1",
+		"net1": "virtio=AA:BB:CC:DD:EE:02,bridge=vmbr0", "ipconfig1": ipDHCP,
+	}
+
+	// Without a drive the option never reaches the guest.
+	if nics := parseNetworkInterfaces(cfg); nics[0].StaticIP != "" {
+		t.Errorf("StaticIP without a drive = %q, want none", nics[0].StaticIP)
+	}
+
+	cfg["ide2"] = "local-lvm:vm-101-cloudinit"
+
+	if nics := parseNetworkInterfaces(cfg); nics[0].StaticIP != "10.0.0.42/24" || nics[1].StaticIP != "" {
+		t.Errorf("static addresses = %q, %q", nics[0].StaticIP, nics[1].StaticIP)
 	}
 }

@@ -343,6 +343,55 @@ test.describe('T06 VM creation', () => {
 			.toBe('alice');
 	});
 
+	test('an address range gives a new machine a fixed address', async ({ page }) => {
+		const signInAdmin = async (): Promise<void> => {
+			const admin = await page.request.post('/api/v1/auth/admin-login', { data: { password: 'pvmss-e2e-admin' } });
+			expect(admin.status()).toBe(200);
+		};
+		await signInAdmin();
+		await page.goto('/admin/bridges');
+		await page.getByTestId('ip-range-add').click();
+		const dialog = page.getByRole('dialog');
+		await dialog.getByLabel('Bridge').selectOption('vmbr0');
+		await dialog.getByLabel('First address').fill('10.20.0.20');
+		await dialog.getByLabel('Last address').fill('10.20.0.10');
+		await dialog.getByLabel('Gateway').fill('10.20.0.1');
+		await page.getByTestId('ip-range-save').click();
+		await expect(dialog.getByRole('alert')).toContainText('Range refused');
+		await dialog.getByLabel('First address').fill('10.20.0.10');
+		await dialog.getByLabel('Last address').fill('10.20.0.20');
+		await page.getByTestId('ip-range-save').click();
+		await expect(page.getByTestId('ip-range-row')).toContainText('0 / 11');
+
+		await signInAlice(page.request);
+		await page.goto('/vms/create');
+		await page.getByRole('button', { name: /Simple/ }).click();
+		await page.getByRole('radio', { name: /Ready-made system/ }).check({ force: true });
+		await page.getByLabel('Template').selectOption('9000');
+		await expect(page.getByTestId('vm-create-fixed-address')).toBeVisible();
+		const name = `web-e2e-address-${Date.now() % 100000}`;
+		await page.getByTestId('vm-create-name').fill(name);
+		submittedNames.push(name);
+		const accepted = page.waitForResponse((response) => response.url().endsWith('/api/v1/vms') && response.request().method() === 'POST');
+		await page.getByTestId('vm-create-submit').click();
+		const response = await accepted;
+		expect(response.status(), await response.text()).toBe(202);
+		const created = (await response.json()) as { vmid: number; warnings?: string[] };
+		expect(created.warnings).toBeUndefined();
+		await expect
+			.poll(async () => (await page.request.get(`/api/v1/vms/default/${created.vmid}/cloudinit`)).status())
+			.toBe(200);
+		await page.goto(`/vms/default/${created.vmid}`);
+		await expect(page.getByTestId('vm-fixed-address')).toContainText('10.20.0.10/24');
+
+		await signInAdmin();
+		await page.goto('/admin/bridges');
+		await expect(page.getByTestId('ip-range-row')).toContainText('1 / 11');
+		await page.getByRole('button', { name: 'Delete the range of vmbr0' }).click();
+		await page.getByTestId('ip-range-remove-confirm').click();
+		await expect(page.getByTestId('ip-range-row')).toHaveCount(0);
+	});
+
 	test('admin cannot create a VM: the self-service portal requires a pool', async ({ page }) => {
 		const login = await page.request.post('/api/v1/auth/admin-login', {
 			data: { password: 'pvmss-e2e-admin' }

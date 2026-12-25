@@ -214,6 +214,7 @@ var createErrorMappings = []createErrorMapping{
 	{vm.ErrBusFull, http.StatusBadRequest, "bus_full", ""},
 	{vm.ErrInsufficientDiskSpace, http.StatusBadRequest, "insufficient_disk_space", ""},
 	{vm.ErrVMIDRangeExhausted, http.StatusConflict, "vmid_range_exhausted", "every VMID of the configured range is in use on this cluster"},
+	{vm.ErrNoFreeAddress, http.StatusConflict, "no_free_address", "every address of this network's range is in use"},
 	// cluster_error passes the full error chain (empty message → err.Error()):
 	// the Proxmox rejection text ("'import-from' requires special syntax", "has wrong type 'iso'",
 	// ...) is the only way to diagnose a 502 from the

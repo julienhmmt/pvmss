@@ -58,6 +58,8 @@ var clusterScopedTables = []string{
 	"vm_leases",
 	"vm_snapshot_schedules",
 	"pool_quota_overrides",
+	"ip_ranges",
+	"ip_allocations",
 	"cluster_test_results",
 }
 

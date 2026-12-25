@@ -209,6 +209,8 @@ func (fake Fake) TaskStatus(_ context.Context, upid string) (TaskStatus, error) 
 func (fake Fake) CloneVM(_ context.Context, spec CloneSpec) (string, error) {
 	state := fake.stateOrDefault()
 
+	nics := state.sourceNICs(spec.SourceVMID)
+
 	upid := fmt.Sprintf("UPID:%s:%08X:%08X:%08X:qmclone:%d:pvmss@pve:", spec.SourceNode, spec.NewVMID, 0x10000000+spec.NewVMID, 0x20000000+spec.NewVMID, spec.NewVMID)
 
 	disks, diskTotal := fakeCloneDisks(spec)
@@ -234,6 +236,8 @@ func (fake Fake) CloneVM(_ context.Context, spec CloneSpec) (string, error) {
 				Sockets:   1,
 				Disks:     disks,
 				DiskTotal: diskTotal,
+
+				NetworkInterfaces: nics,
 			})
 			state.vmMu.Unlock()
 		},
@@ -243,6 +247,26 @@ func (fake Fake) CloneVM(_ context.Context, spec CloneSpec) (string, error) {
 	state.record(FakeCall{Node: spec.SourceNode, VMID: spec.NewVMID, Action: "clone", Name: spec.Name, Pool: spec.Pool, Full: spec.Full, Storage: spec.Storage})
 
 	return upid, nil
+}
+
+// sourceNICs returns the network cards a clone inherits from a template or a VM.
+func (state *fakeState) sourceNICs(vmid int) []NetworkInterface {
+	state.vmMu.RLock()
+	defer state.vmMu.RUnlock()
+
+	for _, tmpl := range fakeTemplates {
+		if tmpl.VMID == vmid {
+			return CloneNetworkInterfaces(tmpl.NetworkInterfaces)
+		}
+	}
+
+	for _, machine := range state.vms {
+		if machine.VMID == vmid {
+			return CloneNetworkInterfaces(machine.NetworkInterfaces)
+		}
+	}
+
+	return nil
 }
 
 // fakeCloneDisks moves every copied disk only for a full clone with a target storage.
