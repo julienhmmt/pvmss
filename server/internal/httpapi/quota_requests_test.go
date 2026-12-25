@@ -25,7 +25,7 @@ type quotaFixture struct {
 	mux     *http.ServeMux
 }
 
-// newQuotaFixture wires the quota handlers over the fake cluster and caps
+// newQuotaFixture wires the quota handlers over the mock cluster and caps
 // every pool at 2 VMs, so the default unlimited allowance does not block the
 // request flow under test.
 func newQuotaFixture(t *testing.T) quotaFixture {

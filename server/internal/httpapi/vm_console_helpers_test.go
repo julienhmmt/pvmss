@@ -72,7 +72,7 @@ func assertTicketBoundToDifferentVMRejected(t *testing.T, p consoleTestParams) {
 }
 
 // buildConsoleTestHandler builds a console handler (VNC or serial) over the
-// fake dataset with a real audit store. The port and dbPath keep the SQLite
+// mock dataset with a real audit store. The port and dbPath keep the SQLite
 // files distinct between the VNC and serial variants so parallel runs do not
 // collide. newHandler is the path-specific constructor that wires the relay
 // (Fake for normal tests, a failing relay for 502 tests).

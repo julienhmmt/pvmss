@@ -1,4 +1,4 @@
-// Package cluster defines the cluster contract and its Proxmox and fake implementations.
+// Package cluster defines the cluster contract and its Proxmox implementation.
 package cluster
 
 import (
@@ -28,11 +28,10 @@ var (
 	ErrUnreachable = errors.New("cluster unreachable")
 	// ErrTLSVerify reports certificate verification failure on a reachable host,
 	// distinguishing a configuration problem from connectivity failure.
-	ErrTLSVerify              = errors.New("cluster tls certificate verification failed")
-	ErrNotFound               = errors.New("not found")
-	ErrNotImplemented         = errors.New("not implemented")
-	ErrInvalidAction          = errors.New("invalid action")
-	ErrInvalidStateTransition = errors.New("invalid state transition")
+	ErrTLSVerify      = errors.New("cluster tls certificate verification failed")
+	ErrNotFound       = errors.New("not found")
+	ErrNotImplemented = errors.New("not implemented")
+	ErrInvalidAction  = errors.New("invalid action")
 	// ErrClusterRejected wraps any non-404 4xx/5xx Proxmox response with Proxmox's own message.
 	ErrClusterRejected = errors.New("cluster rejected the request")
 	// ErrVMRunning reports Proxmox's refusal to destroy a running VM; callers must stop it first.
@@ -280,13 +279,6 @@ type VM struct {
 	HasSerial bool
 	// Agent reports whether the QEMU guest agent channel is enabled.
 	Agent bool
-	// BIOS, Machine, EFIDisk, and TPMState describe firmware state stored by the fake or read live for retrofit.
-	BIOS     string
-	Machine  string
-	EFIDisk  bool
-	TPMState bool
-	// SecureBoot reports pre-enrolled-keys=1 on efidisk0.
-	SecureBoot bool
 }
 
 // FirmwareConfig is live firmware state read by the SeaBIOS retrofit before switching a VM.

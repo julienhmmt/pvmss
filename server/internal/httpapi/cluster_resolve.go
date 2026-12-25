@@ -134,7 +134,4 @@ type clusterCapabilities interface {
 	vm.ISOLister
 }
 
-var (
-	_ clusterCapabilities = cluster.Fake{}
-	_ clusterCapabilities = cluster.Proxmox{}
-)
+var _ clusterCapabilities = cluster.Proxmox{}

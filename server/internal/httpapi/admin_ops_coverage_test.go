@@ -11,12 +11,12 @@ import (
 	"net/http/httptest"
 	"path/filepath"
 	"pvmss/server/internal/auth"
-	"pvmss/server/internal/cluster"
 	"pvmss/server/internal/clustertest"
 	"pvmss/server/internal/config"
 	"pvmss/server/internal/httpapi"
 	"pvmss/server/internal/inventory"
 	"pvmss/server/internal/store"
+	"pvmss/server/internal/testfixture"
 	"strings"
 	"testing"
 
@@ -438,7 +438,6 @@ func newAdminPoolsRegistryHandler(t *testing.T) (*httpapi.AdminPools, *httpapi.A
 
 	st, err := store.Open(config.Configuration{
 		DBPath:        filepath.Join(t.TempDir(), "pools-registry.db"),
-		ClusterSource: cluster.SourceFake,
 		SessionSecret: secret,
 		LogLevel:      snapshotTestLogLevel,
 		LogFormat:     snapshotTestLogFormat,
@@ -449,6 +448,7 @@ func newAdminPoolsRegistryHandler(t *testing.T) (*httpapi.AdminPools, *httpapi.A
 	}
 
 	t.Cleanup(func() { _ = st.Close() })
+	testfixture.SeedDemoClusters(t, st)
 
 	registry := clustertest.Registry(t, auditTestCluster, crossSecondaryCluster, "offline-demo")
 

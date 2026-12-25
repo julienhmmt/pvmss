@@ -41,7 +41,7 @@ func TestVMDetail_BootCDROM_OwnerBootsStoppedVM(t *testing.T) {
 	assertVMBootedFromCDROM(t)
 }
 
-// assertBootSequence checks the fake call trail: CD-first boot order, start,
+// assertBootSequence checks the mock call trail: CD-first boot order, start,
 // then the original order restored.
 func assertBootSequence(t *testing.T) {
 	t.Helper()

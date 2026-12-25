@@ -5,7 +5,6 @@ import type { Severity } from './status.svelte';
 /** Dot colour for the cluster pill; the word from statusWord() carries the meaning. */
 export const STATUS_DOT: Record<Severity, string> = {
 	none: 'bg-success',
-	info: 'bg-success',
 	degraded: 'bg-warning',
 	unhealthy: 'bg-destructive',
 	unknown: 'bg-muted-foreground-subtle'

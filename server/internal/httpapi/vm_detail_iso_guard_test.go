@@ -9,7 +9,7 @@ import (
 	"testing"
 )
 
-// approveMountedISO approves the ISO the fake mounts on VM 101, so a start
+// approveMountedISO approves the ISO the mock mounts on VM 101, so a start
 // is not preceded by an ISO ejection.
 func approveMountedISO(t *testing.T, st *store.Store) {
 	t.Helper()

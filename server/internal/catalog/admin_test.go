@@ -78,7 +78,7 @@ func findApprovalBridge(t *testing.T, bridges []catalog.BridgeApproval, name, no
 }
 
 // TestAdminListNodes_IncludesAllDiscoveredNodes verifies that AdminListNodes
-// returns every node from the cluster snapshot (3 fake nodes), not just the
+// returns every node from the cluster snapshot (3 mock nodes), not just the
 // approved ones - the unapproved node reports enabled=false.
 //
 //nolint:paralleltest // serial: shared fake dataset and database fixture
@@ -245,7 +245,7 @@ func TestSetStorageEnabled_PerPairIsolation(t *testing.T) {
 }
 
 // TestAdminListBridges_IncludesSuperset verifies the admin bridge list
-// includes the fake superset after the node-aware migration resets approvals.
+// includes the mock superset after the node-aware migration resets approvals.
 //
 //nolint:paralleltest // serial: shared fake dataset
 func TestAdminListBridges_IncludesSuperset(t *testing.T) {
@@ -616,7 +616,7 @@ func countTagsByName(tags []catalog.TagWithCount, name string) int {
 	return count
 }
 
-// templateSetClient overrides the fake's template discovery with a fixed set,
+// templateSetClient overrides the mock's template discovery with a fixed set,
 // so tests can simulate drift (a template moved/resized after approval) and
 // orphans (an approval whose template Proxmox no longer reports).
 type templateSetClient struct {

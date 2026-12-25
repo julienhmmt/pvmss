@@ -10,11 +10,22 @@ import (
 	"time"
 )
 
+const (
+	actionStart    = "start"
+	actionStop     = "stop"
+	actionShutdown = "shutdown"
+	actionReboot   = "reboot"
+	actionReset    = "reset"
+	actionPause    = "pause"
+	actionResume   = "resume"
+	actionDelete   = "delete"
+)
+
 // shutdownTimeout bounds ACPI shutdown so the task cannot wait on the guest forever.
 // It is a var only so tests can shorten it.
 var shutdownTimeout = 60 * time.Second
 
-// proxmoxValidActions defensively gates actions before any HTTP call, as the fake does.
+// proxmoxValidActions defensively gates actions before any HTTP call.
 var proxmoxValidActions = map[string]bool{
 	actionStart: true, actionStop: true, actionShutdown: true,
 	actionReboot: true, actionReset: true,

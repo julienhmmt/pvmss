@@ -269,14 +269,14 @@ func TestAdminDashboard_AsNonAdmin_Returns403(t *testing.T) {
 // TestAdminDashboard_Sc003_NoClusterClientCallForVMCount - a
 // dashboard read makes zero cluster.Client calls - VM count comes from
 // len(Index.ByVMID) and storage occupancy from Index.StoragesByNode, both
-// in-memory. Uses a call-counting fake cluster.Client.
+// in-memory. Uses a call-counting mock cluster.Client.
 //
 //nolint:paralleltest // serial: shared fake dataset
 func TestAdminDashboard_Sc003_NoClusterClientCallForVMCount(t *testing.T) {
 	authHandler := newAuthHandler(t)
 	st := auditAdminStore(t)
 
-	// Use a call-counting fake client. The dashboard should never call it.
+	// Use a call-counting mock client. The dashboard should never call it.
 	countingClient := &callCountingClient{Cluster: clustertest.For(t)}
 
 	fake := clustertest.For(t)
@@ -310,7 +310,7 @@ func TestAdminDashboard_Sc003_NoClusterClientCallForVMCount(t *testing.T) {
 }
 
 // callCountingClient wraps a *clustertest.Cluster and counts Snapshot calls. All
-// other interface methods are delegated to the embedded Fake.
+// other interface methods are delegated to the embedded client.
 type callCountingClient struct {
 	*clustertest.Cluster
 	snapshotCalls int

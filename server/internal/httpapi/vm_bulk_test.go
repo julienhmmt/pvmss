@@ -41,10 +41,10 @@ type bulkActionResponseDTO struct {
 	Results []bulkTargetResultDTO `json:"results"`
 }
 
-// newVMBulkHandler builds the bulk handler over the fake dataset with a real
+// newVMBulkHandler builds the bulk handler over the mock dataset with a real
 // audit store and a real worker (so post-write refresh rebuilds the
-// projection from the fake's mutated state). Every test that triggers a write
-// MUST defer clustertest.New(t) so later tests see the full 25-VM dataset.
+// projection from the mock's mutated state). Each test has
+// its own mock cluster.
 func newVMBulkHandler(t *testing.T) (*httpapi.VMBulk, *httpapi.Auth) {
 	t.Helper()
 

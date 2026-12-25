@@ -16,7 +16,7 @@ import (
 // mockTaskCreator is a task status source for WaitCreateTask tests.
 // It returns a scripted sequence of task statuses, letting each test exercise
 // one scenario (success after polls, task error, transient
-// failure, timeout, cancellation) without the fake's 2-second poll delay.
+// failure, timeout, cancellation) without the mock's 2-second poll delay.
 type mockTaskCreator struct {
 	statuses []cluster.TaskStatus
 	errs     []error
@@ -239,7 +239,7 @@ func (runningTaskCreator) TaskStatus(_ context.Context, upid string) (cluster.Ta
 }
 
 // deleteRecorder is a Writer that records each Delete call and whether its
-// context was already cancelled when the rollback ran. The fake cluster only
+// context was already cancelled when the rollback ran. The mock cluster only
 // lists a clone once its task succeeds, so vmName stands for the VM found
 // behind the failed clone's VMID.
 type deleteRecorder struct {

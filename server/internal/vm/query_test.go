@@ -25,7 +25,7 @@ const (
 
 // testIndex builds a small projection across two pools and two nodes -
 // large enough to exercise scope, search, filter, sort, and pagination
-// without depending on the fake dataset's size.
+// without depending on the mock dataset's size.
 func testIndex() *inventory.Index {
 	index := inventory.BuildIndex(cluster.Snapshot{
 		VMs: []cluster.VM{

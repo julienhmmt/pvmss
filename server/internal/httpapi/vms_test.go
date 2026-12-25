@@ -48,7 +48,7 @@ type vmListResponse struct {
 	Quota          *vmListQuota `json:"quota"`
 }
 
-// newVMsHandler builds the handler over the fake dataset - alice owns
+// newVMsHandler builds the handler over the mock dataset - alice owns
 // pvmss-alice (VMIDs 100, 101, 102, 114, 115), bob owns pvmss-bob.
 func newVMsHandler(t *testing.T) (*httpapi.VMs, *httpapi.Auth) {
 	t.Helper()

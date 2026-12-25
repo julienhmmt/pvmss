@@ -518,7 +518,7 @@ func TestProxmox_UpdateNetwork_DeletesRemovedIndices(t *testing.T) {
 	p := Proxmox{BaseURL: srv.URL, APITokenName: testTokenName, APITokenValue: testTokenVal}
 
 	err := p.UpdateNetwork(context.Background(), testNodeName, testVMID, []NetworkInterface{
-		{Index: 0, Model: string(DiskBusVirtio), MAC: "AA:BB", Bridge: FakeBridgeVMbr0},
+		{Index: 0, Model: string(DiskBusVirtio), MAC: "AA:BB", Bridge: fixtureBridgeVMbr0},
 	})
 	if err != nil {
 		t.Fatalf("UpdateNetwork: %v", err)
@@ -552,7 +552,7 @@ func TestProxmox_UpdateHardware(t *testing.T) {
 
 	p := Proxmox{BaseURL: srv.URL, APITokenName: testTokenName, APITokenValue: testTokenVal}
 
-	err := p.UpdateHardware(context.Background(), testNodeName, testVMID, 2, 4, 4096, []string{FakeTagPvmss, "prod"})
+	err := p.UpdateHardware(context.Background(), testNodeName, testVMID, 2, 4, 4096, []string{fixtureTagPvmss, "prod"})
 	if err != nil {
 		t.Fatalf("UpdateHardware: %v", err)
 	}

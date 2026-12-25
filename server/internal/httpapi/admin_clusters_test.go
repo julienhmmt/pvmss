@@ -40,11 +40,12 @@ type adminClusterFixture struct {
 
 func newAdminClusterFixture(t *testing.T) adminClusterFixture {
 	t.Helper()
-	st, err := store.Open(config.Configuration{DBPath: filepath.Join(t.TempDir(), "clusters-http.db"), ClusterSource: cluster.SourceFake, SessionSecret: adminClusterTestSecret})
+	st, err := store.Open(config.Configuration{DBPath: filepath.Join(t.TempDir(), "clusters-http.db"), SessionSecret: adminClusterTestSecret})
 	if err != nil {
 		t.Fatalf("store.Open: %v", err)
 	}
 	t.Cleanup(func() { _ = st.Close() })
+	testfixture.SeedDemoClusters(t, st)
 	testfixture.SeedDemoAssignments(t, st)
 
 	registry := clustertest.Registry(t, auditTestCluster, crossSecondaryCluster, "offline-demo")
@@ -214,7 +215,7 @@ func TestAdminClusters_ProbeRejectsBadConnectionInput(t *testing.T) {
 	}
 }
 
-// aliceClusterCookie logs in the fake non-admin demo user against the given
+// aliceClusterCookie logs in the mock non-admin demo user against the given
 // fixture's registry-backed Auth, choosing the default cluster explicitly
 // (login requires an explicit cluster choice once 2+ are configured).
 func aliceClusterCookie(t *testing.T, authHandler *httpapi.Auth) *http.Cookie {

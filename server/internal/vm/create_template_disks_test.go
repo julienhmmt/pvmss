@@ -26,8 +26,8 @@ func (checker *fixedFreeSpaceChecker) StorageFreeSpace(context.Context, string, 
 	return checker.free, nil
 }
 
-// failFirstAddDiskWriter delegates every write to the fake except the first
-// AddDisk, which fails before touching the fake dataset.
+// failFirstAddDiskWriter delegates every write to the mock except the first
+// AddDisk, which fails before touching the mock dataset.
 type failFirstAddDiskWriter struct {
 	*clustertest.Cluster
 	failed bool
@@ -43,7 +43,7 @@ func (writer *failFirstAddDiskWriter) AddDisk(ctx context.Context, node string, 
 }
 
 // createTemplateWithWriter runs a template clone with a writer test double
-// while keeping the fake as creator, free-space reader and template reader.
+// while keeping the mock as creator, free-space reader and template reader.
 func createTemplateWithWriter(t *testing.T, fixture createFixture, writer vm.HardwareUpdater, req vm.CreateRequest) (vm.CreateResult, error) {
 	t.Helper()
 

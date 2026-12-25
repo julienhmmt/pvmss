@@ -9,7 +9,6 @@ import (
 	"net/http/httptest"
 	"path/filepath"
 	"pvmss/server/internal/auth"
-	"pvmss/server/internal/cluster"
 	"pvmss/server/internal/clustertest"
 	"pvmss/server/internal/config"
 	"pvmss/server/internal/httpapi"
@@ -280,7 +279,7 @@ func newAuthHandlerWithStore(t *testing.T) (*httpapi.Auth, *store.Store) {
 	t.Helper()
 
 	dbPath := filepath.Join(t.TempDir(), "auth.db")
-	cfg := config.Configuration{DBPath: dbPath, SessionSecret: testSessionSecret, ClusterSource: cluster.SourceFake}
+	cfg := config.Configuration{DBPath: dbPath, SessionSecret: testSessionSecret}
 
 	st, err := store.Open(cfg)
 	if err != nil {
@@ -288,6 +287,7 @@ func newAuthHandlerWithStore(t *testing.T) (*httpapi.Auth, *store.Store) {
 	}
 
 	t.Cleanup(func() { _ = st.Close() })
+	testfixture.SeedDemoClusters(t, st)
 
 	testfixture.SeedDemoAssignments(t, st)
 
@@ -332,7 +332,6 @@ type authTestFreshness struct {
 }
 
 func (f authTestFreshness) Clusters() []httpapi.ClusterFreshness { return f.clusters }
-func (authTestFreshness) DemoMode() bool                         { return false }
 
 //nolint:paralleltest // serial: shared fake auth and session fixtures
 func TestAuth_Login_RejectedWhenClusterUnavailable(t *testing.T) {

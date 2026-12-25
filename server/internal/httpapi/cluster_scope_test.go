@@ -41,12 +41,13 @@ func newScopedAuthFixture(t *testing.T) *httpapi.Auth {
 
 	secret := "scope-test-secret-with-at-least-32-bytes" //nolint:gosec // deterministic test secret
 
-	st, err := store.Open(config.Configuration{DBPath: filepath.Join(t.TempDir(), "scope.db"), ClusterSource: cluster.SourceFake, SessionSecret: secret})
+	st, err := store.Open(config.Configuration{DBPath: filepath.Join(t.TempDir(), "scope.db"), SessionSecret: secret})
 	if err != nil {
 		t.Fatalf("store.Open: %v", err)
 	}
 
 	t.Cleanup(func() { _ = st.Close() })
+	testfixture.SeedDemoClusters(t, st)
 
 	testfixture.SeedDemoAssignments(t, st)
 

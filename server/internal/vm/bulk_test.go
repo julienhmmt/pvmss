@@ -41,9 +41,8 @@ func (r testIndexResolver) IndexFor(clusterName string) (*inventory.Index, error
 	return idx, nil
 }
 
-// bulkTestResolver builds a resolver from the current fake snapshot, keyed
-// under testClusterName ("default"). Every test that mutates the fake MUST
-// defer clustertest.New(t) so later tests see the full 25-VM dataset.
+// bulkTestResolver builds a resolver from the current mock snapshot, keyed
+// under testClusterName ("default"). Each test has its own mock cluster.
 func bulkTestResolver(t *testing.T) testIndexResolver {
 	t.Helper()
 	clustertest.New(t)
@@ -158,7 +157,7 @@ func TestBulkAction_MixedBatch(t *testing.T) {
 		t.Errorf("result[2] (103 bob's→alice start) = %q, want error", results[2].Status)
 	}
 
-	// Non-owned target: zero fake client calls for that VMID.
+	// Non-owned target: zero mock client calls for that VMID.
 	if calls := clustertest.For(t).WritesTo(103); len(calls) != 0 {
 		t.Errorf("fake calls for 103 (non-owned) = %d, want 0", len(calls))
 	}
@@ -223,7 +222,7 @@ func TestBulkAction_SingleTargetBatch(t *testing.T) {
 }
 
 // TestBulkAction_FullCeilingUnder2s - a 100-target batch against
-// the fake cluster.Client returns in under 2 seconds.
+// the mock cluster.Client returns in under 2 seconds.
 //
 //nolint:paralleltest // serial: shared fake dataset
 func TestBulkAction_FullCeilingUnder2s(t *testing.T) {
@@ -512,7 +511,7 @@ func TestBulkAction_FailedTarget_StillRefreshes(t *testing.T) {
 // its own reference if it constructs identities directly).
 var _ auth.Identity
 
-// rejectingWriter is the fake writer except Action, which fails the way a real
+// rejectingWriter is the mock writer except Action, which fails the way a real
 // Proxmox does: a RejectionError carrying the raw Proxmox text.
 type rejectingWriter struct{ *clustertest.Cluster }
 

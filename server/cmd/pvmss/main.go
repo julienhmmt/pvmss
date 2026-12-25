@@ -93,7 +93,7 @@ func run() int {
 	}
 	logger.Debug("web build directory resolved", "component", "main", "webDir", webDir)
 
-	clusterRegistry, err := initCluster(cfg, st, logger)
+	clusterRegistry, err := initCluster(st, logger)
 	if err != nil {
 		return 1
 	}

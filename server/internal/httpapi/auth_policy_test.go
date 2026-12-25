@@ -11,7 +11,7 @@ import (
 	"testing"
 )
 
-// openRealms discovers the fake realms and switches the named ones on.
+// openRealms discovers the mock realms and switches the named ones on.
 func openRealms(t *testing.T, st *store.Store, key string, names ...string) {
 	t.Helper()
 

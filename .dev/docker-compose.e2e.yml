@@ -9,7 +9,6 @@ services:
       - "50000"
     environment:
       PVMSS_PORT: "50000"
-      PVMSS_CLUSTER_SOURCE: "proxmox"
       LOG_LEVEL: "info"
       LOG_FORMAT: "json"
       LOG_OUTPUT: "stdout"

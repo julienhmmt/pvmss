@@ -59,9 +59,9 @@ func (provider vmCreateClientProvider) List() []string {
 	return names
 }
 
-// newVMCreateHandler builds the creation handler over the fake cluster with a
+// newVMCreateHandler builds the creation handler over the mock cluster with a
 // real seeded store (the catalog fixture comes from migration version 7).
-// Every test that creates a VM mutates the fake dataset, so cleanup resets it.
+// Every test that creates a VM mutates the mock dataset, so cleanup resets it.
 func newVMCreateHandler(t *testing.T) (*httpapi.VMCreate, *httpapi.Auth, *store.Store) {
 	t.Helper()
 
@@ -698,7 +698,7 @@ func TestVMCreateCatalog_ProfileDescriptionHTML(t *testing.T) {
 	}
 }
 
-// seedApprovedTemplate approves template 9000 (the fake's debian-12 cloud
+// seedApprovedTemplate approves template 9000 (the mock's debian-12 cloud
 // image) so a clone request can name it.
 func seedApprovedTemplate(t *testing.T, st *store.Store) {
 	t.Helper()

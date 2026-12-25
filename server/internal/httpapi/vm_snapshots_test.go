@@ -198,7 +198,7 @@ func TestVMSnapshots_ConfigEndpoint(t *testing.T) {
 	}
 }
 
-// seedSnapshotRequest creates a snapshot on fake VM 101 through the fake's
+// seedSnapshotRequest creates a snapshot on mock VM 101 through the mock's
 // own async task path and returns its name.
 func seedSnapshotRequest(t *testing.T, name string) string {
 	t.Helper()

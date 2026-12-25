@@ -28,7 +28,7 @@ const (
 // failingWriter embeds *clustertest.Cluster (which already satisfies cluster.Writer)
 // and overrides only the three verbs vm.Action / vm.Delete / vm.Patch call, so
 // the cluster-write error branches are reachable without a live Proxmox. When
-// the configured error is nil it delegates to the embedded Fake so success
+// the configured error is nil it delegates to the embedded client so success
 // paths still mutate the dataset.
 type failingWriter struct {
 	*clustertest.Cluster
@@ -61,7 +61,7 @@ func (w failingWriter) Patch(ctx context.Context, node string, vmid int, name, d
 	return w.Cluster.Patch(ctx, node, vmid, name, description)
 }
 
-// actionsIndex resets the fake dataset and builds a fresh Index from it, so
+// actionsIndex resets the mock dataset and builds a fresh Index from it, so
 // every test starts from the full 25-VM fixture regardless of what a previous
 // test mutated.
 func actionsIndex(t *testing.T) *clustertest.Cluster {
@@ -482,8 +482,8 @@ func (r *scriptedStatusReader) VMStatus(_ context.Context, _ string, _ int) (clu
 }
 
 // trackingWriter wraps *clustertest.Cluster and records every Action call. For
-// shutdown and stop it does NOT delegate to the fake - the scripted status
-// reader controls when the VM appears stopped, so the fake's own state
+// shutdown and stop it does NOT delegate to the mock - the scripted status
+// reader controls when the VM appears stopped, so the mock's own state
 // machine would reject the escalation stop as "already stopped". Other
 // actions (start, reboot, etc.) delegate normally.
 type trackingWriter struct {
@@ -498,7 +498,7 @@ func (w *trackingWriter) ActionTask(ctx context.Context, node string, vmid int, 
 	w.mu.Unlock()
 
 	if action == actionShutdown || action == actionStop {
-		// Don't change fake state - the scripted reader drives convergence.
+		// Don't change mock state - the scripted reader drives convergence.
 		return "", nil
 	}
 
@@ -525,7 +525,7 @@ func TestAction_Shutdown_PureGuestShutdown_NoEscalation(t *testing.T) {
 	// decides. The user must send stop explicitly if they want a force-stop.
 	reader := &scriptedStatusReader{status: []cluster.VMStatus{cluster.VMRunning}}
 
-	// VM 100 is running in the fake dataset.
+	// VM 100 is running in the mock dataset.
 	err := vm.Action(context.Background(), vm.BulkDeps{
 		Actor:        aliceIdentity(),
 		Writer:       writer,
@@ -560,7 +560,7 @@ func TestAction_ShutdownForce_SkipsShutdownGoesDirectlyToStop(t *testing.T) {
 	st := bulkTestStore(t)
 	writer := &trackingWriter{Cluster: fake}
 
-	// VM 100 is running in the fake dataset.
+	// VM 100 is running in the mock dataset.
 	err := vm.Action(context.Background(), vm.BulkDeps{
 		Actor:     aliceIdentity(),
 		Writer:    writer,
@@ -666,7 +666,7 @@ func TestAction_Idempotence_RebootOnRunning_WriterCallStillHappens(t *testing.T)
 }
 
 // lockErrorWriter returns a "VM is locked (backup)" error for the first N
-// Action calls, then delegates to the embedded Fake.
+// Action calls, then delegates to the embedded client.
 type lockErrorWriter struct {
 	*clustertest.Cluster
 	mu           sync.Mutex
@@ -809,7 +809,7 @@ func TestClearDescription_RemovesIt(t *testing.T) {
 }
 
 // flakyDeleteWriter reports ErrVMRunning for the first failures Delete calls,
-// then delegates to the fake - the stand-in for a VM whose force-stop takes a
+// then delegates to the mock - the stand-in for a VM whose force-stop takes a
 // moment to register.
 type flakyDeleteWriter struct {
 	*clustertest.Cluster

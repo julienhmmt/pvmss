@@ -19,7 +19,7 @@ const (
 	testBootDiskKey = "scsi0"
 )
 
-// bootTestIndex builds an Index from the default fake dataset with one VM's
+// bootTestIndex builds an Index from the default mock dataset with one VM's
 // status and boot order overridden.
 func bootTestIndex(t *testing.T, vmid int, status cluster.VMStatus, bootOrder []string) *inventory.Index {
 	t.Helper()

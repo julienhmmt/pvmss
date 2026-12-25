@@ -68,10 +68,9 @@ func assertAPIError(t *testing.T, body []byte, wantCode string) {
 	}
 }
 
-// newVMDetailHandler builds the handler over the fake dataset with a real
+// newVMDetailHandler builds the handler over the mock dataset with a real
 // audit store and a real worker (so post-write refresh rebuilds the projection
-// from the fake's mutated state). Every test that triggers a write MUST defer
-// clustertest.New(t) so later tests see the full 25-VM dataset.
+// from the mock's mutated state). Each test has its own mock cluster.
 func newVMDetailHandler(t *testing.T) (*httpapi.VMDetail, *httpapi.Auth, *inventory.Projection, *store.Store) {
 	t.Helper()
 

@@ -28,7 +28,7 @@ var errFailingTerminal = errors.New("terminal unreachable")
 
 type serialTicketResponse = ticketResponse
 
-// newVMSerialConsoleHandler builds the serial console handler over the fake
+// newVMSerialConsoleHandler builds the serial console handler over the mock
 // dataset with a real audit store and a fresh in-memory ticket store. Mirrors
 // newVMConsoleHandler.
 //
@@ -205,7 +205,7 @@ func TestVMSerialConsole_WebSocket_ValidTokenUpgradesAndRelaysEcho(t *testing.T)
 	}
 	defer func() { _ = conn.CloseNow() }()
 
-	// Input is framed like the browser's xterm.js client does; the fake relay
+	// Input is framed like the browser's xterm.js client does; the mock relay
 	// echoes the payload raw, as Proxmox's termproxy returns terminal output.
 	if err := conn.Write(ctx, websocket.MessageBinary, []byte("0:2:hi")); err != nil {
 		t.Fatalf("write: %v", err)

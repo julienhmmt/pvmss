@@ -29,28 +29,27 @@ var errUnexpected = errors.New("unexpected cluster failure")
 // them keeps the goconst linter quiet (the literal forms otherwise cross the
 // package-wide 4-occurrence threshold alongside pre-existing test files).
 const (
-	apiCodeInvalidRequest         = "invalid_request"
-	apiCodeUnauthenticated        = "unauthenticated"
-	apiCodeMethodNotAllowed       = "method_not_allowed"
-	apiCodeInventoryNotReady      = "inventory_not_ready"
-	apiCodeClusterNotFound        = "cluster_not_found"
-	apiCodeClusterError           = "cluster_error"
-	apiCodeClusterUnreachable     = "cluster_unreachable"
-	apiCodeInvalidStateTransition = "invalid_state_transition"
-	apiCodeInternalError          = "internal_error"
-	apiCodeClusterRequired        = "cluster_required"
-	apiCodeInvalidUpload          = "invalid_upload"
-	apiCodeInvalidPoolName        = "invalid_pool_name"
-	apiCodeInvalidRange           = "invalid_range"
-	apiCodePageSizeTooLarge       = "page_size_too_large"
-	extraPvmssTag                 = "pvmss"
+	apiCodeInvalidRequest     = "invalid_request"
+	apiCodeUnauthenticated    = "unauthenticated"
+	apiCodeMethodNotAllowed   = "method_not_allowed"
+	apiCodeInventoryNotReady  = "inventory_not_ready"
+	apiCodeClusterNotFound    = "cluster_not_found"
+	apiCodeClusterError       = "cluster_error"
+	apiCodeClusterUnreachable = "cluster_unreachable"
+	apiCodeInternalError      = "internal_error"
+	apiCodeClusterRequired    = "cluster_required"
+	apiCodeInvalidUpload      = "invalid_upload"
+	apiCodeInvalidPoolName    = "invalid_pool_name"
+	apiCodeInvalidRange       = "invalid_range"
+	apiCodePageSizeTooLarge   = "page_size_too_large"
+	extraPvmssTag             = "pvmss"
 )
 
 // detailFailingWriter embeds *clustertest.Cluster (which already satisfies
 // cluster.Writer) and overrides only Action / Delete / Patch so the
 // cluster-write error-mapping branches of writeActionError / writePatchError
 // are reachable without a live Proxmox. When the configured error is nil it
-// delegates to the embedded Fake so success paths still mutate the dataset.
+// delegates to the embedded client so success paths still mutate the dataset.
 type detailFailingWriter struct {
 	*clustertest.Cluster
 	actionErr error
@@ -82,7 +81,7 @@ func (w detailFailingWriter) Patch(ctx context.Context, node string, vmid int, n
 	return w.Cluster.Patch(ctx, node, vmid, name, description)
 }
 
-// newVMDetailHandlerWithWriter builds the detail handler over the fake dataset
+// newVMDetailHandlerWithWriter builds the detail handler over the mock dataset
 // with a custom cluster.Writer, a real audit store, and a no-op refresher -
 // used by the cluster-write error-mapping tests where the write must fail after
 // Resolve succeeds.

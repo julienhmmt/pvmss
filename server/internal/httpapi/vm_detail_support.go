@@ -246,7 +246,6 @@ var actionErrors = errorTable{
 	{err: vm.ErrActionRejected, status: http.StatusBadRequest, code: "invalid_action"},
 	clusterVMMissingLogged,
 	{err: cluster.ErrUnreachable, status: http.StatusBadGateway, code: "cluster_unreachable", message: "cluster is not reachable"},
-	{err: cluster.ErrInvalidStateTransition, status: http.StatusConflict, code: "invalid_state_transition"},
 	vmRunning,
 }
 

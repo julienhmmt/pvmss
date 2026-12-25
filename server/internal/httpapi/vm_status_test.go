@@ -56,7 +56,7 @@ func TestVMDetail_Status_ReflectsActionImmediately(t *testing.T) {
 	handler, auth, _, _ := newVMDetailHandler(t)
 	cookie := aliceCookie(t, auth)
 
-	// VM 100 is running in the fake dataset. Stop it via the action endpoint,
+	// VM 100 is running in the mock dataset. Stop it via the action endpoint,
 	// then immediately read live status - it should be "stopped" without
 	// waiting for the 30s inventory tick.
 	actionReq := detailRequest(http.MethodPost, "/api/v1/vms/default/100/actions",

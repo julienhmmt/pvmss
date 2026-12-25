@@ -437,7 +437,7 @@ func TestStartLease_OverwritesStaleRow(t *testing.T) {
 	}
 }
 
-// metaWriter is the fake cluster with the VM config's meta property replaced,
+// metaWriter is the mock cluster with the VM config's meta property replaced,
 // to model a VMID reused by a different VM (another creation time) or a
 // config without an identity.
 type metaWriter struct {

@@ -77,7 +77,7 @@ Le serveur valide toutes les variables au démarrage et refuse de démarrer si u
 | `PVMSS_PORT`               | Port TCP d'écoute du serveur HTTP (`1`–`65535`)                                          | ✅            | -                |
 | `PVMSS_DB_PATH`            | Chemin du fichier SQLite (préréglé à `/data/pvmss.db` dans l'image)          | ✅            | `/data/pvmss.db` |
 | `SESSION_SECRET`           | Secret de 32+ octets pour signer/chiffrer les sessions (`openssl rand -hex 32`)                          | ✅            | -                |
-| `PVMSS_CLUSTER_SOURCE`     | `proxmox` pour un vrai cluster, `fake` pour des données de démo (pas de défaut volontairement)                 | ✅            | -                |
+| `PVMSS_CLUSTER_SOURCE`     | Toujours `proxmox`. Requis uniquement par les versions 1.1.0 et antérieures                 | ✅            | -                |
 | `LOG_LEVEL`                | `debug`, `info`, `warn` ou `error` (**minuscules uniquement**)                                   | ✅            | -                |
 | `LOG_FORMAT`               | `console` (lisible) ou `json` (agrégateurs de logs)                                     | ✅            | -                |
 | `LOG_OUTPUT`               | `stdout`, `stderr` ou un chemin de fichier inscriptible                                                | ✅            | -                |

@@ -102,7 +102,7 @@ func Registry(tb testing.TB, names ...string) *cluster.Registry {
 		rows[i] = row(name, address(tb, name))
 	}
 
-	registry, err := cluster.NewRegistry(cluster.SourceProxmox, rows)
+	registry, err := cluster.NewRegistry(rows)
 	if err != nil {
 		tb.Fatalf("clustertest: %v", err)
 	}
@@ -132,7 +132,7 @@ func row(name, address string) store.ClusterRow {
 func connect(tb testing.TB, name, address string) cluster.Proxmox {
 	tb.Helper()
 
-	registry, err := cluster.NewRegistry(cluster.SourceProxmox, []store.ClusterRow{row(name, address)})
+	registry, err := cluster.NewRegistry([]store.ClusterRow{row(name, address)})
 	if err != nil {
 		tb.Fatalf("clustertest: %v", err)
 	}

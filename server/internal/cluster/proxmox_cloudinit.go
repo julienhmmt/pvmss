@@ -8,8 +8,7 @@ import (
 
 // GetCloudInitConfig implements CloudInitReader by reading the live VM
 // config. Password is always left empty: Proxmox does not return cipassword
-// on read (write-only), matching the fake's own cloneCloudInitConfig, which
-// clears it too.
+// on read (write-only).
 func (p Proxmox) GetCloudInitConfig(ctx context.Context, node string, vmid int) (CloudInitConfig, error) {
 	cfg, err := fetchVMConfig(ctx, p.rest(), node, vmid)
 	if err != nil {

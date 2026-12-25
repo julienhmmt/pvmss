@@ -176,8 +176,7 @@ type HardwareUpdater interface {
 // FreeSpaceChecker reads live free space from a storage backend. Used by the create path's hard
 // disk-space check before VMID
 // allocation. Defined as a narrow interface so vm.Create depends only
-// on the method it calls; cluster.Fake and the real Proxmox client both
-// satisfy it.
+// on the method it calls.
 type FreeSpaceChecker interface {
 	StorageFreeSpace(ctx context.Context, node, storage string) (int64, error)
 }

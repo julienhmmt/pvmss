@@ -3,7 +3,6 @@
 services:
   pvmss-dev:
     environment:
-      PVMSS_CLUSTER_SOURCE: proxmox
       # Empty: pvemock registers the clusters, never the real one from .env.
       PROXMOX_URL: ""
       PROXMOX_API_TOKEN_NAME: ""

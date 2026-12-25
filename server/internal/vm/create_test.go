@@ -21,7 +21,7 @@ import (
 	"time"
 )
 
-// createFixture wires the real seeded store and the fake Creator, so
+// createFixture wires the real seeded store and the mock cluster, so
 // validation runs against the same catalog rows production serves (the catalog is fixture data,
 // not a mock).
 type createFixture struct {
@@ -36,9 +36,9 @@ const (
 	testLogFormat = "json"
 	testLogOutput = "stdout"
 
-	// testStorageLocal is the fake-local storage name the fixtures share.
+	// testStorageLocal is the mock-local storage name the fixtures share.
 	testStorageLocal = "local"
-	// testActionCreate is the fake's VM-create action name.
+	// testActionCreate is the mock's VM-create action name.
 	testActionCreate = "create"
 
 	// testWin11 is the Windows 11 Proxmox ostype.
@@ -542,7 +542,7 @@ func TestCreate_RecordsAudit(t *testing.T) {
 }
 
 // TestCreate_Sockets_PopulatesForm - sockets=2, cores=4 produces a VM with
-// Sockets=2, Cores=4, and CPUCores=8 (sockets*cores) in the fake dataset
+// Sockets=2, Cores=4, and CPUCores=8 (sockets*cores) in the mock dataset
 //
 //nolint:paralleltest // serial: shared fake VM and database fixtures
 func TestCreate_Sockets_PopulatesForm(t *testing.T) {
@@ -876,8 +876,8 @@ func TestCreate_MultiNIC_EachBridgeValidated(t *testing.T) {
 // TestCreate_InsufficientDiskSpace_RefusedBeforeVMID - when
 // the live free-space check on the target storage reports less than the
 // requested disk, Create returns ErrInsufficientDiskSpace before any VMID is
-// allocated or cluster call made. The fixture wires the fake as FreeSpaceChecker,
-// so the live check runs against the fake's static storage dataset.
+// allocated or cluster call made. The fixture wires the mock as FreeSpaceChecker,
+// so the live check runs against the mock's static storage dataset.
 //
 //nolint:paralleltest // serial: shared fake VM and database fixtures
 func TestCreate_InsufficientDiskSpace_RefusedBeforeVMID(t *testing.T) {

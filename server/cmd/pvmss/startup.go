@@ -65,13 +65,6 @@ func openStore(cfg config.Configuration, logger *slog.Logger) (*store.Store, err
 		return nil, err
 	}
 
-	if cfg.ClusterSource == cluster.SourceFake {
-		if err := st.SeedDemoAssignments(context.Background()); err != nil {
-			logger.Error("failed to seed demo assignments", "component", "main", "error", err)
-			return nil, err
-		}
-	}
-
 	return st, nil
 }
 
@@ -92,26 +85,26 @@ func reopenAfterQuarantine(cfg config.Configuration, logger *slog.Logger, cause 
 //
 // Display-name discovery is deferred to a background goroutine (see run) so a
 // down cluster cannot block startup.
-func initCluster(cfg config.Configuration, st *store.Store, logger *slog.Logger) (*cluster.Registry, error) {
+func initCluster(st *store.Store, logger *slog.Logger) (*cluster.Registry, error) {
 	rows, err := st.ListClusters(context.Background())
 	if err != nil {
 		logger.Error("failed to list configured clusters", "component", "main", "error", err)
 		return nil, err
 	}
-	clusterRegistry, err := cluster.NewRegistryWithLogger(cfg.ClusterSource, rows, logger)
+	clusterRegistry, err := cluster.NewRegistryWithLogger(rows, logger)
 	if err != nil {
 		logger.Error("failed to create cluster registry", "component", "main", "error", err)
 		return nil, err
 	}
 	names := clusterRegistry.List()
 	if len(names) == 0 {
-		// Zero clusters is the first-run state when PVMSS_CLUSTER_SOURCE=proxmox
-		// carries no PROXMOX_* credentials: the server boots in setup mode and
-		// the wizard registers the first cluster over the API.
+		// Zero clusters is the first-run state without PROXMOX_* credentials:
+		// the server boots in setup mode and the wizard registers the first
+		// cluster over the API.
 		logger.Info("no clusters configured, starting in setup mode", "component", "main")
 		return clusterRegistry, nil
 	}
-	logger.Debug("cluster registry initialized", "component", "cluster", "source", cfg.ClusterSource, "clusters", names)
+	logger.Debug("cluster registry initialized", "component", "cluster", "clusters", names)
 	return clusterRegistry, nil
 }
 
@@ -124,10 +117,7 @@ const displayNameDiscoveryTimeout = 5 * time.Second
 
 // discoverClusterDisplayNames populates the display_name column for Proxmox
 // clusters that don't already have one by calling Client.DisplayName() (the
-// real Proxmox cluster name from /cluster/status). Fake clusters are skipped:
-// their DisplayName() implementation just returns the internal logical name
-// ("default", "secondary"), which is the opposite of a human-readable label -
-// the fake seed already sets meaningful display names.
+// real Proxmox cluster name from /cluster/status).
 //
 // Runs in a background goroutine launched after the HTTP server starts
 // listening, so a down cluster cannot delay boot. Each cluster's call is
@@ -148,9 +138,6 @@ func discoverClusterDisplayNames(ctx context.Context, registry *cluster.Registry
 		client, err := registry.Client(row.Name)
 		if err != nil {
 			logger.WarnContext(ctx, "display name discovery skipped: cluster not in registry", "component", "cluster", "cluster", row.Name, "error", err)
-			continue
-		}
-		if _, ok := client.(cluster.Fake); ok {
 			continue
 		}
 		callCtx, cancel := context.WithTimeout(ctx, displayNameDiscoveryTimeout)

@@ -72,7 +72,7 @@ func (h *VMCreate) creationOpen(ctx context.Context, w http.ResponseWriter, clus
 
 	row, err := h.store.GetCluster(ctx, clusterName)
 	if errors.Is(err, sql.ErrNoRows) {
-		return true // env-seeded or fake clusters with no row stay open
+		return true // a cluster with no row stays open
 	}
 
 	if err != nil {

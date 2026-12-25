@@ -47,7 +47,7 @@ func buildRouter(deps routerDeps) http.Handler {
 	webDir := deps.webDir
 	logger := deps.logger
 	policyService := deps.policy
-	freshness := inventoryFreshness{registry: inventoryRegistry, demoMode: cfg.ClusterSource == "fake"}
+	freshness := inventoryFreshness{registry: inventoryRegistry}
 	health := httpapi.NewHealth(st, logger, freshness, 2*cfg.InventoryRefreshInterval)
 	authHandler := httpapi.NewAuthWithRegistry(clusterRegistry, st, sessions, cfg.AdminPasswordHash, logger)
 	authHandler.SetClusterFreshnessChecker(freshness, 2*cfg.InventoryRefreshInterval)
@@ -161,7 +161,7 @@ func buildSetupRouter(deps routerDeps) http.Handler {
 	cfg := deps.cfg
 	st := deps.st
 	logger := deps.logger
-	freshness := inventoryFreshness{registry: deps.inventoryRegistry, demoMode: false}
+	freshness := inventoryFreshness{registry: deps.inventoryRegistry}
 	health := httpapi.NewHealth(st, logger, freshness, 2*cfg.InventoryRefreshInterval)
 	authHandler := httpapi.NewAuthWithRegistry(deps.clusterRegistry, st, deps.sessions, cfg.AdminPasswordHash, logger)
 	authHandler.SetClusterFreshnessChecker(freshness, 2*cfg.InventoryRefreshInterval)
@@ -210,11 +210,9 @@ func (s *setupRouterSwap) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 
 // inventoryFreshness adapts inventory.Registry to httpapi.ClusterFreshnessChecker.
 // It reads each cluster's Index.RefreshedAt (already maintained by the refresh
-// goroutines) and the demoMode flag - zero cluster.Client calls from the health
-// handler.
+// goroutines), so the health handler never calls a cluster.
 type inventoryFreshness struct {
 	registry *inventory.Registry
-	demoMode bool
 }
 
 func (f inventoryFreshness) Clusters() []httpapi.ClusterFreshness {
@@ -228,10 +226,6 @@ func (f inventoryFreshness) Clusters() []httpapi.ClusterFreshness {
 		result = append(result, httpapi.ClusterFreshness{Name: name, RefreshedAt: refreshedAt})
 	}
 	return result
-}
-
-func (f inventoryFreshness) DemoMode() bool {
-	return f.demoMode
 }
 
 // newTracesProxy returns the browser trace proxy, or nil when no OTLP trace
