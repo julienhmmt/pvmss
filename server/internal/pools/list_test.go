@@ -5,15 +5,17 @@ import (
 	"context"
 	"path/filepath"
 	"pvmss/server/internal/cluster"
+	"pvmss/server/internal/clustertest"
 	"pvmss/server/internal/config"
 	"pvmss/server/internal/inventory"
 	"pvmss/server/internal/pools"
+	"pvmss/server/internal/pvemock"
 	"pvmss/server/internal/store"
 	"testing"
 )
 
 func TestList_RunningStoppedBreakdown(t *testing.T) {
-	client := cluster.Fake{}
+	client := clustertest.For(t)
 	snapshot, err := client.Snapshot(context.Background())
 	if err != nil {
 		t.Fatalf("Snapshot: %v", err)
@@ -29,8 +31,8 @@ func TestList_RunningStoppedBreakdown(t *testing.T) {
 		t.Fatalf("got %d rows, want 1", len(items))
 	}
 	item := items[0]
-	if item.Name != cluster.FakePoolAlice {
-		t.Fatalf("name = %q, want %q", item.Name, cluster.FakePoolAlice)
+	if item.Name != pvemock.PoolAlice {
+		t.Fatalf("name = %q, want %q", item.Name, pvemock.PoolAlice)
 	}
 	if item.Total != 7 || item.Running != 3 || item.Stopped != 4 {
 		t.Fatalf("summary = %+v, want total=7 running=3 stopped=4", item)
@@ -52,7 +54,7 @@ func TestList_RunningStoppedBreakdown(t *testing.T) {
 }
 
 func TestList_EmptyPoolHasZeroCounts(t *testing.T) {
-	client := cluster.Fake{}
+	client := clustertest.For(t)
 	if err := client.CreatePool(context.Background(), "empty", ""); err != nil {
 		t.Fatalf("CreatePool: %v", err)
 	}
@@ -72,9 +74,7 @@ func TestList_EmptyPoolHasZeroCounts(t *testing.T) {
 //
 //nolint:paralleltest // serial: shared fake fixtures
 func TestList_WithManagedCheckerFlagsManagedPools(t *testing.T) {
-	cluster.ResetFake()
-	t.Cleanup(cluster.ResetFake)
-	client := cluster.Fake{}
+	client := clustertest.New(t)
 	snapshot, err := client.Snapshot(context.Background())
 	if err != nil {
 		t.Fatalf("Snapshot: %v", err)
@@ -88,7 +88,7 @@ func TestList_WithManagedCheckerFlagsManagedPools(t *testing.T) {
 	}
 	t.Cleanup(func() { _ = st.Close() })
 
-	if err := st.RegisterManagedPool(context.Background(), "default", cluster.FakePoolAlice); err != nil {
+	if err := st.RegisterManagedPool(context.Background(), "default", pvemock.PoolAlice); err != nil {
 		t.Fatalf("RegisterManagedPool: %v", err)
 	}
 
@@ -98,10 +98,10 @@ func TestList_WithManagedCheckerFlagsManagedPools(t *testing.T) {
 	}
 	managedCount := 0
 	for _, item := range items {
-		if item.Name == cluster.FakePoolAlice && !item.Managed {
+		if item.Name == pvemock.PoolAlice && !item.Managed {
 			t.Fatalf("alice should be managed: %+v", item)
 		}
-		if item.Name == cluster.FakePoolBob && item.Managed {
+		if item.Name == pvemock.PoolBob && item.Managed {
 			t.Fatalf("bob should not be managed: %+v", item)
 		}
 		if item.Managed {

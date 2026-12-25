@@ -6,6 +6,8 @@ import (
 	"errors"
 	"net/http"
 	"pvmss/server/internal/cluster"
+	"pvmss/server/internal/clustertest"
+	"slices"
 	"strings"
 	"testing"
 )
@@ -15,7 +17,7 @@ var errHTTPAddDiskInjected = errors.New("injected add disk failure")
 // failFirstAddDiskClient is a full fake cluster client whose first post-clone
 // disk write fails, so the handler test can observe the partial-clone warning.
 type failFirstAddDiskClient struct {
-	cluster.Fake
+	*clustertest.Cluster
 	failed bool
 }
 
@@ -25,12 +27,12 @@ func (client *failFirstAddDiskClient) AddDisk(ctx context.Context, node string, 
 		return "", errHTTPAddDiskInjected
 	}
 
-	return client.Fake.AddDisk(ctx, node, vmid, bus, storage, sizeGB)
+	return client.Cluster.AddDisk(ctx, node, vmid, bus, storage, sizeGB)
 }
 
 //nolint:paralleltest // serial: shared fake VM and database fixtures
 func TestVMCreate_TemplateExtraDiskWarning(t *testing.T) {
-	client := &failFirstAddDiskClient{}
+	client := &failFirstAddDiskClient{Cluster: clustertest.For(t)}
 	handler, authHandler, st := newVMCreateHandlerWithClient(t, client)
 	seedApprovedTemplate(t, st)
 	cookie := loginCookie(t, authHandler, `{"username":"alice","password":"pvmss-alice"}`)
@@ -66,13 +68,12 @@ func TestVMCreate_TemplateExtraDiskWarning(t *testing.T) {
 		t.Fatalf("warnings = %v, want one warning naming extra disk 2", body.Warnings)
 	}
 
-	for _, call := range cluster.FakeCallsFor(body.VMID) {
-		if call.Action == "add_disk" || call.Action == "start" {
-			t.Fatalf("call %q reached the cluster after the first add failed: %+v", call.Action, cluster.FakeCallsFor(body.VMID))
-		}
+	steps := clustertest.Steps(clustertest.For(t).WritesTo(body.VMID))
+	if slices.Contains(steps, "config sata0") || slices.Contains(steps, "start") {
+		t.Fatalf("steps = %q, want nothing after the first add failed", steps)
 	}
 
-	snap, err := (cluster.Fake{}).Snapshot(context.Background())
+	snap, err := clustertest.For(t).Snapshot(context.Background())
 	if err != nil {
 		t.Fatalf("Snapshot: %v", err)
 	}

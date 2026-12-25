@@ -8,7 +8,7 @@ import (
 	"net/http"
 	"net/http/httptest"
 	"path/filepath"
-	"pvmss/server/internal/cluster"
+	"pvmss/server/internal/clustertest"
 	"pvmss/server/internal/config"
 	"pvmss/server/internal/httpapi"
 	"pvmss/server/internal/inventory"
@@ -66,11 +66,10 @@ func auditAdminStore(t *testing.T) *store.Store {
 // inspection.
 func newAdminOpsHandler(t *testing.T) (*httpapi.AdminOps, *httpapi.Auth, *store.Store) {
 	t.Helper()
-	t.Cleanup(cluster.ResetFake)
 
 	authHandler := newAuthHandler(t)
 	st := auditAdminStore(t)
-	fake := cluster.Fake{}
+	fake := clustertest.For(t)
 	snap, _ := fake.Snapshot(context.Background())
 	idx := inventory.BuildIndex(snap)
 	projection := inventory.NewProjectionFromIndex(&idx)

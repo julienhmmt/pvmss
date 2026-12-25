@@ -4,7 +4,7 @@ import (
 	"encoding/json"
 	"net/http"
 	"net/http/httptest"
-	"pvmss/server/internal/cluster"
+	"pvmss/server/internal/clustertest"
 	"strings"
 	"testing"
 )
@@ -487,18 +487,10 @@ func TestVMDetail_DiskDelete_OwnerSuccess_Scsi1(t *testing.T) {
 		t.Errorf("status field = %q, want deleted", resp.Status)
 	}
 
-	calls := cluster.FakeCallsFor(101)
+	calls := clustertest.For(t).WritesTo(101)
 
-	var hasDelete bool
-
-	for _, c := range calls {
-		if c.Action == "delete_disk" && c.DiskKey == "scsi1" {
-			hasDelete = true
-		}
-	}
-
-	if !hasDelete {
-		t.Errorf("fake did not record a delete_disk call for scsi1: %+v", calls)
+	if len(calls) == 0 || calls[0].Form.Get("idlist") != "scsi1" {
+		t.Errorf("calls = %v, want scsi1 unlinked", calls)
 	}
 }
 

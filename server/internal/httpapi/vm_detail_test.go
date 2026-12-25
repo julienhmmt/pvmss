@@ -11,12 +11,15 @@ import (
 	"net/http/httptest"
 	"path/filepath"
 	"pvmss/server/internal/cluster"
+	"pvmss/server/internal/clustertest"
 	"pvmss/server/internal/config"
 	"pvmss/server/internal/httpapi"
 	"pvmss/server/internal/inventory"
+	"pvmss/server/internal/pvemock"
 	"pvmss/server/internal/store"
 	"pvmss/server/internal/testfixture"
 	"pvmss/server/internal/vm"
+	"slices"
 	"strings"
 	"testing"
 	"time"
@@ -68,12 +71,11 @@ func assertAPIError(t *testing.T, body []byte, wantCode string) {
 // newVMDetailHandler builds the handler over the fake dataset with a real
 // audit store and a real worker (so post-write refresh rebuilds the projection
 // from the fake's mutated state). Every test that triggers a write MUST defer
-// cluster.ResetFake() so later tests see the full 25-VM dataset.
+// clustertest.New(t) so later tests see the full 25-VM dataset.
 func newVMDetailHandler(t *testing.T) (*httpapi.VMDetail, *httpapi.Auth, *inventory.Projection, *store.Store) {
 	t.Helper()
-	t.Cleanup(cluster.ResetFake)
 
-	snap, err := (cluster.Fake{}).Snapshot(context.Background())
+	snap, err := clustertest.For(t).Snapshot(context.Background())
 	if err != nil {
 		t.Fatalf("Snapshot: %v", err)
 	}
@@ -100,11 +102,11 @@ func newVMDetailHandler(t *testing.T) (*httpapi.VMDetail, *httpapi.Auth, *invent
 	testfixture.SeedDemoFixtures(t, st)
 	seedBridgeApprovals(t, st)
 
-	worker := inventory.NewWorker(cluster.Fake{}, projection, time.Hour, logger)
+	worker := inventory.NewWorker(clustertest.For(t), projection, time.Hour, logger)
 	// Production wiring: post-write refreshes go through the Refresher, so the
 	// fixture must too - a bare Worker skips the guard and hides stale projections.
 	refresher := inventory.NewRefresher(worker, time.Minute)
-	handler := httpapi.NewVMDetailWithRegistry(httpapi.VMDetailDeps{Source: projectionRegistry(projection), Auth: authHandler, Clients: singleClientProvider(cluster.Fake{}), Store: st, Refreshers: fixedRefresher{refresher}, Log: logger}, testPolicyService(st, projection))
+	handler := httpapi.NewVMDetailWithRegistry(httpapi.VMDetailDeps{Source: projectionRegistry(projection), Auth: authHandler, Clients: singleClientProvider(clustertest.For(t)), Store: st, Refreshers: fixedRefresher{refresher}, Log: logger}, testPolicyService(st, projection))
 
 	return handler, authHandler, projection, st
 }
@@ -214,12 +216,12 @@ func TestVMDetail_Get_OwnerSeesFullEntity(t *testing.T) {
 		t.Errorf("name = %q, want web-01", entity.Name)
 	}
 
-	if entity.Node != cluster.FakeNode01 {
+	if entity.Node != pvemock.Node01 {
 		t.Errorf("node = %q, want pve-node-01", entity.Node)
 	}
 
-	if entity.Pool != cluster.FakePoolAlice {
-		t.Errorf("pool = %q, want pool-alice", entity.Pool)
+	if entity.Pool != pvemock.PoolAlice {
+		t.Errorf("pool = %q, want pvmss-alice", entity.Pool)
 	}
 
 	if entity.Status != testStatusRunning {
@@ -246,7 +248,7 @@ func TestVMDetail_Get_OwnerSeesFullEntity(t *testing.T) {
 //nolint:paralleltest // serial: shared fake VM and database fixtures
 func TestVMDetail_Get_NonOwnerTaggedForbidden(t *testing.T) {
 	handler, authHandler, _, _ := newVMDetailHandler(t)
-	cookie := bobCookie(t, authHandler) // bob owns pool-bob, not pool-alice
+	cookie := bobCookie(t, authHandler) // bob owns pvmss-bob, not pvmss-alice
 
 	rec, env := serveDetailError(handler, detailRequest(http.MethodGet, "/api/v1/vms/default/100", "", cookie))
 	if rec.Code != http.StatusForbidden {
@@ -302,8 +304,8 @@ func TestVMDetail_Get_AdminSeesAnyTaggedVM(t *testing.T) {
 		t.Errorf("vmid = %d, want 103", entity.VMID)
 	}
 
-	if entity.Pool != "pool-bob" {
-		t.Errorf("pool = %q, want pool-bob", entity.Pool)
+	if entity.Pool != "pvmss-bob" {
+		t.Errorf("pool = %q, want pvmss-bob", entity.Pool)
 	}
 }
 
@@ -346,39 +348,26 @@ func TestVmAction_OwnerStartStoppedVM(t *testing.T) {
 		t.Fatalf("status = %d, want %d; body=%s", rec.Code, http.StatusOK, rec.Body.String())
 	}
 
-	calls := cluster.FakeCallsFor(101)
+	calls := clustertest.For(t).WritesTo(101)
 	if len(calls) != 1 {
 		t.Fatalf("fake calls for 101 = %d, want 1", len(calls))
 	}
 
-	if calls[0].Action != auditTestAction {
-		t.Errorf("action = %q, want start", calls[0].Action)
-	}
-
-	if calls[0].Node != testNodePVE01 {
-		t.Errorf("node = %q, want pve-node-01 (Index-resolved, FR-003)", calls[0].Node)
+	// The node comes from the index (FR-003).
+	if want := "POST /nodes/" + testNodePVE01 + "/qemu/101/status/start"; calls[0].String() != want {
+		t.Errorf("call = %q, want %q", calls[0], want)
 	}
 }
 
 //nolint:paralleltest // serial: shared fake VM and database fixtures
 func TestVmAction_NonOwnerStopRejected(t *testing.T) {
 	handler, authHandler, _, _ := newVMDetailHandler(t)
-	cookie := bobCookie(t, authHandler) // bob does not own pool-alice
+	cookie := bobCookie(t, authHandler) // bob does not own pvmss-alice
 
-	// VM 100 is alice's (pool-alice). Bob sends stop - the exact PoC request.
+	// VM 100 is alice's (pvmss-alice). Bob sends stop - the exact PoC request.
 	rec, env := serveDetailError(handler, detailRequest(http.MethodPost, "/api/v1/vms/default/100/actions", `{"action":"stop"}`, cookie))
-	if rec.Code != http.StatusForbidden {
-		t.Fatalf("status = %d, want %d (now rejected)", rec.Code, http.StatusForbidden)
-	}
-
-	if env.Code != apiCodeForbidden {
-		t.Errorf("code = %q, want forbidden", env.Code)
-	}
-
-	calls := cluster.FakeCallsFor(100)
-	if len(calls) != 0 {
-		t.Fatalf("fake calls for 100 = %d, want 0 (SC-001: zero calls for a forbidden request); calls=%v", len(calls), calls)
-	}
+	assertRefused(t, rec, env, http.StatusForbidden, apiCodeForbidden)
+	assertUntouched(t, 100)
 }
 
 //nolint:paralleltest // serial: shared fake VM and database fixtures
@@ -396,7 +385,7 @@ func TestVmAction_ForgedNodeFieldRejected(t *testing.T) {
 		t.Errorf("code = %q, want invalid_request", env.Code)
 	}
 
-	calls := cluster.FakeCallsFor(100)
+	calls := clustertest.For(t).WritesTo(100)
 	if len(calls) != 0 {
 		t.Fatalf("fake calls for 100 = %d, want 0 (decode rejected before Resolve)", len(calls))
 	}
@@ -408,18 +397,8 @@ func TestVmAction_UntaggedVMNotFound(t *testing.T) {
 	cookie := aliceCookie(t, authHandler)
 
 	rec, env := serveDetailError(handler, detailRequest(http.MethodPost, "/api/v1/vms/default/109/actions", `{"action":"stop"}`, cookie))
-	if rec.Code != http.StatusNotFound {
-		t.Fatalf("status = %d, want %d", rec.Code, http.StatusNotFound)
-	}
-
-	if env.Code != apiCodeNotFound {
-		t.Errorf("code = %q, want not_found", env.Code)
-	}
-
-	calls := cluster.FakeCallsFor(109)
-	if len(calls) != 0 {
-		t.Fatalf("fake calls for 109 = %d, want 0", len(calls))
-	}
+	assertRefused(t, rec, env, http.StatusNotFound, apiCodeNotFound)
+	assertUntouched(t, 109)
 }
 
 //nolint:paralleltest // serial: shared fake VM and database fixtures
@@ -432,7 +411,7 @@ func TestVmAction_AdminActsOnAnyTaggedVM(t *testing.T) {
 		t.Fatalf("status = %d, want %d; body=%s", rec.Code, http.StatusOK, rec.Body.String())
 	}
 
-	calls := cluster.FakeCallsFor(105)
+	calls := clustertest.For(t).WritesTo(105)
 	if len(calls) != 1 {
 		t.Fatalf("fake calls for 105 = %d, want 1", len(calls))
 	}
@@ -440,9 +419,6 @@ func TestVmAction_AdminActsOnAnyTaggedVM(t *testing.T) {
 
 //nolint:paralleltest // serial: shared fake VM and database fixtures
 func TestVmAction_AllFiveValidActionsAccepted(t *testing.T) {
-	handler, authHandler, _, _ := newVMDetailHandler(t)
-	cookie := aliceCookie(t, authHandler)
-
 	tests := []struct {
 		action string
 		vmid   int
@@ -455,7 +431,10 @@ func TestVmAction_AllFiveValidActionsAccepted(t *testing.T) {
 	}
 	for _, tt := range tests {
 		t.Run(tt.action, func(t *testing.T) {
-			cluster.ResetFake()
+			clustertest.New(t)
+
+			handler, authHandler, _, _ := newVMDetailHandler(t)
+			cookie := aliceCookie(t, authHandler)
 
 			rec, _ := serveDetailError(handler, detailRequest(http.MethodPost, fmt.Sprintf("/api/v1/vms/default/%d/actions", tt.vmid), `{"action":"`+tt.action+`"}`, cookie))
 			if rec.Code != http.StatusOK {
@@ -465,7 +444,10 @@ func TestVmAction_AllFiveValidActionsAccepted(t *testing.T) {
 	}
 
 	t.Run("invalid action", func(t *testing.T) {
-		cluster.ResetFake()
+		clustertest.New(t)
+
+		handler, authHandler, _, _ := newVMDetailHandler(t)
+		cookie := aliceCookie(t, authHandler)
 
 		rec, env := serveDetailError(handler, detailRequest(http.MethodPost, "/api/v1/vms/default/101/actions", `{"action":"foo"}`, cookie))
 		if rec.Code != http.StatusBadRequest {
@@ -547,13 +529,13 @@ func assertDeleteSucceeded(t *testing.T, rec *httptest.ResponseRecorder, vmid in
 		t.Fatalf("status = %d, want %d; body=%s", rec.Code, http.StatusOK, rec.Body.String())
 	}
 
-	calls := cluster.FakeCallsFor(vmid)
+	calls := clustertest.For(t).WritesTo(vmid)
 	if len(calls) != 1 {
 		t.Fatalf("fake calls for %d = %d, want 1", vmid, len(calls))
 	}
 
-	if calls[0].Action != testActionDelete {
-		t.Errorf("action = %q, want delete", calls[0].Action)
+	if step := clustertest.Steps(calls)[0]; step != testActionDelete {
+		t.Errorf("step = %q, want delete", step)
 	}
 }
 
@@ -572,18 +554,8 @@ func TestVmDelete_NonOwnerRejected(t *testing.T) {
 	cookie := bobCookie(t, authHandler)
 
 	rec, env := serveDetailError(handler, detailRequest(http.MethodDelete, "/api/v1/vms/default/100", "", cookie))
-	if rec.Code != http.StatusForbidden {
-		t.Fatalf("status = %d, want %d", rec.Code, http.StatusForbidden)
-	}
-
-	if env.Code != apiCodeForbidden {
-		t.Errorf("code = %q, want forbidden", env.Code)
-	}
-
-	calls := cluster.FakeCallsFor(100)
-	if len(calls) != 0 {
-		t.Fatalf("fake calls for 100 = %d, want 0 (same Resolve gate, not a parallel check)", len(calls))
-	}
+	assertRefused(t, rec, env, http.StatusForbidden, apiCodeForbidden)
+	assertUntouched(t, 100)
 }
 
 //nolint:paralleltest // serial: shared fake VM and database fixtures
@@ -609,12 +581,8 @@ func TestVmDelete_RunningVMReturns409(t *testing.T) {
 		t.Errorf("code = %q, want vm_running", env.Code)
 	}
 
-	// The VM must not have been deleted.
-	calls := cluster.FakeCallsFor(100)
-	for _, c := range calls {
-		if c.Action == testActionDelete {
-			t.Errorf("unexpected delete call for running VM 100 without force: %+v", c)
-		}
+	if clustertest.For(t).Mock.Config(100) == nil {
+		t.Error("running VM 100 deleted without force")
 	}
 }
 
@@ -628,25 +596,14 @@ func TestVmDelete_ForceStopsAndDeletesRunningVM(t *testing.T) {
 		t.Fatalf("status = %d, want %d; body=%s", rec.Code, http.StatusOK, rec.Body.String())
 	}
 
-	calls := cluster.FakeCallsFor(100)
+	calls := clustertest.For(t).WritesTo(100)
 
-	var hasStop, hasDelete bool
-
-	for _, c := range calls {
-		if c.Action == "stop" {
-			hasStop = true
-		}
-
-		if c.Action == testActionDelete {
-			hasDelete = true
-		}
-	}
-
-	if !hasStop {
+	steps := clustertest.Steps(calls)
+	if !slices.Contains(steps, "stop") {
 		t.Errorf("force-delete did not record a stop call for VM 100: %+v", calls)
 	}
 
-	if !hasDelete {
+	if !slices.Contains(steps, testActionDelete) {
 		t.Errorf("force-delete did not record a delete call for VM 100: %+v", calls)
 	}
 }
@@ -721,18 +678,8 @@ func TestVmPatch_NonOwnerRejected(t *testing.T) {
 	cookie := bobCookie(t, authHandler)
 
 	rec, env := serveDetailError(handler, detailRequest(http.MethodPatch, "/api/v1/vms/default/100", `{"name":"hacked"}`, cookie))
-	if rec.Code != http.StatusForbidden {
-		t.Fatalf("status = %d, want %d", rec.Code, http.StatusForbidden)
-	}
-
-	if env.Code != apiCodeForbidden {
-		t.Errorf("code = %q, want forbidden", env.Code)
-	}
-
-	calls := cluster.FakeCallsFor(100)
-	if len(calls) != 0 {
-		t.Fatalf("fake calls for 100 = %d, want 0", len(calls))
-	}
+	assertRefused(t, rec, env, http.StatusForbidden, apiCodeForbidden)
+	assertUntouched(t, 100)
 }
 
 //nolint:paralleltest // serial: shared fake VM and database fixtures
@@ -877,11 +824,10 @@ func TestVMDetail_HardwareOptions(t *testing.T) {
 
 	assertNoIneligibleStorageNames(t, storageNames)
 
-	// VM 100 holds no disks, so every bus reports its full capacity. IDE must
-	// report 2, not the hardware's 4 or the old hardcoded 3: ide2 is the
+	// VM 100 holds one SCSI disk. IDE must report 2, not the hardware's 4 or the old hardcoded 3: ide2 is the
 	// CD-ROM and ide3 the cloud-init drive (vm.BusCapacity).
 	wantSlots := map[string]int{
-		string(cluster.DiskBusVirtio): 16, string(cluster.DiskBusSCSI): 31,
+		string(cluster.DiskBusVirtio): 16, string(cluster.DiskBusSCSI): 30,
 		string(cluster.DiskBusSATA): 6, string(cluster.DiskBusIDE): 2,
 	}
 	for bus, want := range wantSlots {
@@ -917,4 +863,21 @@ func TestVMDetail_ResolveIsTheOnlyOwnershipCheck(t *testing.T) {
 	// handler maps only vm.ErrForbidden to 403. This test exists to fail if
 	// someone adds a second ownership check (grep guard).
 	_ = errors.Is(vm.ErrForbidden, vm.ErrForbidden)
+}
+
+func assertRefused(t *testing.T, rec *httptest.ResponseRecorder, env apiErrorEnvelope, status int, code string) {
+	t.Helper()
+
+	if rec.Code != status || env.Code != code {
+		t.Fatalf("answer = %d %q, want %d %q", rec.Code, env.Code, status, code)
+	}
+}
+
+// assertUntouched checks that no write about vmid reached the cluster.
+func assertUntouched(t *testing.T, vmid int) {
+	t.Helper()
+
+	if calls := clustertest.For(t).WritesTo(vmid); len(calls) != 0 {
+		t.Fatalf("writes to %d = %v, want none", vmid, calls)
+	}
 }

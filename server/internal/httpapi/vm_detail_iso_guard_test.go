@@ -4,7 +4,7 @@ import (
 	"context"
 	"encoding/json"
 	"net/http"
-	"pvmss/server/internal/cluster"
+	"pvmss/server/internal/pvemock"
 	"pvmss/server/internal/store"
 	"testing"
 )
@@ -14,7 +14,7 @@ import (
 func approveMountedISO(t *testing.T, st *store.Store) {
 	t.Helper()
 
-	if err := st.SetISOEnabled(context.Background(), "default", cluster.FakeNode01, cluster.FakeStorageLocal, "debian-12-generic-amd64.iso", true); err != nil {
+	if err := st.SetISOEnabled(context.Background(), "default", pvemock.Node01, pvemock.StorageLocal, "debian-12-generic-amd64.iso", true); err != nil {
 		t.Fatalf("SetISOEnabled: %v", err)
 	}
 }

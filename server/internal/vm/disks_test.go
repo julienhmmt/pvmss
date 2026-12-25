@@ -6,8 +6,10 @@ import (
 	"pvmss/server/internal/auth"
 	"pvmss/server/internal/catalog"
 	"pvmss/server/internal/cluster"
+	"pvmss/server/internal/clustertest"
 	"pvmss/server/internal/inventory"
 	"pvmss/server/internal/policy"
+	"pvmss/server/internal/pvemock"
 	"pvmss/server/internal/store"
 	"pvmss/server/internal/vm"
 	"testing"
@@ -19,13 +21,13 @@ const testSecondSCSIDisk = "scsi1"
 //nolint:funlen,paralleltest // table covers the disk guard matrix; fake dataset is shared
 func TestDiskOperations_GuardsAndWrites(t *testing.T) {
 	tests := []struct {
-		name       string
-		operation  func(vm.DiskDependencies) error
-		wantErr    error
-		wantAction string
-		vmid       int
-		status     cluster.VMStatus
-		calls      int
+		name      string
+		operation func(vm.DiskDependencies) error
+		wantErr   error
+		wantStep  string
+		vmid      int
+		status    cluster.VMStatus
+		calls     int
 	}{
 		{
 			name: "add disk on stopped VM",
@@ -33,10 +35,10 @@ func TestDiskOperations_GuardsAndWrites(t *testing.T) {
 				_, err := vm.AddDisk(context.Background(), deps, cluster.DiskBusSCSI, "local-lvm", 10)
 				return err
 			},
-			wantAction: actionAddDisk,
-			vmid:       101,
-			status:     cluster.VMStopped,
-			calls:      1,
+			wantStep: "config scsi2",
+			vmid:     101,
+			status:   cluster.VMStopped,
+			calls:    1,
 		},
 		{
 			name: "add disk on running VM",
@@ -73,10 +75,10 @@ func TestDiskOperations_GuardsAndWrites(t *testing.T) {
 			operation: func(deps vm.DiskDependencies) error {
 				return vm.ResizeDisk(context.Background(), deps, testSecondSCSIDisk, 20)
 			},
-			wantAction: "resize_disk",
-			vmid:       101,
-			status:     cluster.VMRunning,
-			calls:      1,
+			wantStep: "resize scsi1",
+			vmid:     101,
+			status:   cluster.VMRunning,
+			calls:    1,
 		},
 		{
 			name: "reject shrinking disk",
@@ -119,10 +121,10 @@ func TestDiskOperations_GuardsAndWrites(t *testing.T) {
 			operation: func(deps vm.DiskDependencies) error {
 				return vm.DeleteDisk(context.Background(), deps, testSecondSCSIDisk)
 			},
-			wantAction: "delete_disk",
-			vmid:       101,
-			status:     cluster.VMStopped,
-			calls:      1,
+			wantStep: "unlink",
+			vmid:     101,
+			status:   cluster.VMStopped,
+			calls:    1,
 		},
 		{
 			name: testNonOwnerCase,
@@ -137,13 +139,13 @@ func TestDiskOperations_GuardsAndWrites(t *testing.T) {
 	for _, test := range tests {
 		t.Run(test.name, func(t *testing.T) {
 			runDiskOperationCase(t, diskOperationCase{
-				name:       test.name,
-				operation:  test.operation,
-				wantErr:    test.wantErr,
-				wantAction: test.wantAction,
-				vmid:       test.vmid,
-				status:     test.status,
-				wantCalls:  test.calls,
+				name:      test.name,
+				operation: test.operation,
+				wantErr:   test.wantErr,
+				wantStep:  test.wantStep,
+				vmid:      test.vmid,
+				status:    test.status,
+				wantCalls: test.calls,
 			})
 		})
 	}
@@ -152,13 +154,13 @@ func TestDiskOperations_GuardsAndWrites(t *testing.T) {
 // diskOperationCase groups the parameters for runDiskOperationCase so the
 // helper stays under the SonarQube go:S107 parameter-count threshold (7).
 type diskOperationCase struct {
-	name       string
-	operation  func(vm.DiskDependencies) error
-	wantErr    error
-	wantAction string
-	vmid       int
-	status     cluster.VMStatus
-	wantCalls  int
+	name      string
+	operation func(vm.DiskDependencies) error
+	wantErr   error
+	wantStep  string
+	vmid      int
+	status    cluster.VMStatus
+	wantCalls int
 }
 
 // runDiskOperationCase runs a single disk operation case: builds the deps,
@@ -168,16 +170,16 @@ type diskOperationCase struct {
 func runDiskOperationCase(t *testing.T, tc diskOperationCase) {
 	t.Helper()
 
-	cluster.ResetFake()
+	clustertest.New(t)
 
 	index := diskTestIndex(t, tc.vmid, tc.status)
 
-	actor := auth.Identity{Username: cluster.FakeUserAlice, Pool: cluster.FakePoolAlice}
+	actor := auth.Identity{Username: pvemock.UserAlice, Pool: pvemock.PoolAlice}
 	if tc.name == testNonOwnerCase {
-		actor = auth.Identity{Username: cluster.FakeUserBob, Pool: cluster.FakePoolBob}
+		actor = auth.Identity{Username: pvemock.UserBob, Pool: pvemock.PoolBob}
 	}
 
-	deps := diskDependencies(index, actor, tc.vmid)
+	deps := diskDependencies(t, index, actor, tc.vmid)
 
 	err := tc.operation(deps)
 	if tc.wantErr != nil && !errors.Is(err, tc.wantErr) {
@@ -188,24 +190,26 @@ func runDiskOperationCase(t *testing.T, tc diskOperationCase) {
 		t.Fatalf("unexpected error: %v", err)
 	}
 
-	calls := cluster.FakeCallsFor(tc.vmid)
+	calls := clustertest.For(t).WritesTo(tc.vmid)
 	if len(calls) != tc.wantCalls {
 		t.Fatalf("fake calls = %d, want %d: %+v", len(calls), tc.wantCalls, calls)
 	}
 
-	if tc.wantAction != "" && calls[0].Action != tc.wantAction {
-		t.Fatalf("action = %q, want %q", calls[0].Action, tc.wantAction)
+	if tc.wantStep != "" && clustertest.Steps(calls)[0] != tc.wantStep {
+		t.Fatalf("step = %q, want %q", clustertest.Steps(calls)[0], tc.wantStep)
 	}
 }
 
-func diskDependencies(index *inventory.Index, actor auth.Identity, vmid int) vm.DiskDependencies {
+func diskDependencies(t *testing.T, index *inventory.Index, actor auth.Identity, vmid int) vm.DiskDependencies {
+	t.Helper()
+
 	return vm.DiskDependencies{
 		Index:       index,
 		Actor:       actor,
 		ClusterName: testClusterName,
 		VMID:        vmid,
-		Writer:      cluster.Fake{},
-		Resources:   catalog.Resources{Storages: []catalog.Storage{{Name: testDiskStorage, Node: cluster.FakeNode01}}},
+		Writer:      clustertest.For(t),
+		Resources:   catalog.Resources{Storages: []catalog.Storage{{Name: testDiskStorage, Node: pvemock.Node01}}},
 		Gabarit:     roomyGabarit(),
 		Audit:       noopAudit{},
 		Refresher:   noopRefresher{},
@@ -215,7 +219,7 @@ func diskDependencies(index *inventory.Index, actor auth.Identity, vmid int) vm.
 func diskTestIndex(t *testing.T, vmid int, status cluster.VMStatus) *inventory.Index {
 	t.Helper()
 
-	snapshot, err := (cluster.Fake{}).Snapshot(context.Background())
+	snapshot, err := clustertest.For(t).Snapshot(context.Background())
 	if err != nil {
 		t.Fatalf("Snapshot: %v", err)
 	}
@@ -270,16 +274,16 @@ func TestDiskWrites_FollowUpFailureStillSucceeds(t *testing.T) {
 	for opName, operation := range operations {
 		for followName, breakFollowUp := range followUps {
 			t.Run(opName+"/"+followName, func(t *testing.T) {
-				cluster.ResetFake()
+				clustertest.New(t)
 
-				deps := diskDependencies(diskTestIndex(t, 101, cluster.VMStopped), auth.Identity{Username: cluster.FakeUserAlice, Pool: cluster.FakePoolAlice}, 101)
+				deps := diskDependencies(t, diskTestIndex(t, 101, cluster.VMStopped), auth.Identity{Username: pvemock.UserAlice, Pool: pvemock.PoolAlice}, 101)
 				breakFollowUp(&deps)
 
 				if err := operation(deps); err != nil {
 					t.Fatalf("err = %v, want nil: the cluster write succeeded", err)
 				}
 
-				if calls := cluster.FakeCallsFor(101); len(calls) != 1 {
+				if calls := clustertest.For(t).WritesTo(101); len(calls) != 1 {
 					t.Fatalf("fake calls = %d, want 1: %+v", len(calls), calls)
 				}
 			})
@@ -295,7 +299,7 @@ const testDiskStorage = "local-lvm"
 func diskIndexWithDisks(t *testing.T, vmid int, disks []cluster.Disk) *inventory.Index {
 	t.Helper()
 
-	snapshot, err := (cluster.Fake{}).Snapshot(context.Background())
+	snapshot, err := clustertest.For(t).Snapshot(context.Background())
 	if err != nil {
 		t.Fatalf("Snapshot: %v", err)
 	}
@@ -347,9 +351,9 @@ func TestDiskOperations_LimitIsPerVMTotal(t *testing.T) {
 
 	for _, test := range tests {
 		t.Run(test.name, func(t *testing.T) {
-			cluster.ResetFake()
+			clustertest.New(t)
 
-			deps := diskDependencies(diskIndexWithDisks(t, 101, disks), auth.Identity{Username: cluster.FakeUserAlice, Pool: cluster.FakePoolAlice}, 101)
+			deps := diskDependencies(t, diskIndexWithDisks(t, 101, disks), auth.Identity{Username: pvemock.UserAlice, Pool: pvemock.PoolAlice}, 101)
 			deps.Gabarit = gabarit
 
 			if err := test.operation(deps); !errors.Is(err, test.wantErr) {
@@ -364,8 +368,6 @@ func TestDiskOperations_LimitIsPerVMTotal(t *testing.T) {
 //
 //nolint:paralleltest // fake dataset is shared
 func TestDiskOperations_DiskCountCap(t *testing.T) {
-	t.Cleanup(cluster.ResetFake)
-
 	disks := []cluster.Disk{
 		{Key: testBootDiskKey, Bus: cluster.DiskBusSCSI, BusIndex: 0, Storage: testDiskStorage, SizeGB: 30},
 		{Key: testSecondSCSIDisk, Bus: cluster.DiskBusSCSI, BusIndex: 1, Storage: testDiskStorage, SizeGB: 10},
@@ -383,12 +385,12 @@ func TestDiskOperations_DiskCountCap(t *testing.T) {
 
 	for _, test := range tests {
 		t.Run(test.name, func(t *testing.T) {
-			cluster.ResetFake()
+			clustertest.New(t)
 
 			gabarit := policy.DefaultGabarit()
 			gabarit.MaxDisksPerVM = test.cap
 
-			deps := diskDependencies(diskIndexWithDisks(t, 101, disks), auth.Identity{Username: cluster.FakeUserAlice, Pool: cluster.FakePoolAlice}, 101)
+			deps := diskDependencies(t, diskIndexWithDisks(t, 101, disks), auth.Identity{Username: pvemock.UserAlice, Pool: pvemock.PoolAlice}, 101)
 			deps.Gabarit = gabarit
 
 			_, err := vm.AddDisk(context.Background(), deps, cluster.DiskBusSCSI, testDiskStorage, 10)
@@ -401,8 +403,7 @@ func TestDiskOperations_DiskCountCap(t *testing.T) {
 
 //nolint:paralleltest // serial: shared fake cluster dataset
 func TestDiskOperations_GrowthLimits(t *testing.T) {
-	cluster.ResetFake()
-	t.Cleanup(cluster.ResetFake)
+	clustertest.New(t)
 	index := diskIndexWithDisks(t, 101, []cluster.Disk{
 		{Key: testBootDiskKey, Bus: cluster.DiskBusSCSI, Storage: testDiskStorage, SizeGB: 30},
 		{Key: testSecondSCSIDisk, Bus: cluster.DiskBusSCSI, BusIndex: 1, Storage: testDiskStorage, SizeGB: 10},
@@ -413,7 +414,7 @@ func TestDiskOperations_GrowthLimits(t *testing.T) {
 	projected := inventory.BuildIndex(cluster.Snapshot{VMs: []cluster.VM{machine, sibling}})
 	st := bulkTestStore(t)
 
-	service := policyWithStaticProjection(st, inventory.NewProjectionFromIndex(&projected), cluster.Fake{})
+	service := policyWithStaticProjection(st, inventory.NewProjectionFromIndex(&projected), clustertest.For(t))
 	if err := service.SetPolicy(t.Context(), testClusterName, policy.Gabarit{}, -1); err != nil {
 		t.Fatalf("SetPolicy: %v", err)
 	}
@@ -438,9 +439,9 @@ func TestDiskOperations_GrowthLimits(t *testing.T) {
 		{"resize exceeds technical limit", true, vm.MaxDiskGB + 1, 3000, vm.ErrDiskSizeExceedsLimit},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
-			cluster.ResetFake()
+			clustertest.New(t)
 
-			deps := diskDependencies(&projected, aliceIdentity(), 101)
+			deps := diskDependencies(t, &projected, aliceIdentity(), 101)
 			deps.Policy = service
 			deps.FreeSpace = &fixedFreeSpaceChecker{free: int64(tc.freeGB) << 30}
 
@@ -455,7 +456,7 @@ func TestDiskOperations_GrowthLimits(t *testing.T) {
 				t.Fatalf("error = %v, want %v", err, tc.want)
 			}
 
-			if tc.want != nil && len(cluster.FakeCallsFor(101)) != 0 {
+			if tc.want != nil && len(clustertest.For(t).WritesTo(101)) != 0 {
 				t.Fatal("refused disk change reached the writer")
 			}
 		})

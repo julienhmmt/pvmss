@@ -7,7 +7,9 @@ import (
 	"net/http"
 	"pvmss/server/internal/catalog"
 	"pvmss/server/internal/cluster"
+	"pvmss/server/internal/clustertest"
 	"pvmss/server/internal/httpapi"
+	"pvmss/server/internal/pvemock"
 	"pvmss/server/internal/store"
 	"testing"
 )
@@ -161,7 +163,7 @@ func TestAdminTemplates_ListDiscoveryWinsOnValues(t *testing.T) {
 	// Override the stored row's values so they drift from discovery (fake
 	// reports local-lvm / 8 GB / scsi for 9000).
 	if err := st.UpdateTemplate(context.Background(), "default", 9000, store.TemplateValues{
-		Node: cluster.FakeNode02, Name: "debian-12-cloud",
+		Node: pvemock.Node02, Name: "debian-12-cloud",
 		DiskStorage: "overridden-storage", DiskSizeGB: 99, DiskBus: string(cluster.DiskBusVirtio),
 	}); err != nil {
 		t.Fatalf("UpdateTemplate: %v", err)
@@ -357,7 +359,7 @@ func TestAdminTemplates_ToggleMissingVMIDReturns400(t *testing.T) {
 // unreachableTemplateClient wraps Fake but makes ListTemplates return
 // ErrUnreachable, simulating a cluster that cannot be reached.
 type unreachableTemplateClient struct {
-	cluster.Fake
+	*clustertest.Cluster
 }
 
 func (unreachableTemplateClient) ListTemplates(_ context.Context) ([]cluster.TemplateVM, error) {
@@ -369,7 +371,7 @@ func TestAdminTemplates_ListClusterUnreachableReturns503(t *testing.T) {
 	authHandler := newAuthHandler(t)
 	st := newAdminStore(t)
 	logger := slog.New(slog.NewTextHandler(testWriter{t}, nil))
-	handler := httpapi.NewAdminCatalogWithRegistry(authHandler, st, singleClientProvider(unreachableTemplateClient{}), nil, logger)
+	handler := httpapi.NewAdminCatalogWithRegistry(authHandler, st, singleClientProvider(unreachableTemplateClient{Cluster: clustertest.For(t)}), nil, logger)
 	cookie := adminCookie(t, authHandler)
 
 	rec := adminGet(t, handler, authHandler, cookie, "/api/v1/admin/templates?cluster=default")
@@ -385,7 +387,7 @@ func TestAdminTemplates_DeleteRemovesOrphanApproval(t *testing.T) {
 	ctx := context.Background()
 
 	if err := st.InsertTemplate(ctx, "default", 9000, store.TemplateValues{
-		Node: cluster.FakeNode02, Name: "debian-12-cloud",
+		Node: pvemock.Node02, Name: "debian-12-cloud",
 		DiskStorage: "local-lvm", DiskSizeGB: 8, DiskBus: string(cluster.DiskBusSCSI),
 	}, true); err != nil {
 		t.Fatalf("InsertTemplate: %v", err)
@@ -427,11 +429,11 @@ func TestAdminTemplates_DeleteRemovesOrphanApproval(t *testing.T) {
 
 // unreadableTemplateHTTPClient serves one unreadable template.
 type unreadableTemplateHTTPClient struct {
-	cluster.Fake
+	*clustertest.Cluster
 }
 
 func (unreadableTemplateHTTPClient) TemplateByVMID(_ context.Context, vmid int) (cluster.TemplateVM, error) {
-	return cluster.TemplateVM{VMID: vmid, Node: cluster.FakeNode02, Name: "unreadable", DiskUnreadable: true}, nil
+	return cluster.TemplateVM{VMID: vmid, Node: pvemock.Node02, Name: "unreadable", DiskUnreadable: true}, nil
 }
 
 //nolint:paralleltest // serial: database-backed handler fixture
@@ -439,7 +441,7 @@ func TestAdminTemplates_ToggleUnreadable(t *testing.T) {
 	authHandler := newAuthHandler(t)
 	st := newAdminStore(t)
 	logger := slog.New(slog.NewTextHandler(testWriter{t}, nil))
-	handler := httpapi.NewAdminCatalogWithRegistry(authHandler, st, singleClientProvider(unreadableTemplateHTTPClient{}), nil, logger)
+	handler := httpapi.NewAdminCatalogWithRegistry(authHandler, st, singleClientProvider(unreadableTemplateHTTPClient{Cluster: clustertest.For(t)}), nil, logger)
 	cookie := adminCookie(t, authHandler)
 
 	rec := adminPost(t, handler, authHandler, cookie, "/api/v1/admin/templates/toggle",

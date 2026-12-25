@@ -11,6 +11,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"maps"
 	"net/http"
 	"net/url"
 	"regexp"
@@ -39,6 +40,8 @@ type Request struct {
 	Path   string // without the /api2/json prefix
 	Form   url.Values
 }
+
+func (r Request) String() string { return r.Method + " " + r.Path }
 
 type fault struct {
 	method, path, message string
@@ -98,6 +101,34 @@ func (s *Server) Requests() []Request {
 	defer s.mu.Unlock()
 
 	return slices.Clone(s.requests)
+}
+
+// Config returns a copy of a guest's configuration, nil when it does not exist.
+func (s *Server) Config(vmid int) map[string]string {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+
+	if g := s.data.Guests[vmid]; g != nil {
+		return maps.Clone(g.Config)
+	}
+
+	return nil
+}
+
+// Change edits the cluster behind PVMSS's back, as an administrator would in Proxmox.
+func (s *Server) Change(edit func(*Dataset)) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+
+	edit(&s.data)
+}
+
+// ForgetRequests empties the list Requests returns.
+func (s *Server) ForgetRequests() {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+
+	s.requests = nil
 }
 
 // Fail makes the next times calls matching method and path (without the

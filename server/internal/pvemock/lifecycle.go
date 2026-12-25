@@ -70,7 +70,7 @@ func (s *Server) createGuest(c call) (any, error) {
 		return nil, err
 	}
 
-	g := &Guest{VMID: vmid, Node: node.Name, Pool: c.Form.Get("pool"), Lock: "create", Config: map[string]string{}}
+	g := &Guest{VMID: vmid, Node: node.Name, Pool: c.Form.Get("pool"), Lock: "create", Config: map[string]string{keyMeta: metaOf(time.Now().Unix())}}
 	if err := s.applyConfig(g, g.Config, c.Form); err != nil {
 		return nil, err
 	}
@@ -177,6 +177,7 @@ func (s *Server) cloneConfig(c call, source *Guest, vmid int) (map[string]string
 	}
 
 	config := maps.Clone(source.Config)
+	config[keyMeta] = metaOf(time.Now().Unix())
 	config[keyName] = c.Form.Get(keyName)
 
 	if config[keyName] == "" {
@@ -278,9 +279,17 @@ func (s *Server) migrationCheck(_ call, g *Guest) (any, error) {
 		disks = append(disks, map[string]any{"volid": volid, "cdrom": flag(strings.Contains(volid, ":iso/"))})
 	}
 
+	resources := []string{}
+
+	for _, key := range slices.Sorted(maps.Keys(g.Config)) {
+		if strings.HasPrefix(key, "hostpci") || strings.HasPrefix(key, "usb") {
+			resources = append(resources, key)
+		}
+	}
+
 	return map[string]any{
 		"running": flag(g.Running), "allowed_nodes": allowed, "not_allowed_nodes": refused,
-		"local_disks": disks, "local_resources": []string{}, "mapped-resources": []string{},
+		"local_disks": disks, "local_resources": resources, "mapped-resources": []string{},
 	}, nil
 }
 

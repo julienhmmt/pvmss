@@ -4,6 +4,7 @@ import (
 	"context"
 	"fmt"
 	"pvmss/server/internal/cluster"
+	"pvmss/server/internal/clustertest"
 	"pvmss/server/internal/vm"
 	"testing"
 	"time"
@@ -12,7 +13,7 @@ import (
 // taskBulkWriter starts a Proxmox task per power action (ActionTasker) and
 // reports one target's task as failed on TaskStatus; every other task is OK.
 type taskBulkWriter struct {
-	cluster.Fake
+	*clustertest.Cluster
 
 	failVMID int
 }
@@ -42,7 +43,7 @@ func TestBulkAction_FailedTaskReportsError(t *testing.T) {
 	results := vm.BulkAction(context.Background(), vm.BulkDeps{
 		Resolver:  bulkTestResolver(t),
 		Actor:     aliceIdentity(),
-		Writer:    taskBulkWriter{failVMID: 101},
+		Writer:    taskBulkWriter{Cluster: clustertest.For(t), failVMID: 101},
 		Audit:     noopAudit{},
 		Refresher: noopRefresher{},
 		TaskWait:  time.Second,

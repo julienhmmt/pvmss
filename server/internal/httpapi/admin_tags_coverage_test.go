@@ -8,6 +8,7 @@ import (
 	"net/http"
 	"net/http/httptest"
 	"pvmss/server/internal/cluster"
+	"pvmss/server/internal/clustertest"
 	"pvmss/server/internal/httpapi"
 	"pvmss/server/internal/inventory"
 	"strings"
@@ -17,25 +18,25 @@ import (
 const testMultiClusterTag = "multitag"
 
 type fakeClusterListerProvider struct {
-	names []string
+	names  []string
+	client cluster.Client
 }
 
 func (f fakeClusterListerProvider) List() []string { return f.names }
 func (f fakeClusterListerProvider) Client(_ string) (cluster.Client, error) {
-	return cluster.Fake{}, nil
+	return f.client, nil
 }
 
 func newAdminTagsMultiClusterHandler(t *testing.T) (*httpapi.AdminCatalog, *httpapi.Auth) {
 	t.Helper()
-	t.Cleanup(cluster.ResetFake)
 
 	authHandler := newAuthHandler(t)
 	st := newAdminStore(t)
-	fake := cluster.Fake{}
+	fake := clustertest.For(t)
 	snap, _ := fake.Snapshot(context.Background())
 	idx := inventory.BuildIndex(snap)
 	projection := inventory.NewProjectionFromIndex(&idx)
-	registry := fakeClusterListerProvider{names: []string{auditTestCluster, crossSecondaryCluster}}
+	registry := fakeClusterListerProvider{names: []string{auditTestCluster, crossSecondaryCluster}, client: fake}
 	adminCatalog := httpapi.NewAdminCatalogWithRegistry(authHandler, st, registry, projectionRegistry(projection), testLogger(t))
 
 	return adminCatalog, authHandler
@@ -360,7 +361,7 @@ func TestAdminTags_CountsUseSelectedCluster(t *testing.T) {
 		100: {Tags: []string{testMultiClusterTag}},
 		101: {Tags: []string{testMultiClusterTag}},
 	}})
-	registry := fakeClusterListerProvider{names: []string{auditTestCluster, crossSecondaryCluster}}
+	registry := fakeClusterListerProvider{names: []string{auditTestCluster, crossSecondaryCluster}, client: clustertest.For(t)}
 	indexes := inventory.NewRegistryFromProjections(map[string]*inventory.Projection{
 		auditTestCluster: primary, crossSecondaryCluster: secondary,
 	})

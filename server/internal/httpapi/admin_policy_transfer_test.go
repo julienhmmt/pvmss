@@ -6,9 +6,10 @@ import (
 	"log/slog"
 	"net/http"
 	"net/http/httptest"
-	"pvmss/server/internal/cluster"
+	"pvmss/server/internal/clustertest"
 	"pvmss/server/internal/httpapi"
 	"pvmss/server/internal/inventory"
+	"pvmss/server/internal/pvemock"
 	"pvmss/server/internal/store"
 	"strings"
 	"testing"
@@ -116,7 +117,7 @@ func TestAdminPolicyNodesImport_ReportsPerNodeOutcomes(t *testing.T) {
 	cookie := adminCookie(t, authHandler)
 
 	body := `{"cluster":"default","overwrite":false,"nodes":[` +
-		`{"node":"` + cluster.FakeNode03 + `","maxVms":3,"maxVcpus":4,"maxRamGb":6,"maxDiskGb":2048},` +
+		`{"node":"` + pvemock.Node03 + `","maxVms":3,"maxVcpus":4,"maxRamGb":6,"maxDiskGb":2048},` +
 		`{"node":"ghost-node","maxVms":1,"maxVcpus":1,"maxRamGb":1,"maxDiskGb":1}]}`
 
 	recorder := postJSON(t, mux, cookie, "/api/v1/admin/policy/nodes/import", body)
@@ -132,7 +133,7 @@ func TestAdminPolicyNodesImport_ReportsPerNodeOutcomes(t *testing.T) {
 		t.Fatalf("decode outcomes = %v, body = %s", err, recorder.Body.String())
 	}
 
-	if outcomes[0].Node != cluster.FakeNode03 || outcomes[0].Result != "updated" {
+	if outcomes[0].Node != pvemock.Node03 || outcomes[0].Result != "updated" {
 		t.Errorf("first outcome = %+v, want an updated pve-node-03", outcomes[0])
 	}
 
@@ -140,12 +141,12 @@ func TestAdminPolicyNodesImport_ReportsPerNodeOutcomes(t *testing.T) {
 		t.Errorf("second outcome = %+v, want ghost-node not_found", outcomes[1])
 	}
 
-	if !nodeIsCapped(t, mux, cookie, cluster.FakeNode03) {
+	if !nodeIsCapped(t, mux, cookie, pvemock.Node03) {
 		t.Error("imported caps not visible in the node list")
 	}
 
 	incomplete := postJSON(t, mux, cookie, "/api/v1/admin/policy/nodes/import",
-		`{"cluster":"default","nodes":[{"node":"`+cluster.FakeNode03+`","maxVms":3}]}`)
+		`{"cluster":"default","nodes":[{"node":"`+pvemock.Node03+`","maxVms":3}]}`)
 	if incomplete.Code != http.StatusBadRequest {
 		t.Fatalf("incomplete node row status = %d, want 400", incomplete.Code)
 	}
@@ -186,7 +187,7 @@ func policyHandlerWithStore(t *testing.T, st *store.Store) (*httpapi.AdminPolicy
 	t.Helper()
 
 	authHandler := newAuthHandler(t)
-	fake := cluster.Fake{}
+	fake := clustertest.For(t)
 
 	snapshot, err := fake.Snapshot(context.Background())
 	if err != nil {

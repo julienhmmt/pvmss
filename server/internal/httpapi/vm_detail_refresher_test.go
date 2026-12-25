@@ -8,7 +8,7 @@ import (
 	"net/http"
 	"net/http/httptest"
 	"path/filepath"
-	"pvmss/server/internal/cluster"
+	"pvmss/server/internal/clustertest"
 	"pvmss/server/internal/config"
 	"pvmss/server/internal/httpapi"
 	"pvmss/server/internal/inventory"
@@ -29,19 +29,11 @@ const refresherSecondaryCluster = "secondary"
 // cluster's worker (used as the fallback Refresher - same wiring as main.go).
 func newTwoClusterRefresherFixture(t *testing.T) (*httpapi.VMDetail, *http.Cookie, *inventory.Registry) {
 	t.Helper()
-	t.Cleanup(cluster.ResetFake)
-	cluster.ResetFake()
+	clustertest.New(t)
 
 	logger := slog.New(slog.NewTextHandler(testWriter{t}, nil))
 
-	clusterRows := []store.ClusterRow{
-		{Name: auditTestCluster},
-		{Name: refresherSecondaryCluster},
-	}
-	clusterRegistry, err := cluster.NewRegistry("fake", clusterRows)
-	if err != nil {
-		t.Fatalf("cluster.NewRegistry: %v", err)
-	}
+	clusterRegistry := clustertest.Registry(t, auditTestCluster, refresherSecondaryCluster)
 
 	inventoryRegistry := inventory.NewRegistry(clusterRegistry, time.Hour, logger)
 	for _, name := range []string{auditTestCluster, refresherSecondaryCluster} {
@@ -108,7 +100,7 @@ func TestVMDetail_ActionOnSecondaryClusterRefreshesOnlySecondaryProjection(t *te
 	defaultBefore := projectionRefreshedAt(t, inventoryRegistry, auditTestCluster)
 	secondaryBefore := projectionRefreshedAt(t, inventoryRegistry, refresherSecondaryCluster)
 
-	// VM 101 is stopped in both clusters, owned by alice (pool-alice, tagged pvmss).
+	// VM 101 is stopped in both clusters, owned by alice (pvmss-alice, tagged pvmss).
 	// Start it on the secondary cluster.
 	req := httptest.NewRequestWithContext(context.Background(), http.MethodPost, "/api/v1/vms/"+refresherSecondaryCluster+"/101/actions", strings.NewReader(`{"action":"start"}`))
 	req.Header.Set("Content-Type", "application/json")

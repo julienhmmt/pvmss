@@ -4,7 +4,10 @@ import (
 	"encoding/json"
 	"net/http"
 	"pvmss/server/internal/cluster"
+	"pvmss/server/internal/clustertest"
+	"pvmss/server/internal/pvemock"
 	"pvmss/server/internal/vm"
+	"slices"
 	"testing"
 )
 
@@ -43,30 +46,24 @@ func TestVMDetail_BootCDROM_OwnerBootsStoppedVM(t *testing.T) {
 func assertBootSequence(t *testing.T) {
 	t.Helper()
 
-	calls := cluster.FakeCallsFor(101)
-	if len(calls) != 3 {
-		t.Fatalf("fake calls = %d, want 3 (set_boot_order, start, set_boot_order)", len(calls))
+	calls := clustertest.For(t).WritesTo(101)
+
+	steps := clustertest.Steps(calls)
+	if want := []string{"config boot", "start", "config boot"}; !slices.Equal(steps, want) {
+		t.Fatalf("steps = %q, want %q", steps, want)
 	}
 
-	if calls[0].Action != "set_boot_order" || len(calls[0].BootOrder) != 2 || calls[0].BootOrder[0] != "ide2" {
-		t.Errorf("first call = %+v, want set_boot_order CD-first", calls[0])
-	}
-
-	if calls[1].Action != "start" {
-		t.Errorf("second call = %q, want start", calls[1].Action)
-	}
-
-	if calls[2].Action != "set_boot_order" || len(calls[2].BootOrder) != 0 {
-		t.Errorf("restore call = %+v, want empty boot order", calls[2])
+	if first, last := calls[0].Form.Get("boot"), calls[2].Form.Get("boot"); first != "order=ide2;scsi0" || last != "order=scsi0" {
+		t.Errorf("boot orders = %q then %q, want CD-first then the original", first, last)
 	}
 }
 
 // assertVMBootedFromCDROM checks the VM ended up running with its original
-// (empty) boot order restored.
+// boot order restored.
 func assertVMBootedFromCDROM(t *testing.T) {
 	t.Helper()
 
-	snap, err := (cluster.Fake{}).Snapshot(t.Context())
+	snap, err := clustertest.For(t).Snapshot(t.Context())
 	if err != nil {
 		t.Fatalf("Snapshot: %v", err)
 	}
@@ -80,8 +77,8 @@ func assertVMBootedFromCDROM(t *testing.T) {
 			t.Errorf("status = %q, want running", testVM.Status)
 		}
 
-		if len(testVM.BootOrder) != 0 {
-			t.Errorf("BootOrder = %v, want restored to empty", testVM.BootOrder)
+		if !slices.Equal(testVM.BootOrder, []string{"scsi0"}) {
+			t.Errorf("BootOrder = %v, want restored to scsi0", testVM.BootOrder)
 		}
 	}
 }
@@ -90,10 +87,9 @@ func assertVMBootedFromCDROM(t *testing.T) {
 func TestVMDetail_BootCDROM_RunningRejected(t *testing.T) {
 	// Mount an ISO on running VM 100 before the handler snapshots the dataset,
 	// so the status guard is what rejects (not the CD-ROM check).
-	cluster.ResetFake()
-	t.Cleanup(cluster.ResetFake)
+	clustertest.New(t)
 
-	if err := (cluster.Fake{}).SetCDROM(t.Context(), cluster.FakeNode01, 100, cluster.CDROMState{State: cluster.CDROMMounted, ISOVolID: "local:iso/debian-12-generic-amd64.iso"}); err != nil {
+	if err := clustertest.For(t).SetCDROM(t.Context(), pvemock.Node01, 100, cluster.CDROMState{State: cluster.CDROMMounted, ISOVolID: "local:iso/debian-12-generic-amd64.iso"}); err != nil {
 		t.Fatalf("SetCDROM: %v", err)
 	}
 

@@ -11,10 +11,13 @@ import (
 	"path/filepath"
 	"pvmss/server/internal/auth"
 	"pvmss/server/internal/cluster"
+	"pvmss/server/internal/clustertest"
 	"pvmss/server/internal/config"
 	"pvmss/server/internal/httpapi"
 	"pvmss/server/internal/inventory"
+	"pvmss/server/internal/pvemock"
 	"pvmss/server/internal/store"
+	"pvmss/server/internal/testfixture"
 	"strings"
 	"testing"
 	"time"
@@ -42,18 +45,9 @@ func newAdminClusterFixture(t *testing.T) adminClusterFixture {
 		t.Fatalf("store.Open: %v", err)
 	}
 	t.Cleanup(func() { _ = st.Close() })
-	if err := st.SeedDemoAssignments(t.Context()); err != nil {
-		t.Fatalf("seed demo assignments: %v", err)
-	}
+	testfixture.SeedDemoAssignments(t, st)
 
-	rows, err := st.ListClusters(context.Background())
-	if err != nil {
-		t.Fatalf("ListClusters: %v", err)
-	}
-	registry, err := cluster.NewRegistry("fake", rows)
-	if err != nil {
-		t.Fatalf("NewRegistry: %v", err)
-	}
+	registry := clustertest.Registry(t, auditTestCluster, crossSecondaryCluster, "offline-demo")
 	indexes := inventory.NewRegistry(registry, time.Hour, slog.Default())
 	for _, name := range []string{auditTestCluster, crossSecondaryCluster} {
 		if _, err := indexes.Refresh(context.Background(), name); err != nil {
@@ -183,7 +177,7 @@ func TestAdminClusters_ProbeSuggestsClusterName(t *testing.T) {
 		Method:     fixture.handler.ServeProbe,
 		HTTPMethod: http.MethodPost,
 		Path:       adminClustersPath + "/probe",
-		Body:       `{"url":"https://pve-d.example.com:8006/api2/json","tokenId":"pvmss@pve!service","tokenSecret":"s"}`,
+		Body:       `{"url":"` + clustertest.For(t).URL + `","tokenId":"` + pvemock.TokenID + `","tokenSecret":"` + pvemock.TokenSecret + `"}`,
 	})
 	if response.Code != http.StatusOK {
 		t.Fatalf("probe status = %d, want 200: %s", response.Code, response.Body.String())
@@ -624,11 +618,9 @@ func TestAdminClusters_LiveVersionOverridesStaleDB(t *testing.T) {
 		if row.Name != auditTestCluster {
 			continue
 		}
-		// The fake cluster reports "8.2.4" (cluster.fakeProxmoxVersion); the
-		// stale DB has "9.2.11". The live index value must win.
-		const liveFakeVersion = "8.2.4"
-		if row.ProxmoxVersion == nil || *row.ProxmoxVersion != liveFakeVersion {
-			t.Fatalf("default row proxmoxVersion = %v, want %q (live inventory, not stale DB)", row.ProxmoxVersion, liveFakeVersion)
+		// The stale DB has "9.2.11". The live index value must win.
+		if row.ProxmoxVersion == nil || *row.ProxmoxVersion != pvemock.Version {
+			t.Fatalf("default row proxmoxVersion = %v, want %q (live inventory, not stale DB)", row.ProxmoxVersion, pvemock.Version)
 		}
 		return
 	}

@@ -5,6 +5,7 @@ import (
 	"pvmss/server/internal/auth"
 	"pvmss/server/internal/cluster"
 	"pvmss/server/internal/inventory"
+	"pvmss/server/internal/pvemock"
 	"pvmss/server/internal/vm"
 	"slices"
 	"testing"
@@ -28,12 +29,12 @@ const (
 func testIndex() *inventory.Index {
 	index := inventory.BuildIndex(cluster.Snapshot{
 		VMs: []cluster.VM{
-			{VMID: 100, Name: "web-01", OSType: "l26", Node: cluster.FakeNode01, Status: cluster.VMRunning, Pool: cluster.FakePoolAlice, Tags: []string{testPvmssTag, testWebTag}, CPUCores: 2, MemoryTotal: 4294967296},
-			{VMID: 101, Name: "web-02", OSType: testWin11, Node: cluster.FakeNode01, Status: cluster.VMStopped, Pool: cluster.FakePoolAlice, Tags: []string{testPvmssTag, testWebTag}, CPUCores: 4, MemoryTotal: 2147483648},
-			{VMID: 102, Name: "db-01", Node: cluster.FakeNode02, Status: cluster.VMRunning, Pool: cluster.FakePoolAlice, Tags: []string{testPvmssTag, "db"}, CPUCores: 8, MemoryTotal: 8589934592},
-			{VMID: 103, Name: "cache-01", Node: cluster.FakeNode01, Status: cluster.VMPaused, Pool: cluster.FakePoolBob, Tags: []string{testPvmssTag, "cache"}, CPUCores: 1, MemoryTotal: 1073741824},
-			{VMID: 104, Name: "build-01", Node: cluster.FakeNode02, Status: cluster.VMStopped, Pool: cluster.FakePoolBob, Tags: nil, CPUCores: 4, MemoryTotal: 8589934592},
-			{VMID: 105, Name: "orphan-01", Node: cluster.FakeNode01, Status: cluster.VMRunning, Pool: "", Tags: nil, CPUCores: 1, MemoryTotal: 1073741824},
+			{VMID: 100, Name: "web-01", OSType: "l26", Node: pvemock.Node01, Status: cluster.VMRunning, Pool: pvemock.PoolAlice, Tags: []string{testPvmssTag, testWebTag}, CPUCores: 2, MemoryTotal: 4294967296},
+			{VMID: 101, Name: "web-02", OSType: testWin11, Node: pvemock.Node01, Status: cluster.VMStopped, Pool: pvemock.PoolAlice, Tags: []string{testPvmssTag, testWebTag}, CPUCores: 4, MemoryTotal: 2147483648},
+			{VMID: 102, Name: "db-01", Node: pvemock.Node02, Status: cluster.VMRunning, Pool: pvemock.PoolAlice, Tags: []string{testPvmssTag, "db"}, CPUCores: 8, MemoryTotal: 8589934592},
+			{VMID: 103, Name: "cache-01", Node: pvemock.Node01, Status: cluster.VMPaused, Pool: pvemock.PoolBob, Tags: []string{testPvmssTag, "cache"}, CPUCores: 1, MemoryTotal: 1073741824},
+			{VMID: 104, Name: "build-01", Node: pvemock.Node02, Status: cluster.VMStopped, Pool: pvemock.PoolBob, Tags: nil, CPUCores: 4, MemoryTotal: 8589934592},
+			{VMID: 105, Name: "orphan-01", Node: pvemock.Node01, Status: cluster.VMRunning, Pool: "", Tags: nil, CPUCores: 1, MemoryTotal: 1073741824},
 		},
 	})
 
@@ -41,7 +42,7 @@ func testIndex() *inventory.Index {
 }
 
 var (
-	alice = auth.Identity{Username: cluster.FakeUserAlice, Pool: cluster.FakePoolAlice}
+	alice = auth.Identity{Username: pvemock.UserAlice, Pool: pvemock.PoolAlice}
 	admin = auth.Identity{Username: testAdminUser, IsAdmin: true}
 )
 
@@ -145,8 +146,8 @@ func TestList_Filters(t *testing.T) {
 		wantIDs []int
 	}{
 		{name: "status filter", query: vm.ListQuery{Status: cluster.VMRunning}, wantIDs: []int{100, 102}},
-		{name: "node filter", query: vm.ListQuery{Node: cluster.FakeNode02}, wantIDs: []int{102}},
-		{name: "status and node combined", query: vm.ListQuery{Status: cluster.VMStopped, Node: cluster.FakeNode01}, wantIDs: []int{101}},
+		{name: "node filter", query: vm.ListQuery{Node: pvemock.Node02}, wantIDs: []int{102}},
+		{name: "status and node combined", query: vm.ListQuery{Status: cluster.VMStopped, Node: pvemock.Node01}, wantIDs: []int{101}},
 		{name: "search combined with status", query: vm.ListQuery{Search: testWebTag, Status: cluster.VMStopped}, wantIDs: []int{101}},
 		{name: "linux family", query: vm.ListQuery{OS: vm.OSLinux}, wantIDs: []int{100}},
 		{name: "windows family", query: vm.ListQuery{OS: vm.OSWindows}, wantIDs: []int{101}},
@@ -174,12 +175,12 @@ func TestList_Filters(t *testing.T) {
 func TestList_NodeFacetIgnoresNodeFilter(t *testing.T) {
 	// The facet is computed before the node filter so the dropdown does not
 	// shrink to hide its own selection.
-	result, err := vm.List(testIndex(), vm.ListQuery{Node: cluster.FakeNode02}, alice, -1, nil)
+	result, err := vm.List(testIndex(), vm.ListQuery{Node: pvemock.Node02}, alice, -1, nil)
 	if err != nil {
 		t.Fatalf("List: %v", err)
 	}
 
-	want := []string{cluster.FakeNode01, cluster.FakeNode02}
+	want := []string{pvemock.Node01, pvemock.Node02}
 	if !slices.Equal(result.AvailableNodes, want) {
 		t.Errorf("AvailableNodes = %v, want %v", result.AvailableNodes, want)
 	}
@@ -191,11 +192,11 @@ func TestList_PoolFilterAndFacet(t *testing.T) {
 
 	index := inventory.BuildIndex(cluster.Snapshot{
 		VMs: []cluster.VM{
-			{VMID: 100, Name: "alice-vm", Node: cluster.FakeNode01, Status: cluster.VMRunning, Pool: "pvmss-alice", Tags: []string{testPvmssTag}},
-			{VMID: 103, Name: "cache-01", Node: cluster.FakeNode01, Status: cluster.VMPaused, Pool: pvmssBob, Tags: []string{testPvmssTag}},
-			{VMID: 104, Name: "build-01", Node: cluster.FakeNode02, Status: cluster.VMStopped, Pool: pvmssBob, Tags: nil},
-			{VMID: 106, Name: "legacy-pool-vm", Node: cluster.FakeNode01, Status: cluster.VMRunning, Pool: cluster.FakePoolShared, Tags: []string{testPvmssTag}},
-			{VMID: 105, Name: "orphan-01", Node: cluster.FakeNode01, Status: cluster.VMRunning, Pool: "", Tags: []string{testPvmssTag}},
+			{VMID: 100, Name: "alice-vm", Node: pvemock.Node01, Status: cluster.VMRunning, Pool: "pvmss-alice", Tags: []string{testPvmssTag}},
+			{VMID: 103, Name: "cache-01", Node: pvemock.Node01, Status: cluster.VMPaused, Pool: pvmssBob, Tags: []string{testPvmssTag}},
+			{VMID: 104, Name: "build-01", Node: pvemock.Node02, Status: cluster.VMStopped, Pool: pvmssBob, Tags: nil},
+			{VMID: 106, Name: "legacy-pool-vm", Node: pvemock.Node01, Status: cluster.VMRunning, Pool: pvemock.PoolShared, Tags: []string{testPvmssTag}},
+			{VMID: 105, Name: "orphan-01", Node: pvemock.Node01, Status: cluster.VMRunning, Pool: "", Tags: []string{testPvmssTag}},
 		},
 	})
 
@@ -224,7 +225,7 @@ func TestList_PoolFilterAndFacet(t *testing.T) {
 func TestList_PoolFilterNeverCrossesScope(t *testing.T) {
 	// A non-admin asking for another pool's VMs still sees only their own -
 	// scope is re-derived from the identity, never from the query.
-	result, err := vm.List(testIndex(), vm.ListQuery{Pool: cluster.FakePoolBob}, alice, -1, nil)
+	result, err := vm.List(testIndex(), vm.ListQuery{Pool: pvemock.PoolBob}, alice, -1, nil)
 	if err != nil {
 		t.Fatalf("List: %v", err)
 	}
@@ -314,7 +315,7 @@ func TestList_Pagination(t *testing.T) {
 //nolint:paralleltest // serial: shared in-memory fixture state
 func TestList_EmptyReasons(t *testing.T) {
 	t.Run("no VMs owned", func(t *testing.T) {
-		carol := auth.Identity{Username: "carol@pve", Pool: "pool-carol"}
+		carol := auth.Identity{Username: "carol@pve", Pool: "pvmss-carol"}
 
 		result, err := vm.List(testIndex(), vm.ListQuery{}, carol, -1, nil)
 		if err != nil {
@@ -366,7 +367,7 @@ func TestList_Quota(t *testing.T) {
 		assertQuota(t, result.Quota, &vm.Quota{Used: 3, Allowed: 10})
 	})
 	t.Run("untagged pool VM does not count toward quota", func(t *testing.T) {
-		bob := auth.Identity{Username: cluster.FakeUserBob, Pool: cluster.FakePoolBob}
+		bob := auth.Identity{Username: pvemock.UserBob, Pool: pvemock.PoolBob}
 		// Bob's pool holds 103 (pvmss) and 104 (untagged): the meter must
 		// report what ReserveCreate enforces - managed VMs only.
 		result := listQuotaResult(t, vm.ListQuery{}, bob, 10)

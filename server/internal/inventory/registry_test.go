@@ -6,32 +6,23 @@ import (
 	"errors"
 	"log/slog"
 	"pvmss/server/internal/cluster"
+	"pvmss/server/internal/clustertest"
 	"pvmss/server/internal/inventory"
+	"pvmss/server/internal/pvemock"
 	"pvmss/server/internal/store"
 	"testing"
 	"time"
 )
 
 const (
-	registryTestSecret        = "secret"
 	inventoryTestCluster      = "default"
 	inventorySecondaryCluster = "secondary"
 	inventoryOfflineCluster   = "offline-demo"
-	inventoryDefaultURL       = "https://default.invalid"
-	inventorySecondaryURL     = "https://secondary.invalid"
-	inventoryOfflineURL       = "https://offline.invalid"
 )
 
 //nolint:paralleltest // registry tests share fake client fixture state
 func TestRegistry_RefreshKeepsClustersIndependent(t *testing.T) {
-	clusters, err := cluster.NewRegistry("fake", []store.ClusterRow{
-		{Name: inventoryTestCluster, URL: "https://default.invalid", TokenID: "id", TokenSecret: registryTestSecret},
-		{Name: "secondary", URL: "https://secondary.invalid", TokenID: "id", TokenSecret: registryTestSecret},
-		{Name: "offline-demo", URL: "https://offline.invalid", TokenID: "id", TokenSecret: registryTestSecret},
-	})
-	if err != nil {
-		t.Fatalf("NewRegistry: %v", err)
-	}
+	clusters := clustertest.Registry(t, inventoryTestCluster, inventorySecondaryCluster, inventoryOfflineCluster)
 	registry := inventory.NewRegistry(clusters, time.Hour, slog.Default())
 
 	if _, err := registry.Refresh(context.Background(), inventoryTestCluster); err != nil {
@@ -91,8 +82,8 @@ func TestRegistry_StartRefreshMutateRefreshCycle(t *testing.T) {
 	// Initial refresh populates the projection.
 	waitForProjection(t, projection, 2*time.Second)
 	initial := projection.Load()
-	if len(initial.ByVMID) != 25 {
-		t.Fatalf("expected 25 VMs after initial refresh, got %d", len(initial.ByVMID))
+	if len(initial.ByVMID) != 27 {
+		t.Fatalf("expected 27 VMs after initial refresh, got %d", len(initial.ByVMID))
 	}
 
 	waitForAutoRefresh(t, projection, initial.RefreshedAt)
@@ -101,8 +92,8 @@ func TestRegistry_StartRefreshMutateRefreshCycle(t *testing.T) {
 	mutateAndManualRefresh(t, registry, writer, firstVM)
 
 	afterMutation := projection.Load()
-	if len(afterMutation.ByVMID) != 24 {
-		t.Fatalf("expected 24 VMs after delete + refresh, got %d", len(afterMutation.ByVMID))
+	if len(afterMutation.ByVMID) != 26 {
+		t.Fatalf("expected 26 VMs after delete + refresh, got %d", len(afterMutation.ByVMID))
 	}
 	if _, exists := afterMutation.ByVMID[firstVM.VMID]; exists {
 		t.Fatalf("deleted VM %d still in projection", firstVM.VMID)
@@ -179,7 +170,7 @@ func waitForProjection(t *testing.T, projection *inventory.Projection, timeout t
 func firstVMFromIndex(t *testing.T, index *inventory.Index) cluster.VM {
 	t.Helper()
 	for _, vm := range index.ByVMID {
-		if vm.Status == cluster.VMStopped {
+		if vm.Status == cluster.VMStopped && vm.Node == pvemock.Node01 {
 			return vm
 		}
 	}
@@ -193,12 +184,7 @@ func firstVMFromIndex(t *testing.T, index *inventory.Index) cluster.VM {
 //
 //nolint:paralleltest // registry tests share fake client fixture state
 func TestRegistry_ReAddKeepsConsumerHandles(t *testing.T) {
-	clusters, err := cluster.NewRegistry("fake", []store.ClusterRow{
-		{Name: inventoryTestCluster, URL: inventoryDefaultURL, TokenID: "id", TokenSecret: registryTestSecret},
-	})
-	if err != nil {
-		t.Fatalf("NewRegistry: %v", err)
-	}
+	clusters := clustertest.Registry(t, inventoryTestCluster)
 	registry := inventory.NewRegistry(clusters, time.Hour, slog.Default())
 
 	projection, _ := registry.Projection(inventoryTestCluster)
@@ -231,12 +217,11 @@ func TestRegistry_ReAddKeepsConsumerHandles(t *testing.T) {
 
 //nolint:paralleltest // registry tests share fake client fixture state
 func TestRegistry_RuntimeClusterUsesManualInterval(t *testing.T) {
-	clusters, err := cluster.NewRegistry("fake", nil)
-	if err != nil {
-		t.Fatal(err)
-	}
+	clusters := clustertest.Registry(t)
 	registry := inventory.NewRegistry(clusters, time.Minute, slog.Default())
-	if err := clusters.Add(t.Context(), store.ClusterRow{Name: inventoryTestCluster}); err != nil {
+	if err := clusters.Add(t.Context(), store.ClusterRow{
+		Name: inventoryTestCluster, URL: clustertest.For(t).URL, TokenID: pvemock.TokenID, TokenSecret: pvemock.TokenSecret,
+	}); err != nil {
 		t.Fatal(err)
 	}
 

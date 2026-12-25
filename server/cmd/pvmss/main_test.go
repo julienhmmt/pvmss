@@ -13,6 +13,7 @@ import (
 	"os/exec"
 	"path/filepath"
 	"pvmss/server/internal/cluster"
+	"pvmss/server/internal/clustertest"
 	"pvmss/server/internal/config"
 	"pvmss/server/internal/store"
 	"strconv"
@@ -22,11 +23,11 @@ import (
 	"time"
 )
 
-// displayNameFake embeds cluster.Fake but overrides DisplayName, so it is not
-// itself a cluster.Fake: the concrete type assertion in
+// displayNameFake embeds *clustertest.Cluster but overrides DisplayName, so it is not
+// a cluster.Fake: the concrete type assertion in
 // discoverClusterDisplayNames sees a non-fake client and attempts discovery.
 type displayNameFake struct {
-	cluster.Fake
+	*clustertest.Cluster
 	displayName string
 	err         error
 }
@@ -75,6 +76,7 @@ func TestResolveWebBuildDir_Invalid(t *testing.T) {
 	}
 }
 
+//nolint:paralleltest // changes the working directory
 func TestResolveWebBuildDir_Fallback(t *testing.T) {
 	dir := t.TempDir()
 
@@ -530,7 +532,7 @@ func TestDiscoverClusterDisplayNames_PopulatesEmptyRows(t *testing.T) {
 	}
 
 	factory := func(store.ClusterRow) (cluster.Client, error) {
-		return displayNameFake{displayName: "Production PVE"}, nil
+		return displayNameFake{Cluster: clustertest.For(t), displayName: "Production PVE"}, nil
 	}
 
 	registry, err := cluster.NewRegistryWithFactory(factory, rows)
@@ -632,7 +634,7 @@ func TestDiscoverClusterDisplayNames_PreservesExisting(t *testing.T) {
 	}
 
 	factory := func(store.ClusterRow) (cluster.Client, error) {
-		return displayNameFake{displayName: "Production PVE"}, nil
+		return displayNameFake{Cluster: clustertest.For(t), displayName: "Production PVE"}, nil
 	}
 
 	registry, err := cluster.NewRegistryWithFactory(factory, rows)

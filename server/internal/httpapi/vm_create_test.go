@@ -10,10 +10,12 @@ import (
 	"net/http/httptest"
 	"path/filepath"
 	"pvmss/server/internal/cluster"
+	"pvmss/server/internal/clustertest"
 	"pvmss/server/internal/config"
 	"pvmss/server/internal/httpapi"
 	"pvmss/server/internal/inventory"
 	"pvmss/server/internal/policy"
+	"pvmss/server/internal/pvemock"
 	"pvmss/server/internal/store"
 	"pvmss/server/internal/testfixture"
 	"strings"
@@ -22,11 +24,16 @@ import (
 )
 
 type vmCreateSnapshotClient struct {
-	cluster.Fake
+	*clustertest.Cluster
 	snapshot cluster.Snapshot
 }
 
 func (client vmCreateSnapshotClient) Snapshot(context.Context) (cluster.Snapshot, error) {
+	return client.snapshot, nil
+}
+
+// Topology is what the handler reads when the client offers it.
+func (client vmCreateSnapshotClient) Topology(context.Context) (cluster.Snapshot, error) {
 	return client.snapshot, nil
 }
 
@@ -58,7 +65,7 @@ func (provider vmCreateClientProvider) List() []string {
 func newVMCreateHandler(t *testing.T) (*httpapi.VMCreate, *httpapi.Auth, *store.Store) {
 	t.Helper()
 
-	return newVMCreateHandlerWithClient(t, cluster.Fake{})
+	return newVMCreateHandlerWithClient(t, clustertest.For(t))
 }
 
 // newVMCreateHandlerWithClient is newVMCreateHandler with a caller-chosen
@@ -66,7 +73,6 @@ func newVMCreateHandler(t *testing.T) (*httpapi.VMCreate, *httpapi.Auth, *store.
 // capability (or with a failing one) pass their own.
 func newVMCreateHandlerWithClient(t *testing.T, client cluster.Client) (*httpapi.VMCreate, *httpapi.Auth, *store.Store) {
 	t.Helper()
-	t.Cleanup(cluster.ResetFake)
 	authHandler := newAuthHandler(t)
 	logger := slog.New(slog.NewTextHandler(testWriter{t}, nil))
 
@@ -101,7 +107,7 @@ func newVMCreateHandlerWithClient(t *testing.T, client cluster.Client) (*httpapi
 func seedBridgeApprovals(t *testing.T, st *store.Store) {
 	t.Helper()
 
-	for _, node := range []string{cluster.FakeNode01, cluster.FakeNode02} {
+	for _, node := range []string{pvemock.Node01, pvemock.Node02} {
 		for _, name := range []string{testBridgeVmbr0, "vmbr1"} {
 			if err := st.SetBridgeEnabled(context.Background(), "default", node, name, true); err != nil {
 				t.Fatalf("seed bridge approval: %v", err)
@@ -116,9 +122,9 @@ func seedISOApprovals(t *testing.T, st *store.Store) {
 	isos := []struct {
 		node, storage, file string
 	}{
-		{cluster.FakeNode01, cluster.FakeStorageLocal, "debian-12-generic-amd64.iso"},
-		{cluster.FakeNode01, cluster.FakeStorageLocal, "ubuntu-24.04-server-amd64.iso"},
-		{cluster.FakeNode02, cluster.FakeStorageLocal, "rocky-9-generic-x86_64.iso"},
+		{pvemock.Node01, pvemock.StorageLocal, "debian-12-generic-amd64.iso"},
+		{pvemock.Node01, pvemock.StorageLocal, "ubuntu-24.04-server-amd64.iso"},
+		{pvemock.Node02, pvemock.StorageLocal, "rocky-9-generic-x86_64.iso"},
 	}
 	for _, iso := range isos {
 		if err := st.SetISOEnabled(context.Background(), "default", iso.node, iso.storage, iso.file, true); err != nil {
@@ -130,8 +136,8 @@ func seedISOApprovals(t *testing.T, st *store.Store) {
 func seedStaleStorageApprovals(t *testing.T, st *store.Store) {
 	t.Helper()
 
-	for _, name := range []string{cluster.FakeStorageBackupNFS, cluster.FakeStoragePBS} {
-		if err := st.SetStorageEnabled(context.Background(), "default", name, cluster.FakeNode03, true); err != nil {
+	for _, name := range []string{"backup-nfs", "pbs-backup"} {
+		if err := st.SetStorageEnabled(context.Background(), "default", name, pvemock.Node03, true); err != nil {
 			t.Fatalf("seed stale storage approval %q: %v", name, err)
 		}
 	}
@@ -151,7 +157,7 @@ func assertNoIneligibleStorageNames(t *testing.T, names []string) {
 	t.Helper()
 
 	for _, name := range names {
-		if name == cluster.FakeStorageBackupNFS || name == cluster.FakeStoragePBS {
+		if name == "backup-nfs" || name == "pbs-backup" {
 			t.Errorf("ineligible storage %q returned in options", name)
 		}
 	}
@@ -199,15 +205,15 @@ func TestVMCreate_SimpleModeSuccess(t *testing.T) {
 		t.Fatalf("unexpected result: %+v", result)
 	}
 
-	snap, err := (cluster.Fake{}).Snapshot(context.Background())
+	snap, err := clustertest.For(t).Snapshot(context.Background())
 	if err != nil {
 		t.Fatalf("Snapshot: %v", err)
 	}
 
 	for _, vm := range snap.VMs {
 		if vm.VMID == result.VMID {
-			if vm.Pool != cluster.FakePoolAlice {
-				t.Fatalf("created VM pool = %q, want pool-alice", vm.Pool)
+			if vm.Pool != pvemock.PoolAlice {
+				t.Fatalf("created VM pool = %q, want pvmss-alice", vm.Pool)
 			}
 
 			return
@@ -223,7 +229,7 @@ func TestVMCreate_PoolFieldHasNoEffect(t *testing.T) {
 	cookie := loginCookie(t, authHandler, `{"username":"alice","password":"pvmss-alice"}`)
 
 	response := postVMCreate(t, handler,
-		`{"cluster":"default","name":"web-05","profileId":"small","pool":"pool-bob"}`, cookie)
+		`{"cluster":"default","name":"web-05","profileId":"small","pool":"pvmss-bob"}`, cookie)
 	if response.Code == http.StatusBadRequest {
 		return // strict decoder rejected the unknown field - equally valid (quickstart)
 	}
@@ -232,13 +238,13 @@ func TestVMCreate_PoolFieldHasNoEffect(t *testing.T) {
 		t.Fatalf("status = %d, want 202 or 400: %s", response.Code, response.Body.String())
 	}
 
-	snap, err := (cluster.Fake{}).Snapshot(context.Background())
+	snap, err := clustertest.For(t).Snapshot(context.Background())
 	if err != nil {
 		t.Fatalf("Snapshot: %v", err)
 	}
 
 	for _, vm := range snap.VMs {
-		if vm.Name == "web-05" && vm.Pool != "pool-alice" {
+		if vm.Name == "web-05" && vm.Pool != "pvmss-alice" {
 			t.Fatalf("forged pool took effect: pool = %q", vm.Pool)
 		}
 	}
@@ -291,7 +297,7 @@ func TestVMCreate_CatalogViolation(t *testing.T) {
 		t.Fatalf("error code = %q, want not_approved", body.Code)
 	}
 
-	if calls := cluster.FakeCalls(); len(calls) != 0 {
+	if calls := clustertest.For(t).Writes(); len(calls) != 0 {
 		t.Fatalf("rejected request reached the cluster: %+v", calls)
 	}
 }
@@ -344,7 +350,7 @@ func TestVMCreateCatalog_SeededShape(t *testing.T) {
 		t.Errorf("cluster = %q, want default", body.Cluster)
 	}
 
-	if len(body.Nodes) != 2 || len(body.Storages) != 3 || len(body.Bridges) != 2 || len(body.ISOs) != 3 || len(body.Profiles) != 3 {
+	if len(body.Nodes) != 2 || len(body.Storages) != 3 || len(body.Bridges) != 3 || len(body.ISOs) != 3 || len(body.Profiles) != 3 {
 		t.Errorf("catalog size mismatch: %+v", body)
 	}
 
@@ -366,7 +372,7 @@ func TestVMCreateCatalog_ExposesProfileDescription(t *testing.T) {
 	cookie := loginCookie(t, authHandler, `{"username":"alice","password":"pvmss-alice"}`)
 	seedStaleStorageApprovals(t, st)
 
-	values := store.ProfileValues{Label: "Small", Sockets: 1, CPUCores: 1, MemoryMB: 2048, DiskGB: 20, Bus: "scsi", Description: "Light web workloads"}
+	values := store.ProfileValues{Label: "Small", Sockets: 1, CPUCores: 1, MemoryMB: 2048, DiskGB: 20, Bus: testBusSCSI, Description: "Light web workloads"}
 	if err := st.UpdateProfile(context.Background(), auditTestCluster, "small", "small", values); err != nil {
 		t.Fatalf("UpdateProfile: %v", err)
 	}
@@ -417,18 +423,18 @@ func TestVMCreateCatalog_SelectsStorageClientByCluster(t *testing.T) {
 		context.Background(),
 		crossSecondaryCluster,
 		secondaryStorage,
-		cluster.FakeNode02,
+		pvemock.Node02,
 		true,
 	); err != nil {
 		t.Fatalf("approve secondary storage: %v", err)
 	}
 
 	provider := vmCreateClientProvider{clients: map[string]cluster.Client{
-		auditTestCluster: vmCreateSnapshotClient{snapshot: cluster.Snapshot{Storages: []cluster.Storage{{
-			Name: secondaryStorage, Node: cluster.FakeNode02, Type: "nfs", PluginType: "nfs", Content: "backup",
+		auditTestCluster: vmCreateSnapshotClient{Cluster: clustertest.For(t), snapshot: cluster.Snapshot{Storages: []cluster.Storage{{
+			Name: secondaryStorage, Node: pvemock.Node02, Type: "nfs", PluginType: "nfs", Content: "backup",
 		}}}},
-		crossSecondaryCluster: vmCreateSnapshotClient{snapshot: cluster.Snapshot{Storages: []cluster.Storage{{
-			Name: secondaryStorage, Node: cluster.FakeNode02, Type: storageTypeDir, PluginType: storageTypeDir, Content: "images",
+		crossSecondaryCluster: vmCreateSnapshotClient{Cluster: clustertest.For(t), snapshot: cluster.Snapshot{Storages: []cluster.Storage{{
+			Name: secondaryStorage, Node: pvemock.Node02, Type: storageTypeDir, PluginType: storageTypeDir, Content: "images",
 		}}}},
 	}}
 
@@ -494,7 +500,7 @@ func TestVMCreate_DetailedModeExactSpec(t *testing.T) {
 		t.Fatalf("decode 202 body: %v", err)
 	}
 
-	snap, err := (cluster.Fake{}).Snapshot(context.Background())
+	snap, err := clustertest.For(t).Snapshot(context.Background())
 	if err != nil {
 		t.Fatalf("Snapshot: %v", err)
 	}
@@ -545,7 +551,7 @@ func TestVMCreate_DetailedCatalogViolations(t *testing.T) {
 				t.Fatalf("error code = %q, want not_approved", body.Code)
 			}
 
-			if calls := cluster.FakeCalls(); len(calls) != 0 {
+			if calls := clustertest.For(t).Writes(); len(calls) != 0 {
 				t.Fatalf("rejected request reached the cluster: %+v", calls)
 			}
 		})
@@ -606,7 +612,7 @@ func TestVMCreate_DetailedOutOfRange(t *testing.T) {
 				t.Fatalf("error code = %q, want out_of_range", envelope.Code)
 			}
 
-			if calls := cluster.FakeCalls(); len(calls) != 0 {
+			if calls := clustertest.For(t).Writes(); len(calls) != 0 {
 				t.Fatalf("rejected request reached the cluster: %+v", calls)
 			}
 		})
@@ -617,19 +623,18 @@ func TestVMCreate_DetailedOutOfRange(t *testing.T) {
 // ok-transition genuinely rebuilds the projection.
 func newTasksHandler(t *testing.T) (*httpapi.Tasks, *httpapi.Auth, *inventory.Projection) {
 	t.Helper()
-	t.Cleanup(cluster.ResetFake)
 	authHandler := newAuthHandler(t)
 	logger := slog.New(slog.NewTextHandler(testWriter{t}, nil))
 
-	snap, err := (cluster.Fake{}).Snapshot(context.Background())
+	snap, err := clustertest.For(t).Snapshot(context.Background())
 	if err != nil {
 		t.Fatalf("Snapshot: %v", err)
 	}
 
 	projection := buildProjectionWithIndex(t, snap, time.Now())
-	worker := inventory.NewWorker(cluster.Fake{}, projection, time.Hour, logger)
+	worker := inventory.NewWorker(clustertest.For(t), projection, time.Hour, logger)
 
-	provider := vmCreateClientProvider{clients: map[string]cluster.Client{auditTestCluster: cluster.Fake{}}}
+	provider := vmCreateClientProvider{clients: map[string]cluster.Client{auditTestCluster: clustertest.For(t)}}
 
 	return httpapi.NewTasksWithRegistry(authHandler, provider, fixedRefresher{worker}, logger), authHandler, projection
 }
@@ -644,7 +649,7 @@ func TestVMCreateCatalog_ProfileDescriptionHTML(t *testing.T) {
 	seedStaleStorageApprovals(t, st)
 
 	hostile := "**bold** <script>alert(1)</script> [x](javascript:alert(1))"
-	values := store.ProfileValues{Label: "Small", Sockets: 1, CPUCores: 1, MemoryMB: 2048, DiskGB: 20, Bus: "scsi", Description: hostile}
+	values := store.ProfileValues{Label: "Small", Sockets: 1, CPUCores: 1, MemoryMB: 2048, DiskGB: 20, Bus: testBusSCSI, Description: hostile}
 
 	if err := st.UpdateProfile(context.Background(), auditTestCluster, "small", "small", values); err != nil {
 		t.Fatalf("UpdateProfile: %v", err)
@@ -699,8 +704,8 @@ func seedApprovedTemplate(t *testing.T, st *store.Store) {
 	t.Helper()
 
 	values := store.TemplateValues{
-		Node: cluster.FakeNode02, Name: "debian-12-cloud",
-		DiskStorage: cluster.FakeStorageLocalLVM, DiskSizeGB: 8, DiskBus: string(cluster.DiskBusSCSI),
+		Node: pvemock.Node02, Name: "debian-12-cloud",
+		DiskStorage: pvemock.StorageLocalLVM, DiskSizeGB: 8, DiskBus: string(cluster.DiskBusSCSI),
 	}
 	if err := st.InsertTemplate(context.Background(), auditTestCluster, 9000, values, true); err != nil {
 		t.Fatalf("seed template approval: %v", err)

@@ -6,10 +6,11 @@ import (
 	"log/slog"
 	"net/http"
 	"net/http/httptest"
-	"pvmss/server/internal/cluster"
+	"pvmss/server/internal/clustertest"
 	"pvmss/server/internal/httpapi"
 	"pvmss/server/internal/inventory"
 	"pvmss/server/internal/policy"
+	"pvmss/server/internal/pvemock"
 	"pvmss/server/internal/store"
 	"strconv"
 	"strings"
@@ -32,7 +33,7 @@ func newQuotaFixture(t *testing.T) quotaFixture {
 
 	st := newAdminStore(t)
 	authHandler := newAuthHandler(t)
-	fake := cluster.Fake{}
+	fake := clustertest.For(t)
 
 	snapshot, err := fake.Snapshot(context.Background())
 	if err != nil {
@@ -351,7 +352,7 @@ func requestCount(t *testing.T, body map[string]any) int {
 func requireApprovedOverride(t *testing.T, fixture quotaFixture, want int) {
 	t.Helper()
 
-	allowed, err := fixture.service.PoolAllowance(context.Background(), "default", cluster.FakePoolAlice)
+	allowed, err := fixture.service.PoolAllowance(context.Background(), "default", pvemock.PoolAlice)
 	if err != nil || allowed != want {
 		t.Fatalf("pool allowance = %d, err %v; want %d (pool override)", allowed, err, want)
 	}

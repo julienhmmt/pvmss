@@ -10,6 +10,7 @@ import (
 	"net/http"
 	"net/http/httptest"
 	"pvmss/server/internal/cluster"
+	"pvmss/server/internal/clustertest"
 	"pvmss/server/internal/httpapi"
 	"pvmss/server/internal/store"
 	"pvmss/server/internal/vm"
@@ -40,7 +41,7 @@ func newVMConsoleHandler(t *testing.T) (*httpapi.VMConsole, *httpapi.Auth, *vm.C
 		func(snap cluster.Snapshot, auth *httpapi.Auth, tk *vm.ConsoleTicketStore, st *store.Store, logger *slog.Logger) http.Handler {
 			tickets = tk
 			projection := buildProjectionWithIndex(t, snap, time.Now())
-			handler = httpapi.NewVMConsoleWithRegistry(httpapi.VMConsoleRegistryDeps{Source: projectionRegistry(projection), Auth: auth, Clients: singleClientProvider(cluster.Fake{}), Tickets: tk, Store: st, Log: logger})
+			handler = httpapi.NewVMConsoleWithRegistry(httpapi.VMConsoleRegistryDeps{Source: projectionRegistry(projection), Auth: auth, Clients: singleClientProvider(clustertest.For(t)), Tickets: tk, Store: st, Log: logger})
 
 			return handler
 		},
@@ -227,7 +228,7 @@ func console502Handler(t *testing.T, snap cluster.Snapshot, authHandler *httpapi
 
 	projection := buildProjectionWithIndex(t, snap, time.Now())
 
-	return httpapi.NewVMConsoleWithRegistry(httpapi.VMConsoleRegistryDeps{Source: projectionRegistry(projection), Auth: authHandler, Clients: singleClientProvider(&failingConsoleRelay{}), Tickets: tickets, Store: st, Log: logger})
+	return httpapi.NewVMConsoleWithRegistry(httpapi.VMConsoleRegistryDeps{Source: projectionRegistry(projection), Auth: authHandler, Clients: singleClientProvider(failingConsoleRelay{clustertest.For(t)}), Tickets: tickets, Store: st, Log: logger})
 }
 
 //nolint:paralleltest // serial: shared fake VM and database fixtures
@@ -243,7 +244,7 @@ func TestVMConsole_PostVNCTicket_ClusterUnavailableReturns502(t *testing.T) {
 
 // failingConsoleRelay is a ConsoleRelay whose GetVNCTicket always fails - used
 // to test the 502 console_unavailable path.
-type failingConsoleRelay struct{ cluster.Fake }
+type failingConsoleRelay struct{ *clustertest.Cluster }
 
 func (failingConsoleRelay) GetVNCTicket(_ context.Context, _ string, _ int, _ string) (cluster.VNCProxyTicket, error) {
 	return cluster.VNCProxyTicket{}, net.ErrClosed

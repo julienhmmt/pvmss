@@ -6,10 +6,13 @@ import (
 	"log/slog"
 	"pvmss/server/internal/catalog"
 	"pvmss/server/internal/cluster"
+	"pvmss/server/internal/clustertest"
 	"pvmss/server/internal/policy"
+	"pvmss/server/internal/pvemock"
 	"pvmss/server/internal/store"
 	"pvmss/server/internal/vm"
 	"slices"
+	"strings"
 	"testing"
 )
 
@@ -28,15 +31,17 @@ func templateRequest(templateVMID int) vm.CreateRequest {
 		CPUCores:   2,
 		MemoryMB:   4096,
 		Disk:       vm.DiskRequest{SizeGB: 20},
-		Network:    vm.NetworkRequest{{Bridge: cluster.FakeBridgeVMbr0, Model: testModelVirtio}},
+		Network:    vm.NetworkRequest{{Bridge: testBridgeVMbr0, Model: testModelVirtio}},
 	}
 }
 
 // findCloneCall returns the recorded fake clone call for a VMID, or nil.
-func findCloneCall(vmid int) *cluster.FakeCall {
-	for _, c := range cluster.FakeCalls() {
-		if c.VMID == vmid && c.Action == "clone" {
-			return &c
+func findCloneCall(t *testing.T, vmid int) *pvemock.Request {
+	t.Helper()
+
+	for _, call := range clustertest.For(t).WritesTo(vmid) {
+		if strings.HasSuffix(call.Path, "/clone") {
+			return &call
 		}
 	}
 
@@ -51,14 +56,14 @@ func findCloneCall(vmid int) *cluster.FakeCall {
 func TestCreate_TemplateClone_RejectsMutualExclusion(t *testing.T) {
 	fixture := newCreateFixture(t)
 	req := templateRequest(9000)
-	req.ISO = &vm.ISORequest{Storage: cluster.FakeStorageLocal, File: testISOFile}
+	req.ISO = &vm.ISORequest{Storage: pvemock.StorageLocal, File: testISOFile}
 
 	_, err := fixture.create(t, aliceIdentity(), req)
 	if !errors.Is(err, vm.ErrInvalidSource) {
 		t.Fatalf("error = %v, want ErrInvalidSource", err)
 	}
 
-	if calls := cluster.FakeCalls(); len(calls) != 0 {
+	if calls := clustertest.For(t).Writes(); len(calls) != 0 {
 		t.Fatalf("rejected request reached the cluster: %+v", calls)
 	}
 }
@@ -77,7 +82,7 @@ func TestCreate_TemplateClone_RejectsUnknownTemplate(t *testing.T) {
 		t.Fatalf("error = %v, want ErrNotApproved", err)
 	}
 
-	if calls := cluster.FakeCalls(); len(calls) != 0 {
+	if calls := clustertest.For(t).Writes(); len(calls) != 0 {
 		t.Fatalf("rejected request reached the cluster: %+v", calls)
 	}
 }
@@ -101,7 +106,7 @@ func TestCreate_TemplateClone_RejectsDisabledTemplate(t *testing.T) {
 		t.Fatalf("error = %v, want ErrNotApproved", err)
 	}
 
-	if calls := cluster.FakeCalls(); len(calls) != 0 {
+	if calls := clustertest.For(t).Writes(); len(calls) != 0 {
 		t.Fatalf("rejected request reached the cluster: %+v", calls)
 	}
 }
@@ -121,7 +126,7 @@ func TestCreate_TemplateClone_RejectsDiskReduction(t *testing.T) {
 		t.Fatalf("error = %v, want ErrDiskReduction", err)
 	}
 
-	if calls := cluster.FakeCalls(); len(calls) != 0 {
+	if calls := clustertest.For(t).Writes(); len(calls) != 0 {
 		t.Fatalf("rejected request reached the cluster: %+v", calls)
 	}
 }
@@ -154,7 +159,7 @@ func TestCreate_TemplateClone_ProfileDiskBelowTemplateStillRejected(t *testing.T
 		t.Fatalf("error = %v, want ErrDiskReduction (profile DiskGB=4 < template 8 GB)", err)
 	}
 
-	if calls := cluster.FakeCalls(); len(calls) != 0 {
+	if calls := clustertest.For(t).Writes(); len(calls) != 0 {
 		t.Fatalf("rejected request reached the cluster: %+v", calls)
 	}
 }
@@ -199,7 +204,7 @@ func TestCreate_TemplateClone_ProfileAppliesHardware(t *testing.T) {
 func TestCreate_TemplateClone_OverridesNodeToTemplateNode(t *testing.T) {
 	fixture := newCreateFixture(t)
 	req := templateRequest(9000)
-	req.Node = cluster.FakeNode01 // template is on pve-node-02
+	req.Node = pvemock.Node01 // template is on pve-node-02
 
 	result, err := fixture.create(t, aliceIdentity(), req)
 	if err != nil {
@@ -208,17 +213,17 @@ func TestCreate_TemplateClone_OverridesNodeToTemplateNode(t *testing.T) {
 
 	// The clone must land on the template's node (pve-node-02), not the
 	// client-supplied pve-node-01.
-	if result.Node != cluster.FakeNode02 {
-		t.Errorf("result.Node = %q, want %q (template's node)", result.Node, cluster.FakeNode02)
+	if result.Node != pvemock.Node02 {
+		t.Errorf("result.Node = %q, want %q (template's node)", result.Node, pvemock.Node02)
 	}
 
-	call := findCloneCall(result.VMID)
+	call := findCloneCall(t, result.VMID)
 	if call == nil {
 		t.Fatalf("no clone call recorded for VMID %d", result.VMID)
 	}
 
-	if call.Node != cluster.FakeNode02 {
-		t.Errorf("clone call Node = %q, want %q", call.Node, cluster.FakeNode02)
+	if !strings.HasPrefix(call.Path, "/nodes/"+pvemock.Node02+"/") {
+		t.Errorf("clone call Node = %q, want %q", call.Path, pvemock.Node02)
 	}
 }
 
@@ -240,8 +245,8 @@ func TestCreate_TemplateClone_CloudInitTemplateForcesFullClone(t *testing.T) {
 		t.Fatalf("no UPID returned")
 	}
 
-	call := findCloneCall(result.VMID)
-	if call == nil || !call.Full {
+	call := findCloneCall(t, result.VMID)
+	if call == nil || call.Form.Get("full") != "1" {
 		t.Fatalf("clone call Full = %+v, want a full clone", call)
 	}
 
@@ -265,7 +270,7 @@ func TestCreate_TemplateClone_CloudInitTemplateForcesFullClone(t *testing.T) {
 func TestCreate_TemplateClone_NonCloudInitTemplateAllowsLinkedClone(t *testing.T) {
 	fixture := newCreateFixture(t)
 	req := templateRequest(9001) // VMID 9001 is not cloud-init capable, disk on local
-	req.Disk.Storage = cluster.FakeStorageLocal
+	req.Disk.Storage = pvemock.StorageLocal
 
 	result, err := fixture.create(t, aliceIdentity(), req)
 	if err != nil {
@@ -276,12 +281,12 @@ func TestCreate_TemplateClone_NonCloudInitTemplateAllowsLinkedClone(t *testing.T
 		t.Fatalf("no UPID returned")
 	}
 
-	if result.Node != cluster.FakeNode02 {
-		t.Errorf("result.Node = %q, want %q", result.Node, cluster.FakeNode02)
+	if result.Node != pvemock.Node02 {
+		t.Errorf("result.Node = %q, want %q", result.Node, pvemock.Node02)
 	}
 
-	call := findCloneCall(result.VMID)
-	if call == nil || call.Full {
+	call := findCloneCall(t, result.VMID)
+	if call == nil || call.Form.Get("full") == "1" {
 		t.Fatalf("clone call Full = %+v, want a linked clone", call)
 	}
 }
@@ -347,10 +352,8 @@ func TestCreate_TemplateClone_NoDiskSizeUsesTemplateSize(t *testing.T) {
 
 	// No resize should have been called - the plan disk equals the template
 	// disk (8 GB), so applyPostCloneConfig skips the resize step.
-	for _, c := range cluster.FakeCalls() {
-		if c.VMID == result.VMID && c.Action == "resize" {
-			t.Errorf("unexpected resize call for VMID %d (disk should equal template size)", result.VMID)
-		}
+	if steps := clustertest.Steps(clustertest.For(t).WritesTo(result.VMID)); slices.Contains(steps, "resize scsi0") {
+		t.Errorf("steps = %q, want no resize (disk should equal template size)", steps)
 	}
 }
 
@@ -381,15 +384,15 @@ func TestCreate_TemplateClone_SimpleModeMinimalRequest(t *testing.T) {
 		t.Fatalf("no UPID returned")
 	}
 
-	if result.Node != cluster.FakeNode02 {
-		t.Errorf("result.Node = %q, want %q", result.Node, cluster.FakeNode02)
+	if result.Node != pvemock.Node02 {
+		t.Errorf("result.Node = %q, want %q", result.Node, pvemock.Node02)
 	}
 
 	// The clone must not have been hit by a hardware override - the
 	// template's CPU/memory are inherited, not shrunk to the minimum.
-	for _, c := range cluster.FakeCalls() {
-		if c.VMID == result.VMID && c.Action == actionUpdateHW {
-			t.Errorf("unexpected update_hardware call for VMID %d (simple mode should inherit template hardware)", result.VMID)
+	for _, call := range clustertest.For(t).WritesTo(result.VMID) {
+		if call.Form.Has("cores") || call.Form.Has("memory") {
+			t.Errorf("unexpected hardware write %v (simple mode should inherit template hardware)", call.Form)
 		}
 	}
 
@@ -430,7 +433,7 @@ func TestCreate_TemplateClone_AuditRecorded(t *testing.T) {
 	}
 
 	entry := entries[0]
-	if entry.Actor != cluster.FakeUserAlice || entry.Cluster != testClusterName || *entry.VMID != result.VMID || entry.Action != "vm_create" {
+	if entry.Actor != pvemock.UserAlice || entry.Cluster != testClusterName || *entry.VMID != result.VMID || entry.Action != "vm_create" {
 		t.Errorf("audit entry = %+v", entry)
 	}
 }
@@ -457,8 +460,8 @@ func TestCreate_TemplateClone_CatalogExposesTemplates(t *testing.T) {
 		t.Fatalf("FindTemplate(9000): %v", err)
 	}
 
-	if tmpl9000.Node != cluster.FakeNode02 {
-		t.Errorf("template 9000 node = %q, want %q", tmpl9000.Node, cluster.FakeNode02)
+	if tmpl9000.Node != pvemock.Node02 {
+		t.Errorf("template 9000 node = %q, want %q", tmpl9000.Node, pvemock.Node02)
 	}
 
 	if tmpl9000.DiskSizeGB != 8 {
@@ -490,13 +493,13 @@ func TestCreate_TemplateClone_PoolPropagation(t *testing.T) {
 		t.Fatalf("Create: %v", err)
 	}
 
-	call := findCloneCall(result.VMID)
+	call := findCloneCall(t, result.VMID)
 	if call == nil {
 		t.Fatalf("no clone call recorded for VMID %d", result.VMID)
 	}
 
-	if call.Pool != cluster.FakePoolAlice {
-		t.Errorf("clone call Pool = %q, want %q", call.Pool, cluster.FakePoolAlice)
+	if call.Form.Get("pool") != pvemock.PoolAlice {
+		t.Errorf("clone call Pool = %q, want %q", call.Form.Get("pool"), pvemock.PoolAlice)
 	}
 
 	snap, err := fixture.fake.Snapshot(context.Background())
@@ -509,15 +512,15 @@ func TestCreate_TemplateClone_PoolPropagation(t *testing.T) {
 		t.Fatalf("cloned VM %d not in snapshot", result.VMID)
 	}
 
-	if snap.VMs[idx].Pool != cluster.FakePoolAlice {
-		t.Errorf("cloned VM Pool = %q, want %q", snap.VMs[idx].Pool, cluster.FakePoolAlice)
+	if snap.VMs[idx].Pool != pvemock.PoolAlice {
+		t.Errorf("cloned VM Pool = %q, want %q", snap.VMs[idx].Pool, pvemock.PoolAlice)
 	}
 }
 
 // goneTemplateClient simulates a template deleted in Proxmox after approval
 // discovery no longer reports it.
 type goneTemplateClient struct {
-	cluster.Fake
+	*clustertest.Cluster
 }
 
 func (goneTemplateClient) TemplateByVMID(_ context.Context, _ int) (cluster.TemplateVM, error) {
@@ -528,7 +531,7 @@ func (goneTemplateClient) TemplateByVMID(_ context.Context, _ int) (cluster.Temp
 // approval: discovery reports pve-node-01, the stored row says
 // pve-node-02.
 type migratedTemplateClient struct {
-	cluster.Fake
+	*clustertest.Cluster
 }
 
 func (migratedTemplateClient) TemplateByVMID(_ context.Context, _ int) (cluster.TemplateVM, error) {
@@ -538,11 +541,21 @@ func (migratedTemplateClient) TemplateByVMID(_ context.Context, _ int) (cluster.
 	}, nil
 }
 
+// moveTemplate migrates the approved template to another node of the cluster.
+func moveTemplate(t *testing.T) *clustertest.Cluster {
+	t.Helper()
+
+	client := clustertest.For(t)
+	client.Mock.Change(func(data *pvemock.Dataset) { data.Guests[9000].Node = discoveryNode01 })
+
+	return client
+}
+
 // unreadableAtCloneClient simulates a template whose config became unreadable
 // between approval and clone time: the discovered node is kept,
 // the disk fields fall back to the stored row.
 type unreadableAtCloneClient struct {
-	cluster.Fake
+	*clustertest.Cluster
 }
 
 func (unreadableAtCloneClient) TemplateByVMID(_ context.Context, _ int) (cluster.TemplateVM, error) {
@@ -552,20 +565,20 @@ func (unreadableAtCloneClient) TemplateByVMID(_ context.Context, _ int) (cluster
 // multiDiskTemplateClient simulates an approved template carrying three disks:
 // the clone inherits them all, so they count against maxDisksPerVM.
 type multiDiskTemplateClient struct {
-	cluster.Fake
+	*clustertest.Cluster
 }
 
 func (multiDiskTemplateClient) TemplateByVMID(_ context.Context, _ int) (cluster.TemplateVM, error) {
 	return cluster.TemplateVM{
-		VMID: 9000, Node: cluster.FakeNode02, Name: "debian-12-multidisk",
+		VMID: 9000, Node: pvemock.Node02, Name: "debian-12-multidisk",
 		DiskStorage: testDiskStorage, DiskSizeGB: 8, DiskBus: string(cluster.DiskBusSCSI),
 		DiskCount: 3, Sockets: 1, Cores: 2, MemoryTotal: 2048 << 20, DiskTotal: 20 << 30,
 		Disks: []cluster.Disk{
-			{Key: "scsi0", Bus: cluster.DiskBusSCSI, BusIndex: 0, Storage: testDiskStorage, SizeGB: 8},
+			{Key: testBootDiskKey, Bus: cluster.DiskBusSCSI, BusIndex: 0, Storage: testDiskStorage, SizeGB: 8},
 			{Key: "sata0", Bus: cluster.DiskBusSATA, BusIndex: 0, Storage: testDiskStorage, SizeGB: 5},
 			{Key: "sata1", Bus: cluster.DiskBusSATA, BusIndex: 1, Storage: testDiskStorage, SizeGB: 7},
 		},
-		NetworkInterfaces: []cluster.NetworkInterface{{Index: 0, Bridge: cluster.FakeBridgeVMbr0, Model: testModelVirtio}},
+		NetworkInterfaces: []cluster.NetworkInterface{{Index: 0, Bridge: testBridgeVMbr0, Model: testModelVirtio}},
 	}, nil
 }
 
@@ -599,14 +612,12 @@ func createWithTemplates(t *testing.T, fixture createFixture, templates interfac
 func TestCreate_TemplateClone_DeletedTemplateFailsFast(t *testing.T) {
 	fixture := newCreateFixture(t)
 
-	cluster.ResetFake()
-
-	_, err := createWithTemplates(t, fixture, goneTemplateClient{}, templateRequest(9000))
+	_, err := createWithTemplates(t, fixture, goneTemplateClient{Cluster: clustertest.For(t)}, templateRequest(9000))
 	if !errors.Is(err, vm.ErrNotApproved) {
 		t.Fatalf("err = %v, want ErrNotApproved", err)
 	}
 
-	if findCloneCall(9001) != nil {
+	if findCloneCall(t, 9001) != nil {
 		t.Error("no clone may be dispatched for a deleted template")
 	}
 }
@@ -619,9 +630,7 @@ func TestCreate_TemplateClone_DeletedTemplateFailsFast(t *testing.T) {
 func TestCreate_TemplateClone_ClonesOnDiscoveredNode(t *testing.T) {
 	fixture := newCreateFixture(t)
 
-	cluster.ResetFake()
-
-	result, err := createWithTemplates(t, fixture, migratedTemplateClient{}, templateRequest(9000))
+	result, err := createWithTemplates(t, fixture, migratedTemplateClient{Cluster: moveTemplate(t)}, templateRequest(9000))
 	if err != nil {
 		t.Fatalf("Create: %v", err)
 	}
@@ -630,13 +639,13 @@ func TestCreate_TemplateClone_ClonesOnDiscoveredNode(t *testing.T) {
 		t.Errorf("clone node = %q, want the discovered node", result.Node)
 	}
 
-	call := findCloneCall(result.VMID)
+	call := findCloneCall(t, result.VMID)
 	if call == nil {
 		t.Fatal("clone call not recorded")
 	}
 
-	if call.Node != discoveryNode01 {
-		t.Errorf("clone POST node = %q, want pve-node-01", call.Node)
+	if !strings.HasPrefix(call.Path, "/nodes/"+discoveryNode01+"/") {
+		t.Errorf("clone POST node = %q, want pve-node-01", call.Path)
 	}
 }
 
@@ -648,9 +657,7 @@ func TestCreate_TemplateClone_ClonesOnDiscoveredNode(t *testing.T) {
 func TestCreate_TemplateClone_UnreadableFallsBackToStoredDisk(t *testing.T) {
 	fixture := newCreateFixture(t)
 
-	cluster.ResetFake()
-
-	result, err := createWithTemplates(t, fixture, unreadableAtCloneClient{}, templateRequest(9000))
+	result, err := createWithTemplates(t, fixture, unreadableAtCloneClient{Cluster: moveTemplate(t)}, templateRequest(9000))
 	if err != nil {
 		t.Fatalf("Create: %v", err)
 	}
@@ -659,7 +666,7 @@ func TestCreate_TemplateClone_UnreadableFallsBackToStoredDisk(t *testing.T) {
 		t.Errorf("clone node = %q, want the discovered node", result.Node)
 	}
 
-	if findCloneCall(result.VMID) == nil {
+	if findCloneCall(t, result.VMID) == nil {
 		t.Error("clone call not recorded")
 	}
 }
@@ -672,8 +679,6 @@ func TestCreate_TemplateClone_UnreadableFallsBackToStoredDisk(t *testing.T) {
 func TestCreate_TemplateClone_DiskCountCap(t *testing.T) {
 	fixture := newCreateFixture(t)
 
-	cluster.ResetFake()
-
 	gabarit := policy.DefaultGabarit()
 	gabarit.MaxDisksPerVM = 1
 
@@ -681,12 +686,12 @@ func TestCreate_TemplateClone_DiskCountCap(t *testing.T) {
 		t.Fatalf("SetPolicy: %v", err)
 	}
 
-	_, err := createWithTemplates(t, fixture, multiDiskTemplateClient{}, templateRequest(9000))
+	_, err := createWithTemplates(t, fixture, multiDiskTemplateClient{Cluster: clustertest.For(t)}, templateRequest(9000))
 	if !errors.Is(err, policy.ErrGabaritExceeded) {
 		t.Fatalf("err = %v, want ErrGabaritExceeded", err)
 	}
 
-	if calls := cluster.FakeCalls(); len(calls) != 0 {
+	if calls := clustertest.For(t).Writes(); len(calls) != 0 {
 		t.Fatalf("refused clone still dispatched: %+v", calls)
 	}
 }

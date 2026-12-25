@@ -6,7 +6,9 @@ import (
 	"errors"
 	"pvmss/server/internal/auth"
 	"pvmss/server/internal/cluster"
+	"pvmss/server/internal/clustertest"
 	"pvmss/server/internal/inventory"
+	"pvmss/server/internal/pvemock"
 	"pvmss/server/internal/store"
 	"pvmss/server/internal/vm"
 	"strings"
@@ -76,7 +78,7 @@ const testDisallowedNode = "pve-node-04"
 func newMigrationTestDeps(t *testing.T) (vm.MigrationDependencies, *stubMigrator, *stubMigrationStore) {
 	t.Helper()
 
-	fake := cluster.NewFake("test-vm-migrate")
+	fake := clustertest.New(t)
 
 	snap, err := fake.Snapshot(context.Background())
 	if err != nil {
@@ -89,16 +91,16 @@ func newMigrationTestDeps(t *testing.T) (vm.MigrationDependencies, *stubMigrator
 
 	st := &stubMigrationStore{
 		nodes: []store.CatalogNodeEnabled{
-			{Name: cluster.FakeNode01, Enabled: true},
-			{Name: cluster.FakeNode02, Enabled: true},
-			{Name: cluster.FakeNode03, Enabled: true},
+			{Name: pvemock.Node01, Enabled: true},
+			{Name: pvemock.Node02, Enabled: true},
+			{Name: pvemock.Node03, Enabled: true},
 			{Name: testDisallowedNode, Enabled: true},
 		},
 		policyErr: sql.ErrNoRows,
 	}
 	migrator := &stubMigrator{
 		precheck: cluster.MigrationPrecheck{
-			AllowedNodes: []string{cluster.FakeNode02},
+			AllowedNodes: []string{pvemock.Node02},
 			NotAllowed:   map[string]string{testDisallowedNode: "unavailable storage"},
 			LocalDisks:   []string{"local-lvm:vm-100-disk-0"},
 		},
@@ -106,7 +108,7 @@ func newMigrationTestDeps(t *testing.T) (vm.MigrationDependencies, *stubMigrator
 	}
 	deps := vm.MigrationDependencies{
 		Index:       &idx,
-		Actor:       auth.Identity{Username: cluster.FakeUserAlice, Pool: cluster.FakePoolAlice},
+		Actor:       auth.Identity{Username: pvemock.UserAlice, Pool: pvemock.PoolAlice},
 		ClusterName: "default",
 		VMID:        100,
 		Migrator:    migrator,
@@ -132,8 +134,8 @@ func TestPreflightMigration_CandidatesExclusionsAndBlockers(t *testing.T) {
 		t.Fatalf("preflight blockers = %v, want 1 local-resource blocker", preflight.Blockers)
 	}
 
-	if len(preflight.Candidates) != 1 || preflight.Candidates[0].Node != cluster.FakeNode02 {
-		t.Fatalf("candidates = %+v, want [%s]", preflight.Candidates, cluster.FakeNode02)
+	if len(preflight.Candidates) != 1 || preflight.Candidates[0].Node != pvemock.Node02 {
+		t.Fatalf("candidates = %+v, want [%s]", preflight.Candidates, pvemock.Node02)
 	}
 
 	if len(preflight.Excluded) != 2 {
@@ -146,12 +148,12 @@ func TestStartMigration_SuccessAndAudit(t *testing.T) {
 
 	deps, migrator, st := newMigrationTestDeps(t)
 
-	started, err := vm.StartMigration(context.Background(), deps, cluster.FakeNode02)
+	started, err := vm.StartMigration(context.Background(), deps, pvemock.Node02)
 	if err != nil {
 		t.Fatalf("StartMigration: %v", err)
 	}
 
-	if started.Source != cluster.FakeNode01 || started.Target != cluster.FakeNode02 || started.UPID == "" {
+	if started.Source != pvemock.Node01 || started.Target != pvemock.Node02 || started.UPID == "" {
 		t.Fatalf("started = %+v", started)
 	}
 
@@ -159,7 +161,7 @@ func TestStartMigration_SuccessAndAudit(t *testing.T) {
 		t.Fatalf("lastSpec = %+v, want online with local disks", migrator.lastSpec)
 	}
 
-	if st.lastAction != "vm.migrate" || !strings.Contains(st.lastDetail, cluster.FakeNode02) {
+	if st.lastAction != "vm.migrate" || !strings.Contains(st.lastDetail, pvemock.Node02) {
 		t.Fatalf("audit = %q %q", st.lastAction, st.lastDetail)
 	}
 }
@@ -175,7 +177,7 @@ func TestStartMigration_Rejections(t *testing.T) {
 	}{
 		{
 			name:   "locked VM",
-			target: cluster.FakeNode02,
+			target: pvemock.Node02,
 			mutate: func(deps *vm.MigrationDependencies, _ *stubMigrator, _ *stubMigrationStore) {
 				deps.Status = stubStatusReader{status: cluster.VMLiveStatus{Status: cluster.VMRunning, Lock: "backup"}}
 			},
@@ -183,7 +185,7 @@ func TestStartMigration_Rejections(t *testing.T) {
 		},
 		{
 			name:   "blocked by local resources",
-			target: cluster.FakeNode02,
+			target: pvemock.Node02,
 			mutate: func(_ *vm.MigrationDependencies, m *stubMigrator, _ *stubMigrationStore) {
 				m.precheck.LocalResources = []string{"hostpci0"}
 			},
@@ -191,7 +193,7 @@ func TestStartMigration_Rejections(t *testing.T) {
 		},
 		{
 			name:    "target is current node",
-			target:  cluster.FakeNode01,
+			target:  pvemock.Node01,
 			mutate:  func(*vm.MigrationDependencies, *stubMigrator, *stubMigrationStore) {},
 			wantErr: vm.ErrInvalidMigrationTarget,
 		},
@@ -203,7 +205,7 @@ func TestStartMigration_Rejections(t *testing.T) {
 		},
 		{
 			name:    "target is excluded offline",
-			target:  cluster.FakeNode03,
+			target:  pvemock.Node03,
 			mutate:  func(*vm.MigrationDependencies, *stubMigrator, *stubMigrationStore) {},
 			wantErr: vm.ErrInvalidMigrationTarget,
 		},
@@ -277,7 +279,7 @@ func TestMigration_DependencyErrors(t *testing.T) {
 			deps, migrator, st := newMigrationTestDeps(t)
 			tc.mutate(&deps, migrator, st)
 
-			if _, err := vm.StartMigration(context.Background(), deps, cluster.FakeNode02); !errors.Is(err, boom) {
+			if _, err := vm.StartMigration(context.Background(), deps, pvemock.Node02); !errors.Is(err, boom) {
 				t.Fatalf("StartMigration(%s) error = %v, want %v", tc.name, err, boom)
 			}
 		})

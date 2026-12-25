@@ -52,7 +52,7 @@ var onboardingSeeds = []onboardingSeed{
 		return st.SetISOEnabled(ctx, dashCluster, "pve1", "local", "debian.iso", true)
 	}},
 	{"profiles", func(ctx context.Context, st *store.Store) error {
-		return st.InsertProfile(ctx, dashCluster, "small", store.ProfileValues{Label: "Small", Sockets: 1, CPUCores: 1, MemoryMB: 1024, DiskGB: 10, Bus: "scsi"})
+		return st.InsertProfile(ctx, dashCluster, "small", store.ProfileValues{Label: "Small", Sockets: 1, CPUCores: 1, MemoryMB: 1024, DiskGB: 10, Bus: testBusSCSI})
 	}},
 	{"users", func(ctx context.Context, st *store.Store) error {
 		return st.SetClusterOIDCRealm(ctx, dashCluster, "sso")

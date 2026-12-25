@@ -7,6 +7,7 @@ import (
 	"net/http"
 	"net/http/httptest"
 	"pvmss/server/internal/cluster"
+	"pvmss/server/internal/clustertest"
 	"pvmss/server/internal/httpapi"
 	"testing"
 	"time"
@@ -14,7 +15,7 @@ import (
 
 // liveRunning reports every VM as running, while the projection still holds
 // the seeded stopped web-02 (VMID 101): the state right after a start.
-type liveRunning struct{ cluster.Fake }
+type liveRunning struct{ *clustertest.Cluster }
 
 func (liveRunning) VMStatus(context.Context, string, int) (cluster.VMLiveStatus, error) {
 	return cluster.VMLiveStatus{Status: cluster.VMRunning, Uptime: 42 * time.Second}, nil
@@ -25,9 +26,7 @@ func (liveRunning) VMStatus(context.Context, string, int) (cluster.VMLiveStatus,
 //
 //nolint:paralleltest // serial: shared fake cluster dataset
 func TestVMDetail_GetReportsLiveStatusOverProjection(t *testing.T) {
-	t.Cleanup(cluster.ResetFake)
-
-	snap, err := (cluster.Fake{}).Snapshot(context.Background())
+	snap, err := clustertest.For(t).Snapshot(context.Background())
 	if err != nil {
 		t.Fatalf("Snapshot: %v", err)
 	}
@@ -37,7 +36,7 @@ func TestVMDetail_GetReportsLiveStatusOverProjection(t *testing.T) {
 	handler := httpapi.NewVMDetailWithRegistry(httpapi.VMDetailDeps{
 		Source:  projectionRegistry(projection),
 		Auth:    authHandler,
-		Clients: singleClientProvider(liveRunning{}),
+		Clients: singleClientProvider(liveRunning{clustertest.For(t)}),
 		Log:     slog.New(slog.DiscardHandler),
 	}, nil)
 

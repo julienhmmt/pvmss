@@ -5,6 +5,7 @@ import (
 	"errors"
 	"log/slog"
 	"pvmss/server/internal/cluster"
+	"pvmss/server/internal/clustertest"
 	"pvmss/server/internal/policy"
 	"pvmss/server/internal/vm"
 	"testing"
@@ -13,7 +14,7 @@ import (
 // cpuFlagsCreator wraps the fake Creator: it can fail the host-flags read and
 // records the CPU model the create dispatched.
 type cpuFlagsCreator struct {
-	cluster.Fake
+	*clustertest.Cluster
 	flagsErr error
 	gotCPU   string
 }
@@ -23,13 +24,13 @@ func (c *cpuFlagsCreator) HostCPUFlags(ctx context.Context) ([][]string, error) 
 		return nil, c.flagsErr
 	}
 
-	return c.Fake.HostCPUFlags(ctx)
+	return c.Cluster.HostCPUFlags(ctx)
 }
 
 func (c *cpuFlagsCreator) CreateVM(ctx context.Context, spec cluster.VMSpec) (string, error) {
 	c.gotCPU = spec.CPUType
 
-	return c.Fake.CreateVM(ctx, spec)
+	return c.Cluster.CreateVM(ctx, spec)
 }
 
 // TestCreate_CPUTypeFromHostFlags covers the create path's CPU resolution:
@@ -50,7 +51,7 @@ func TestCreate_CPUTypeFromHostFlags(t *testing.T) {
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
 			fixture := newCreateFixture(t)
-			creator := &cpuFlagsCreator{Fake: fixture.fake, flagsErr: tt.flagsErr}
+			creator := &cpuFlagsCreator{Cluster: fixture.fake, flagsErr: tt.flagsErr}
 
 			result, err := vm.Create(context.Background(), aliceIdentity(), testClusterName, vm.CreateRequest{
 				Cluster:   testClusterName,

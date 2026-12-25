@@ -4,8 +4,8 @@ import (
 	"context"
 	"errors"
 	"pvmss/server/internal/auth"
-	"pvmss/server/internal/cluster"
 	"pvmss/server/internal/policy"
+	"pvmss/server/internal/pvemock"
 	"testing"
 )
 
@@ -36,14 +36,14 @@ func assertQuotaWithOverride(t *testing.T, override *int, want int) {
 
 	service, _ := newPolicyService(t)
 	ctx := context.Background()
-	actor := auth.Identity{Username: testUserAlice, Pool: cluster.FakePoolAlice}
+	actor := auth.Identity{Username: testUserAlice, Pool: pvemock.PoolAlice}
 
 	if err := service.SetPolicy(ctx, "default", policy.Gabarit{}, 10); err != nil {
 		t.Fatalf("SetPolicy: %v", err)
 	}
 
 	if override != nil {
-		if err := service.SetPoolQuotaOverride(ctx, "default", cluster.FakePoolAlice, *override, "admin"); err != nil {
+		if err := service.SetPoolQuotaOverride(ctx, "default", pvemock.PoolAlice, *override, "admin"); err != nil {
 			t.Fatalf("SetPoolQuotaOverride: %v", err)
 		}
 	}
@@ -66,7 +66,7 @@ func TestSetPoolQuotaOverride_RejectsOutOfRange(t *testing.T) {
 	ctx := context.Background()
 
 	for _, value := range []int{-2, policy.MaxVMPerUserLimit + 1} {
-		if err := service.SetPoolQuotaOverride(ctx, "default", cluster.FakePoolAlice, value, "admin"); !errors.Is(err, policy.ErrInvalidPolicy) {
+		if err := service.SetPoolQuotaOverride(ctx, "default", pvemock.PoolAlice, value, "admin"); !errors.Is(err, policy.ErrInvalidPolicy) {
 			t.Fatalf("SetPoolQuotaOverride(%d) err = %v, want ErrInvalidPolicy", value, err)
 		}
 	}

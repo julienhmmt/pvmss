@@ -7,7 +7,7 @@ import (
 	"net/http/httptest"
 	"path/filepath"
 	"pvmss/server/internal/auth"
-	"pvmss/server/internal/cluster"
+	"pvmss/server/internal/clustertest"
 	"pvmss/server/internal/config"
 	"pvmss/server/internal/inventory"
 	"pvmss/server/internal/policy"
@@ -37,10 +37,7 @@ func serveBody(h http.Handler) string {
 func newSwapFixture(t *testing.T, calls *atomic.Int32) *setupRouterSwap {
 	t.Helper()
 
-	registry, err := cluster.NewRegistry("fake", []store.ClusterRow{{Name: "c1"}})
-	if err != nil {
-		t.Fatalf("NewRegistry: %v", err)
-	}
+	registry := clustertest.Registry(t, "c1")
 
 	return newSetupRouterSwap(bodyHandler("setup"), registry, func() http.Handler {
 		calls.Add(1)
@@ -110,7 +107,7 @@ func TestSetupRouterSwap_NoClusterAlwaysSetup(t *testing.T) {
 func TestBuildRouter_WithoutClusterStillServesTheFullAPI(t *testing.T) {
 	t.Parallel()
 
-	cfg := config.Configuration{DBPath: filepath.Join(t.TempDir(), "router.db"), ClusterSource: cluster.SourceFake, SessionSecret: strings.Repeat("s", 40)}
+	cfg := config.Configuration{DBPath: filepath.Join(t.TempDir(), "router.db"), SessionSecret: strings.Repeat("s", 40)}
 
 	st, err := store.Open(cfg)
 	if err != nil {
@@ -119,10 +116,7 @@ func TestBuildRouter_WithoutClusterStillServesTheFullAPI(t *testing.T) {
 
 	t.Cleanup(func() { _ = st.Close() })
 
-	registry, err := cluster.NewRegistry(cfg.ClusterSource, nil)
-	if err != nil {
-		t.Fatalf("NewRegistry: %v", err)
-	}
+	registry := clustertest.Registry(t)
 
 	sessions, err := auth.NewSessionManager(st, cfg.SessionSecret, false)
 	if err != nil {

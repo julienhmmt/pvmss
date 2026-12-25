@@ -7,7 +7,7 @@ import (
 	"net/http"
 	"net/http/httptest"
 	"path/filepath"
-	"pvmss/server/internal/cluster"
+	"pvmss/server/internal/clustertest"
 	"pvmss/server/internal/config"
 	"pvmss/server/internal/httpapi"
 	"pvmss/server/internal/inventory"
@@ -48,16 +48,15 @@ func newAdminStore(t *testing.T) *store.Store {
 // through RequireAdmin - the real guard the tests must exercise.
 func newAdminHandler(t *testing.T) (*httpapi.AdminCatalog, *httpapi.Auth, *store.Store) {
 	t.Helper()
-	t.Cleanup(cluster.ResetFake)
 
 	authHandler := newAuthHandler(t)
 	logger := slog.New(slog.NewTextHandler(testWriter{t}, nil))
 	st := newAdminStore(t)
-	fake := cluster.Fake{}
+	fake := clustertest.For(t)
 	snap, _ := fake.Snapshot(context.Background())
 	idx := inventory.BuildIndex(snap)
 	projection := inventory.NewProjectionFromIndex(&idx)
-	registry := fakeClusterListerProvider{names: []string{auditTestCluster}}
+	registry := fakeClusterListerProvider{names: []string{auditTestCluster}, client: fake}
 	adminCatalog := httpapi.NewAdminCatalogWithRegistry(authHandler, st, registry, projectionRegistry(projection), logger)
 
 	return adminCatalog, authHandler, st

@@ -4,7 +4,7 @@ import (
 	"context"
 	"errors"
 	"pvmss/server/internal/catalog"
-	"pvmss/server/internal/cluster"
+	"pvmss/server/internal/clustertest"
 	"pvmss/server/internal/inventory"
 	"strings"
 	"testing"
@@ -326,7 +326,7 @@ func TestSetProfileEnabled_NotFound(t *testing.T) {
 func buildTagProjection(t *testing.T) *inventory.Projection {
 	t.Helper()
 
-	snap, err := cluster.Fake{}.Snapshot(context.Background())
+	snap, err := clustertest.For(t).Snapshot(context.Background())
 	if err != nil {
 		t.Fatalf("fake Snapshot: %v", err)
 	}

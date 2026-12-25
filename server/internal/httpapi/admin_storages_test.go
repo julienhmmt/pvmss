@@ -3,7 +3,7 @@ package httpapi_test
 import (
 	"encoding/json"
 	"net/http"
-	"pvmss/server/internal/cluster"
+	"pvmss/server/internal/pvemock"
 	"testing"
 )
 
@@ -31,8 +31,8 @@ func TestAdminStorages_ListShowsAllWithCorrectEnabled(t *testing.T) {
 		t.Fatalf("decode storages: %v", err)
 	}
 
-	if len(storages) != 4 {
-		t.Fatalf("expected 4 VM-capable storages, got %d", len(storages))
+	if len(storages) != 5 {
+		t.Fatalf("expected 5 VM-capable storages, got %d", len(storages))
 	}
 
 	enabledByKey := make(map[string]bool)
@@ -56,8 +56,8 @@ func TestAdminStorages_ListShowsAllWithCorrectEnabled(t *testing.T) {
 		t.Error("local@pve-node-01 should not be enabled")
 	}
 
-	for _, name := range []string{cluster.FakeStorageBackupNFS, cluster.FakeStoragePBS} {
-		if _, exists := enabledByKey[name+"@"+cluster.FakeNode03]; exists {
+	for _, name := range []string{"backup-nfs", "pbs-backup"} {
+		if _, exists := enabledByKey[name+"@"+pvemock.Node03]; exists {
 			t.Errorf("ineligible storage %q should be absent", name)
 		}
 	}

@@ -4,9 +4,10 @@ import (
 	"context"
 	"errors"
 	"log/slog"
-	"pvmss/server/internal/cluster"
+	"pvmss/server/internal/clustertest"
 	"pvmss/server/internal/inventory"
 	"pvmss/server/internal/policy"
+	"pvmss/server/internal/pvemock"
 	"pvmss/server/internal/vm"
 	"strings"
 	"testing"
@@ -43,14 +44,14 @@ func TestCreate_PolicyGuardsRejectBeforeAllocation(t *testing.T) {
 		{
 			name: "node capacity",
 			prepare: func(service *policy.Policy, ctx context.Context) error {
-				capacity, err := service.NodeCapacity(ctx, testClusterName, cluster.FakeNode02)
+				capacity, err := service.NodeCapacity(ctx, testClusterName, pvemock.Node02)
 				if err != nil {
 					return err
 				}
 
 				capacity.MaxVCPUs = capacity.UsedVCPUs
 
-				return service.SetNodeCapacity(ctx, testClusterName, cluster.FakeNode02, capacity)
+				return service.SetNodeCapacity(ctx, testClusterName, pvemock.Node02, capacity)
 			},
 			wantErr: policy.ErrNodeCapacityExceeded,
 		},
@@ -97,7 +98,7 @@ func runPolicyCase(
 	}
 
 	if name == "node capacity" {
-		req.Node = cluster.FakeNode02
+		req.Node = pvemock.Node02
 		req.Disk.Storage = "ceph-data"
 		req.CPUCores = 1
 		req.MemoryMB = 128
@@ -114,7 +115,7 @@ func runPolicyCase(
 		t.Fatalf("Create error = %v, want %v", err, wantErr)
 	}
 
-	if calls := cluster.FakeCalls(); len(calls) != 0 {
+	if calls := clustertest.For(t).Writes(); len(calls) != 0 {
 		t.Fatalf("policy rejection reached cluster: %+v", calls)
 	}
 }

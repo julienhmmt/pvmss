@@ -9,8 +9,10 @@ import (
 	"net/http/httptest"
 	"pvmss/server/internal/auth"
 	"pvmss/server/internal/cluster"
+	"pvmss/server/internal/clustertest"
 	"pvmss/server/internal/httpapi"
 	"pvmss/server/internal/inventory"
+	"pvmss/server/internal/pvemock"
 	"pvmss/server/internal/vm"
 	"sync"
 	"sync/atomic"
@@ -44,6 +46,11 @@ func getTask(t *testing.T, handler *httpapi.Tasks, upid string, cookie *http.Coo
 // The fake's poll-count state machine
 // surfaces as running, then ok across three GET calls.
 //
+// taskDuration keeps a mock task running for the first polls of a test.
+const taskDuration = 300 * time.Millisecond
+
+const testBusSCSI = "scsi"
+
 //nolint:paralleltest // serial: shared fake task fixture
 func TestTasks_PollTransitions(t *testing.T) {
 	handler, authHandler, projection := newTasksHandler(t)
@@ -51,20 +58,22 @@ func TestTasks_PollTransitions(t *testing.T) {
 
 	ctx := context.Background()
 
-	vmid, err := (cluster.Fake{}).NextVMID(ctx)
+	vmid, err := clustertest.For(t).NextVMID(ctx)
 	if err != nil {
 		t.Fatalf("NextVMID: %v", err)
 	}
 
-	upid, err := (cluster.Fake{}).CreateVM(ctx, cluster.VMSpec{
+	clustertest.For(t).Mock.TaskDuration = taskDuration
+
+	upid, err := clustertest.For(t).CreateVM(ctx, cluster.VMSpec{
 		VMID:     vmid,
-		Node:     cluster.FakeNode01,
+		Node:     pvemock.Node01,
 		Name:     "polled-vm",
-		Pool:     cluster.FakePoolAlice,
-		Tags:     []string{cluster.FakeTagPvmss},
+		Pool:     pvemock.PoolAlice,
+		Tags:     []string{extraPvmssTag},
 		CPUCores: 1,
 		MemoryMB: 2048,
-		Disks:    []cluster.DiskSpec{{Storage: testStorageLocalLVM, SizeGB: 20}},
+		Disks:    []cluster.DiskSpec{{Bus: testBusSCSI, Storage: testStorageLocalLVM, SizeGB: 20}},
 		Network:  cluster.NetworkSpec{{Bridge: testBridgeVmbr0, Model: testNICModelVirtio}},
 	})
 	if err != nil {
@@ -72,6 +81,10 @@ func TestTasks_PollTransitions(t *testing.T) {
 	}
 
 	for i, want := range []string{testStatusRunning, testStatusRunning, "ok"} {
+		if want == "ok" {
+			time.Sleep(taskDuration)
+		}
+
 		response := getTask(t, handler, upid, cookie)
 		if response.Code != http.StatusOK {
 			t.Fatalf("call %d: status = %d, want 200: %s", i+1, response.Code, response.Body.String())
@@ -141,18 +154,18 @@ func TestTasks_RollbackInvalidatesIndex(t *testing.T) {
 	cookie := loginCookie(t, authHandler, `{"username":"alice","password":"pvmss-alice"}`)
 	ctx := context.Background()
 
-	createUPID, err := (cluster.Fake{}).CreateSnapshot(ctx, cluster.FakeNode01, 101, "restore-point", "", false)
+	createUPID, err := clustertest.For(t).CreateSnapshot(ctx, pvemock.Node01, 101, "restore-point", "", false)
 	if err != nil {
 		t.Fatalf("CreateSnapshot: %v", err)
 	}
 
 	for range 3 {
-		if _, err := (cluster.Fake{}).TaskStatus(ctx, createUPID); err != nil {
+		if _, err := clustertest.For(t).TaskStatus(ctx, createUPID); err != nil {
 			t.Fatalf("complete snapshot: %v", err)
 		}
 	}
 
-	rollbackUPID, err := (cluster.Fake{}).RollbackSnapshot(ctx, cluster.FakeNode01, 101, "restore-point")
+	rollbackUPID, err := clustertest.For(t).RollbackSnapshot(ctx, pvemock.Node01, 101, "restore-point")
 	if err != nil {
 		t.Fatalf("RollbackSnapshot: %v", err)
 	}
@@ -177,17 +190,16 @@ func TestTasks_RollbackInvalidatesIndex(t *testing.T) {
 // own Fake instance so a task created on one cluster is invisible to another.
 func newTasksHandlerWithRegistry(t *testing.T, clients map[string]cluster.Client, refreshers httpapi.ClusterRefresherResolver) (*httpapi.Tasks, *httpapi.Auth, *inventory.Projection) {
 	t.Helper()
-	t.Cleanup(cluster.ResetFake)
 	authHandler := newAuthHandler(t)
 	logger := slog.New(slog.NewTextHandler(testWriter{t}, nil))
 
-	snap, err := (cluster.Fake{}).Snapshot(context.Background())
+	snap, err := clustertest.For(t).Snapshot(context.Background())
 	if err != nil {
 		t.Fatalf("Snapshot: %v", err)
 	}
 
 	projection := buildProjectionWithIndex(t, snap, time.Now())
-	worker := inventory.NewWorker(cluster.Fake{}, projection, time.Hour, logger)
+	worker := inventory.NewWorker(clustertest.For(t), projection, time.Hour, logger)
 
 	provider := vmCreateClientProvider{clients: clients}
 
@@ -223,7 +235,6 @@ func getTaskWithCluster(t *testing.T, handler *httpapi.Tasks, upid, clusterName 
 // signs its cookies, so a test can mint sessions pinned to a chosen cluster.
 func newPinnedTasksFixture(t *testing.T, clients map[string]cluster.Client) (*httpapi.Tasks, *auth.SessionManager) {
 	t.Helper()
-	t.Cleanup(cluster.ResetFake)
 
 	sessions, err := auth.NewSessionManager(newSessionRepository(), testSessionSecret, false)
 	if err != nil {
@@ -232,14 +243,14 @@ func newPinnedTasksFixture(t *testing.T, clients map[string]cluster.Client) (*ht
 
 	logger := slog.New(slog.NewTextHandler(testWriter{t}, nil))
 
-	snap, err := (cluster.Fake{}).Snapshot(context.Background())
+	snap, err := clustertest.For(t).Snapshot(context.Background())
 	if err != nil {
 		t.Fatalf("Snapshot: %v", err)
 	}
 
 	projection := buildProjectionWithIndex(t, snap, time.Now())
-	worker := inventory.NewWorker(cluster.Fake{}, projection, time.Hour, logger)
-	authHandler := httpapi.NewAuthWithRegistry(singleClientProvider(cluster.Fake{}), nil, sessions, "", logger)
+	worker := inventory.NewWorker(clustertest.For(t), projection, time.Hour, logger)
+	authHandler := httpapi.NewAuthWithRegistry(singleClientProvider(clustertest.For(t)), nil, sessions, "", logger)
 	provider := vmCreateClientProvider{clients: clients}
 
 	return httpapi.NewTasksWithRegistry(authHandler, provider, fixedRefresher{worker}, logger), sessions
@@ -273,33 +284,33 @@ func signedSessionCookie(t *testing.T, sessions *auth.SessionManager, identity a
 //nolint:paralleltest // serial: shared fake task fixture
 func TestTasks_PinsNonAdminToSignInCluster(t *testing.T) {
 	handler, sessions := newPinnedTasksFixture(t, map[string]cluster.Client{
-		"a": cluster.Fake{},
-		"b": cluster.Fake{},
+		"a": clustertest.For(t),
+		"b": clustertest.For(t),
 	})
 
 	ctx := context.Background()
 
-	vmid, err := (cluster.Fake{}).NextVMID(ctx)
+	vmid, err := clustertest.For(t).NextVMID(ctx)
 	if err != nil {
 		t.Fatalf("NextVMID: %v", err)
 	}
 
-	upid, err := (cluster.Fake{}).CreateVM(ctx, cluster.VMSpec{
+	upid, err := clustertest.For(t).CreateVM(ctx, cluster.VMSpec{
 		VMID:     vmid,
-		Node:     cluster.FakeNode01,
+		Node:     pvemock.Node01,
 		Name:     "pinned-vm",
-		Pool:     cluster.FakePoolAlice,
-		Tags:     []string{cluster.FakeTagPvmss},
+		Pool:     pvemock.PoolAlice,
+		Tags:     []string{extraPvmssTag},
 		CPUCores: 1,
 		MemoryMB: 2048,
-		Disks:    []cluster.DiskSpec{{Storage: testStorageLocalLVM, SizeGB: 20}},
+		Disks:    []cluster.DiskSpec{{Bus: testBusSCSI, Storage: testStorageLocalLVM, SizeGB: 20}},
 		Network:  cluster.NetworkSpec{{Bridge: testBridgeVmbr0, Model: testNICModelVirtio}},
 	})
 	if err != nil {
 		t.Fatalf("CreateVM: %v", err)
 	}
 
-	pinned := signedSessionCookie(t, sessions, auth.Identity{Username: cluster.FakeUserBob, Cluster: "a"})
+	pinned := signedSessionCookie(t, sessions, auth.Identity{Username: pvemock.UserBob, Cluster: "a"})
 	admin := signedSessionCookie(t, sessions, auth.Identity{Username: "admin", IsAdmin: true, Cluster: "a"})
 
 	denied := getTaskWithCluster(t, handler, upid, "b", pinned)
@@ -320,9 +331,9 @@ func TestTasks_PinsNonAdminToSignInCluster(t *testing.T) {
 
 //nolint:paralleltest // serial: shared fake task fixture
 func TestTasks_WithRegistry_PollsNamedCluster(t *testing.T) {
-	secondary := cluster.Fake{}
+	secondary := clustertest.Start(t, crossSecondaryCluster, pvemock.Demo())
 	handler, authHandler, _ := newTasksHandlerWithRegistry(t, map[string]cluster.Client{
-		auditTestCluster:      cluster.Fake{},
+		auditTestCluster:      clustertest.For(t),
 		crossSecondaryCluster: secondary,
 	}, nil)
 	// Admin: a non-admin is pinned to its own cluster and may not poll "secondary".
@@ -335,15 +346,17 @@ func TestTasks_WithRegistry_PollsNamedCluster(t *testing.T) {
 		t.Fatalf("NextVMID: %v", err)
 	}
 
+	secondary.Mock.TaskDuration = taskDuration
+
 	upid, err := secondary.CreateVM(ctx, cluster.VMSpec{
 		VMID:     vmid,
-		Node:     cluster.FakeNode01,
+		Node:     pvemock.Node01,
 		Name:     "secondary-vm",
-		Pool:     cluster.FakePoolAlice,
-		Tags:     []string{cluster.FakeTagPvmss},
+		Pool:     pvemock.PoolAlice,
+		Tags:     []string{extraPvmssTag},
 		CPUCores: 1,
 		MemoryMB: 2048,
-		Disks:    []cluster.DiskSpec{{Storage: testStorageLocalLVM, SizeGB: 20}},
+		Disks:    []cluster.DiskSpec{{Bus: testBusSCSI, Storage: testStorageLocalLVM, SizeGB: 20}},
 		Network:  cluster.NetworkSpec{{Bridge: testBridgeVmbr0, Model: testNICModelVirtio}},
 	})
 	if err != nil {
@@ -351,6 +364,10 @@ func TestTasks_WithRegistry_PollsNamedCluster(t *testing.T) {
 	}
 
 	for i, want := range []string{testStatusRunning, testStatusRunning, "ok"} {
+		if want == "ok" {
+			time.Sleep(taskDuration)
+		}
+
 		response := getTaskWithCluster(t, handler, upid, crossSecondaryCluster, cookie)
 		if response.Code != http.StatusOK {
 			t.Fatalf("call %d: status = %d, want 200: %s", i+1, response.Code, response.Body.String())
@@ -377,7 +394,7 @@ func TestTasks_WithRegistry_PollsNamedCluster(t *testing.T) {
 //nolint:paralleltest // serial: shared fake task fixture
 func TestTasks_WithRegistry_UnknownClusterReturns404(t *testing.T) {
 	handler, authHandler, _ := newTasksHandlerWithRegistry(t, map[string]cluster.Client{
-		auditTestCluster: cluster.Fake{},
+		auditTestCluster: clustertest.For(t),
 	}, nil)
 	cookie := loginCookie(t, authHandler, `{"username":"alice","password":"pvmss-alice"}`)
 
@@ -397,21 +414,23 @@ func TestTasks_WithRegistry_UnknownClusterReturns404(t *testing.T) {
 //nolint:paralleltest // serial: shared fake task fixture
 func TestTasks_WithRegistry_DefaultFallback(t *testing.T) {
 	handler, authHandler, _ := newTasksHandlerWithRegistry(t, map[string]cluster.Client{
-		auditTestCluster: cluster.Fake{},
+		auditTestCluster: clustertest.For(t),
 	}, nil)
 	cookie := loginCookie(t, authHandler, `{"username":"alice","password":"pvmss-alice"}`)
 
 	ctx := context.Background()
 
-	vmid, err := (cluster.Fake{}).NextVMID(ctx)
+	vmid, err := clustertest.For(t).NextVMID(ctx)
 	if err != nil {
 		t.Fatalf("NextVMID: %v", err)
 	}
 
-	upid, err := (cluster.Fake{}).CreateVM(ctx, cluster.VMSpec{
-		VMID: vmid, Node: cluster.FakeNode01, Name: "fallback-vm", Pool: cluster.FakePoolAlice,
-		Tags: []string{cluster.FakeTagPvmss}, CPUCores: 1, MemoryMB: 2048,
-		Disks:   []cluster.DiskSpec{{Storage: testStorageLocalLVM, SizeGB: 20}},
+	clustertest.For(t).Mock.TaskDuration = taskDuration
+
+	upid, err := clustertest.For(t).CreateVM(ctx, cluster.VMSpec{
+		VMID: vmid, Node: pvemock.Node01, Name: "fallback-vm", Pool: pvemock.PoolAlice,
+		Tags: []string{extraPvmssTag}, CPUCores: 1, MemoryMB: 2048,
+		Disks:   []cluster.DiskSpec{{Bus: testBusSCSI, Storage: testStorageLocalLVM, SizeGB: 20}},
 		Network: cluster.NetworkSpec{{Bridge: testBridgeVmbr0, Model: testNICModelVirtio}},
 	})
 	if err != nil {
@@ -479,7 +498,7 @@ func (m *taskRefresherRecorder) RefresherFor(clusterName string) (vm.IndexRefres
 
 //nolint:paralleltest // serial: shared fake task fixture
 func TestTasks_WithRegistry_InvalidatesNamedClusterProjection(t *testing.T) {
-	secondary := cluster.Fake{}
+	secondary := clustertest.For(t)
 	alphaInvalidator := &recordedInvalidator{label: "alpha"}
 	betaInvalidator := &recordedInvalidator{label: "beta"}
 	resolver := &taskRefresherRecorder{byCluster: map[string]*recordedInvalidator{
@@ -488,7 +507,7 @@ func TestTasks_WithRegistry_InvalidatesNamedClusterProjection(t *testing.T) {
 	}}
 
 	handler, authHandler, _ := newTasksHandlerWithRegistry(t, map[string]cluster.Client{
-		auditTestCluster:      cluster.Fake{},
+		auditTestCluster:      clustertest.For(t),
 		crossSecondaryCluster: secondary,
 	}, resolver)
 	// Admin: a non-admin is pinned to its own cluster and may not poll "secondary".
@@ -502,9 +521,9 @@ func TestTasks_WithRegistry_InvalidatesNamedClusterProjection(t *testing.T) {
 	}
 
 	upid, err := secondary.CreateVM(ctx, cluster.VMSpec{
-		VMID: vmid, Node: cluster.FakeNode01, Name: "secondary-vm", Pool: cluster.FakePoolAlice,
-		Tags: []string{cluster.FakeTagPvmss}, CPUCores: 1, MemoryMB: 2048,
-		Disks:   []cluster.DiskSpec{{Storage: testStorageLocalLVM, SizeGB: 20}},
+		VMID: vmid, Node: pvemock.Node01, Name: "secondary-vm", Pool: pvemock.PoolAlice,
+		Tags: []string{extraPvmssTag}, CPUCores: 1, MemoryMB: 2048,
+		Disks:   []cluster.DiskSpec{{Bus: testBusSCSI, Storage: testStorageLocalLVM, SizeGB: 20}},
 		Network: cluster.NetworkSpec{{Bridge: testBridgeVmbr0, Model: testNICModelVirtio}},
 	})
 	if err != nil {
@@ -537,7 +556,7 @@ func TestTasks_RepeatedOkPollRefreshesOnce(t *testing.T) {
 	handler, authHandler, projection := newTasksHandler(t)
 	cookie := loginCookie(t, authHandler, `{"username":"alice","password":"pvmss-alice"}`)
 
-	upid, err := (cluster.Fake{}).CreateSnapshot(context.Background(), cluster.FakeNode01, 101, "once", "", false)
+	upid, err := clustertest.For(t).CreateSnapshot(context.Background(), pvemock.Node01, 101, "once", "", false)
 	if err != nil {
 		t.Fatalf("CreateSnapshot: %v", err)
 	}

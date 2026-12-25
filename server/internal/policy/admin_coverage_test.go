@@ -6,9 +6,11 @@ import (
 	"path/filepath"
 	"pvmss/server/internal/auth"
 	"pvmss/server/internal/cluster"
+	"pvmss/server/internal/clustertest"
 	"pvmss/server/internal/config"
 	"pvmss/server/internal/inventory"
 	"pvmss/server/internal/policy"
+	"pvmss/server/internal/pvemock"
 	"pvmss/server/internal/store"
 	"strings"
 	"testing"
@@ -53,7 +55,7 @@ func TestSetPolicy_ValidGabaritAndQuota_PersistsAllFields(t *testing.T) {
 		t.Fatalf("gabarit = %+v, want %+v", got, gabarit)
 	}
 
-	quota, err := service.Quota(ctx, "default", auth.Identity{Username: testUserAlice, Pool: cluster.FakePoolAlice})
+	quota, err := service.Quota(ctx, "default", auth.Identity{Username: testUserAlice, Pool: pvemock.PoolAlice})
 	if err != nil {
 		t.Fatalf("Quota: %v", err)
 	}
@@ -74,7 +76,7 @@ func TestSetPolicy_UnlimitedQuota_Persists(t *testing.T) {
 		t.Fatalf("SetPolicy: %v", err)
 	}
 
-	quota, err := service.Quota(ctx, "default", auth.Identity{Username: testUserAlice, Pool: cluster.FakePoolAlice})
+	quota, err := service.Quota(ctx, "default", auth.Identity{Username: testUserAlice, Pool: pvemock.PoolAlice})
 	if err != nil {
 		t.Fatalf("Quota: %v", err)
 	}
@@ -146,7 +148,7 @@ func TestSetNodeCapacity_InvalidCapacity_ReturnsErrInvalidPolicy(t *testing.T) {
 		t.Run(tc.name, func(t *testing.T) {
 			t.Parallel()
 
-			err := service.SetNodeCapacity(ctx, "default", cluster.FakeNode01, tc.capacity)
+			err := service.SetNodeCapacity(ctx, "default", pvemock.Node01, tc.capacity)
 			if !errors.Is(err, policy.ErrInvalidPolicy) {
 				t.Fatalf("error = %v, want ErrInvalidPolicy", err)
 			}
@@ -172,14 +174,14 @@ func TestSetNodeCapacity_BelowVMUsage_ReturnsErrBelowCurrentUsage(t *testing.T) 
 	service, _ := newPolicyService(t)
 	ctx := context.Background()
 
-	current, err := service.NodeCapacity(ctx, "default", cluster.FakeNode01)
+	current, err := service.NodeCapacity(ctx, "default", pvemock.Node01)
 	if err != nil {
 		t.Fatalf("NodeCapacity: %v", err)
 	}
 
 	below := policy.Capacity{MaxVMs: max(current.UsedVMs-1, 1)}
 
-	err = service.SetNodeCapacity(ctx, "default", cluster.FakeNode01, below)
+	err = service.SetNodeCapacity(ctx, "default", pvemock.Node01, below)
 	if !errors.Is(err, policy.ErrBelowCurrentUsage) {
 		t.Fatalf("error = %v, want ErrBelowCurrentUsage", err)
 	}
@@ -191,14 +193,14 @@ func TestSetNodeCapacity_BelowRAMUsage_ReturnsErrBelowCurrentUsage(t *testing.T)
 	service, _ := newPolicyService(t)
 	ctx := context.Background()
 
-	current, err := service.NodeCapacity(ctx, "default", cluster.FakeNode01)
+	current, err := service.NodeCapacity(ctx, "default", pvemock.Node01)
 	if err != nil {
 		t.Fatalf("NodeCapacity: %v", err)
 	}
 
 	below := policy.Capacity{MaxRAMGB: max(current.UsedRAMGB-1, 1)}
 
-	err = service.SetNodeCapacity(ctx, "default", cluster.FakeNode01, below)
+	err = service.SetNodeCapacity(ctx, "default", pvemock.Node01, below)
 	if !errors.Is(err, policy.ErrBelowCurrentUsage) {
 		t.Fatalf("error = %v, want ErrBelowCurrentUsage", err)
 	}
@@ -210,14 +212,14 @@ func TestSetNodeCapacity_AbovePhysicalRAM_ReturnsErrAboveNodeCapacity(t *testing
 	service, _ := newPolicyService(t)
 	ctx := context.Background()
 
-	current, err := service.NodeCapacity(ctx, "default", cluster.FakeNode01)
+	current, err := service.NodeCapacity(ctx, "default", pvemock.Node01)
 	if err != nil {
 		t.Fatalf("NodeCapacity: %v", err)
 	}
 
 	above := policy.Capacity{MaxRAMGB: current.PhysicalRAMGB + 1}
 
-	err = service.SetNodeCapacity(ctx, "default", cluster.FakeNode01, above)
+	err = service.SetNodeCapacity(ctx, "default", pvemock.Node01, above)
 	if !errors.Is(err, policy.ErrAboveNodeCapacity) {
 		t.Fatalf("error = %v, want ErrAboveNodeCapacity", err)
 	}
@@ -233,11 +235,11 @@ func TestSetNodeCapacity_ValidCapacity_Persists(t *testing.T) {
 	// MaxDiskGB must be >= 1024 to pass the below-usage check. Its physical
 	// limits are 16 vCPUs and 64 GB RAM, so we stay within them.
 	capacity := policy.Capacity{MaxVMs: 10, MaxVCPUs: 16, MaxRAMGB: 64, MaxDiskGB: 2048}
-	if err := service.SetNodeCapacity(ctx, "default", cluster.FakeNode03, capacity); err != nil {
+	if err := service.SetNodeCapacity(ctx, "default", pvemock.Node03, capacity); err != nil {
 		t.Fatalf("SetNodeCapacity: %v", err)
 	}
 
-	got, err := service.NodeCapacity(ctx, "default", cluster.FakeNode03)
+	got, err := service.NodeCapacity(ctx, "default", pvemock.Node03)
 	if err != nil {
 		t.Fatalf("NodeCapacity: %v", err)
 	}
@@ -253,7 +255,7 @@ func TestSetNodeCapacity_ZeroCapacityAlwaysAccepted(t *testing.T) {
 	service, _ := newPolicyService(t)
 	ctx := context.Background()
 
-	for _, node := range []string{cluster.FakeNode01, cluster.FakeNode02, cluster.FakeNode03} {
+	for _, node := range []string{pvemock.Node01, pvemock.Node02, pvemock.Node03} {
 		t.Run(node, func(t *testing.T) {
 			t.Parallel()
 
@@ -267,10 +269,10 @@ func TestSetNodeCapacity_ZeroCapacityAlwaysAccepted(t *testing.T) {
 func TestSetNodeCapacity_ClientSnapshotError_ReturnsWrappedError(t *testing.T) {
 	t.Parallel()
 
-	service, _ := newPolicyServiceWithClient(t, failingSnapshotClient{})
+	service, _ := newPolicyServiceWithClient(t, failingSnapshotClient{Cluster: clustertest.For(t)})
 	ctx := context.Background()
 
-	err := service.SetNodeCapacity(ctx, "default", cluster.FakeNode01, policy.Capacity{MaxVMs: 5})
+	err := service.SetNodeCapacity(ctx, "default", pvemock.Node01, policy.Capacity{MaxVMs: 5})
 	if err == nil {
 		t.Fatal("expected error from failing snapshot client, got nil")
 	}
@@ -287,7 +289,7 @@ func TestSetNodeCapacity_ProjectionOnly_FindsNode(t *testing.T) {
 	// FakeNode03 is offline with zero usage, so any capacity within its
 	// physical limits (16 vCPUs, 64 GB RAM) passes both checks.
 	capacity := policy.Capacity{MaxVMs: 5, MaxVCPUs: 8, MaxRAMGB: 32}
-	if err := serviceProjOnly.SetNodeCapacity(ctx, "default", cluster.FakeNode03, capacity); err != nil {
+	if err := serviceProjOnly.SetNodeCapacity(ctx, "default", pvemock.Node03, capacity); err != nil {
 		t.Fatalf("SetNodeCapacity via projection: %v", err)
 	}
 }
@@ -312,7 +314,7 @@ func TestSetNodeCapacity_NoClientNoProjection_ReturnsErrNotFound(t *testing.T) {
 	service := newPolicyServiceNoClientNoProjection(t)
 	ctx := context.Background()
 
-	err := service.SetNodeCapacity(ctx, "default", cluster.FakeNode01, policy.Capacity{MaxVMs: 5})
+	err := service.SetNodeCapacity(ctx, "default", pvemock.Node01, policy.Capacity{MaxVMs: 5})
 	if !errors.Is(err, cluster.ErrNotFound) {
 		t.Fatalf("error = %v, want cluster.ErrNotFound", err)
 	}
