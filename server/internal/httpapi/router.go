@@ -83,7 +83,7 @@ type RouterConfig struct {
 	Log             *slog.Logger
 	VMSnapshots     *VMSnapshots
 	VMConsole       *VMConsole
-	VMSerialConsole *VMSerialConsole
+	VMSerialConsole *VMConsole
 	VMMetrics       *VMMetrics
 	AdminCatalog    *AdminCatalog
 	AdminPolicy     *AdminPolicy
@@ -296,12 +296,7 @@ func registerVMRoutes(mux routeRegistrar, cfg RouterConfig, protect protectFunc,
 		mux.Handle("DELETE /api/v1/vms/{cluster}/{vmid}/snapshot-schedule", protect(snapshots, vmWriteLimiter))
 	}
 
-	if cfg.VMConsole != nil {
-		mux.Handle("POST /api/v1/vms/{cluster}/{vmid}/vnc-ticket", protect(cfg.VMConsole, vmWriteLimiter))
-		mux.Handle("GET /api/v1/vms/{cluster}/{vmid}/console/websocket", cfg.VMConsole)
-	}
-
-	registerSerialConsoleRoutes(mux, cfg.VMSerialConsole, protect, vmWriteLimiter)
+	registerConsoleRoutes(mux, cfg, protect, vmWriteLimiter)
 
 	if cfg.VMMetrics != nil {
 		mux.Handle("GET /api/v1/vms/{cluster}/{vmid}/metrics/history", cfg.VMMetrics)
@@ -523,16 +518,16 @@ func writeTextError(w http.ResponseWriter, status int, detail string) error {
 	return err
 }
 
-// registerSerialConsoleRoutes wires the serial-terminal endpoints onto mux
-// when the handler is present. Extracted from NewRouter to keep its cyclomatic
-// complexity under the gocyclo threshold (one if-block per route group adds up
-//
-// across console, metrics, admin, tasks, ...).
-func registerSerialConsoleRoutes(mux routeRegistrar, handler *VMSerialConsole, protect func(http.Handler, *userRateLimiter) http.Handler, limiter *userRateLimiter) {
-	if handler == nil {
-		return
+// registerConsoleRoutes wires the graphical and text console endpoints. It is
+// apart from NewRouter to keep that function under the gocyclo threshold.
+func registerConsoleRoutes(mux routeRegistrar, cfg RouterConfig, protect func(http.Handler, *userRateLimiter) http.Handler, limiter *userRateLimiter) {
+	if cfg.VMConsole != nil {
+		mux.Handle("POST /api/v1/vms/{cluster}/{vmid}/vnc-ticket", protect(cfg.VMConsole, limiter))
+		mux.Handle("GET /api/v1/vms/{cluster}/{vmid}/console/websocket", cfg.VMConsole)
 	}
 
-	mux.Handle("POST /api/v1/vms/{cluster}/{vmid}/serial-ticket", protect(handler, limiter))
-	mux.Handle("GET /api/v1/vms/{cluster}/{vmid}/serial/websocket", handler)
+	if cfg.VMSerialConsole != nil {
+		mux.Handle("POST /api/v1/vms/{cluster}/{vmid}/serial-ticket", protect(cfg.VMSerialConsole, limiter))
+		mux.Handle("GET /api/v1/vms/{cluster}/{vmid}/serial/websocket", cfg.VMSerialConsole)
+	}
 }

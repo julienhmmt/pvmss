@@ -40,9 +40,6 @@ var vmSnapshotsGo string
 //go:embed vm_console.go
 var vmConsoleGo string
 
-//go:embed vm_serial_console.go
-var vmSerialConsoleGo string
-
 //go:embed vm_metrics.go
 var vmMetricsGo string
 
@@ -300,8 +297,7 @@ var handlerSourceMap = map[string]string{
 	"cfg.VMSnapshots":     vmSnapshotsGo,
 	"snapshots":           vmSnapshotsGo,
 	"cfg.VMConsole":       vmConsoleGo,
-	"cfg.VMSerialConsole": vmSerialConsoleGo,
-	"handler":             vmSerialConsoleGo,
+	"cfg.VMSerialConsole": vmConsoleGo,
 	"cfg.VMMetrics":       vmMetricsGo,
 }
 
@@ -478,21 +474,21 @@ func runIDORContractCase(t *testing.T, mux http.Handler, r extractedRoute, bobSe
 
 type consoleRelayStub struct{ *clustertest.Cluster }
 
-func (consoleRelayStub) GetVNCTicket(_ context.Context, _ string, _ int, _ string) (cluster.VNCProxyTicket, error) {
-	return cluster.VNCProxyTicket{}, errors.New("stub")
+func (consoleRelayStub) GetVNCTicket(_ context.Context, _ string, _ int, _ string) (cluster.ConsoleProxyTicket, error) {
+	return cluster.ConsoleProxyTicket{}, errors.New("stub")
 }
 
-func (consoleRelayStub) RelayConsole(_ context.Context, _ string, _ int, _ cluster.VNCProxyTicket, _ io.ReadWriteCloser) error {
+func (consoleRelayStub) RelayConsole(_ context.Context, _ string, _ int, _ cluster.ConsoleProxyTicket, _ io.ReadWriteCloser) error {
 	return errors.New("stub")
 }
 
 type terminalRelayStub struct{ *clustertest.Cluster }
 
-func (terminalRelayStub) GetTermProxy(_ context.Context, _ string, _ int, _ string) (cluster.TermProxyTicket, error) {
-	return cluster.TermProxyTicket{}, errors.New("stub")
+func (terminalRelayStub) GetTermProxy(_ context.Context, _ string, _ int, _ string) (cluster.ConsoleProxyTicket, error) {
+	return cluster.ConsoleProxyTicket{}, errors.New("stub")
 }
 
-func (terminalRelayStub) RelaySerial(_ context.Context, _ string, _ int, _ cluster.TermProxyTicket, _ io.ReadWriteCloser) error {
+func (terminalRelayStub) RelaySerial(_ context.Context, _ string, _ int, _ cluster.ConsoleProxyTicket, _ io.ReadWriteCloser) error {
 	return errors.New("stub")
 }
 
@@ -529,8 +525,8 @@ func newAuthzContractRouter(t *testing.T) (http.Handler, *httpapi.Auth) {
 	vmStatusBatch := httpapi.NewVMStatusBatch(httpapi.VMStatusBatchDeps{Source: projectionRegistry(projection), Auth: authHandler, Clients: singleClientProvider(clustertest.For(t)), Log: logger})
 	vmCreate := httpapi.NewVMCreateWithRegistry(authHandler, st, singleClientProvider(clustertest.For(t)), logger, policyService)
 	vmCreate.SetInventorySource(projectionRegistry(projection))
-	vmConsole := httpapi.NewVMConsoleWithRegistry(httpapi.VMConsoleRegistryDeps{Source: projectionRegistry(projection), Auth: authHandler, Clients: singleClientProvider(consoleRelayStub{clustertest.For(t)}), Tickets: vm.NewConsoleTicketStore(), Store: st, Log: logger})
-	vmSerial := httpapi.NewVMSerialConsoleWithRegistry(httpapi.VMSerialConsoleRegistryDeps{Source: projectionRegistry(projection), Auth: authHandler, Clients: singleClientProvider(terminalRelayStub{clustertest.For(t)}), Tickets: vm.NewConsoleTicketStore(), Store: st, Log: logger})
+	vmConsole := httpapi.NewVMConsole(httpapi.VMConsoleDeps{Source: projectionRegistry(projection), Auth: authHandler, Clients: singleClientProvider(consoleRelayStub{clustertest.For(t)}), Tickets: vm.NewConsoleTicketStore(), Store: st, Log: logger})
+	vmSerial := httpapi.NewVMSerialConsole(httpapi.VMConsoleDeps{Source: projectionRegistry(projection), Auth: authHandler, Clients: singleClientProvider(terminalRelayStub{clustertest.For(t)}), Tickets: vm.NewConsoleTicketStore(), Store: st, Log: logger})
 	vmSnapshots := httpapi.NewVMSnapshotsWithRegistry(httpapi.VMSnapshotsRegistryDeps{Source: projectionRegistry(projection), Auth: authHandler, Clients: singleClientProvider(clustertest.For(t)), Store: st, Policy: policyService, Log: logger})
 	vmMetrics := httpapi.NewVMMetricsWithRegistry(projectionRegistry(projection), authHandler, singleClientProvider(clustertest.For(t)), logger)
 

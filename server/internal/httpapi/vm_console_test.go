@@ -27,7 +27,7 @@ type vncTicketResponse = ticketResponse
 // newVMConsoleHandler builds the console handler over the mock dataset with a
 // real audit store and a fresh in-memory ticket store.
 //
-//nolint:dupl // VNC and serial test handlers differ only in the handler constructor and port; the shared buildConsoleTestHelper does the heavy lifting. The remaining closure is type-specific (VMConsole vs VMSerialConsole) and cannot be unified without generics.
+//nolint:dupl // the two test handlers differ only in the constructor and port
 func newVMConsoleHandler(t *testing.T) (*httpapi.VMConsole, *httpapi.Auth, *vm.ConsoleTicketStore) {
 	t.Helper()
 
@@ -41,7 +41,7 @@ func newVMConsoleHandler(t *testing.T) (*httpapi.VMConsole, *httpapi.Auth, *vm.C
 		func(snap cluster.Snapshot, auth *httpapi.Auth, tk *vm.ConsoleTicketStore, st *store.Store, logger *slog.Logger) http.Handler {
 			tickets = tk
 			projection := buildProjectionWithIndex(t, snap, time.Now())
-			handler = httpapi.NewVMConsoleWithRegistry(httpapi.VMConsoleRegistryDeps{Source: projectionRegistry(projection), Auth: auth, Clients: singleClientProvider(clustertest.For(t)), Tickets: tk, Store: st, Log: logger})
+			handler = httpapi.NewVMConsole(httpapi.VMConsoleDeps{Source: projectionRegistry(projection), Auth: auth, Clients: singleClientProvider(clustertest.For(t)), Tickets: tk, Store: st, Log: logger})
 
 			return handler
 		},
@@ -228,7 +228,7 @@ func console502Handler(t *testing.T, snap cluster.Snapshot, authHandler *httpapi
 
 	projection := buildProjectionWithIndex(t, snap, time.Now())
 
-	return httpapi.NewVMConsoleWithRegistry(httpapi.VMConsoleRegistryDeps{Source: projectionRegistry(projection), Auth: authHandler, Clients: singleClientProvider(failingConsoleRelay{clustertest.For(t)}), Tickets: tickets, Store: st, Log: logger})
+	return httpapi.NewVMConsole(httpapi.VMConsoleDeps{Source: projectionRegistry(projection), Auth: authHandler, Clients: singleClientProvider(failingConsoleRelay{clustertest.For(t)}), Tickets: tickets, Store: st, Log: logger})
 }
 
 //nolint:paralleltest // serial: shared fake VM and database fixtures
@@ -246,11 +246,11 @@ func TestVMConsole_PostVNCTicket_ClusterUnavailableReturns502(t *testing.T) {
 // to test the 502 console_unavailable path.
 type failingConsoleRelay struct{ *clustertest.Cluster }
 
-func (failingConsoleRelay) GetVNCTicket(_ context.Context, _ string, _ int, _ string) (cluster.VNCProxyTicket, error) {
-	return cluster.VNCProxyTicket{}, net.ErrClosed
+func (failingConsoleRelay) GetVNCTicket(_ context.Context, _ string, _ int, _ string) (cluster.ConsoleProxyTicket, error) {
+	return cluster.ConsoleProxyTicket{}, net.ErrClosed
 }
 
-func (failingConsoleRelay) RelayConsole(_ context.Context, _ string, _ int, _ cluster.VNCProxyTicket, _ io.ReadWriteCloser) error {
+func (failingConsoleRelay) RelayConsole(_ context.Context, _ string, _ int, _ cluster.ConsoleProxyTicket, _ io.ReadWriteCloser) error {
 	return nil
 }
 

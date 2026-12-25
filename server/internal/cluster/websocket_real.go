@@ -29,16 +29,8 @@ const (
 	rfbSecTypeVNCAuth = 2
 )
 
-// proxmoxVNCProxyResponse is Proxmox's vncproxy ticket and port envelope.
-type proxmoxVNCProxyResponse struct {
-	Data struct {
-		Ticket string `json:"ticket"`
-		Port   string `json:"port"`
-	} `json:"data"`
-}
-
-// proxmoxTermProxyResponse is Proxmox's termproxy ticket and port envelope.
-type proxmoxTermProxyResponse struct {
+// proxmoxConsoleProxyResponse is the ticket and port envelope of vncproxy and termproxy.
+type proxmoxConsoleProxyResponse struct {
 	Data struct {
 		Ticket string `json:"ticket"`
 		Port   string `json:"port"`
@@ -54,39 +46,37 @@ type proxmoxVNCClient struct {
 }
 
 // GetVNCTicket requests a Proxmox-side VNC ticket for the server-resolved node.
-func (p Proxmox) GetVNCTicket(ctx context.Context, _ string, vmid int, node string) (VNCProxyTicket, error) {
-	c := p.vncClient()
-	return proxmoxGetVNCTicket(ctx, c, node, vmid)
+func (p Proxmox) GetVNCTicket(ctx context.Context, _ string, vmid int, node string) (ConsoleProxyTicket, error) {
+	return proxmoxGetVNCTicket(ctx, p.vncClient(), node, vmid)
 }
 
 // RelayConsole relays browser VNC WebSocket bytes through Proxmox's vncwebsocket endpoint.
-func (p Proxmox) RelayConsole(ctx context.Context, _ string, vmid int, proxy VNCProxyTicket, peer io.ReadWriteCloser) error {
-	c := p.vncClient()
-	return proxmoxRelayConsole(ctx, c, proxy.Node, vmid, proxy, peer)
+func (p Proxmox) RelayConsole(ctx context.Context, _ string, vmid int, proxy ConsoleProxyTicket, peer io.ReadWriteCloser) error {
+	return proxmoxRelayConsole(ctx, p.vncClient(), vmid, proxy, peer)
 }
 
 // GetTermProxy requests a Proxmox-side serial ticket for the server-resolved node.
-func (p Proxmox) GetTermProxy(ctx context.Context, _ string, vmid int, node string) (TermProxyTicket, error) {
-	c := p.vncClient()
-	return proxmoxGetTermProxy(ctx, c, node, vmid)
+func (p Proxmox) GetTermProxy(ctx context.Context, _ string, vmid int, node string) (ConsoleProxyTicket, error) {
+	return proxmoxGetConsoleTicket(ctx, p.vncClient(), node, vmid, "termproxy", nil)
 }
 
 // RelaySerial relays browser serial bytes through Proxmox's vncwebsocket endpoint.
-// Serial has no RFB handshake or DES authentication, only termproxy's one-line ticket exchange.
-func (p Proxmox) RelaySerial(ctx context.Context, _ string, vmid int, proxy TermProxyTicket, peer io.ReadWriteCloser) error {
-	c := p.vncClient()
-	return proxmoxRelaySerial(ctx, c, proxy.Node, vmid, proxy, peer)
+func (p Proxmox) RelaySerial(ctx context.Context, _ string, vmid int, proxy ConsoleProxyTicket, peer io.ReadWriteCloser) error {
+	return proxmoxRelaySerial(ctx, p.vncClient(), vmid, proxy, peer)
 }
 
-// proxmoxGetVNCTicket dials the vncproxy endpoint and returns the ticket+port.
-func proxmoxGetVNCTicket(ctx context.Context, c proxmoxVNCClient, node string, vmid int) (VNCProxyTicket, error) {
-	endpoint := fmt.Sprintf("%s/nodes/%s/qemu/%d/vncproxy", apiBase(c.baseURL), url.PathEscape(node), vmid)
+// proxmoxGetVNCTicket asks for a VNC server that vncwebsocket can reach.
+func proxmoxGetVNCTicket(ctx context.Context, c proxmoxVNCClient, node string, vmid int) (ConsoleProxyTicket, error) {
+	return proxmoxGetConsoleTicket(ctx, c, node, vmid, "vncproxy", url.Values{"websocket": {"1"}})
+}
 
-	form := url.Values{"websocket": {"1"}}.Encode()
+// proxmoxGetConsoleTicket posts to vncproxy or termproxy and returns the ticket and port.
+func proxmoxGetConsoleTicket(ctx context.Context, c proxmoxVNCClient, node string, vmid int, proxyName string, form url.Values) (ConsoleProxyTicket, error) {
+	endpoint := fmt.Sprintf("%s/nodes/%s/qemu/%d/%s", apiBase(c.baseURL), url.PathEscape(node), vmid, proxyName)
 
-	req, err := http.NewRequestWithContext(ctx, http.MethodPost, endpoint, strings.NewReader(form))
+	req, err := http.NewRequestWithContext(ctx, http.MethodPost, endpoint, strings.NewReader(form.Encode()))
 	if err != nil {
-		return VNCProxyTicket{}, fmt.Errorf("build vncproxy request: %w", err)
+		return ConsoleProxyTicket{}, fmt.Errorf("build %s request: %w", proxyName, err)
 	}
 
 	req.Header.Set("Authorization", fmt.Sprintf(proxmoxAuthHeaderFmt, c.apiTokenName, c.apiTokenVal))
@@ -94,30 +84,63 @@ func proxmoxGetVNCTicket(ctx context.Context, c proxmoxVNCClient, node string, v
 
 	resp, err := c.httpClient.Do(req)
 	if err != nil {
-		return VNCProxyTicket{}, fmt.Errorf("vncproxy request: %w", err)
+		return ConsoleProxyTicket{}, fmt.Errorf("%s request: %w", proxyName, err)
 	}
 	defer func() { _ = resp.Body.Close() }()
 
 	if resp.StatusCode != http.StatusOK {
-		return VNCProxyTicket{}, fmt.Errorf("vncproxy returned %d", resp.StatusCode)
+		return ConsoleProxyTicket{}, fmt.Errorf("%s returned %d", proxyName, resp.StatusCode)
 	}
 
-	var envelope proxmoxVNCProxyResponse
+	var envelope proxmoxConsoleProxyResponse
 	if err := json.NewDecoder(resp.Body).Decode(&envelope); err != nil {
-		return VNCProxyTicket{}, fmt.Errorf("decode vncproxy response: %w", err)
+		return ConsoleProxyTicket{}, fmt.Errorf("decode %s response: %w", proxyName, err)
 	}
 
 	port, err := strconv.Atoi(envelope.Data.Port)
 	if err != nil {
-		return VNCProxyTicket{}, fmt.Errorf("invalid vncproxy port %q: %w", envelope.Data.Port, err)
+		return ConsoleProxyTicket{}, fmt.Errorf("invalid %s port %q: %w", proxyName, envelope.Data.Port, err)
 	}
 
-	return VNCProxyTicket{Ticket: envelope.Data.Ticket, Port: port, Node: node}, nil
+	return ConsoleProxyTicket{Ticket: envelope.Data.Ticket, Port: port, Node: node}, nil
 }
 
-// proxmoxRelayConsole copies frames both ways until either side closes.
-func proxmoxRelayConsole(ctx context.Context, c proxmoxVNCClient, node string, vmid int, proxy VNCProxyTicket, peer io.ReadWriteCloser) error {
-	wsURL := buildProxmoxVNCWebSocketURL(c.baseURL, node, vmid, proxy.Port, proxy.Ticket)
+// proxmoxRelayConsole relays a VNC session until either side closes.
+//
+// Proxmox demands RFB VNC Authentication with the ticket as DES password; the URL ticket
+// only authorizes the WebSocket upgrade. It is completed here and the browser gets a
+// no-auth facade, so the ticket never reaches it.
+func proxmoxRelayConsole(ctx context.Context, c proxmoxVNCClient, vmid int, proxy ConsoleProxyTicket, peer io.ReadWriteCloser) error {
+	return relayProxmoxTunnel(ctx, c, vmid, proxy, peer, func(tunnel net.Conn) error {
+		if err := completeProxmoxVNCAuth(tunnel, proxy.Ticket); err != nil {
+			return fmt.Errorf("proxmox vnc authentication: %w", err)
+		}
+
+		if err := presentNoAuthToPeer(peer); err != nil {
+			return fmt.Errorf("present no-auth handshake to browser: %w", err)
+		}
+
+		return nil
+	})
+}
+
+// proxmoxRelaySerial relays a serial terminal until either side closes. Serial has no RFB
+// handshake, only termproxy's one-line ticket exchange. The browser frames its input
+// ("0:len:data"); terminal output comes back raw.
+func proxmoxRelaySerial(ctx context.Context, c proxmoxVNCClient, vmid int, proxy ConsoleProxyTicket, peer io.ReadWriteCloser) error {
+	return relayProxmoxTunnel(ctx, c, vmid, proxy, peer, func(tunnel net.Conn) error {
+		if err := authenticateTermProxy(tunnel, c.apiTokenName, proxy.Ticket); err != nil {
+			return fmt.Errorf("authenticate serial tunnel: %w", err)
+		}
+
+		return nil
+	})
+}
+
+// relayProxmoxTunnel dials vncwebsocket, runs handshake on the tunnel, then copies bytes both
+// ways, without inspecting them, until either side closes.
+func relayProxmoxTunnel(ctx context.Context, c proxmoxVNCClient, vmid int, proxy ConsoleProxyTicket, peer io.ReadWriteCloser, handshake func(tunnel net.Conn) error) error {
+	wsURL := buildProxmoxVNCWebSocketURL(c.baseURL, proxy.Node, vmid, proxy.Port, proxy.Ticket)
 
 	// Never dial a long-lived WebSocket with Client.Timeout: it bounds the whole connection,
 	// not just the handshake. Reuse the TLS transport without Timeout; ctx bounds this dial.
@@ -126,7 +149,7 @@ func proxmoxRelayConsole(ctx context.Context, c proxmoxVNCClient, node string, v
 	dialCtx, cancel := context.WithTimeout(ctx, 10*time.Second)
 	defer cancel()
 
-	proxmoxConn, _, err := websocket.Dial(dialCtx, wsURL, &websocket.DialOptions{ //nolint:bodyclose // coder/websocket owns the response body lifecycle per its Dial docs
+	conn, _, err := websocket.Dial(dialCtx, wsURL, &websocket.DialOptions{ //nolint:bodyclose // coder/websocket owns the response body lifecycle per its Dial docs
 		HTTPHeader: http.Header{
 			"Authorization": []string{fmt.Sprintf(proxmoxAuthHeaderFmt, c.apiTokenName, c.apiTokenVal)},
 		},
@@ -135,107 +158,23 @@ func proxmoxRelayConsole(ctx context.Context, c proxmoxVNCClient, node string, v
 	if err != nil {
 		return fmt.Errorf("dial proxmox vncwebsocket: %w", err)
 	}
-	defer func() { _ = proxmoxConn.CloseNow() }()
-
-	proxmoxNetConn := websocket.NetConn(ctx, proxmoxConn, websocket.MessageBinary)
-	defer func() { _ = proxmoxNetConn.Close() }()
-
-	// Proxmox demands RFB VNC Authentication with the ticket as DES password; the URL ticket
-	// only authorizes the WebSocket upgrade. Complete it server-side and show the browser
-	// a no-auth facade so the ticket never reaches it.
-	if err := completeProxmoxVNCAuth(proxmoxNetConn, proxy.Ticket); err != nil {
-		return fmt.Errorf("proxmox vnc authentication: %w", err)
-	}
-
-	if err := presentNoAuthToPeer(peer); err != nil {
-		return fmt.Errorf("present no-auth handshake to browser: %w", err)
-	}
-
-	errCh := make(chan error, 2)
-
-	go func() { _, err := io.Copy(proxmoxNetConn, peer); errCh <- err }()
-	go func() { _, err := io.Copy(peer, proxmoxNetConn); errCh <- err }()
-
-	err = <-errCh
-	_ = proxmoxNetConn.Close()
-	_ = peer.Close()
-
-	return err
-}
-
-// proxmoxGetTermProxy mirrors vncproxy but sends no websocket=1 form field.
-func proxmoxGetTermProxy(ctx context.Context, c proxmoxVNCClient, node string, vmid int) (TermProxyTicket, error) {
-	endpoint := fmt.Sprintf("%s/nodes/%s/qemu/%d/termproxy", apiBase(c.baseURL), url.PathEscape(node), vmid)
-
-	req, err := http.NewRequestWithContext(ctx, http.MethodPost, endpoint, strings.NewReader(""))
-	if err != nil {
-		return TermProxyTicket{}, fmt.Errorf("build termproxy request: %w", err)
-	}
-
-	req.Header.Set("Authorization", fmt.Sprintf(proxmoxAuthHeaderFmt, c.apiTokenName, c.apiTokenVal))
-	req.Header.Set("Content-Type", "application/x-www-form-urlencoded")
-
-	resp, err := c.httpClient.Do(req)
-	if err != nil {
-		return TermProxyTicket{}, fmt.Errorf("termproxy request: %w", err)
-	}
-	defer func() { _ = resp.Body.Close() }()
-
-	if resp.StatusCode != http.StatusOK {
-		return TermProxyTicket{}, fmt.Errorf("termproxy returned %d", resp.StatusCode)
-	}
-
-	var envelope proxmoxTermProxyResponse
-	if err := json.NewDecoder(resp.Body).Decode(&envelope); err != nil {
-		return TermProxyTicket{}, fmt.Errorf("decode termproxy response: %w", err)
-	}
-
-	port, err := strconv.Atoi(envelope.Data.Port)
-	if err != nil {
-		return TermProxyTicket{}, fmt.Errorf("invalid termproxy port %q: %w", envelope.Data.Port, err)
-	}
-
-	return TermProxyTicket{Ticket: envelope.Data.Ticket, Port: port, Node: node}, nil
-}
-
-// proxmoxRelaySerial copies serial bytes both ways through the vncwebsocket endpoint.
-// The browser frames its input ("0:len:data"); terminal output comes back raw.
-func proxmoxRelaySerial(ctx context.Context, c proxmoxVNCClient, node string, vmid int, proxy TermProxyTicket, peer io.ReadWriteCloser) error {
-	wsURL := buildProxmoxVNCWebSocketURL(c.baseURL, node, vmid, proxy.Port, proxy.Ticket)
-
-	// As in the VNC relay, reuse the TLS transport without Client.Timeout; ctx bounds this dial.
-	dialClient := &http.Client{Transport: c.httpClient.Transport}
-
-	dialCtx, cancel := context.WithTimeout(ctx, 10*time.Second)
-	defer cancel()
-
-	proxmoxConn, _, err := websocket.Dial(dialCtx, wsURL, &websocket.DialOptions{ //nolint:bodyclose // coder/websocket owns the response body lifecycle per its Dial docs
-		HTTPHeader: http.Header{
-			"Authorization": []string{fmt.Sprintf(proxmoxAuthHeaderFmt, c.apiTokenName, c.apiTokenVal)},
-		},
-		HTTPClient: dialClient,
-	})
-	if err != nil {
-		return fmt.Errorf("dial proxmox vncwebsocket (serial): %w", err)
-	}
-	defer func() { _ = proxmoxConn.CloseNow() }()
+	defer func() { _ = conn.CloseNow() }()
 
 	// Proxmox's websocket proxy always sends binary frames, whatever the tunnel carries.
-	proxmoxNetConn := websocket.NetConn(ctx, proxmoxConn, websocket.MessageBinary)
-	defer func() { _ = proxmoxNetConn.Close() }()
+	tunnel := websocket.NetConn(ctx, conn, websocket.MessageBinary)
+	defer func() { _ = tunnel.Close() }()
 
-	if err := authenticateTermProxy(proxmoxNetConn, c.apiTokenName, proxy.Ticket); err != nil {
-		return fmt.Errorf("authenticate serial tunnel: %w", err)
+	if err := handshake(tunnel); err != nil {
+		return err
 	}
 
-	// After authentication the tunnel is a plain byte pipe; PVMSS never inspects it.
 	errCh := make(chan error, 2)
 
-	go func() { _, err := io.Copy(proxmoxNetConn, peer); errCh <- err }()
-	go func() { _, err := io.Copy(peer, proxmoxNetConn); errCh <- err }()
+	go func() { _, err := io.Copy(tunnel, peer); errCh <- err }()
+	go func() { _, err := io.Copy(peer, tunnel); errCh <- err }()
 
 	err = <-errCh
-	_ = proxmoxNetConn.Close()
+	_ = tunnel.Close()
 	_ = peer.Close()
 
 	return err

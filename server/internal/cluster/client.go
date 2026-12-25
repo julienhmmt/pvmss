@@ -451,9 +451,9 @@ type SnapshotConfigReader interface {
 	SnapshotConfig(ctx context.Context, node string, vmid int, name string) (map[string]string, error)
 }
 
-// VNCProxyTicket carries the Proxmox-side VNC connection material.
+// ConsoleProxyTicket carries the Proxmox-side connection material of a graphical or text console.
 // It never reaches the browser; only the opaque ConsoleTicketStore token does.
-type VNCProxyTicket struct {
+type ConsoleProxyTicket struct {
 	Ticket string
 	Port   int
 	Node   string
@@ -462,23 +462,15 @@ type VNCProxyTicket struct {
 // ConsoleRelay relays an upgraded browser WebSocket to a VM VNC server until either side closes.
 // It is separate from Client because a console session is a long-lived byte stream, not a cluster read or write.
 type ConsoleRelay interface {
-	GetVNCTicket(ctx context.Context, clusterName string, vmid int, node string) (VNCProxyTicket, error)
-	RelayConsole(ctx context.Context, clusterName string, vmid int, proxy VNCProxyTicket, peer io.ReadWriteCloser) error
-}
-
-// TermProxyTicket carries the Proxmox-side serial connection material.
-// It never reaches the browser; only the opaque ConsoleTicketStore token does.
-type TermProxyTicket struct {
-	Ticket string
-	Port   int
-	Node   string
+	GetVNCTicket(ctx context.Context, clusterName string, vmid int, node string) (ConsoleProxyTicket, error)
+	RelayConsole(ctx context.Context, clusterName string, vmid int, proxy ConsoleProxyTicket, peer io.ReadWriteCloser) error
 }
 
 // TerminalRelay relays an upgraded browser WebSocket to a VM serial terminal.
 // Proxmox frames the serial tunnel itself; PVMSS copies bytes without inspecting the xterm.js framing.
 type TerminalRelay interface {
-	GetTermProxy(ctx context.Context, clusterName string, vmid int, node string) (TermProxyTicket, error)
-	RelaySerial(ctx context.Context, clusterName string, vmid int, proxy TermProxyTicket, peer io.ReadWriteCloser) error
+	GetTermProxy(ctx context.Context, clusterName string, vmid int, node string) (ConsoleProxyTicket, error)
+	RelaySerial(ctx context.Context, clusterName string, vmid int, proxy ConsoleProxyTicket, peer io.ReadWriteCloser) error
 }
 
 // Pool is a tenancy anchor - one pool maps to one user.

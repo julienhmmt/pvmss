@@ -40,7 +40,7 @@ func TestLocalAdminRoutes(t *testing.T) {
 		VMDetail:        http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) { w.WriteHeader(http.StatusNoContent) }),
 		VMCreate:        &httpapi.VMCreate{},
 		VMConsole:       &httpapi.VMConsole{},
-		VMSerialConsole: &httpapi.VMSerialConsole{},
+		VMSerialConsole: &httpapi.VMConsole{},
 	})
 
 	for _, tc := range []struct {
