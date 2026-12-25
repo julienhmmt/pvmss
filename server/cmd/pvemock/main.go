@@ -81,7 +81,7 @@ func main() {
 			log.Fatalf("pvemock: seed PVMSS: %v", err)
 		}
 
-		fmt.Printf("PVMSS ready: %s (local administrator password: %s)\n", *seed, *password)
+		fmt.Printf("PVMSS ready: %s\n", *seed)
 	}
 
 	ready.Store(true)
