@@ -213,8 +213,7 @@ func writeConsoleTicketError(w http.ResponseWriter, err error, unavailableMsg st
 // function type, extracting just the ticket and port from the VNCProxyTicket.
 func vncProxyFetcher(clients cluster.ClientProvider) vm.ProxyFetcher {
 	return func(ctx context.Context, clusterName string, vmid int, node string) (string, int, error) {
-		// Resolved per call: the boot-time relay belongs to the primary
-		// cluster and goes stale after an admin cluster edit.
+		// Resolved per call: an admin cluster edit replaces the client.
 		relay, err := resolveCapability[cluster.ConsoleRelay](clients, clusterName, "ConsoleRelay")
 		if err != nil {
 			return "", 0, err
