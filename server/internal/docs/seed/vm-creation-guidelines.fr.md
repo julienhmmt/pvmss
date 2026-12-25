@@ -17,9 +17,10 @@ dans la liste des VM et le journal d'activité.
 - **Template** - clone d'un template Proxmox approuvé. La VM reste sur le nœud
   du template, le disque ne peut pas être plus petit que celui du template, et
   l'assistant vous prévient quand le stockage cible impose une copie complète
-  au lieu d'un clone lié. Le clone garde les accès intégrés au template (clé
-  SSH ou mot de passe) : PVMSS n'en ajoute aucun, demandez-les à votre
-  administrateur.
+  au lieu d'un clone lié. Si le template gère cloud-init, choisissez votre
+  nom d'utilisateur, un mot de passe et des clés publiques SSH dans
+  l'assistant. Sinon, ou si vous laissez ces champs vides, le clone garde les
+  accès intégrés au template : demandez-les à votre administrateur.
 
 ## Ressources
 

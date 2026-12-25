@@ -41,11 +41,13 @@ Filters are kept in the URL, so a filtered view can be bookmarked.
 
 ## Signing in to your VM
 
-PVMSS does not add an SSH key or a password to your VM:
+How you sign in depends on the source:
 
-- **Template** - the system comes with the sign-in your team built into the
-  template (an SSH key or a password). Ask your administrator if you do not
-  have it. The VM's **Overview** tab shows the SSH command once
+- **Template** - when the wizard shows the **Sign-in** fields, use the account
+  you entered there. The password works on the console; SSH usually needs a
+  key. Without these fields, or if you left them empty, the system comes with
+  the sign-in your team built into the template: ask your administrator if you
+  do not have it. The VM's **Overview** tab shows the SSH command once
   the machine reports its address.
 - **ISO** - you install the system yourself from the browser console and
   choose your own account during the installation.

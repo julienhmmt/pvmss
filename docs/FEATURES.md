@@ -154,7 +154,7 @@ See [service token permissions](configuration.md).
 
 | Choice | Behavior |
 | --- | --- |
-| Sign-in | Clones inherit template credentials. ISO users create an account during installation. PVMSS adds no password or SSH key. See [cloud-init](upgrade.md#cloud-init-and-vm-access). |
+| Sign-in | Clones of a Linux template with a cloud-init drive accept a user name, a password and SSH public keys (`cloudInit` on `POST /api/v1/vms`), written through native Proxmox options before the first start. If that fails, the clone stays stopped with a warning. Without them, clones inherit template credentials. ISO users create an account during installation. See [cloud-init](upgrade.md#cloud-init-and-vm-access). |
 | Placement | Ready nodes need approved storage, a bridge and a source. Offline nodes are disabled. Automatic placement scores total disk demand. Clones stay on the template node. |
 | Template | The wizard indicates linked or full copy. Inherit CPU and memory unless a profile overrides them. The boot disk can grow. If adding a disk fails, the clone stays stopped with a warning and remaining steps are skipped. A failed hardware, disk resize or start step keeps the clone and shows a warning. If the `pvmss` tag cannot be set, the clone stays stopped and the warning says to contact the administrator, because PVMSS cannot list it. |
 | Disks | Simple mode uses one boot disk. Detailed mode adds disks with individual bus, storage and size. Count inherited disks toward `maxDisksPerVM` (0 means unlimited) and all sizes toward `maxDiskPerVMGB`. Bus limits are VirtIO 16, SCSI 31, SATA 6 and IDE 2. |

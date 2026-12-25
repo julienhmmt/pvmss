@@ -299,6 +299,50 @@ test.describe('T06 VM creation', () => {
 		}
 	});
 
+	test('a cloud-init template takes the login typed in the simple form', async ({ page }) => {
+		// Approving twice is harmless: admin-catalog.spec.ts leaves it approved.
+		const admin = await page.request.post('/api/v1/auth/admin-login', { data: { password: 'pvmss-e2e-admin' } });
+		expect(admin.status()).toBe(200);
+		const approval = await page.request.post('/api/v1/admin/templates/toggle', {
+			headers: await csrfHeaders(page.request),
+			data: { cluster: 'default', vmid: 9000, enabled: true }
+		});
+		expect(approval.status(), await approval.text()).toBe(200);
+
+		await signInAlice(page.request);
+		await page.goto('/vms/create');
+		await page.getByRole('button', { name: /Simple/ }).click();
+		await page.getByRole('radio', { name: /Ready-made system/ }).check({ force: true });
+		const login = page.getByTestId('vm-create-login');
+		await expect(login).toHaveCount(0);
+		await page.getByLabel('Template').selectOption('9000');
+
+		const name = `web-e2e-login-${Date.now() % 100000}`;
+		await page.getByTestId('vm-create-name').fill(name);
+		await login.getByLabel('User name').fill('alice');
+		const password = login.getByLabel('Password', { exact: true });
+		await password.fill('short');
+		await password.blur();
+		await expect(login.getByRole('alert')).toContainText('8 to 128 characters');
+
+		await password.fill('correct horse');
+		await expect(login.getByRole('alert')).toHaveCount(0);
+		submittedNames.push(name);
+		const accepted = page.waitForResponse((response) => response.url().endsWith('/api/v1/vms') && response.request().method() === 'POST');
+		await page.getByTestId('vm-create-submit').click();
+		const response = await accepted;
+		expect(response.status(), await response.text()).toBe(202);
+		const created = (await response.json()) as { vmid: number; warnings?: string[] };
+		expect(created.warnings).toBeUndefined();
+
+		await expect
+			.poll(async () => {
+				const config = await page.request.get(`/api/v1/vms/default/${created.vmid}/cloudinit`);
+				return config.ok() ? ((await config.json()) as { user: string }).user : '';
+			})
+			.toBe('alice');
+	});
+
 	test('admin cannot create a VM: the self-service portal requires a pool', async ({ page }) => {
 		const login = await page.request.post('/api/v1/auth/admin-login', {
 			data: { password: 'pvmss-e2e-admin' }

@@ -1,5 +1,7 @@
 package cluster
 
+import "context"
+
 const (
 	// A syntactically valid key: the form sends existing keys back on save, and
 	// the server rejects anything ssh.ParseAuthorizedKey cannot read.
@@ -45,4 +47,27 @@ func cloneCloudInitConfig(config CloudInitConfig) CloudInitConfig {
 	config.Password = ""
 
 	return config
+}
+
+// SetCloudInitLogin mirrors Proxmox.SetCloudInitLogin on the fake state.
+func (fake Fake) SetCloudInitLogin(_ context.Context, node string, vmid int, login CloudInitLogin) error {
+	state := fake.stateOrDefault()
+
+	state.vmMu.Lock()
+	defer state.vmMu.Unlock()
+
+	if state.findVM(node, vmid) < 0 {
+		return ErrNotFound
+	}
+
+	config := CloudInitConfig{User: login.User, Password: login.Password, SSHKeys: login.SSHKeys, IPMode: CloudInitIPModeDHCP}
+
+	if state.cloudInitConfigs == nil {
+		state.cloudInitConfigs = make(map[fakeCloudInitKey]CloudInitConfig)
+	}
+
+	state.cloudInitConfigs[fakeCloudInitKey{node: node, vmid: vmid}] = cloneCloudInitConfig(config)
+	state.record(FakeCall{Node: node, VMID: vmid, Action: "set_cloudinit_login", CloudInitData: config})
+
+	return nil
 }

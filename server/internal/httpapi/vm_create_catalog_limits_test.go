@@ -4,9 +4,11 @@ import (
 	"context"
 	"encoding/json"
 	"log/slog"
+	"maps"
 	"net/http"
 	"net/http/httptest"
 	"path/filepath"
+	"pvmss/server/internal/catalog"
 	"pvmss/server/internal/cluster"
 	"pvmss/server/internal/config"
 	"pvmss/server/internal/httpapi"
@@ -17,6 +19,14 @@ import (
 )
 
 func newVMCreateHandlerWithPolicy(t *testing.T) (*httpapi.VMCreate, *httpapi.Auth) {
+	t.Helper()
+
+	handler, authHandler, _ := newVMCreateHandlerWithStore(t)
+
+	return handler, authHandler
+}
+
+func newVMCreateHandlerWithStore(t *testing.T) (*httpapi.VMCreate, *httpapi.Auth, *store.Store) {
 	t.Helper()
 	t.Cleanup(cluster.ResetFake)
 
@@ -48,7 +58,7 @@ func newVMCreateHandlerWithPolicy(t *testing.T) (*httpapi.VMCreate, *httpapi.Aut
 	service := policyWithStaticProjection(st, inventory.NewProjectionFromIndex(&index), cluster.Fake{})
 	provider := vmCreateClientProvider{clients: map[string]cluster.Client{auditTestCluster: cluster.Fake{}}}
 
-	return httpapi.NewVMCreateWithRegistry(authHandler, st, provider, cluster.Fake{}, slog.New(slog.DiscardHandler), service), authHandler
+	return httpapi.NewVMCreateWithRegistry(authHandler, st, provider, cluster.Fake{}, slog.New(slog.DiscardHandler), service), authHandler, st
 }
 
 // With a policy service wired in, the catalog carries the gabarit and the
@@ -106,5 +116,44 @@ func TestVMCreateCatalog_RejectsAnonymousAndUnknownCluster(t *testing.T) {
 
 	if rec.Code != http.StatusNotFound && rec.Code != http.StatusBadRequest {
 		t.Fatalf("unknown cluster status = %d, want 404 or 400: %s", rec.Code, rec.Body.String())
+	}
+}
+
+// Only templates whose clones accept a login are flagged, so the wizard never
+// shows login fields the server would refuse.
+//
+//nolint:paralleltest // serial: shared fake VM and database fixtures
+func TestVMCreateCatalog_FlagsCloudInitTemplates(t *testing.T) {
+	handler, authHandler, st := newVMCreateHandlerWithStore(t)
+
+	for _, vmid := range []int{9000, 9001} {
+		if err := catalog.SetTemplateEnabled(context.Background(), st, cluster.Fake{}, auditTestCluster, catalog.TemplateRef{VMID: vmid}, true); err != nil {
+			t.Fatalf("SetTemplateEnabled(%d): %v", vmid, err)
+		}
+	}
+
+	req := httptest.NewRequestWithContext(context.Background(), http.MethodGet, "/api/v1/vm-create/catalog", nil)
+	req.AddCookie(aliceCookie(t, authHandler))
+
+	rec := httptest.NewRecorder()
+	handler.ServeCatalog(rec, req)
+
+	var body struct {
+		Templates []struct {
+			VMID             int  `json:"vmid"`
+			CloudInitCapable bool `json:"cloudInitCapable"`
+		} `json:"templates"`
+	}
+	if err := json.Unmarshal(rec.Body.Bytes(), &body); err != nil {
+		t.Fatalf("decode catalog: %v", err)
+	}
+
+	got := make(map[int]bool, len(body.Templates))
+	for _, tmpl := range body.Templates {
+		got[tmpl.VMID] = tmpl.CloudInitCapable
+	}
+
+	if want := map[int]bool{9000: true, 9001: false}; !maps.Equal(got, want) {
+		t.Errorf("cloudInitCapable by vmid = %v, want %v", got, want)
 	}
 }

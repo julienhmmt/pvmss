@@ -11,6 +11,8 @@
 	const form = getVmCreateContext();
 
 	const outgoing = $derived(form.buildRequest());
+	// The one exception: the password is masked, since this view stays on screen.
+	const reviewJson = $derived(JSON.stringify(outgoing, (key, value: unknown) => (key === 'password' ? '********' : value), 2));
 	let showJson = $state(false);
 
 	interface Row {
@@ -48,6 +50,14 @@
 			{ label: m['vms.create.startAfterCreate'](), value: req.startAfterCreate ? m['common.yes']() : m['common.no']() }
 		];
 
+		const login: Row[] = req.cloudInit
+			? [
+					{ label: m['vms.create.login.user'](), value: req.cloudInit.user, mono: true },
+					{ label: m['vms.create.login.password'](), value: req.cloudInit.password !== undefined ? m['common.yes']() : m['common.no']() },
+					{ label: m['vms.create.login.sshKeys'](), value: String(req.cloudInit.sshKeys?.length ?? 0) }
+				]
+			: [];
+
 		return [
 			{
 				title: m['vms.create.review.sectionMachine'](),
@@ -59,6 +69,7 @@
 					{ label: m['vms.create.tags'](), value: req.tags?.join(', ') ?? m['vms.create.summary.none']() }
 				]
 			},
+			...(login.length > 0 ? [{ title: m['vms.create.login.title'](), rows: login }] : []),
 			{ title: m['vms.create.stepHardware'](), rows: hardware },
 			{
 				title: m['vms.create.stepDisk'](),
@@ -97,7 +108,7 @@
 			<p class="text-xs text-muted-foreground">{m['vms.create.review.jsonHint']()}</p>
 			<pre
 				class="overflow-x-auto rounded-lg border border-border bg-muted p-4 font-mono text-xs"
-				data-testid="review-request">{JSON.stringify(outgoing, null, 2)}</pre>
+				data-testid="review-request">{reviewJson}</pre>
 		</div>
 	{:else}
 		<div class="grid gap-3 sm:grid-cols-2" data-testid="review-summary">

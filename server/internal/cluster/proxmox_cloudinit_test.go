@@ -2,8 +2,11 @@ package cluster
 
 import (
 	"context"
+	"errors"
 	"net/http"
 	"net/url"
+	"reflect"
+	"strings"
 	"testing"
 )
 
@@ -95,5 +98,129 @@ func TestAgentEnabled(t *testing.T) {
 				t.Errorf("agentEnabled(%q) = %v, want %v", tc.raw, got, tc.want)
 			}
 		})
+	}
+}
+
+func TestHasCloudInitDrive(t *testing.T) {
+	t.Parallel()
+
+	tests := map[string]struct {
+		key, value string
+		want       bool
+	}{
+		"documented slot":  {cdromDiskKey, "local-lvm:vm-9000-cloudinit,media=cdrom,size=4M", true},
+		"pvmss slot":       {"ide3", "local-lvm:cloudinit", true},
+		"scsi slot":        {"scsi2", "local-lvm:vm-9000-cloudinit,media=cdrom", true},
+		"file storage":     {"sata0", "local:9000/vm-9000-cloudinit.qcow2,media=cdrom", true},
+		"iso":              {cdromDiskKey, "local:iso/cloudinit-tools.iso,media=cdrom", false},
+		"data disk":        {diskKeySCSI0, "local-lvm:vm-9000-disk-0,size=8G", false},
+		"empty cdrom":      {cdromDiskKey, "none,media=cdrom", false},
+		"storage named so": {diskKeySCSI0, "cloudinit:vm-9000-disk-0,size=8G", false},
+	}
+
+	for name, tt := range tests {
+		t.Run(name, func(t *testing.T) {
+			t.Parallel()
+
+			if got := hasCloudInitDrive(proxmoxVMConfig{tt.key: tt.value}); got != tt.want {
+				t.Errorf("hasCloudInitDrive(%s=%s) = %v, want %v", tt.key, tt.value, got, tt.want)
+			}
+		})
+	}
+}
+
+func TestParseDisks_SkipsCloudInitDriveOnAnyBus(t *testing.T) {
+	t.Parallel()
+
+	cfg := proxmoxVMConfig{
+		diskKeySCSI0: "local-lvm:vm-9000-disk-0,size=8G",
+		"scsi2":      "local-lvm:vm-9000-cloudinit,media=cdrom,size=4M",
+	}
+
+	if disks, _ := parseDisks(cfg); len(disks) != 1 || disks[0].Key != diskKeySCSI0 {
+		t.Errorf("parseDisks = %+v, want scsi0 only", disks)
+	}
+}
+
+// setLogin runs SetCloudInitLogin against a VM with the given config and
+// returns the form Proxmox received (nil when nothing was written).
+func setLogin(t *testing.T, config string, login CloudInitLogin) (url.Values, error) {
+	t.Helper()
+
+	var form url.Values
+
+	srv := newProxmoxTestServer(t, func(mux *http.ServeMux) {
+		mux.HandleFunc("GET /api2/json/nodes/node01/qemu/101/config", func(w http.ResponseWriter, _ *http.Request) {
+			writeJSONFixture(t, w, `{"data":`+config+`}`)
+		})
+		mux.HandleFunc("PUT /api2/json/nodes/node01/qemu/101/config", func(w http.ResponseWriter, r *http.Request) {
+			if err := r.ParseForm(); err != nil {
+				t.Errorf("parse form: %v", err)
+			}
+
+			form = r.PostForm
+
+			writeJSONFixture(t, w, `{"data":null}`)
+		})
+	})
+
+	p := Proxmox{BaseURL: srv.URL, APITokenName: testTokenName, APITokenValue: testTokenVal}
+	err := p.SetCloudInitLogin(context.Background(), testNodeName, testVMID, login)
+
+	return form, err
+}
+
+func TestProxmox_SetCloudInitLogin(t *testing.T) {
+	t.Parallel()
+
+	keys := []string{"ssh-ed25519 AA+A/B= alice@laptop", "ssh-rsa CCCC"}
+	login := CloudInitLogin{User: FakeCloudInitUser, Password: "p@ss w+rd", SSHKeys: keys}
+
+	form, err := setLogin(t, `{
+		"ide2":"local-lvm:vm-101-cloudinit,media=cdrom",
+		"net0":"virtio=AA:BB:CC:DD:EE:01,bridge=vmbr0",
+		"net1":"virtio=AA:BB:CC:DD:EE:02,bridge=vmbr1",
+		"ipconfig1":"ip=10.0.0.2/24"
+	}`, login)
+	if err != nil {
+		t.Fatalf("SetCloudInitLogin: %v", err)
+	}
+
+	encoded := form.Get("sshkeys")
+	form.Del("sshkeys")
+
+	want := url.Values{"ciuser": {FakeCloudInitUser}, "cipassword": {"p@ss w+rd"}, "ipconfig0": {"ip=dhcp"}, "ciupgrade": {"0"}}
+	if !reflect.DeepEqual(form, want) {
+		t.Errorf("form = %v, want %v", form, want)
+	}
+
+	if strings.ContainsAny(encoded, "+@ ") {
+		t.Errorf("sshkeys = %q, want every reserved character percent-encoded", encoded)
+	}
+
+	if got := parseCloudInitConfig(proxmoxVMConfig{"sshkeys": encoded}).SSHKeys; !reflect.DeepEqual(got, keys) {
+		t.Errorf("round-tripped keys = %q, want %q", got, keys)
+	}
+}
+
+func TestProxmox_SetCloudInitLogin_KeepsTemplateUpgradeChoice(t *testing.T) {
+	t.Parallel()
+
+	form, err := setLogin(t, `{"ide2":"local-lvm:vm-101-cloudinit","ciupgrade":1}`, CloudInitLogin{User: FakeCloudInitUser, Password: "password"})
+	if err != nil {
+		t.Fatalf("SetCloudInitLogin: %v", err)
+	}
+
+	if form.Has("ciupgrade") || form.Has("sshkeys") {
+		t.Errorf("form = %v, want neither ciupgrade nor sshkeys", form)
+	}
+}
+
+func TestProxmox_SetCloudInitLogin_NoDrive(t *testing.T) {
+	t.Parallel()
+
+	form, err := setLogin(t, `{"ide2":"none,media=cdrom"}`, CloudInitLogin{User: FakeCloudInitUser})
+	if !errors.Is(err, ErrNoCloudInitDrive) || form != nil {
+		t.Errorf("err = %v, form = %v, want ErrNoCloudInitDrive and no write", err, form)
 	}
 }

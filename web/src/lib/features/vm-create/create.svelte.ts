@@ -2,6 +2,7 @@ import { getContext, setContext } from 'svelte';
 import { get, post, ApiRequestError } from '#lib/shared/api/client.js';
 import { fetchClusterOptions, pinnedClusterOptions, type ClusterOption } from '#lib/shared/clusters.js';
 import { m } from '#lib/paraglide/messages.js';
+import { loginErrors, loginRequest, NO_LOGIN_ERRORS, type CloudInitRequest, type LoginErrors, type LoginFields } from './cloud-init-login';
 
 export interface CatalogStorage {
 	name: string;
@@ -52,6 +53,8 @@ export interface CatalogTemplate {
 	diskBus: string;
 	/** Total disks the clone inherits, boot disk included. */
 	diskCount: number;
+	/** The clone accepts a login (user, password, SSH keys) on first boot. */
+	cloudInitCapable?: boolean;
 }
 
 export interface CatalogTag {
@@ -185,6 +188,8 @@ export interface VMCreateRequest {
 	uefi?: boolean;
 	tpm?: boolean;
 	startAfterCreate?: boolean;
+	/** First account of the clone (cloud-init templates only). */
+	cloudInit?: CloudInitRequest;
 }
 
 export interface VmCreateAccepted {
@@ -225,6 +230,7 @@ const FIXED_SUBMIT_ERRORS: Partial<Record<string, () => string>> = {
 	name_taken: m['vms.create.errorNameTaken'],
 	invalid_source: m['vms.create.errorInvalidSource'],
 	invalid_request: m['vms.create.errorInvalidRequest'],
+	invalid_cloudinit: m['vms.create.login.errorRejected'],
 	disk_reduction: m['vms.create.errorDiskReduction'],
 	bus_full: m['vms.create.errorBusFull'],
 	insufficient_disk_space: m['vms.create.errorInsufficientDiskSpace'],
@@ -450,6 +456,10 @@ export class VmCreateStore {
 	 *  shrink a clone's source disk). */
 	templateMinDiskGB = $state(0);
 	startAfterCreate = $state(true);
+	/** Login of the clone; only sent when the template supports it. */
+	loginUser = $state('');
+	loginPassword = $state('');
+	loginSshKeys = $state('');
 	/** US6/issue-06: UEFI (bios=ovmf + q35 + efidisk0) and TPM 2.0 -
 	 *  available in both modes. UEFI defaults on (modern OSes expect UEFI
 	 *  boot); TPM stays opt-in and requires UEFI (the server rejects
@@ -614,6 +624,22 @@ export class VmCreateStore {
 		return this.mode === 'simple' ? this.simpleSource === 'template' : this.sourceType === 'template';
 	}
 
+	canSetLogin(): boolean {
+		return this.isTemplateSource() && this.selectedTemplate()?.cloudInitCapable === true;
+	}
+
+	#loginFields(): LoginFields {
+		return { user: this.loginUser.trim(), password: this.loginPassword, sshKeys: this.loginSshKeys };
+	}
+
+	loginErrors(): LoginErrors {
+		return this.canSetLogin() ? loginErrors(this.#loginFields()) : NO_LOGIN_ERRORS;
+	}
+
+	loginValid(): boolean {
+		return Object.values(this.loginErrors()).every((error) => error === null);
+	}
+
 	/** The boot disk bus the clone really inherits. */
 	bootDiskBus(): string {
 		const template = this.isTemplateSource() ? this.selectedTemplate() : undefined;
@@ -754,6 +780,8 @@ export class VmCreateStore {
 		// Tags apply to every source and mode, so they are set before the branches.
 		const tags = this.selectedTags();
 		if (tags.length > 0) request.tags = tags;
+		const login = this.canSetLogin() ? loginRequest(this.#loginFields()) : undefined;
+		if (login !== undefined) request.cloudInit = login;
 		if (this.mode === 'simple') {
 			if (this.simpleSource === 'template' && this.templateId !== 0) {
 				request.templateId = this.templateId;

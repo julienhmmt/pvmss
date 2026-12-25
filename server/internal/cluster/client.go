@@ -98,6 +98,14 @@ type CloudInitConfig struct {
 	Agent bool
 }
 
+// CloudInitLogin is the account a new clone gets on its first boot. Callers
+// validate every field: Proxmox copies User and SSHKeys into YAML unescaped.
+type CloudInitLogin struct {
+	User     string
+	Password string
+	SSHKeys  []string
+}
+
 // ActionTasker returns the power-action task UPID so callers can observe success beyond queueing.
 type ActionTasker interface {
 	ActionTask(ctx context.Context, node string, vmid int, action string) (string, error)

@@ -67,8 +67,11 @@ and settings. Restoring SQLite does not undo changes made in Proxmox.
 ## Cloud-init and VM access
 
 PVMSS removed cloud-init authoring, cloud-image imports and console password
-resets in 2026. Clones inherit template credentials. For ISO installs, create
-an account during installation. PVMSS adds no password or SSH key.
+resets in 2026. Users can set a user name, a password and SSH keys when they
+clone a Linux template that has a cloud-init drive. PVMSS uses the native
+Proxmox options for this, never snippets or SSH access to the nodes. Other
+clones inherit template credentials. For ISO installs, create an account during
+installation.
 
 The Overview tab can still display the SSH username from the VM's live
 configuration via the read-only `GET /api/v1/vms/{cluster}/{vmid}/cloudinit`.

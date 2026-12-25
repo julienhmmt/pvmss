@@ -112,7 +112,7 @@ func parseDisks(cfg proxmoxVMConfig) ([]Disk, int64) {
 			}
 
 			value, ok := cfg[key].(string)
-			if !ok || value == "" || value == proxmoxEmptyVolume {
+			if !ok || value == "" || value == proxmoxEmptyVolume || isCloudInitVolume(value) {
 				continue
 			}
 

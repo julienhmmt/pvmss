@@ -209,6 +209,7 @@ var createErrorMappings = []createErrorMapping{
 	{vm.ErrNotApproved, http.StatusBadRequest, "not_approved", ""},
 	{vm.ErrInvalidSource, http.StatusBadRequest, "invalid_source", ""},
 	{vm.ErrInvalidRequest, http.StatusBadRequest, codeInvalidRequest, ""},
+	{vm.ErrInvalidCloudInit, http.StatusBadRequest, "invalid_cloudinit", ""},
 	{vm.ErrDiskReduction, http.StatusBadRequest, "disk_reduction", ""},
 	{vm.ErrBusFull, http.StatusBadRequest, "bus_full", ""},
 	{vm.ErrInsufficientDiskSpace, http.StatusBadRequest, "insufficient_disk_space", ""},

@@ -9,6 +9,7 @@ import (
 	"pvmss/server/internal/cluster"
 	"pvmss/server/internal/vm"
 	"slices"
+	"time"
 )
 
 // catalogData is the raw catalog payload loaded from the store and the live
@@ -21,6 +22,8 @@ type catalogData struct {
 	profiles         []catalog.Profile
 	proxmoxTemplates []catalog.Template
 	tags             []catalog.TagWithCount
+	// loginTemplates holds the VMIDs whose clones accept a cloud-init login.
+	loginTemplates map[int]bool
 }
 
 // loadCatalogData fetches every catalog slice from the store and the live
@@ -54,6 +57,7 @@ func (h *VMCreate) loadCatalogData(ctx context.Context, client cluster.Client, c
 	}
 
 	data.proxmoxTemplates = proxmoxTemplates
+	data.loginTemplates = h.discoverLoginTemplates(ctx, client, clusterName, len(proxmoxTemplates))
 
 	// Admin-created tags only - the mandatory pvmss
 	// tag is added server-side and never offered as a user choice here.
@@ -65,6 +69,35 @@ func (h *VMCreate) loadCatalogData(ctx context.Context, client cluster.Client, c
 	data.tags = tags
 
 	return data, nil
+}
+
+// templateDiscoveryTimeout bounds the live template read, one config request
+// per template, so a slow cluster cannot hold the create form.
+const templateDiscoveryTimeout = 5 * time.Second
+
+// discoverLoginTemplates reads which templates accept a cloud-init login. A
+// failure only hides the login fields: the template stays usable without them.
+func (h *VMCreate) discoverLoginTemplates(ctx context.Context, client cluster.Client, clusterName string, approved int) map[int]bool {
+	if approved == 0 {
+		return nil
+	}
+
+	ctx, cancel := context.WithTimeout(ctx, templateDiscoveryTimeout)
+	defer cancel()
+
+	templates, err := client.ListTemplates(ctx)
+	if err != nil {
+		h.log.WarnContext(ctx, "template discovery failed, cloud-init login not offered", "component", "httpapi", "cluster", clusterName, "error", err)
+
+		return nil
+	}
+
+	capable := make(map[int]bool, len(templates))
+	for _, tmpl := range templates {
+		capable[tmpl.VMID] = vm.SupportsCloudInitLogin(tmpl)
+	}
+
+	return capable
 }
 
 // loadClusterDiscovery fills the live-discovery half of the catalog: the
@@ -115,9 +148,11 @@ func buildCatalogDTO(clusterName string, data catalogData) catalogDTO {
 		Bridges:          catalogBridgeDTOs(data.resources.Bridges, data.bridges),
 		ISOs:             catalogFileDTOs(data.resources.ISOs, catalogISOKey, liveISOKeys(data.isos), catalogISOView),
 		Profiles:         mapCatalogSlice(data.profiles, catalogProfileView),
-		Templates:        mapCatalogSlice(data.proxmoxTemplates, catalogTemplateView),
-		Tags:             catalogTagDTOs(data.tags),
-		BusSlots:         busSlotCounts(),
+		Templates: mapCatalogSlice(data.proxmoxTemplates, func(tmpl catalog.Template) catalogTemplateDTO {
+			return catalogTemplateView(tmpl, data.loginTemplates[tmpl.VMID])
+		}),
+		Tags:     catalogTagDTOs(data.tags),
+		BusSlots: busSlotCounts(),
 	}
 }
 
@@ -245,15 +280,16 @@ func catalogProfileView(profile catalog.Profile) catalogProfileDTO {
 	}
 }
 
-func catalogTemplateView(tmpl catalog.Template) catalogTemplateDTO {
+func catalogTemplateView(tmpl catalog.Template, loginCapable bool) catalogTemplateDTO {
 	return catalogTemplateDTO{
-		VMID:        tmpl.VMID,
-		Node:        tmpl.Node,
-		Name:        tmpl.Name,
-		DiskSizeGB:  tmpl.DiskSizeGB,
-		DiskStorage: tmpl.DiskStorage,
-		DiskBus:     tmpl.DiskBus,
-		DiskCount:   tmpl.DiskCount,
+		CloudInitCapable: loginCapable,
+		VMID:             tmpl.VMID,
+		Node:             tmpl.Node,
+		Name:             tmpl.Name,
+		DiskSizeGB:       tmpl.DiskSizeGB,
+		DiskStorage:      tmpl.DiskStorage,
+		DiskBus:          tmpl.DiskBus,
+		DiskCount:        tmpl.DiskCount,
 	}
 }
 

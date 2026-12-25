@@ -2,9 +2,41 @@ package cluster
 
 import (
 	"context"
+	"errors"
+	"fmt"
+	"net/http"
 	"net/url"
+	"regexp"
 	"strings"
 )
+
+// ErrNoCloudInitDrive reports a VM without a cloud-init drive. Proxmox accepts
+// the cloud-init options there but never hands them to the guest.
+var ErrNoCloudInitDrive = errors.New("vm has no cloud-init drive")
+
+// cloudInitVolumeRe matches a cloud-init drive's volume, as qemu-server's
+// drive_is_cloudinit does.
+var cloudInitVolumeRe = regexp.MustCompile(`[:/](?:vm-\d+-)?cloudinit(?:\.\w+)?$`)
+
+func isCloudInitVolume(value string) bool {
+	volume, _, _ := strings.Cut(value, ",")
+
+	return cloudInitVolumeRe.MatchString(volume)
+}
+
+// hasCloudInitDrive looks at every slot: the Proxmox documentation uses ide2,
+// its web UI offers any IDE, SATA or SCSI slot.
+func hasCloudInitDrive(cfg proxmoxVMConfig) bool {
+	for bus, last := range proxmoxBusRange {
+		for index := range last + 1 {
+			if isCloudInitVolume(cfg.str(fmt.Sprintf("%s%d", bus, index))) {
+				return true
+			}
+		}
+	}
+
+	return false
+}
 
 // GetCloudInitConfig implements CloudInitReader by reading the live VM
 // config. Password is always left empty: Proxmox does not return cipassword
@@ -34,6 +66,56 @@ func (p Proxmox) GetCloudInitConfig(ctx context.Context, node string, vmid int) 
 // space. The read side (parseCloudInitConfig) stays PathUnescape - a
 // general percent-decoder that handles %40, %20, %2B and everything else
 // this produces identically.
+func encodeSSHKeys(keys []string) string {
+	return strings.ReplaceAll(url.QueryEscape(strings.Join(keys, "\n")), "+", "%20")
+}
+
+// SetCloudInitLogin writes the account through the VM's native cloud-init
+// options. It must run before the first start. Two defaults come with it:
+//   - DHCP on every NIC without an address, because Proxmox leaves a NIC
+//     without ipconfigN out of the generated network configuration;
+//   - no package upgrade on first boot, which can only time out on a
+//     disconnected network.
+//
+// A value already set on the template wins over both.
+func (p Proxmox) SetCloudInitLogin(ctx context.Context, node string, vmid int, login CloudInitLogin) error {
+	rest := p.rest()
+
+	cfg, err := fetchVMConfig(ctx, rest, node, vmid)
+	if err != nil {
+		return err
+	}
+
+	if !hasCloudInitDrive(cfg) {
+		return ErrNoCloudInitDrive
+	}
+
+	form := url.Values{"ciuser": {login.User}}
+
+	if login.Password != "" {
+		form.Set("cipassword", login.Password)
+	}
+
+	if len(login.SSHKeys) > 0 {
+		form.Set("sshkeys", encodeSSHKeys(login.SSHKeys))
+	}
+
+	for index := range NetworkSlots {
+		key := fmt.Sprintf("ipconfig%d", index)
+		if cfg.str(fmt.Sprintf("net%d", index)) != "" && cfg.str(key) == "" {
+			form.Set(key, "ip=dhcp")
+		}
+	}
+
+	if _, set := cfg["ciupgrade"]; !set {
+		form.Set("ciupgrade", "0")
+	}
+
+	_, err = rest.do(ctx, http.MethodPut, vmConfigPath(node, vmid), form)
+
+	return err
+}
+
 func parseCloudInitConfig(cfg proxmoxVMConfig) CloudInitConfig {
 	result := CloudInitConfig{IPMode: CloudInitIPModeDHCP, User: cfg.str("ciuser"), Agent: agentEnabled(cfg.str("agent"))}
 

@@ -19,7 +19,7 @@ English version: [README.md](README.md)
 2. [Démarrage rapide](#démarrage-rapide)
 3. [Préparer Proxmox](#préparer-proxmox)
 4. [Première connexion](#première-connexion)
-5. [Les modèles de VM portent les accès](#les-modèles-de-vm-portent-les-accès)
+5. [Modèles de VM et accès](#modèles-de-vm-et-accès)
 6. [Aller plus loin](#aller-plus-loin)
 7. [Venir de la v0.3](#venir-de-la-v03)
 8. [Limites connues](#limites-connues)
@@ -160,11 +160,11 @@ Sur `/login`, au choix :
 
 Ensuite, depuis l'espace Admin : approuvez nœuds, stockages, ISO, templates et bridges, créez des profils matériels, puis votre premier utilisateur libre-service. Récupération de mot de passe et règles des comptes : [docs/configuration.md](docs/configuration.md).
 
-## Les modèles de VM portent les accès
+## Modèles de VM et accès
 
-PVMSS n'ajoute ni clé SSH ni mot de passe aux VM qu'il crée (l'écriture cloud-init a été supprimée, voir [cloud-init](docs/upgrade.md#cloud-init-and-vm-access)). Un clone garde exactement ce que porte son template Proxmox : préparez chaque template approuvé avec les accès dont les utilisateurs ont besoin.
+Quand un template Linux a un lecteur cloud-init, les utilisateurs choisissent leur nom d'utilisateur, leur mot de passe et leurs clés SSH à la création. PVMSS les écrit par l'API Proxmox : rien à installer sur les nœuds. Sinon, un clone garde exactement ce que porte son template (voir [cloud-init](docs/upgrade.md#cloud-init-and-vm-access)). Pour préparer un template :
 
-1. Dans l'onglet **Cloud-Init** du template dans Proxmox, définissez l'utilisateur et une clé SSH publique ou un mot de passe (ou intégrez un compte à l'image).
+1. Installez `cloud-init` dans l'image et ajoutez un lecteur **Cloud-Init** dans Proxmox. Pour Windows, ou en secours, définissez le compte dans l'onglet **Cloud-Init** ou intégrez-le à l'image.
 2. Installez et activez `qemu-guest-agent`, pour que les VM remontent leur adresse.
 3. Convertissez-le (`qm template <vmid>`) et approuvez-le dans **Admin > Modèles de VM**.
 
