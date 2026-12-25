@@ -38,8 +38,7 @@ func recordResolveFailed(auditor adminActionRecorder, actor auth.Identity, clust
 	}
 
 	targetID := FormatVMRef(clusterName, vmid)
-	detail := fmt.Sprintf(`{"summary":"%s","changes":[]}`, reason)
-	_ = auditor.RecordAdminAction(context.Background(), actor.Username, "vm.resolve_failed", "vm", targetID, detail, "")
+	_ = auditor.RecordAdminAction(context.Background(), actor.Username, "vm.resolve_failed", "vm", targetID, store.AuditDetail(reason), "")
 }
 
 // Entity identifies an authorized VM. Its node always comes from inventory.

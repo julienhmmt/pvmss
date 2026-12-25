@@ -4,6 +4,7 @@ import (
 	"context"
 	"fmt"
 	"pvmss/server/internal/auth"
+	"pvmss/server/internal/store"
 )
 
 // adminActionRecorder is the subset of the store needed to record quota
@@ -59,7 +60,8 @@ func (service *Policy) recordQuotaExceeded(ctx context.Context, actor auth.Ident
 		return
 	}
 
-	detail := fmt.Sprintf(`{"summary":"quota exceeded for %s in pool %s (used %d of %d)","changes":[{"used":%d,"allowed":%d}]}`, actor.Username, actor.Pool, used, allowed, used, allowed)
+	summary := fmt.Sprintf("quota exceeded for %s in pool %s (used %d of %d)", actor.Username, actor.Pool, used, allowed)
+	detail := store.AuditDetail(summary, map[string]any{"used": used, "allowed": allowed})
 	_ = service.auditor.RecordAdminAction(ctx, actor.Username, "quota.exceeded", "quota", actor.Username, detail, auditIPFromContext(ctx))
 }
 

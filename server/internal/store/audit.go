@@ -3,6 +3,7 @@ package store
 import (
 	"context"
 	"database/sql"
+	"encoding/json"
 	"fmt"
 	"log/slog"
 	"pvmss/server/internal/logctx"
@@ -78,6 +79,22 @@ type auditRow struct {
 	Detail     string
 	IPAddress  string
 	Severity   string
+}
+
+// AuditDetail encodes the structured detail the audit viewer reads:
+// {"summary": "...", "changes": [...]}.
+func AuditDetail(summary string, changes ...any) string {
+	if changes == nil {
+		changes = []any{}
+	}
+
+	payload, err := json.Marshal(map[string]any{"summary": summary, "changes": changes})
+	if err != nil {
+		// Only a change can fail to encode; keep the summary.
+		return AuditDetail(summary)
+	}
+
+	return string(payload)
 }
 
 // auditTimeLayout is fixed-width (always nine fractional digits) so the
