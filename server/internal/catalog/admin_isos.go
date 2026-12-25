@@ -47,16 +47,7 @@ func AdminListISOs(ctx context.Context, st *store.Store, client cluster.Client, 
 	localRows := slices.DeleteFunc(slices.Clone(rows), func(r store.CatalogISOEnabled) bool { return isShared(r.Storage) })
 	sharedRows := slices.DeleteFunc(slices.Clone(rows), func(r store.CatalogISOEnabled) bool { return !isShared(r.Storage) })
 
-	out, err := adminListFiles(ctx, st, clusterName, fileListing[store.CatalogISOEnabled, ISOApproval]{
-		discovered: isoFileEntries(localISOs),
-		listRows: func(context.Context, string) ([]store.CatalogISOEnabled, error) {
-			return localRows, nil
-		},
-		toOrphanRow:  isoOrphanRow,
-		removeOrphan: removeISOOrphan,
-		viewOf:       isoApprovalView,
-		missing:      missingISOApproval,
-	})
+	out, err := listLocalISOs(ctx, st, clusterName, localISOs, localRows)
 	if err != nil {
 		return nil, err
 	}
@@ -67,6 +58,41 @@ func AdminListISOs(ctx context.Context, st *store.Store, client cluster.Client, 
 	}
 
 	return append(out, sharedOut...), nil
+}
+
+// listLocalISOs gives every local-storage ISO its approval state, keyed by
+// (node, storage, file), and sweeps stored rows whose file vanished.
+func listLocalISOs(ctx context.Context, st *store.Store, clusterName string, isos []cluster.ISOImage, rows []store.CatalogISOEnabled) ([]ISOApproval, error) {
+	enabled := make(map[fileKey]bool, len(rows))
+	for _, row := range rows {
+		enabled[fileKey{Node: row.Node, Storage: row.Storage, File: row.File}] = row.Enabled
+	}
+
+	discovered := make(map[fileKey]bool, len(isos))
+	out := make([]ISOApproval, 0, len(isos)+len(rows))
+
+	for _, iso := range isos {
+		key := fileKey{Node: iso.Node, Storage: iso.Storage, File: iso.File}
+		discovered[key] = true
+
+		out = append(out, ISOApproval{
+			Storage: iso.Storage, Node: iso.Node, File: iso.File,
+			SizeBytes: iso.SizeBytes, Enabled: enabled[key],
+		})
+	}
+
+	err := sweepOrphans(ctx, st, clusterName, orphanSweep[fileKey, ISOApproval]{
+		rows:       toOrphanRows(rows, isoOrphanRow),
+		discovered: discovered,
+		remove:     removeISOOrphan,
+		missing:    missingISOApproval,
+		out:        &out,
+	})
+	if err != nil {
+		return nil, err
+	}
+
+	return out, nil
 }
 
 // groupSharedISOs collapses the per-node sightings of shared-storage ISOs into

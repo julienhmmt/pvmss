@@ -12,19 +12,14 @@ import (
 // pseudo-entry named "current" representing the live state, not a real
 // snapshot - filtered out here so callers never see it.
 func (p Proxmox) ListSnapshots(ctx context.Context, node string, vmid int) ([]VMSnapshot, error) {
-	raw, err := p.rest().do(ctx, http.MethodGet, fmt.Sprintf("/nodes/%s/qemu/%d/snapshot", url.PathEscape(node), vmid), nil)
-	if err != nil {
-		return nil, err
-	}
-
 	var rows []struct {
 		Name        string `json:"name"`
 		Description string `json:"description"`
 		SnapTime    int64  `json:"snaptime"`
 		VMState     int    `json:"vmstate"`
 	}
-	if err := decodeData(raw, &rows); err != nil {
-		return nil, fmt.Errorf("decode snapshots: %w", err)
+	if err := p.rest().read(ctx, http.MethodGet, fmt.Sprintf("/nodes/%s/qemu/%d/snapshot", url.PathEscape(node), vmid), nil, "snapshots", &rows); err != nil {
+		return nil, err
 	}
 
 	snapshots := make([]VMSnapshot, 0, len(rows))
@@ -77,14 +72,9 @@ func (p Proxmox) DeleteSnapshot(ctx context.Context, node string, vmid int, name
 }
 
 func proxmoxSnapshotTask(ctx context.Context, rest proxmoxRESTClient, method, path string, form url.Values) (string, error) {
-	raw, err := rest.do(ctx, method, path, form)
-	if err != nil {
-		return "", err
-	}
-
 	var upid string
-	if err := decodeData(raw, &upid); err != nil {
-		return "", fmt.Errorf("decode snapshot task: %w", err)
+	if err := rest.read(ctx, method, path, form, "snapshot task", &upid); err != nil {
+		return "", err
 	}
 
 	return upid, nil
@@ -99,14 +89,9 @@ func (p Proxmox) SnapshotConfig(ctx context.Context, node string, vmid int, name
 		path = fmt.Sprintf("/nodes/%s/qemu/%d/config?current=1", url.PathEscape(node), vmid)
 	}
 
-	raw, err := p.rest().do(ctx, http.MethodGet, path, nil)
-	if err != nil {
-		return nil, err
-	}
-
 	var cfg proxmoxVMConfig
-	if err := decodeData(raw, &cfg); err != nil {
-		return nil, fmt.Errorf("decode snapshot config: %w", err)
+	if err := p.rest().read(ctx, http.MethodGet, path, nil, "snapshot config", &cfg); err != nil {
+		return nil, err
 	}
 
 	flattened := make(map[string]string, len(cfg))
