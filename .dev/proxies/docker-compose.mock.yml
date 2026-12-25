@@ -1,0 +1,39 @@
+# Overlay for `make e2e-proxies`: pvmss-dev on the mock Proxmox clusters, with
+# its own database and administrator password.
+services:
+  pvmss-dev:
+    environment:
+      PVMSS_CLUSTER_SOURCE: proxmox
+      # Empty: pvemock registers the clusters, never the real one from .env.
+      PROXMOX_URL: ""
+      PROXMOX_API_TOKEN_NAME: ""
+      PROXMOX_API_TOKEN_VALUE: ""
+      PVMSS_DB_PATH: /data/pvmss-proxy-e2e.db
+      PVMSS_RATE_LIMIT_MAX: "100000"
+      # bcrypt hash of "pvmss-e2e-admin" (bcrypt.MinCost), escaped for Compose.
+      ADMIN_PASSWORD_HASH: "$$2a$$04$$W8Da6bYNWJPztehxCYwifOoPpt0GfHtyMKGBtgy2PWkcCI7In6nee"
+
+  # Shares the network of pvmss-dev (plain http clusters are loopback only) and
+  # signs in to it with the certificate of the proxies.
+  pvemock:
+    build:
+      context: .
+      dockerfile: Dockerfile
+      target: pvemock
+    command:
+      - -seed=https://pvmss-dev:50000
+      - -seed-password=pvmss-e2e-admin
+      - -seed-cert=/certs/proxy-client.crt
+      - -seed-key=/certs/proxy-client.key
+    environment:
+      SSL_CERT_FILE: /certs/ca.crt
+    volumes:
+      - ./.dev/proxies/certs:/certs:ro
+    depends_on:
+      - pvmss-dev
+    network_mode: "service:pvmss-dev"
+    healthcheck:
+      test: ["CMD", "wget", "-q", "-O", "/dev/null", "http://127.0.0.1:18006/ready"]
+      interval: 2s
+      retries: 60
+    restart: "no"

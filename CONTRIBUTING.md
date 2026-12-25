@@ -76,8 +76,8 @@ a second caller needs it. Explain exceptions in the pull request.
   include a regression test that fails before the fix.
 - Document each workflow with audience, entry, route, API calls, steps,
   states and safety nets. Check routes against the server routers.
-- Deliver each user workflow end to end. Describe how to try it on the fake
-  cluster and cover that path in Playwright against the built app. Keep edge
+- Deliver each user workflow end to end. Describe how to try it on
+  `make demo` and cover that path in Playwright against the built app. Keep edge
   cases in unit tests.
 
 ## Development stack
@@ -92,21 +92,26 @@ Dev stacks, scratch space and local artefacts live under [`.dev/`](.dev/README.m
   once. Traefik (`:50003`) alone also accepts a browser without the client
   certificate. Details in [docs/tls.md](docs/tls.md).
 - `make e2e-proxies` checks the VNC console WebSocket through each proxy
-  (Playwright, fake cluster source, its own database).
-- `make e2e` runs the full Playwright suite in Docker against the fake
-  cluster. No browser is installed on the host; the first run downloads the
+  (Playwright, mock clusters, its own database).
+- `make e2e` runs the full Playwright suite in Docker against the mock
+  clusters below. No browser is installed on the host; the first run downloads the
   pinned Playwright image and browser artifacts stay in Docker. The host-run
   suites are `make e2e-pve` (read-only smoke against the real Proxmox
   endpoint configured in `.env`), `make e2e-proxies`, and the
   `cd web && bun run test:e2e` fallback; those need
-  `cd web && bun run test:e2e:install` once. CI runs the
-  fake-cluster suite on every pull request; the other two only run locally.
-  The fake-cluster suite includes the accessibility checks.
+  `cd web && bun run test:e2e:install` once. CI does not run
+  any of them, to stay fast: run `make e2e` before you ask for a review of a
+  change that users can see. It includes the accessibility checks.
+- `make demo` starts PVMSS on the mock clusters with a fresh database, at
+  `http://127.0.0.1:50101`. It needs Go and Bun, but no Docker and no Proxmox.
+  Sign in as `alice` / `pvmss-alice`, `bob` / `pvmss-bob` or `admin` /
+  `pvmss-admin`. The local administrator password is `pvmss-e2e-admin`.
 - `make mock` runs `server/cmd/pvemock`, two mock Proxmox clusters that answer
   over HTTP. Point PVMSS at them with `PVMSS_CLUSTER_SOURCE=proxmox`,
   `PROXMOX_URL=http://127.0.0.1:18006` and the API token it prints. Requests go
   through the real Proxmox client. The mock is a development tool and is not in
-  the released binary or image. Its code is in `server/internal/pvemock`; Go
+  the released binary or image. Its code is in `server/internal/pvemock`; Its `-seed`
+  option fills a PVMSS through the admin API (`server/cmd/pvemock/seed.go`). Go
   tests can start it with `httptest.NewServer(pvemock.New(pvemock.Demo()))`.
   When PVMSS calls a new Proxmox endpoint, add it there with the parameters,
   status codes and messages of the real API. It imitates Proxmox from its

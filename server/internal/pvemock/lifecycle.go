@@ -9,6 +9,9 @@ import (
 	"time"
 )
 
+// A migration takes this many times longer than other tasks.
+const migrationFactor = 4
+
 func (s *Server) guestRoutes() {
 	const guest = "/nodes/{node}/qemu/{vmid}"
 
@@ -314,8 +317,11 @@ func (s *Server) migrate(c call, g *Guest) (any, error) {
 
 	g.Lock = "migrate"
 
-	return s.startTask(c, g.Node, "qmigrate", g.VMID, failure,
-		func() { g.Lock, g.Node = "", target }, func() { g.Lock = "" }), nil
+	upid := s.startTask(c, g.Node, "qmigrate", g.VMID, failure,
+		func() { g.Lock, g.Node = "", target }, func() { g.Lock = "" })
+	s.tasks[upid].due = time.Now().Add(migrationFactor * s.TaskDuration)
+
+	return upid, nil
 }
 
 func (g *Guest) snapshot(name string) *Snapshot {

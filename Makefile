@@ -19,7 +19,7 @@ GO_TEST_FLAGS ?=
 PVMSS_TAG     ?= latest
 SONAR_HOME    ?= $(HOME)/sonarqube
 
-.PHONY: help mock up up-siem up-perf dev down logs reset test lint fmt \
+.PHONY: help mock demo up up-siem up-perf dev down logs reset test lint fmt \
         e2e e2e-proxies e2e-pve image dist update sonar version version-check
 
 # The web check and builds regenerate shared files, so never run in parallel.
@@ -83,20 +83,23 @@ fmt: ## Format Go code and auto-fix web lint problems
 mock: ## Mock Proxmox clusters on http://127.0.0.1:18006 and :18007 (no Proxmox needed)
 	cd server && go run ./cmd/pvemock
 
+demo: ## PVMSS on the mock clusters, fresh database, http://127.0.0.1:50101
+	cd web && bun install --frozen-lockfile && bun run build
+	.dev/demo.sh
 
-e2e: ## Full e2e suite in Docker against the fake cluster
+e2e: ## Full e2e suite in Docker against the mock clusters
 	@mkdir -p .dev/tmp/e2e-docker/test-results .dev/tmp/e2e-docker/playwright-report
 	@$(COMPOSE_E2E) up --build --force-recreate --abort-on-container-exit --exit-code-from playwright; \
 	status=$$?; \
 	$(COMPOSE_E2E) down --volumes --remove-orphans >/dev/null; \
 	exit $$status
 
-e2e-proxies: ## VNC console through each dev reverse proxy (fake cluster, Playwright)
-	$(COMPOSE_DEV) -f .dev/proxies/docker-compose.fake.yml up -d --build --wait pvmss-dev $(PROXIES)
+e2e-proxies: ## VNC console through each dev reverse proxy (mock clusters, Playwright)
+	$(COMPOSE_DEV) -f .dev/proxies/docker-compose.mock.yml up -d --build --wait pvmss-dev pvemock $(PROXIES)
 	.dev/proxies/npm-setup.sh
 	# Always put pvmss-dev back on the .env config (real cluster, real DB) afterwards.
 	cd web && bunx playwright test -c playwright.proxies.config.ts; \
-		status=$$?; $(COMPOSE_DEV) up -d pvmss-dev; exit $$status
+		status=$$?; $(COMPOSE_DEV) -f .dev/proxies/docker-compose.mock.yml rm -sf pvemock; $(COMPOSE_DEV) up -d pvmss-dev; exit $$status
 
 e2e-pve: ## Read-only e2e smoke test against the real Proxmox host from .env
 	cd web && bun install --frozen-lockfile && bun run build && bunx playwright test -c playwright.pve.config.ts

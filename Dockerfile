@@ -44,6 +44,14 @@ COPY web/ ./
 
 RUN bun run build
 
+# Mock Proxmox clusters for `make e2e`. Development only: the final image does
+# not use this stage, so a normal build skips it.
+FROM builder AS pvemock
+RUN --mount=type=cache,target=/root/.cache/go-build \
+    --mount=type=cache,target=/go/pkg/mod \
+    CGO_ENABLED=0 go build -o /pvemock ./cmd/pvemock
+ENTRYPOINT ["/pvemock"]
+
 # Final stage - using distroless for minimal attack surface and size
 FROM gcr.io/distroless/static-debian13:nonroot
 

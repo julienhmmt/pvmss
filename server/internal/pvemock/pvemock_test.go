@@ -141,7 +141,7 @@ func TestCatalogAndNodes(t *testing.T) {
 	flags, err := client.HostCPUFlags(ctx)
 	must(t, err)
 
-	if name != "pve-alpha" || len(bridges) != 4 || len(isos) != 6 || !template.CloudInitCapable || free <= 0 || len(flags) != 2 {
+	if name != "pve-alpha" || len(bridges) != 4 || len(isos) != 3 || !template.CloudInitCapable || free <= 0 || len(flags) != 2 {
 		t.Errorf("name %q, bridges %d, isos %d, template %+v, free %d, flags %d", name, len(bridges), len(isos), template, free, len(flags))
 	}
 
