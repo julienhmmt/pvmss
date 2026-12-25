@@ -21,13 +21,12 @@ const createWriteDeadlineMargin = 2 * time.Minute
 // All validation lives in vm.Create; this handler only decodes,
 // maps errors, and encodes.
 type VMCreate struct {
-	auth             *Auth
-	store            *store.Store
-	clients          cluster.ClientProvider
-	creator          cluster.Creator
-	policy           *policy.Policy
-	log              *slog.Logger
-	trustedProxyHops int
+	auth    *Auth
+	store   *store.Store
+	clients cluster.ClientProvider
+	creator cluster.Creator
+	policy  *policy.Policy
+	log     *slog.Logger
 	// refreshers, when set, rebuilds the target cluster's inventory right
 	// after a successful create so the VM is in /api/v1/vms by the time
 	// the wizard navigates to the list - instead of depending on the task
@@ -134,12 +133,6 @@ func NewVMCreateWithRegistry(
 	service *policy.Policy,
 ) *VMCreate {
 	return &VMCreate{auth: authHandler, store: st, clients: clients, creator: creator, policy: service, log: log}
-}
-
-// SetTrustedProxyHops configures how many X-Forwarded-For hops to trust for
-// client IP extraction used in audit log entries.
-func (h *VMCreate) SetTrustedProxyHops(n int) {
-	h.trustedProxyHops = n
 }
 
 type createResultDTO struct {
@@ -301,7 +294,7 @@ func (h *VMCreate) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	ctx := policy.ContextWithAuditIP(r.Context(), clientIP(r, h.trustedProxyHops))
+	ctx := policy.ContextWithAuditIP(r.Context(), h.auth.clientIP(r))
 
 	// The cluster client also serves the clone-time template reads (the
 	// freshness backstop and the isolation VLAN gate); nil if it cannot.

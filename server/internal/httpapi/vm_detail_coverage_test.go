@@ -419,7 +419,5 @@ func TestVMDetail_HardwareOptions_NonOwnerForbidden(t *testing.T) {
 func seedAuditEntry(t *testing.T, st *store.Store, actor, clusterName string, vmid int, action string) {
 	t.Helper()
 
-	if err := st.RecordAction(context.Background(), actor, clusterName, vmid, action); err != nil {
-		t.Fatalf("seed audit entry: %v", err)
-	}
+	st.RecordAction(context.Background(), actor, clusterName, vmid, action)
 }

@@ -10,7 +10,6 @@ import (
 	"pvmss/server/internal/auth"
 	"pvmss/server/internal/cluster"
 	"pvmss/server/internal/inventory"
-	"pvmss/server/internal/logctx"
 	"pvmss/server/internal/pools"
 	"pvmss/server/internal/store"
 	"strconv"
@@ -33,16 +32,15 @@ type cachedRecoveryReport struct {
 // /admin/recovery page: it surfaces cluster-side leftovers from a previous
 // PVMSS instance and re-registers the ones the administrator selects.
 type AdminRecovery struct {
-	auth             *Auth
-	clients          cluster.ClientProvider
-	source           inventory.LookupSource
-	projection       *inventory.Projection
-	store            *store.Store
-	log              *slog.Logger
-	trustedProxyHops int
-	scanCooldown     time.Duration
-	mu               sync.Mutex
-	cache            map[string]cachedRecoveryReport
+	auth         *Auth
+	clients      cluster.ClientProvider
+	source       inventory.LookupSource
+	projection   *inventory.Projection
+	store        *store.Store
+	log          *slog.Logger
+	scanCooldown time.Duration
+	mu           sync.Mutex
+	cache        map[string]cachedRecoveryReport
 }
 
 // AdminRecoveryDeps groups the collaborators NewAdminRecovery needs.
@@ -193,10 +191,8 @@ func (h *AdminRecovery) ServeScan(w http.ResponseWriter, r *http.Request) {
 		writeAPIError(w, http.StatusBadRequest, "invalid_request", msgInvalidRequestBody)
 		return
 	}
-	clusterName, clusterErr := ResolveClusterValue(req.Cluster, h.clients)
-	if clusterErr != nil {
-		status, code, message := clusterParamError(clusterErr)
-		writeAPIError(w, status, code, message)
+	clusterName, ok := requireCluster(w, req.Cluster, h.clients)
+	if !ok {
 		return
 	}
 	report, err := h.scan(w, r, clusterName)
@@ -220,10 +216,8 @@ func (h *AdminRecovery) ServeAdopt(w http.ResponseWriter, r *http.Request) {
 		writeAPIError(w, http.StatusBadRequest, "invalid_request", msgInvalidRequestBody)
 		return
 	}
-	clusterName, clusterErr := ResolveClusterValue(req.Cluster, h.clients)
-	if clusterErr != nil {
-		status, code, message := clusterParamError(clusterErr)
-		writeAPIError(w, status, code, message)
+	clusterName, ok := requireCluster(w, req.Cluster, h.clients)
+	if !ok {
 		return
 	}
 	client, projection, err := h.adoptionDeps(clusterName)
@@ -236,7 +230,7 @@ func (h *AdminRecovery) ServeAdopt(w http.ResponseWriter, r *http.Request) {
 		h.writeRecoveryError(w, err)
 		return
 	}
-	h.recordAdminAction(r, "admin.recovery.adopt", "cluster", clusterName,
+	h.auth.recordAdminAction(r, h.store, "admin.recovery.adopt", "cluster", clusterName,
 		fmt.Sprintf("adopted %d pool(s) and %d tag(s) on cluster %s", len(result.Pools), len(result.Tags), clusterName),
 		[]any{map[string]any{auditKeyCluster: clusterName, "pools": result.Pools, "tags": result.Tags}})
 	h.invalidateCache(clusterName)
@@ -267,10 +261,8 @@ func (h *AdminRecovery) serveDismissal(w http.ResponseWriter, r *http.Request, h
 		writeAPIError(w, http.StatusBadRequest, "invalid_request", msgInvalidRequestBody)
 		return
 	}
-	clusterName, clusterErr := ResolveClusterValue(req.Cluster, h.clients)
-	if clusterErr != nil {
-		status, code, message := clusterParamError(clusterErr)
-		writeAPIError(w, status, code, message)
+	clusterName, ok := requireCluster(w, req.Cluster, h.clients)
+	if !ok {
 		return
 	}
 	if err := h.writeDismissals(r, clusterName, req, actor.Username, hide); err != nil {
@@ -281,7 +273,7 @@ func (h *AdminRecovery) serveDismissal(w http.ResponseWriter, r *http.Request, h
 	if hide {
 		action, verb = "admin.recovery.hide", "hid"
 	}
-	h.recordAdminAction(r, action, "cluster", clusterName,
+	h.auth.recordAdminAction(r, h.store, action, "cluster", clusterName,
 		fmt.Sprintf("%s %d pool(s), %d tag(s) and %d vm(s) on cluster %s", verb, len(req.Pools), len(req.Tags), len(req.VMs), clusterName),
 		[]any{map[string]any{auditKeyCluster: clusterName, "pools": req.Pools, "tags": req.Tags, "vms": req.VMs}})
 	h.invalidateCache(clusterName)
@@ -528,17 +520,4 @@ func (h *AdminRecovery) adminActor(w http.ResponseWriter, r *http.Request) (auth
 		return auth.Identity{}, false
 	}
 	return actor, true
-}
-
-// SetTrustedProxyHops configures how many X-Forwarded-For hops to trust for
-// client IP extraction used in audit log entries.
-func (h *AdminRecovery) SetTrustedProxyHops(n int) {
-	h.trustedProxyHops = n
-}
-
-func (h *AdminRecovery) recordAdminAction(r *http.Request, action, targetType, targetID, summary string, changes []any) {
-	actor, _ := h.auth.Principal(r)
-	if err := h.store.RecordAdminAction(r.Context(), actor.Username, action, targetType, targetID, detailJSON(summary, changes), clientIP(r, h.trustedProxyHops)); err != nil {
-		logctx.FromOr(r.Context(), h.log).WarnContext(r.Context(), "failed to record admin action", "component", "httpapi", "action", action, "error", err)
-	}
 }

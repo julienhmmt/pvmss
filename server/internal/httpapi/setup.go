@@ -4,7 +4,6 @@ import (
 	"errors"
 	"log/slog"
 	"net/http"
-	"pvmss/server/internal/logctx"
 	"pvmss/server/internal/store"
 	"sync"
 	"time"
@@ -196,9 +195,7 @@ func (handler *Setup) serveCreateAdmin(w http.ResponseWriter, r *http.Request, s
 		return
 	}
 
-	if err := handler.store.RecordAdminAction(r.Context(), setupAccountCreatedBy, "setup.admin.create", "local_account", username, detailJSON("first administrator created through setup", nil), clientIP(r, hops)); err != nil {
-		logctx.FromOr(r.Context(), handler.log).WarnContext(r.Context(), "failed to record setup admin action", "component", "httpapi", "error", err)
-	}
+	handler.store.RecordAdminAction(r.Context(), setupAccountCreatedBy, "setup.admin.create", "local_account", username, store.AuditDetail("first administrator created through setup"), clientIP(r, hops))
 
 	writeJSON(w, http.StatusCreated, toLocalAccountDTO(account))
 }

@@ -17,30 +17,8 @@ func (h *AdminCatalog) clientFor(name string) (cluster.Client, error) {
 	return h.clients.Client(name)
 }
 
-// SetTrustedProxyHops configures how many X-Forwarded-For hops are trusted
-// when extracting the client IP for audit entries.
-func (h *AdminCatalog) SetTrustedProxyHops(n int) {
-	h.trustedProxyHops = n
-}
-
-// recordAdminAction writes one admin audit row for a catalog mutation. It
-// never fails the request - a failed audit write is logged and ignored.
-func (h *AdminCatalog) recordAdminAction(r *http.Request, action, targetType, targetID, summary string, changes []any) {
-	actor, err := h.auth.Principal(r)
-	if err != nil {
-		return
-	}
-
-	_ = h.store.RecordAdminAction(r.Context(), actor.Username, action, targetType, targetID, detailJSON(summary, changes), clientIP(r, h.trustedProxyHops))
-}
-
 func queryCluster(r *http.Request) string {
-	c := r.URL.Query().Get("cluster")
-	if c == "" {
-		return ""
-	}
-
-	return c
+	return r.URL.Query().Get("cluster")
 }
 
 // writeAdminFailure answers an admin catalog failure: an unreachable or

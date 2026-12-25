@@ -3,7 +3,6 @@ package httpapi
 
 import (
 	"context"
-	"encoding/json"
 	"errors"
 	"fmt"
 	"log/slog"
@@ -26,14 +25,13 @@ const maxAuditPageSize = 100
 // redaction. Every /api/v1/admin/* route is wrapped by Auth.RequireAdmin
 // the public version endpoint is not.
 type AdminOps struct {
-	auth             *Auth
-	store            *store.Store
-	projection       *inventory.Projection
-	inventory        dashboardInventory
-	staleAfter       time.Duration
-	version          string
-	log              *slog.Logger
-	trustedProxyHops int
+	auth       *Auth
+	store      *store.Store
+	projection *inventory.Projection
+	inventory  dashboardInventory
+	staleAfter time.Duration
+	version    string
+	log        *slog.Logger
 	// logLevel/logLevelDefault back the runtime log-level endpoint; nil means
 	// the endpoint is not wired (see SetLogLevel).
 	logLevel        *slog.LevelVar
@@ -59,12 +57,6 @@ func NewAdminOps(authHandler *Auth, st *store.Store, projection *inventory.Proje
 	}
 }
 
-// SetTrustedProxyHops configures how many X-Forwarded-For hops are trusted
-// when extracting the client IP for audit entries.
-func (h *AdminOps) SetTrustedProxyHops(n int) {
-	h.trustedProxyHops = n
-}
-
 // SetBrowserTelemetry tells the public version endpoint whether the SPA may
 // ship OTLP exports - true only when a collector trace endpoint is configured
 // (the operator's consent point).
@@ -77,10 +69,10 @@ func (h *AdminOps) SetBrowserTelemetry(enabled bool) {
 func (h *AdminOps) actorAndIP(r *http.Request) (auth.Identity, string) {
 	identity, err := h.auth.Principal(r)
 	if err != nil {
-		return auth.Identity{}, clientIP(r, h.trustedProxyHops)
+		return auth.Identity{}, h.auth.clientIP(r)
 	}
 
-	return identity, clientIP(r, h.trustedProxyHops)
+	return identity, h.auth.clientIP(r)
 }
 
 type auditEntryDTO struct {
@@ -187,8 +179,8 @@ func (h *AdminOps) ServeAuditConfigUpdate(w http.ResponseWriter, r *http.Request
 	}
 
 	actor, ip := h.actorAndIP(r)
-	_ = h.store.RecordAdminAction(r.Context(), actor.Username, "admin.audit_config.update", "audit_config", "",
-		detailJSON(fmt.Sprintf("retention set to %d days", req.RetentionDays), nil), ip)
+	h.store.RecordAdminAction(r.Context(), actor.Username, "admin.audit_config.update", "audit_config", "",
+		store.AuditDetail(fmt.Sprintf("retention set to %d days", req.RetentionDays)), ip)
 
 	writeJSON(w, http.StatusOK, auditConfigDTO(req))
 }
@@ -308,7 +300,7 @@ func (h *AdminOps) ServeDBExport(w http.ResponseWriter, r *http.Request) {
 	}
 
 	detail := exportDetail(tables)
-	_ = h.store.RecordAdminAction(r.Context(), actor.Username, "admin.db_export", "db", "", detail, ip)
+	h.store.RecordAdminAction(r.Context(), actor.Username, "admin.db_export", "db", "", detail, ip)
 }
 
 type importPreviewDTO struct {
@@ -395,8 +387,8 @@ func (h *AdminOps) ServeDBImportConfirm(w http.ResponseWriter, r *http.Request) 
 	// expired entries as a side effect), collapsing the 410/404 distinction
 	// the HTTP handler relies on. The detailed table list is recorded after
 	// the swap succeeds via result.Tables.
-	_ = h.store.RecordAdminAction(r.Context(), actor.Username, "admin.db_import", "db", "",
-		detailJSON("database import confirmed", nil), ip)
+	h.store.RecordAdminAction(r.Context(), actor.Username, "admin.db_import", "db", "",
+		store.AuditDetail("database import confirmed"), ip)
 
 	result, err := h.store.ConfirmImport(r.Context(), req.StagingToken)
 	if err != nil {
@@ -415,14 +407,14 @@ func (h *AdminOps) ServeDBImportConfirm(w http.ResponseWriter, r *http.Request) 
 
 	// Re-insert the same trace into the (now imported) live database so the
 	// success is also recorded with the actual table list.
-	_ = h.store.RecordAdminAction(r.Context(), actor.Username, "admin.db_import", "db", "", importDetail(result.Tables), ip)
+	h.store.RecordAdminAction(r.Context(), actor.Username, "admin.db_import", "db", "", importDetail(result.Tables), ip)
 
 	writeJSON(w, http.StatusOK, importResultDTO{Status: "restored", Tables: result.Tables})
 }
 
 func (h *AdminOps) recordImportRejected(ctx context.Context, actor auth.Identity, ip, reason string) {
-	detail := detailJSON("database import rejected: "+reason, nil)
-	_ = h.store.RecordAdminAction(ctx, actor.Username, "admin.db_import.rejected", "db", "", detail, ip)
+	detail := store.AuditDetail("database import rejected: " + reason)
+	h.store.RecordAdminAction(ctx, actor.Username, "admin.db_import.rejected", "db", "", detail, ip)
 }
 
 type configFieldDTO struct {
@@ -463,11 +455,8 @@ func (h *AdminOps) ServeAppInfo(w http.ResponseWriter, r *http.Request) {
 			writeAPIError(w, http.StatusForbidden, "owner_only", msgOwnerOnly)
 			return
 		}
-		if err := h.store.RecordAdminAction(r.Context(), actor.Username, "admin.appinfo.reveal", "appinfo", "",
-			detailJSON("configuration reveal requested", nil), ip); err != nil {
-			writeInternalError(w, "record app info reveal failed", err)
-			return
-		}
+		h.store.RecordAdminAction(r.Context(), actor.Username, "admin.appinfo.reveal", "appinfo", "",
+			store.AuditDetail("configuration reveal requested"), ip)
 		w.Header().Set("Cache-Control", "no-store")
 		fields = cfg.Unredacted()
 	}
@@ -596,33 +585,17 @@ func (h *AdminOps) ServePublicVersion(w http.ResponseWriter, _ *http.Request) {
 // Audit detail JSON map keys. Declared as constants to satisfy goconst and
 // keep the audit payload schema documented in one place.
 const (
-	auditKeySummary  = "summary"
-	auditKeyChanges  = "changes"
 	auditKeyCluster  = "cluster"
 	auditKeyUsername = "username"
 	auditKeyVMID     = "vmid"
 	auditKeyName     = "name"
-	auditKeyField    = "field"
 	auditKeyEnabled  = "enabled"
-	auditKeyOld      = "old"
-	auditKeyNew      = "new"
 	auditKeyID       = "id"
 	auditKeyLabel    = "label"
-	auditKeyActor    = "actor"
-	auditKeyType     = "keyType"
 	auditKeyNode     = "node"
 	auditKeyStorage  = "storage"
 	auditKeyFile     = "file"
 )
-
-func detailJSON(summary string, changes []any) string {
-	body, err := json.Marshal(map[string]any{auditKeySummary: summary, auditKeyChanges: changes})
-	if err != nil {
-		return `{"summary":"` + summary + `","changes":[]}`
-	}
-
-	return string(body)
-}
 
 func importDetail(tables []store.TablePreview) string {
 	changes := make([]any, len(tables))
@@ -630,7 +603,7 @@ func importDetail(tables []store.TablePreview) string {
 		changes[i] = map[string]any{"table": t.Name, "rowCount": t.RowCount}
 	}
 
-	return detailJSON("database import", changes)
+	return store.AuditDetail("database import", changes...)
 }
 
 func exportDetail(tables []store.TablePreview) string {
@@ -639,5 +612,5 @@ func exportDetail(tables []store.TablePreview) string {
 		changes[i] = map[string]any{"table": t.Name, "rowCount": t.RowCount}
 	}
 
-	return detailJSON("database export: full database snapshot, includes credential tables (local_accounts, clusters) and sessions", changes)
+	return store.AuditDetail("database export: full database snapshot, includes credential tables (local_accounts, clusters) and sessions", changes...)
 }

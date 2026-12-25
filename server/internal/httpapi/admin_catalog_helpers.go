@@ -37,11 +37,8 @@ func (h *AdminCatalog) serveCatalogDelete(w http.ResponseWriter, r *http.Request
 		return
 	}
 
-	clusterName, clusterErr := ResolveClusterParam(r, h.clusters)
-	if clusterErr != nil {
-		status, code, message := clusterParamError(clusterErr)
-		writeAPIError(w, status, code, message)
-
+	clusterName, ok := requireCluster(w, queryCluster(r), h.clusters)
+	if !ok {
 		return
 	}
 
@@ -58,7 +55,7 @@ func (h *AdminCatalog) serveCatalogDelete(w http.ResponseWriter, r *http.Request
 		return
 	}
 
-	h.recordAdminAction(r, catalogActionSlug(kind)+".delete", catalogTargetType(kind), id,
+	h.auth.recordAdminAction(r, h.store, catalogActionSlug(kind)+".delete", catalogTargetType(kind), id,
 		fmt.Sprintf("deleted %s %s on cluster %s", kind, id, clusterName),
 		[]any{map[string]any{auditKeyCluster: clusterName, "id": id}})
 	writeJSON(w, http.StatusOK, statusResponse{Status: statusDeleted})
@@ -84,11 +81,8 @@ func (h *AdminCatalog) serveCatalogToggle(w http.ResponseWriter, r *http.Request
 		return
 	}
 
-	clusterName, clusterErr := ResolveClusterValue(req.Cluster, h.clusters)
-	if clusterErr != nil {
-		status, code, message := clusterParamError(clusterErr)
-		writeAPIError(w, status, code, message)
-
+	clusterName, ok := requireCluster(w, req.Cluster, h.clusters)
+	if !ok {
 		return
 	}
 
@@ -105,7 +99,7 @@ func (h *AdminCatalog) serveCatalogToggle(w http.ResponseWriter, r *http.Request
 		return
 	}
 
-	h.recordAdminAction(r, catalogActionSlug(kind)+".toggle", catalogTargetType(kind), id,
+	h.auth.recordAdminAction(r, h.store, catalogActionSlug(kind)+".toggle", catalogTargetType(kind), id,
 		fmt.Sprintf("toggled %s %s on cluster %s to enabled=%v", kind, id, clusterName, req.Enabled),
 		[]any{map[string]any{auditKeyCluster: clusterName, "id": id, auditKeyEnabled: req.Enabled}})
 	writeJSON(w, http.StatusOK, catalogToggleResponse{ID: id, Enabled: req.Enabled})

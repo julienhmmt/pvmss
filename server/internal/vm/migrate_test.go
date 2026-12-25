@@ -19,7 +19,6 @@ type stubMigrationStore struct {
 	nodesErr   error
 	policy     store.NodePolicyRow
 	policyErr  error
-	auditErr   error
 	lastAction string
 	lastDetail string
 }
@@ -40,11 +39,9 @@ func (s *stubMigrationStore) NodePolicyRow(_ context.Context, _, _ string) (stor
 	return s.policy, nil
 }
 
-func (s *stubMigrationStore) RecordVMActionDetail(_ context.Context, _, _ string, _ int, action, detail string) error {
+func (s *stubMigrationStore) RecordVMActionDetail(_ context.Context, _, _ string, _ int, action, detail string) {
 	s.lastAction = action
 	s.lastDetail = detail
-
-	return s.auditErr
 }
 
 type stubMigrator struct {
@@ -269,12 +266,6 @@ func TestMigration_DependencyErrors(t *testing.T) {
 			name: "migrate dispatch error",
 			mutate: func(_ *vm.MigrationDependencies, m *stubMigrator, _ *stubMigrationStore) {
 				m.migrateErr = boom
-			},
-		},
-		{
-			name: "audit error",
-			mutate: func(_ *vm.MigrationDependencies, _ *stubMigrator, st *stubMigrationStore) {
-				st.auditErr = boom
 			},
 		},
 	}

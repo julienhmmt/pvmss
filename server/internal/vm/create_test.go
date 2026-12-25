@@ -540,41 +540,6 @@ func TestCreate_RecordsAudit(t *testing.T) {
 	}
 }
 
-// failingAudit always errors - simulates the audit log write failing after
-// the cluster has already accepted the creation task.
-type failingAudit struct{}
-
-func (failingAudit) RecordAction(context.Context, string, string, int, string) error {
-	return errors.New("audit write failed")
-}
-
-// TestCreate_AuditFailureDoesNotFailCreate - a step-7 audit-write failure
-// must not turn an already-dispatched creation into a client-facing error:
-// the cluster task is real by the time audit runs, so the client still needs
-// its upid to poll. Regression for the audit-failure-orphaned-task gap.
-//
-//nolint:paralleltest // serial: shared fake VM and database fixtures
-func TestCreate_AuditFailureDoesNotFailCreate(t *testing.T) {
-	fixture := newCreateFixture(t)
-	log := slog.New(slog.DiscardHandler)
-
-	result, err := vm.Create(context.Background(), aliceIdentity(), testClusterName, detailedRequest(), vm.CreateDeps{
-		Store:   fixture.store,
-		Creator: fixture.fake,
-		Writer:  fixture.fake,
-		Audit:   failingAudit{},
-		Log:     log,
-		Policy:  policy.New(fixture.store, nil),
-	})
-	if err != nil {
-		t.Fatalf("Create: %v, want nil (audit failure must not fail the request)", err)
-	}
-
-	if result.VMID < 1 || result.UPID == "" {
-		t.Fatalf("unexpected result: %+v", result)
-	}
-}
-
 // TestCreate_Sockets_PopulatesForm - sockets=2, cores=4 produces a VM with
 // Sockets=2, Cores=4, and CPUCores=8 (sockets*cores) in the fake dataset
 //

@@ -10,7 +10,7 @@ import (
 // adminActionRecorder is the subset of the store needed to record quota
 // failures without exporting a full store dependency.
 type adminActionRecorder interface {
-	RecordAdminAction(ctx context.Context, actor, action, targetType, targetID, detail, ip string) error
+	RecordAdminAction(ctx context.Context, actor, action, targetType, targetID, detail, ip string)
 }
 
 // SetQuotaAuditor wires the audit recorder used by CheckQuota. It is set from
@@ -62,7 +62,7 @@ func (service *Policy) recordQuotaExceeded(ctx context.Context, actor auth.Ident
 
 	summary := fmt.Sprintf("quota exceeded for %s in pool %s (used %d of %d)", actor.Username, actor.Pool, used, allowed)
 	detail := store.AuditDetail(summary, map[string]any{"used": used, "allowed": allowed})
-	_ = service.auditor.RecordAdminAction(ctx, actor.Username, "quota.exceeded", "quota", actor.Username, detail, auditIPFromContext(ctx))
+	service.auditor.RecordAdminAction(ctx, actor.Username, "quota.exceeded", "quota", actor.Username, detail, auditIPFromContext(ctx))
 }
 
 // CheckGabarit validates the resolved initial VM hardware in field order. A

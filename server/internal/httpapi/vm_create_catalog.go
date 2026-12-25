@@ -348,11 +348,8 @@ func (h *VMCreate) resolveCatalogClient(w http.ResponseWriter, r *http.Request, 
 		return "", nil, false
 	}
 
-	clusterName, err := ResolveClusterValue(requested, h.clients)
-	if err != nil {
-		status, code, message := clusterParamError(err)
-		writeAPIError(w, status, code, message)
-
+	clusterName, ok := requireCluster(w, requested, h.clients)
+	if !ok {
 		return "", nil, false
 	}
 

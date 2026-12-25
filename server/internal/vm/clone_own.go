@@ -223,9 +223,7 @@ func dispatchClone(ctx context.Context, deps CreateDeps, clusterName string, act
 	}
 
 	detail := fmt.Sprintf("cloned from vmid %d", source.VMID)
-	if err := deps.Store.RecordVMActionDetail(ctx, actor.Username, clusterName, finalVMID, auditVMClone, detail); err != nil {
-		deps.Log.ErrorContext(ctx, auditLogMsg, "component", "vm", "cluster", clusterName, "vmid", finalVMID, "error", err)
-	}
+	deps.Store.RecordVMActionDetail(ctx, actor.Username, clusterName, finalVMID, auditVMClone, detail)
 
 	return CreateResult{Cluster: clusterName, VMID: finalVMID, Name: name, Node: source.Node, UPID: upid}, nil
 }

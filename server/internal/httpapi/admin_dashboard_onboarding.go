@@ -220,7 +220,7 @@ func (h *AdminOps) ServeOnboardingDone(w http.ResponseWriter, r *http.Request) {
 	}
 
 	summary := "onboarding steps marked done: " + strings.Join(req.Steps, ", ")
-	_ = h.store.RecordAdminAction(r.Context(), actor.Username, "admin.onboarding.complete", "onboarding", "", detailJSON(summary, nil), ip)
+	h.store.RecordAdminAction(r.Context(), actor.Username, "admin.onboarding.complete", "onboarding", "", store.AuditDetail(summary), ip)
 
 	writeJSON(w, http.StatusOK, onboardingResponseDTO{Onboarding: onboardingSummary(r.Context(), h.store, h.log)})
 }

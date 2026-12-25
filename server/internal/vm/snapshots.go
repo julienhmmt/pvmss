@@ -151,9 +151,7 @@ func CreateSnapshot(ctx context.Context, deps SnapshotDependencies, name, descri
 	if err != nil {
 		return "", err
 	}
-	if err := recordSnapshotAction(ctx, deps, "vm_snapshot_create"); err != nil {
-		return "", err
-	}
+	recordSnapshotAction(ctx, deps, "vm_snapshot_create")
 
 	return upid, nil
 }
@@ -173,9 +171,7 @@ func RollbackSnapshot(ctx context.Context, deps SnapshotDependencies, name strin
 	if err != nil {
 		return "", err
 	}
-	if err := recordSnapshotAction(ctx, deps, "vm_snapshot_rollback"); err != nil {
-		return "", err
-	}
+	recordSnapshotAction(ctx, deps, "vm_snapshot_rollback")
 
 	return upid, nil
 }
@@ -195,9 +191,7 @@ func DeleteSnapshot(ctx context.Context, deps SnapshotDependencies, name string)
 	if err != nil {
 		return "", err
 	}
-	if err := recordSnapshotAction(ctx, deps, "vm_snapshot_delete"); err != nil {
-		return "", err
-	}
+	recordSnapshotAction(ctx, deps, "vm_snapshot_delete")
 
 	return upid, nil
 }
@@ -423,10 +417,6 @@ func snapshotNameExists(snapshots []Snapshot, name string) bool {
 	return false
 }
 
-func recordSnapshotAction(ctx context.Context, deps SnapshotDependencies, action string) error {
-	if err := deps.Audit.RecordAction(ctx, deps.Actor.Username, deps.ClusterName, deps.VMID, action); err != nil {
-		return fmt.Errorf("record snapshot audit: %w", err)
-	}
-
-	return nil
+func recordSnapshotAction(ctx context.Context, deps SnapshotDependencies, action string) {
+	deps.Audit.RecordAction(ctx, deps.Actor.Username, deps.ClusterName, deps.VMID, action)
 }

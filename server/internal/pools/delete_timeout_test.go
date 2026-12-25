@@ -13,7 +13,7 @@ import (
 
 type timeoutAudit struct{}
 
-func (timeoutAudit) RecordAction(context.Context, string, string, int, string) error { return nil }
+func (timeoutAudit) RecordAction(context.Context, string, string, int, string) {}
 
 type timeoutRefresher struct{}
 

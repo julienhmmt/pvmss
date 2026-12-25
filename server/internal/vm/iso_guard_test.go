@@ -23,9 +23,8 @@ func (failingCDROMWriter) SetCDROM(context.Context, string, int, cluster.CDROMSt
 
 type recordingAudit struct{ actions []string }
 
-func (r *recordingAudit) RecordAction(_ context.Context, _, _ string, _ int, action string) error {
+func (r *recordingAudit) RecordAction(_ context.Context, _, _ string, _ int, action string) {
 	r.actions = append(r.actions, action)
-	return nil
 }
 
 func cdromOf(t *testing.T, vmid int) cluster.CDROMState {

@@ -6,7 +6,6 @@ import (
 	"log/slog"
 	"net/http"
 	"pvmss/server/internal/catalog"
-	"pvmss/server/internal/logctx"
 	"pvmss/server/internal/store"
 	"time"
 )
@@ -20,13 +19,7 @@ type AdminDocs struct {
 	store *store.Store
 	docs  *DocsAPIHandler
 	log   *slog.Logger
-
-	trustedProxyHops int
 }
-
-// SetTrustedProxyHops configures the X-Forwarded-For hops trusted when
-// recording the client IP in audit rows.
-func (h *AdminDocs) SetTrustedProxyHops(n int) { h.trustedProxyHops = n }
 
 // Admin docs error codes and messages, centralized so the duplicated literals
 // live in one place (go:S1192).
@@ -155,7 +148,7 @@ func (h *AdminDocs) ServeDocCreate(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	h.recordDocAction(r, "docs.create", page.ID, "created documentation page", map[string]any{auditKeyLang: page.Lang, "audience": page.Audience})
+	h.auth.recordAdminAction(r, h.store, "docs.create", "documentation", page.ID, "created documentation page", []any{map[string]any{auditKeyLang: page.Lang, "audience": page.Audience}})
 	h.docs.InvalidateDocCache()
 	writeJSON(w, http.StatusCreated, toAdminDocDTO(page))
 }
@@ -200,7 +193,7 @@ func (h *AdminDocs) ServeDocUpdate(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	h.recordDocAction(r, "docs.update", id, "updated documentation page", map[string]any{auditKeyLang: lang, "audience": page.Audience, auditKeyEnabled: page.Enabled})
+	h.auth.recordAdminAction(r, h.store, "docs.update", "documentation", id, "updated documentation page", []any{map[string]any{auditKeyLang: lang, "audience": page.Audience, auditKeyEnabled: page.Enabled}})
 	h.docs.InvalidateDocCache()
 	writeJSON(w, http.StatusOK, toAdminDocDTO(page))
 }
@@ -232,7 +225,7 @@ func (h *AdminDocs) ServeDocDelete(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	h.recordDocAction(r, "docs.delete", id, "deleted documentation page", map[string]any{auditKeyLang: lang})
+	h.auth.recordAdminAction(r, h.store, "docs.delete", "documentation", id, "deleted documentation page", []any{map[string]any{auditKeyLang: lang}})
 	h.docs.InvalidateDocCache()
 	writeJSON(w, http.StatusOK, statusResponse{Status: statusDeleted})
 }
@@ -264,7 +257,7 @@ func (h *AdminDocs) ServeDocToggle(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	h.recordDocAction(r, "docs.toggle", id, "changed documentation page visibility", map[string]any{auditKeyLang: lang, auditKeyEnabled: req.Enabled})
+	h.auth.recordAdminAction(r, h.store, "docs.toggle", "documentation", id, "changed documentation page visibility", []any{map[string]any{auditKeyLang: lang, auditKeyEnabled: req.Enabled}})
 	h.docs.InvalidateDocCache()
 	writeJSON(w, http.StatusOK, docToggleResponse{ID: id, Lang: lang, Enabled: req.Enabled})
 }
@@ -295,23 +288,12 @@ func (h *AdminDocs) ServeDocOrder(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	h.recordDocAction(r, "docs.reorder", "order", "reordered documentation pages", map[string]any{"ids": req.IDs})
+	h.auth.recordAdminAction(r, h.store, "docs.reorder", "documentation", "order", "reordered documentation pages", []any{map[string]any{"ids": req.IDs}})
 	h.docs.InvalidateDocCache()
 	writeJSON(w, http.StatusOK, statusResponse{Status: "ok"})
 }
 
 const auditKeyLang = "lang"
-
-func (h *AdminDocs) recordDocAction(r *http.Request, action, id, summary string, changes map[string]any) {
-	actor, err := h.auth.Principal(r)
-	if err == nil {
-		err = h.store.RecordAdminAction(r.Context(), actor.Username, action, "documentation", id,
-			detailJSON(summary, []any{changes}), clientIP(r, h.trustedProxyHops))
-	}
-	if err != nil {
-		logctx.FromOr(r.Context(), h.log).WarnContext(r.Context(), "documentation audit failed", "component", "httpapi", "action", action, "error", err)
-	}
-}
 
 // docToggleResponse is the toggle response shape for docs (carries lang too).
 type docToggleResponse struct {

@@ -31,22 +31,15 @@ var localUsernamePattern = regexp.MustCompile(`^[a-z0-9](?:[a-z0-9._-]*[a-z0-9])
 // administrators. Every route is additionally wrapped by the admin guard, so a
 // non-admin never reaches the owner check.
 type AdminAccounts struct {
-	auth             *Auth
-	store            *store.Store
-	maxAccounts      int
-	log              *slog.Logger
-	trustedProxyHops int
+	auth        *Auth
+	store       *store.Store
+	maxAccounts int
+	log         *slog.Logger
 }
 
 // NewAdminAccounts builds the local account management handlers.
 func NewAdminAccounts(authHandler *Auth, st *store.Store, maxAccounts int, log *slog.Logger) *AdminAccounts {
 	return &AdminAccounts{auth: authHandler, store: st, maxAccounts: maxAccounts, log: log}
-}
-
-// SetTrustedProxyHops configures how many X-Forwarded-For hops are trusted
-// when recording the client IP of an account mutation.
-func (h *AdminAccounts) SetTrustedProxyHops(n int) {
-	h.trustedProxyHops = n
 }
 
 type localAccountDTO struct {
@@ -177,7 +170,7 @@ func (h *AdminAccounts) ServeCreate(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	h.recordAction(r, "admin.accounts.create", created.Username, "local admin account created", []any{
+	h.auth.recordAdminAction(r, h.store, "admin.accounts.create", "local_account", created.Username, "local admin account created", []any{
 		auditChange("username", "", created.Username),
 		auditChange("role", "", string(created.Role)),
 	})
@@ -227,7 +220,7 @@ func (h *AdminAccounts) ServeResetPassword(w http.ResponseWriter, r *http.Reques
 
 	h.revokeSessions(r.Context(), account.Username)
 
-	h.recordAction(r, "admin.accounts.password_reset", account.Username, "local admin password reset", []any{
+	h.auth.recordAdminAction(r, h.store, "admin.accounts.password_reset", "local_account", account.Username, "local admin password reset", []any{
 		auditChange("password", "set", "reset"),
 	})
 
@@ -278,7 +271,7 @@ func (h *AdminAccounts) ServeToggle(w http.ResponseWriter, r *http.Request) {
 		summary = "local admin account disabled"
 	}
 
-	h.recordAction(r, action, account.Username, summary, []any{auditChange("disabled", strconv.FormatBool(!request.Disabled), strconv.FormatBool(request.Disabled))})
+	h.auth.recordAdminAction(r, h.store, action, "local_account", account.Username, summary, []any{auditChange("disabled", strconv.FormatBool(!request.Disabled), strconv.FormatBool(request.Disabled))})
 
 	w.WriteHeader(http.StatusNoContent)
 }
@@ -318,7 +311,7 @@ func (h *AdminAccounts) ServeSetRole(w http.ResponseWriter, r *http.Request) {
 			return
 		}
 
-		h.recordAction(r, "admin.accounts.role", account.Username, "local admin role changed", []any{auditChange("role", string(account.Role), string(request.Role))})
+		h.auth.recordAdminAction(r, h.store, "admin.accounts.role", "local_account", account.Username, "local admin role changed", []any{auditChange("role", string(account.Role), string(request.Role))})
 	}
 
 	w.WriteHeader(http.StatusNoContent)
@@ -353,7 +346,7 @@ func (h *AdminAccounts) ServeDelete(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	h.recordAction(r, "admin.accounts.delete", account.Username, "local admin account deleted", []any{
+	h.auth.recordAdminAction(r, h.store, "admin.accounts.delete", "local_account", account.Username, "local admin account deleted", []any{
 		auditChange("username", account.Username, ""),
 	})
 
@@ -434,17 +427,6 @@ func (h *AdminAccounts) writeAccountStoreFailure(w http.ResponseWriter, message 
 func (h *AdminAccounts) revokeSessions(ctx context.Context, username string) {
 	if err := h.store.DeleteSessionsForLocalUsername(ctx, username); err != nil {
 		logctx.FromOr(ctx, h.log).WarnContext(ctx, "local account session revocation failed", "component", "httpapi", "error", err)
-	}
-}
-
-func (h *AdminAccounts) recordAction(r *http.Request, action, targetID, summary string, changes []any) {
-	actor, err := h.auth.Principal(r)
-	if err != nil {
-		return
-	}
-
-	if err := h.store.RecordAdminAction(r.Context(), actor.Username, action, "local_account", targetID, detailJSON(summary, changes), clientIP(r, h.trustedProxyHops)); err != nil {
-		logctx.FromOr(r.Context(), h.log).WarnContext(r.Context(), "failed to record admin action", "component", "httpapi", "action", action, "error", err)
 	}
 }
 

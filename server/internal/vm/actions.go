@@ -15,10 +15,6 @@ import (
 	"time"
 )
 
-// auditWrapFmt is the error wrapper used when an audit record write fails.
-// Defined once to avoid repeating the literal in every write path (go:S1192).
-const auditWrapFmt = "record audit: %w"
-
 // Tests can shorten maxForceStopWait to bound polling after a forced stop.
 const forceStopPoll = 100 * time.Millisecond
 
@@ -26,7 +22,7 @@ var maxForceStopWait = 15 * time.Second
 
 // AuditRecorder records VM writes in the action trail.
 type AuditRecorder interface {
-	RecordAction(ctx context.Context, actor, clusterName string, vmid int, action string) error
+	RecordAction(ctx context.Context, actor, clusterName string, vmid int, action string)
 }
 
 // IndexRefresher rebuilds the Index after a write so the next read reflects it.
@@ -154,9 +150,7 @@ func ActionOutcome(ctx context.Context, deps BulkDeps, index *inventory.Index, c
 		if readErr == nil && isAlreadyInTargetState(action, live.Status) {
 			// Record the audit entry - the intention is real even though
 			// no Proxmox call was made.
-			if err := deps.Audit.RecordAction(ctx, deps.Actor.Username, clusterName, vmid, action); err != nil {
-				return ActionResult{}, fmt.Errorf(auditWrapFmt, err)
-			}
+			deps.Audit.RecordAction(ctx, deps.Actor.Username, clusterName, vmid, action)
 
 			return ActionResult{}, nil
 		}
@@ -173,9 +167,7 @@ func ActionOutcome(ctx context.Context, deps BulkDeps, index *inventory.Index, c
 		return ActionResult{}, fmt.Errorf("cluster action: %w", err)
 	}
 
-	if err := deps.Audit.RecordAction(ctx, deps.Actor.Username, clusterName, vmid, action); err != nil {
-		return ActionResult{}, fmt.Errorf(auditWrapFmt, err)
-	}
+	deps.Audit.RecordAction(ctx, deps.Actor.Username, clusterName, vmid, action)
 
 	return ActionResult{UPID: upid, EjectedISO: ejected}, nil
 }
@@ -211,9 +203,7 @@ func forceShutdown(ctx context.Context, deps BulkDeps, entity Entity, clusterNam
 		return "", fmt.Errorf("cluster stop: %w", err)
 	}
 
-	if err := deps.Audit.RecordAction(ctx, deps.Actor.Username, clusterName, vmid, "stop"); err != nil {
-		return "", fmt.Errorf(auditWrapFmt, err)
-	}
+	deps.Audit.RecordAction(ctx, deps.Actor.Username, clusterName, vmid, "stop")
 
 	return upid, nil
 }
@@ -339,9 +329,7 @@ func Delete(ctx context.Context, deps WriteDeps) error {
 		deps.Policy.ForgetCreate(deps.ClusterName, entity.Pool, entity.Name)
 	}
 
-	if err := deps.Audit.RecordAction(ctx, deps.Actor.Username, deps.ClusterName, deps.VMID, "delete"); err != nil {
-		return fmt.Errorf(auditWrapFmt, err)
-	}
+	deps.Audit.RecordAction(ctx, deps.Actor.Username, deps.ClusterName, deps.VMID, "delete")
 
 	_, _ = deps.Refresher.Refresh(ctx)
 
@@ -356,9 +344,7 @@ func forceStop(ctx context.Context, deps WriteDeps, entity Entity) error {
 		return fmt.Errorf("cluster stop: %w", err)
 	}
 
-	if err := deps.Audit.RecordAction(ctx, deps.Actor.Username, deps.ClusterName, deps.VMID, "stop"); err != nil {
-		return fmt.Errorf(auditWrapFmt, err)
-	}
+	deps.Audit.RecordAction(ctx, deps.Actor.Username, deps.ClusterName, deps.VMID, "stop")
 
 	return nil
 }
@@ -409,9 +395,7 @@ func ClearDescription(ctx context.Context, deps WriteDeps) error {
 		return fmt.Errorf("cluster clear description: %w", err)
 	}
 
-	if err := deps.Audit.RecordAction(ctx, deps.Actor.Username, deps.ClusterName, deps.VMID, "edit_description"); err != nil {
-		return fmt.Errorf(auditWrapFmt, err)
-	}
+	deps.Audit.RecordAction(ctx, deps.Actor.Username, deps.ClusterName, deps.VMID, "edit_description")
 
 	_, _ = deps.Refresher.Refresh(ctx)
 
@@ -454,9 +438,7 @@ func Patch(ctx context.Context, deps WriteDeps, name, description string) error 
 		auditAction = "rename"
 	}
 
-	if err := deps.Audit.RecordAction(ctx, deps.Actor.Username, deps.ClusterName, deps.VMID, auditAction); err != nil {
-		return fmt.Errorf(auditWrapFmt, err)
-	}
+	deps.Audit.RecordAction(ctx, deps.Actor.Username, deps.ClusterName, deps.VMID, auditAction)
 
 	_, _ = deps.Refresher.Refresh(ctx)
 

@@ -73,7 +73,7 @@ func (h *VMDetail) handleLeaseExtend(w http.ResponseWriter, r *http.Request) {
 
 	lease, err := vm.ExtendLease(r.Context(), index, h.store, vm.LeaseExtension{
 		Actor: identity, ClusterName: clusterName, VMID: vmid, Days: req.Days, MaxDays: gabarit.LeaseDays,
-		IP: clientIP(r, h.auth.trustedProxyHops),
+		IP: h.auth.clientIP(r),
 	}, time.Now())
 	if err != nil {
 		h.writeLeaseError(w, err)
@@ -103,7 +103,7 @@ func (h *VMDetail) handleLeaseRemove(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	if err := vm.RemoveLease(r.Context(), h.store, identity, clusterName, vmid, clientIP(r, h.auth.trustedProxyHops)); err != nil {
+	if err := vm.RemoveLease(r.Context(), h.store, identity, clusterName, vmid, h.auth.clientIP(r)); err != nil {
 		h.writeLeaseError(w, err)
 		return
 	}

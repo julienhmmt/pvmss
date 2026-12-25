@@ -23,10 +23,8 @@ type adminISODTO struct {
 
 // ServeISOs handles GET /api/v1/admin/isos.
 func (h *AdminCatalog) ServeISOs(w http.ResponseWriter, r *http.Request) {
-	clusterName, clusterErr := ResolveClusterParam(r, h.clusters)
-	if clusterErr != nil {
-		status, code, message := clusterParamError(clusterErr)
-		writeAPIError(w, status, code, message)
+	clusterName, ok := requireCluster(w, queryCluster(r), h.clusters)
+	if !ok {
 		return
 	}
 
@@ -81,10 +79,8 @@ func (h *AdminCatalog) ServeISOToggle(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	clusterName, clusterErr := ResolveClusterValue(req.Cluster, h.clusters)
-	if clusterErr != nil {
-		status, code, message := clusterParamError(clusterErr)
-		writeAPIError(w, status, code, message)
+	clusterName, ok := requireCluster(w, req.Cluster, h.clusters)
+	if !ok {
 		return
 	}
 
@@ -105,7 +101,7 @@ func (h *AdminCatalog) ServeISOToggle(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	h.recordAdminAction(r, "admin.isos.toggle", "iso", req.File,
+	h.auth.recordAdminAction(r, h.store, "admin.isos.toggle", "iso", req.File,
 		fmt.Sprintf("iso %s on storage %s node %s cluster %s set enabled=%v", req.File, req.Storage, req.Node, clusterName, req.Enabled),
 		[]any{map[string]any{auditKeyCluster: clusterName, auditKeyNode: req.Node, auditKeyStorage: req.Storage, auditKeyFile: req.File, auditKeyEnabled: req.Enabled}})
 	writeJSON(w, http.StatusOK, isoToggleResponse{Node: req.Node, Storage: req.Storage, File: req.File, Enabled: req.Enabled})
@@ -139,7 +135,7 @@ func (h *AdminCatalog) ServeISODelete(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	h.recordAdminAction(r, "admin.isos.delete", "iso", file,
+	h.auth.recordAdminAction(r, h.store, "admin.isos.delete", "iso", file,
 		fmt.Sprintf("deleted iso approval %q on storage %s node %s cluster %s", file, storage, node, clusterName),
 		[]any{map[string]any{auditKeyCluster: clusterName, auditKeyNode: node, auditKeyStorage: storage, auditKeyFile: file}})
 	w.WriteHeader(http.StatusNoContent)

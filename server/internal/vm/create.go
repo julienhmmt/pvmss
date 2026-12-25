@@ -91,10 +91,6 @@ const defaultDiskBus = "scsi"
 // Proxmox nextid does not reserve the ID. A collision requires a fresh VMID.
 const maxVMIDRetries = 2
 
-// auditLogMsg is the slog message used when RecordAction fails - the audit
-// trail is best-effort and never blocks a successful create/clone.
-const auditLogMsg = "record audit failed"
-
 // The catalog restricts bridges, so NIC models need a separate allowlist.
 var allowedNetworkModels = map[string]bool{
 	"virtio":  true,

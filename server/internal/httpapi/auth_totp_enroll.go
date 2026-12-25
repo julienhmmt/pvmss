@@ -91,7 +91,7 @@ func (h *Auth) EnrollTOTP(w http.ResponseWriter, r *http.Request) {
 	if err != nil {
 		if errors.Is(err, cluster.ErrNotFound) {
 			h.pveFailures.allow(key, time.Now())
-			h.recordLoginFailed(r.Context(), username, clientIP(r, h.trustedProxyHops))
+			h.recordLoginFailed(r.Context(), username, h.clientIP(r))
 		}
 
 		writeTOTPError(w, err)

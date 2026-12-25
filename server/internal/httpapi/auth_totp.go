@@ -100,5 +100,5 @@ func (h *Auth) auditTOTP(r *http.Request, p pendingLogin, action string) {
 		actor = p.challenge.Username
 	}
 
-	_ = h.clusterStore.RecordAdminAction(r.Context(), actor, action, "cluster", p.cluster, `{"changes":[]}`, clientIP(r, h.trustedProxyHops))
+	h.clusterStore.RecordAdminAction(r.Context(), actor, action, "cluster", p.cluster, `{"changes":[]}`, h.clientIP(r))
 }

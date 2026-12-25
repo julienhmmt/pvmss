@@ -4,7 +4,6 @@ import (
 	"database/sql"
 	"errors"
 	"net/http"
-	"pvmss/server/internal/logctx"
 	"pvmss/server/internal/policy"
 	"pvmss/server/internal/store"
 )
@@ -99,8 +98,8 @@ func (handler *QuotaRequests) ServeOverrideUpsert(w http.ResponseWriter, r *http
 	}
 
 	summary := "set quota override for pool " + pool + " (" + cluster + ")"
-	handler.recordOverrideAudit(r, actor, "quota.override_updated", cluster, pool, summary, []any{
-		map[string]any{auditKeyField: "quota.poolMaxVmPerUser", auditKeyOld: before, auditKeyNew: *body.MaxVMs},
+	handler.auth.recordAdminAction(r, handler.store, "quota.override_updated", "pool_quota_override", cluster+"/"+pool, summary, []any{
+		store.AuditChange("quota.poolMaxVmPerUser", before, *body.MaxVMs),
 	})
 
 	writeJSON(w, http.StatusOK, quotaOverrideDTOFrom(row))
@@ -122,23 +121,8 @@ func (handler *QuotaRequests) ServeOverrideDelete(w http.ResponseWriter, r *http
 		return
 	}
 
-	actor := handler.actorName(r)
 	summary := "removed quota override for pool " + pool + " (" + cluster + ")"
-	handler.recordOverrideAudit(r, actor, "quota.override_deleted", cluster, pool, summary, []any{})
+	handler.auth.recordAdminAction(r, handler.store, "quota.override_deleted", "pool_quota_override", cluster+"/"+pool, summary, []any{})
 
 	w.WriteHeader(http.StatusNoContent)
-}
-
-// recordOverrideAudit writes an override change to the audit log. A failed
-// write is logged and does not undo the change.
-func (handler *QuotaRequests) recordOverrideAudit(r *http.Request, actor, action, cluster, pool, summary string, changes []any) {
-	if handler.store == nil {
-		return
-	}
-
-	if err := handler.store.RecordAdminAction(r.Context(), actor, action, "pool_quota_override",
-		cluster+"/"+pool, detailJSON(summary, changes), clientIP(r, handler.trustedProxyHops)); err != nil {
-		logctx.FromOr(r.Context(), handler.log).WarnContext(r.Context(), "failed to record admin action",
-			"component", "httpapi", "action", action, "error", err)
-	}
 }

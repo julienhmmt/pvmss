@@ -401,7 +401,7 @@ func newAdminProtect(cfg RouterConfig, next http.Handler, limiter *userRateLimit
 
 		if !identity.IsAdmin {
 			if cfg.Store != nil {
-				_ = cfg.Store.RecordAdminAction(r.Context(), identity.Username, "auth.admin_denied", "auth", identity.Username,
+				cfg.Store.RecordAdminAction(r.Context(), identity.Username, "auth.admin_denied", "auth", identity.Username,
 					`{"summary":"admin route denied to non-admin user","changes":[]}`, clientIP(r, hops))
 			}
 

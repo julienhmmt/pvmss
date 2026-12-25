@@ -751,9 +751,7 @@ func TestAdminPools_DetailSSOActivity(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if err := st.RecordAction(t.Context(), owner, auditTestCluster, 101, "vm.start"); err != nil {
-		t.Fatal(err)
-	}
+	st.RecordAction(t.Context(), owner, auditTestCluster, 101, "vm.start")
 
 	rec := adminPoolsRequest(t, handler.ServeDetail, http.MethodGet, "/api/v1/admin/pools/"+name+"?cluster=default", adminCookie(t, authHandler), "")
 	var detail adminPoolDetail

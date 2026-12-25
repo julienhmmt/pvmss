@@ -6,10 +6,8 @@ import (
 	"log/slog"
 	"net/http"
 	"pvmss/server/internal/auth"
-	"pvmss/server/internal/logctx"
 	"pvmss/server/internal/policy"
 	"pvmss/server/internal/store"
-	"strconv"
 	"strings"
 	"unicode/utf8"
 )
@@ -27,21 +25,15 @@ const opReadQuotaRequest = "read quota request"
 // their own pool (this file); administrators decide them
 // (admin_quota_requests.go). Both sides share this struct.
 type QuotaRequests struct {
-	auth             *Auth
-	service          *policy.Policy
-	store            *store.Store
-	log              *slog.Logger
-	trustedProxyHops int
+	auth    *Auth
+	service *policy.Policy
+	store   *store.Store
+	log     *slog.Logger
 }
 
 // NewQuotaRequests creates the quota request handlers.
 func NewQuotaRequests(auth *Auth, service *policy.Policy, st *store.Store, log *slog.Logger) *QuotaRequests {
 	return &QuotaRequests{auth: auth, service: service, store: st, log: log}
-}
-
-// SetTrustedProxyHops configures X-Forwarded-For trust for audit client IPs.
-func (handler *QuotaRequests) SetTrustedProxyHops(n int) {
-	handler.trustedProxyHops = n
 }
 
 type quotaRequestDTO struct {
@@ -213,18 +205,4 @@ func quotaRangeError(requested, current int) string {
 
 func (handler *QuotaRequests) writeFailure(w http.ResponseWriter, operation string, err error) {
 	writeInternalError(w, operation+" failed", err)
-}
-
-// recordAudit writes an admin decision to the audit log. A failed audit write
-// is logged and does not undo the decision: the request row keeps the outcome.
-func (handler *QuotaRequests) recordAudit(r *http.Request, actor, action string, id int64, summary string, changes []any) {
-	if handler.store == nil {
-		return
-	}
-
-	if err := handler.store.RecordAdminAction(r.Context(), actor, action, "quota_request",
-		strconv.FormatInt(id, 10), detailJSON(summary, changes), clientIP(r, handler.trustedProxyHops)); err != nil {
-		logctx.FromOr(r.Context(), handler.log).WarnContext(r.Context(), "failed to record admin action",
-			"component", "httpapi", "action", action, "error", err)
-	}
 }

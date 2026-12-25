@@ -4,6 +4,7 @@ import (
 	"fmt"
 	"log/slog"
 	"net/http"
+	"pvmss/server/internal/store"
 	"strings"
 )
 
@@ -73,9 +74,9 @@ func (h *AdminOps) ServeLogLevelUpdate(w http.ResponseWriter, r *http.Request) {
 	to := levelName(next)
 
 	actor, ip := h.actorAndIP(r)
-	_ = h.store.RecordAdminAction(r.Context(), actor.Username, "admin.log_level.update", "log_level", "",
-		detailJSON(fmt.Sprintf("log level changed from %s to %s", from, to),
-			[]any{map[string]any{"field": "level", "from": from, "to": to}}), ip)
+	h.store.RecordAdminAction(r.Context(), actor.Username, "admin.log_level.update", "log_level", "",
+		store.AuditDetail(fmt.Sprintf("log level changed from %s to %s", from, to),
+			map[string]any{"field": "level", "from": from, "to": to}), ip)
 
 	writeJSON(w, http.StatusOK, h.logLevelState())
 }

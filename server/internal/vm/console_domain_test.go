@@ -10,18 +10,15 @@ import (
 	"testing"
 )
 
-// fakeAuditRecorder records the last audit entry. Returns nil by default.
+// fakeAuditRecorder records the last audit entry.
 type fakeAuditRecorder struct {
 	gotAction string
 	gotVMID   int
-	err       error
 }
 
-func (f *fakeAuditRecorder) RecordAction(_ context.Context, _, _ string, vmid int, action string) error {
+func (f *fakeAuditRecorder) RecordAction(_ context.Context, _, _ string, vmid int, action string) {
 	f.gotAction = action
 	f.gotVMID = vmid
-
-	return f.err
 }
 
 // fakeProxyFetcher returns a vm.ProxyFetcher that records the node it was

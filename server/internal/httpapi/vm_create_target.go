@@ -21,17 +21,14 @@ type createTarget struct {
 }
 
 // resolveCreateTarget resolves the effective cluster name from req.Cluster
-// (defaulting the same way ResolveClusterParam does for the catalog route)
+// (defaulting the same way requireCluster does for the catalog route)
 // plus that cluster's own Creator and HardwareUpdater - without this, VM
 // creation ran through the default cluster's client regardless of which
 // cluster the request named. The HardwareUpdater is needed for post-clone
 // configuration.
 func (h *VMCreate) resolveCreateTarget(ctx context.Context, w http.ResponseWriter, requestedCluster string) (createTarget, bool) {
-	clusterName, err := ResolveClusterValue(requestedCluster, h.clients)
-	if err != nil {
-		status, code, message := clusterParamError(err)
-		writeAPIError(w, status, code, message)
-
+	clusterName, ok := requireCluster(w, requestedCluster, h.clients)
+	if !ok {
 		return createTarget{}, false
 	}
 

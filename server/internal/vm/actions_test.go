@@ -22,16 +22,6 @@ const (
 	actionAddDisk  = "add_disk"
 )
 
-// failingAuditErr returns a configured error from RecordAction so the
-// audit-error branches of vm.Action / vm.Delete / vm.Patch are reachable and
-// the wrapped error is assertable via errors.Is. (create_test.go already
-// defines a fixed-message failingAudit for the create path.)
-type failingAuditErr struct{ err error }
-
-func (f failingAuditErr) RecordAction(context.Context, string, string, int, string) error {
-	return f.err
-}
-
 // failingWriter embeds cluster.Fake (which already satisfies cluster.Writer)
 // and overrides only the three verbs vm.Action / vm.Delete / vm.Patch call, so
 // the cluster-write error branches are reachable without a live Proxmox. When
@@ -179,24 +169,6 @@ func TestAction_ClusterWriteErrorWrapped(t *testing.T) {
 }
 
 //nolint:paralleltest // serial: shared fake VM fixture
-func TestAction_AuditErrorWrapped(t *testing.T) {
-	fake := actionsIndex(t)
-	idx := buildResolveIndex(t)
-	auditErr := errors.New("audit store down")
-
-	err := vm.Action(context.Background(), vm.BulkDeps{
-		Actor: aliceIdentity(), Writer: fake, Audit: failingAuditErr{err: auditErr}, Refresher: noopRefresher{},
-	}, idx, testClusterName, 101, "start")
-	if !errors.Is(err, auditErr) {
-		t.Fatalf("err = %v, want the audit error", err)
-	}
-
-	if !strings.Contains(err.Error(), "record audit") {
-		t.Errorf("err = %q, want it wrapped with \"record audit\"", err.Error())
-	}
-}
-
-//nolint:paralleltest // serial: shared fake VM fixture
 func TestDelete_SuccessRemovesVMAndRecordsAudit(t *testing.T) {
 	fake := actionsIndex(t)
 	idx := buildResolveIndex(t)
@@ -260,22 +232,6 @@ func TestDelete_ClusterWriteErrorWrapped(t *testing.T) {
 
 	if !strings.Contains(err.Error(), "cluster delete") {
 		t.Errorf("err = %q, want it wrapped with \"cluster delete\"", err.Error())
-	}
-}
-
-//nolint:paralleltest // serial: shared fake VM fixture
-func TestDelete_AuditErrorWrapped(t *testing.T) {
-	fake := actionsIndex(t)
-	idx := buildResolveIndex(t)
-	auditErr := errors.New("audit store down")
-
-	err := vm.Delete(context.Background(), vm.WriteDeps{Index: idx, Actor: aliceIdentity(), ClusterName: testClusterName, VMID: 101, Writer: fake, Audit: failingAuditErr{err: auditErr}, Refresher: noopRefresher{}})
-	if !errors.Is(err, auditErr) {
-		t.Fatalf("err = %v, want the audit error", err)
-	}
-
-	if !strings.Contains(err.Error(), "record audit") {
-		t.Errorf("err = %q, want it wrapped with \"record audit\"", err.Error())
 	}
 }
 
@@ -498,22 +454,6 @@ func TestPatch_ClusterWriteErrorWrapped(t *testing.T) {
 
 	if !strings.Contains(err.Error(), "cluster patch") {
 		t.Errorf("err = %q, want it wrapped with \"cluster patch\"", err.Error())
-	}
-}
-
-//nolint:paralleltest // serial: shared fake VM fixture
-func TestPatch_AuditErrorWrapped(t *testing.T) {
-	fake := actionsIndex(t)
-	idx := buildResolveIndex(t)
-	auditErr := errors.New("audit store down")
-
-	err := vm.Patch(context.Background(), vm.WriteDeps{Index: idx, Actor: aliceIdentity(), ClusterName: testClusterName, VMID: 101, Writer: fake, Audit: failingAuditErr{err: auditErr}, Refresher: noopRefresher{}}, "renamed", "")
-	if !errors.Is(err, auditErr) {
-		t.Fatalf("err = %v, want the audit error", err)
-	}
-
-	if !strings.Contains(err.Error(), "record audit") {
-		t.Errorf("err = %q, want it wrapped with \"record audit\"", err.Error())
 	}
 }
 

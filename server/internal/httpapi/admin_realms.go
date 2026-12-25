@@ -95,7 +95,7 @@ func (handler *AdminClusters) ServeRealmList(w http.ResponseWriter, r *http.Requ
 		ended, err = discoverRealms(r.Context(), handler.store, client, name)
 
 		actor, _ := handler.auth.Principal(r)
-		auditDiscovery(r.Context(), handler.store, handler.log, actor.Username, clientIP(r, handler.trustedProxyHops), name, ended)
+		auditDiscovery(r.Context(), handler.store, actor.Username, handler.auth.clientIP(r), name, ended)
 	}
 
 	failed := err != nil
@@ -207,7 +207,7 @@ func (handler *AdminClusters) ServeRealmSwitch(w http.ResponseWriter, r *http.Re
 		return
 	}
 
-	handler.recordAdminAction(r, "admin.clusters.realm_switch", "cluster", name,
+	handler.auth.recordAdminAction(r, handler.store, "admin.clusters.realm_switch", "cluster", name,
 		fmt.Sprintf("set realm %s on cluster %s to enabled=%t", realm, name, request.Enabled),
 		[]any{map[string]any{auditKeyCluster: name, keyRealm: realm, "from": state.Enabled, "to": request.Enabled, keySessionsEnded: ended[realm]}})
 	writeJSON(w, http.StatusOK, map[string]int{keySessionsEnded: ended[realm]})

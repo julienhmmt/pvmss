@@ -57,7 +57,7 @@ func (h *VMCreate) ServeClone(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	ctx := policy.ContextWithAuditIP(r.Context(), clientIP(r, h.trustedProxyHops))
+	ctx := policy.ContextWithAuditIP(r.Context(), h.auth.clientIP(r))
 
 	result, err := vm.CloneOwn(ctx, identity, index, target.clusterName, vmid, strings.TrimSpace(req.Name), vm.CreateDeps{
 		Store:     h.store,
