@@ -5,6 +5,7 @@ import (
 	"context"
 	"crypto/des" //nolint:gosec // the test verifies the RFB-mandated DES challenge answer
 	"fmt"
+	"io"
 	"net"
 	"net/http"
 	"net/http/httptest"
@@ -35,19 +36,28 @@ func sharedVNCPasswordServer(t *testing.T, verdicts chan<- error) *httptest.Serv
 		// The time Proxmox takes between setting the password and the handshake.
 		time.Sleep(20 * time.Millisecond)
 
-		chosen, err := proxmoxRFBHandshake(conn, []byte{rfbSecTypeVNCAuth})
-		if err != nil {
+		if _, err := proxmoxRFBHandshake(conn, []byte{rfbSecTypeVNCAuth}); err != nil {
 			return err
 		}
 
-		obs := rfbHandshakeObserved{challenge: [16]byte{1, 2, 3}}
-		if err := vncAuthExchange(conn, chosen, obs.challenge, &obs); err != nil {
+		challenge, answer := [16]byte{1, 2, 3}, make([]byte, 16)
+		if _, err := conn.Write(challenge[:]); err != nil {
 			return err
 		}
 
+		if _, err := io.ReadFull(conn, answer); err != nil {
+			return err
+		}
+
+		// Like Proxmox, judge the answer before sending the result: the result
+		// lets the next console in, and that one changes the password.
 		mu.Lock()
 		current := password
 		mu.Unlock()
+
+		if _, err := conn.Write([]byte{0, 0, 0, 0}); err != nil {
+			return err
+		}
 
 		block, err := des.NewCipher(vncDESKey(current)) //nolint:gosec // the test verifies the RFB-mandated DES challenge answer
 		if err != nil {
@@ -55,10 +65,10 @@ func sharedVNCPasswordServer(t *testing.T, verdicts chan<- error) *httptest.Serv
 		}
 
 		want := make([]byte, 16)
-		block.Encrypt(want[0:8], obs.challenge[0:8])
-		block.Encrypt(want[8:16], obs.challenge[8:16])
+		block.Encrypt(want[0:8], challenge[0:8])
+		block.Encrypt(want[8:16], challenge[8:16])
 
-		if !bytes.Equal(obs.response[:], want) {
+		if !bytes.Equal(answer, want) {
 			return fmt.Errorf("%s answered while the VM password was %s", ticket, current)
 		}
 
