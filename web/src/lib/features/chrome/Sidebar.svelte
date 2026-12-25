@@ -8,6 +8,7 @@
 	 */
 	import { onMount } from 'svelte';
 	import { afterNavigate } from '$app/navigation';
+	import { isUrlWrite } from '#lib/shared/shallow-url.js';
 	import { page } from '$app/state';
 	import { resolve } from '$app/paths';
 	import { getSessionContext } from '#lib/features/auth/session.svelte.js';
@@ -67,8 +68,8 @@
 			pendingQuotaCount = 0;
 		}
 	}
-	afterNavigate(() => {
-		void loadPendingQuotaCount();
+	afterNavigate((navigation) => {
+		if (!isUrlWrite(navigation)) void loadPendingQuotaCount();
 	});
 
 	// "Activity" count chip: operations in flight right now - creations and

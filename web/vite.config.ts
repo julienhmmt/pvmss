@@ -70,8 +70,8 @@ export default defineConfig({
 			usePolling: true,
 			interval: 1000
 		},
-		hmr: {
-			// Do NOT set hmr.host - it must be a string hostname; passing true
+		ws: {
+			// Do NOT set ws.host - it must be a string hostname; passing true
 			// stringifies to "true" and the browser tries wss://true/ (DNS
 			// failure). Omitting it lets the Vite client infer the host from
 			// the page URL, so HMR works for any proxy/OrbStack URL.
@@ -79,7 +79,7 @@ export default defineConfig({
 			// When ORIGIN is set (e.g. a TLS-terminating proxy on a
 			// standard port), emit protocol +
 			// clientPort derived from it. Vite client URL selection order:
-			// clientPort > hmr.port > server.port.
+			// clientPort > ws.port > server.port.
 			...(process.env.ORIGIN
 				? (() => {
 						try {

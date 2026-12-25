@@ -2,7 +2,7 @@
 	import { getSessionContext } from '#lib/features/auth/session.svelte.js';
 	import { page } from '$app/state';
 	import { onDestroy, onMount } from 'svelte';
-	import { afterNavigate, pushState } from '$app/navigation';
+	import { currentUrl, writeUrl } from '#lib/shared/shallow-url.js';
 	import { resolve } from '$app/paths';
 	import { get } from '#lib/shared/api/client.js';
 	import { formatBytes, usagePercent } from '#lib/shared/format-bytes.js';
@@ -134,7 +134,7 @@
 
 	// The active tab is local state pushed into the URL so ?tab= deep links,
 	// reloads and browser back/forward all land on the right panel.
-	let activeTab: NodeTab = $state(parseNodeTab(page.url.searchParams.get('tab')));
+	let activeTab: NodeTab = $derived(parseNodeTab(currentUrl().searchParams.get('tab')));
 	// The cached payload paints first; live sections stream in behind it.
 	let health = $state<NodeHealth | null>(null);
 	let healthError = $state<boolean>(false);
@@ -165,17 +165,13 @@
 		return `${m['admin.nodeDetails.workloadVms']({ count: vms.length })} · ${parts.join(' · ')}`;
 	});
 
-	afterNavigate(() => {
-		activeTab = parseNodeTab(page.url.searchParams.get('tab'));
-	});
-
 	function selectTab(id: string): void {
 		activeTab = parseNodeTab(id);
-		const url: URL = new URL(page.url.href);
+		const url: URL = new URL(currentUrl().href);
 		const param: string | null = nodeTabParam(activeTab);
 		if (param === null) url.searchParams.delete('tab');
 		else url.searchParams.set('tab', param);
-		pushState(`${url.pathname}${url.search}`, page.state);
+		writeUrl(url);
 	}
 
 	const healthPoll = createHealthPoll(() => void loadHealth());
