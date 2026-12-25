@@ -188,6 +188,7 @@ func (h *VMDetail) handleAudit(w http.ResponseWriter, r *http.Request) {
 
 	page, ok := h.parseAuditPage(r)
 	if !ok {
+		h.writeDetailError(w, http.StatusBadRequest, "invalid_request", "page must be a positive integer")
 		return
 	}
 

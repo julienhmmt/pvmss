@@ -52,9 +52,9 @@ func TestVMDetail_Audit_PageParam(t *testing.T) {
 		{"default page", "", http.StatusOK},
 		{"page 1", "1", http.StatusOK},
 		{"page 2", "2", http.StatusOK},
-		{"invalid page zero", "0", http.StatusOK},
-		{"invalid page negative", "-1", http.StatusOK},
-		{"invalid page non-numeric", "abc", http.StatusOK},
+		{"invalid page zero", "0", http.StatusBadRequest},
+		{"invalid page negative", "-1", http.StatusBadRequest},
+		{"invalid page non-numeric", "abc", http.StatusBadRequest},
 	}
 
 	for _, tc := range tests {
@@ -69,6 +69,12 @@ func TestVMDetail_Audit_PageParam(t *testing.T) {
 
 			if rec.Code != tc.wantStatus {
 				t.Fatalf("status = %d, want %d: %s", rec.Code, tc.wantStatus, rec.Body.String())
+			}
+
+			if tc.wantStatus == http.StatusBadRequest {
+				if code := errorCode(t, rec.Body.Bytes()); code != apiCodeInvalidRequest {
+					t.Fatalf("code = %q, want %q", code, apiCodeInvalidRequest)
+				}
 			}
 		})
 	}
