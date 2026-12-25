@@ -10,9 +10,6 @@ import (
 	"pvmss/server/internal/vm"
 )
 
-// writeRetrofitError maps a RetrofitToSeaBIOS failure to its HTTP response:
-// refusals and the confirmation gate are 409s, a restart failure is a 500,
-// anything unmapped is logged and reported as internal_error.
 // retrofitErrors are the refusals of the SeaBIOS retrofit.
 var retrofitErrors = errorTable{
 	{err: vm.ErrRetrofitRefused, status: http.StatusConflict, code: "retrofit_refused"},
@@ -20,6 +17,9 @@ var retrofitErrors = errorTable{
 	{err: vm.ErrRetrofitRestartFailed, status: http.StatusInternalServerError, code: "retrofit_restart_failed"},
 }
 
+// writeRetrofitError maps a RetrofitToSeaBIOS failure to its HTTP response:
+// refusals and the confirmation gate are 409s, a restart failure is a 500,
+// anything unmapped is logged and reported as internal_error.
 func writeRetrofitError(w http.ResponseWriter, err error) {
 	if !vmAccessErrors.write(w, err) && !retrofitErrors.write(w, err) {
 		writeInternalError(w, "retrofit seabios failed", err)
