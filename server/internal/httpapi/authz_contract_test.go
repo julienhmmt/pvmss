@@ -312,6 +312,7 @@ var resolveExemptRoutes = map[string]string{
 	// cloud-init: handler delegates to vm.GetCloudInitConfig, which resolves
 	// the VM and enforces ownership.
 	"GET /api/v1/vms/{cluster}/{vmid}/cloudinit": "delegates to vm.GetCloudInitConfig which resolves",
+	"PUT /api/v1/vms/{cluster}/{vmid}/cloudinit": "delegates to vm.UpdateCloudInitLogin which resolves",
 	// clone: handler delegates to vm.CloneOwn, which resolves the source via vm.Resolve before any write.
 	"POST /api/v1/vms/{cluster}/{vmid}/clone": "delegates to vm.CloneOwn which resolves the source",
 	// console: ticket endpoints call vm.GetConsoleTicket (Resolve -> GetVNCTicket -> Issue -> audit).
@@ -398,6 +399,7 @@ var vmRequestBodies = map[string]string{
 	"PUT /api/v1/vms/{cluster}/{vmid}/disks/{diskKey}/resize": `{"sizeGb":20}`,
 	"PATCH /api/v1/vms/{cluster}/{vmid}/cdrom":                `{"action":"eject"}`,
 	"PUT /api/v1/vms/{cluster}/{vmid}/network":                `{"interfaces":[]}`,
+	"PUT /api/v1/vms/{cluster}/{vmid}/cloudinit":              `{"user":"demo","sshKeys":[]}`,
 	"PUT /api/v1/vms/{cluster}/{vmid}/hardware":               `{"sockets":2}`,
 	"POST /api/v1/vms/{cluster}/{vmid}/serial":                `{"enabled":true}`,
 	"POST /api/v1/vms/{cluster}/{vmid}/snapshots":             `{"name":"x"}`,
@@ -523,6 +525,7 @@ func newAuthzContractRouter(t *testing.T) (http.Handler, *httpapi.Auth) {
 		Source:  projectionRegistry(projection),
 		Auth:    authHandler,
 		Clients: singleClientProvider(clustertest.For(t)),
+		Audit:   st,
 		Log:     logger,
 	})
 	vmBulk := httpapi.NewVMBulkWithRegistry(httpapi.VMBulkRegistryDeps{Registry: projectionRegistry(projection), Auth: authHandler, Clients: singleClientProvider(clustertest.For(t)), Store: st, Refreshers: fixedRefresher{worker}, Log: logger})

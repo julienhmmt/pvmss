@@ -37,16 +37,24 @@ function keyLines(text: string): string[] {
 		.filter((line) => line !== '');
 }
 
-/** Validates the fields together. All empty is valid: the clone then keeps
- *  the template's own account. */
-export function loginErrors(fields: LoginFields): LoginErrors {
+/** The login an existing machine already has. */
+export interface CurrentLogin {
+	user: string;
+	passwordSet: boolean;
+}
+
+/** Validates the fields together. On creation (no `current`), all empty is
+ *  valid: the clone then keeps the template's own account. On a change, the
+ *  current user name is always allowed and a stored password can be kept. */
+export function loginErrors(fields: LoginFields, current?: CurrentLogin): LoginErrors {
 	const keys = keyLines(fields.sshKeys);
-	if (fields.user === '' && fields.password === '' && keys.length === 0) return NO_LOGIN_ERRORS;
+	if (!current && fields.user === '' && fields.password === '' && keys.length === 0) return NO_LOGIN_ERRORS;
+	const sameUser = fields.user !== '' && fields.user === current?.user;
 	return {
-		user: USER_PATTERN.test(fields.user) && !RESERVED_USERS.has(fields.user) ? null : m['vms.create.login.errorUser'](),
+		user: sameUser || (USER_PATTERN.test(fields.user) && !RESERVED_USERS.has(fields.user)) ? null : m['vms.create.login.errorUser'](),
 		password:
 			fields.password === ''
-				? keys.length === 0
+				? keys.length === 0 && !current?.passwordSet
 					? m['vms.create.login.errorNoSecret']()
 					: null
 				: PASSWORD_PATTERN.test(fields.password)
