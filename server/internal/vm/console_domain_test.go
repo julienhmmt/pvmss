@@ -4,24 +4,21 @@ import (
 	"context"
 	"errors"
 	"pvmss/server/internal/auth"
-	"pvmss/server/internal/cluster"
 	"pvmss/server/internal/inventory"
+	"pvmss/server/internal/pvemock"
 	"pvmss/server/internal/vm"
 	"testing"
 )
 
-// fakeAuditRecorder records the last audit entry. Returns nil by default.
+// fakeAuditRecorder records the last audit entry.
 type fakeAuditRecorder struct {
 	gotAction string
 	gotVMID   int
-	err       error
 }
 
-func (f *fakeAuditRecorder) RecordAction(_ context.Context, _, _ string, vmid int, action string) error {
+func (f *fakeAuditRecorder) RecordAction(_ context.Context, _, _ string, vmid int, action string) {
 	f.gotAction = action
 	f.gotVMID = vmid
-
-	return f.err
 }
 
 // fakeProxyFetcher returns a vm.ProxyFetcher that records the node it was
@@ -59,7 +56,7 @@ var consoleKindCases = []consoleKindCase{
 //nolint:paralleltest // serial: shared fake VM fixture
 func TestGetConsoleTicket_ResolveThenIssueThenAudit(t *testing.T) {
 	idx := buildResolveIndex(t)
-	alice := auth.Identity{Username: cluster.FakeUserAlice, Pool: cluster.FakePoolAlice}
+	alice := auth.Identity{Username: pvemock.UserAlice, Pool: pvemock.PoolAlice}
 
 	for _, tc := range consoleKindCases {
 		t.Run(tc.name, func(t *testing.T) {
@@ -92,12 +89,12 @@ func assertConsoleTicketIssuedAndAudited(t *testing.T, idx *inventory.Index, act
 	}
 	// The node passed to the fetcher is Resolve()'s
 	// server-resolved value, not a client-supplied one.
-	if gotNode != cluster.FakeNode01 {
-		t.Fatalf("fetcher called with node %q, want %q (server-resolved)", gotNode, cluster.FakeNode01)
+	if gotNode != pvemock.Node01 {
+		t.Fatalf("fetcher called with node %q, want %q (server-resolved)", gotNode, pvemock.Node01)
 	}
 
-	if ticket.Node != cluster.FakeNode01 {
-		t.Fatalf("ticket node = %q, want %q", ticket.Node, cluster.FakeNode01)
+	if ticket.Node != pvemock.Node01 {
+		t.Fatalf("ticket node = %q, want %q", ticket.Node, pvemock.Node01)
 	}
 
 	if ticket.ProxmoxTicket != tc.ticket || ticket.Port != tc.port {
@@ -115,7 +112,7 @@ func assertConsoleTicketIssuedAndAudited(t *testing.T, idx *inventory.Index, act
 //nolint:paralleltest // serial: shared fake VM fixture
 func TestGetConsoleTicket_NonOwnerForbidden(t *testing.T) {
 	idx := buildResolveIndex(t)
-	bob := auth.Identity{Username: cluster.FakeUserBob, Pool: cluster.FakePoolBob}
+	bob := auth.Identity{Username: pvemock.UserBob, Pool: pvemock.PoolBob}
 
 	for _, tc := range consoleKindCases {
 		t.Run(tc.name, func(t *testing.T) {
@@ -149,7 +146,7 @@ func TestGetConsoleTicket_NonOwnerForbidden(t *testing.T) {
 //nolint:paralleltest // serial: shared fake VM fixture
 func TestGetConsoleTicket_ClusterClientErrorPropagates(t *testing.T) {
 	idx := buildResolveIndex(t)
-	alice := auth.Identity{Username: cluster.FakeUserAlice, Pool: cluster.FakePoolAlice}
+	alice := auth.Identity{Username: pvemock.UserAlice, Pool: pvemock.PoolAlice}
 
 	for _, tc := range consoleKindCases {
 		t.Run(tc.name, func(t *testing.T) {
@@ -194,7 +191,7 @@ func TestGetConsoleTicket_AdminBypassesPoolCheck(t *testing.T) {
 			fetcher := fakeProxyFetcher(tc.ticket, tc.port, nil, &gotNode)
 			audit := &fakeAuditRecorder{}
 
-			// VM 103 is in pool-bob, not pool-alice - an admin can still open it.
+			// VM 103 is in pvmss-bob, not pvmss-alice - an admin can still open it.
 			ticket, err := vm.GetConsoleTicket(context.Background(), vm.ConsoleTicketDeps{Index: idx, Actor: admin, ClusterName: testClusterName, VMID: 103, Kind: tc.kind, Fetcher: fetcher, Store: store, Audit: audit})
 			if err != nil {
 				t.Fatalf("admin GetConsoleTicket: %v", err)

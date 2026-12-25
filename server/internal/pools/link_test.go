@@ -7,6 +7,7 @@ import (
 	"path/filepath"
 	"pvmss/server/internal/auth"
 	"pvmss/server/internal/cluster"
+	"pvmss/server/internal/clustertest"
 	"pvmss/server/internal/config"
 	"pvmss/server/internal/pools"
 	"pvmss/server/internal/store"
@@ -17,7 +18,7 @@ var errBoom = errors.New("boom")
 
 // faultyDirectory breaks one step of a grant.
 type faultyDirectory struct {
-	cluster.Fake
+	*clustertest.Cluster
 
 	register func() error
 	acl      func() error
@@ -28,7 +29,7 @@ func (f faultyDirectory) RegisterAccount(ctx context.Context, id string) error {
 		return f.register()
 	}
 
-	return f.Fake.RegisterAccount(ctx, id)
+	return f.Cluster.RegisterAccount(ctx, id)
 }
 
 func (f faultyDirectory) SetPoolACL(ctx context.Context, user, pool, role string) error {
@@ -38,13 +39,13 @@ func (f faultyDirectory) SetPoolACL(ctx context.Context, user, pool, role string
 		}
 	}
 
-	return f.Fake.SetPoolACL(ctx, user, pool, role)
+	return f.Cluster.SetPoolACL(ctx, user, pool, role)
 }
 
 func hasPool(t *testing.T, name string) bool {
 	t.Helper()
 
-	rows, err := cluster.Fake{}.ListPools(context.Background())
+	rows, err := clustertest.For(t).ListPools(context.Background())
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -61,25 +62,30 @@ func hasPool(t *testing.T, name string) bool {
 func TestLink_PartialFailureLeavesNoPoolAndCanRetry(t *testing.T) {
 	const id, pool = "sam@corp", "pvmss-sam-corp"
 
-	cases := map[string]func(closeStore func()) faultyDirectory{
-		"registration": func(func()) faultyDirectory {
-			return faultyDirectory{register: func() error { return errBoom }}
+	cases := map[string]func(t *testing.T, closeStore func()) faultyDirectory{
+		"registration": func(t *testing.T, _ func()) faultyDirectory {
+			t.Helper()
+
+			return faultyDirectory{Cluster: clustertest.For(t), register: func() error { return errBoom }}
 		},
-		"acl": func(func()) faultyDirectory {
-			return faultyDirectory{acl: func() error { return errBoom }}
+		"acl": func(t *testing.T, _ func()) faultyDirectory {
+			t.Helper()
+
+			return faultyDirectory{Cluster: clustertest.For(t), acl: func() error { return errBoom }}
 		},
-		"ownership": func(closeStore func()) faultyDirectory {
-			return faultyDirectory{acl: func() error { closeStore(); return nil }}
+		"ownership": func(t *testing.T, closeStore func()) faultyDirectory {
+			t.Helper()
+
+			return faultyDirectory{Cluster: clustertest.For(t), acl: func() error { closeStore(); return nil }}
 		},
 	}
 
 	for name, build := range cases {
 		t.Run(name, func(t *testing.T) {
-			cluster.ResetFake()
-			t.Cleanup(cluster.ResetFake)
+			clustertest.New(t)
 
 			st := openGrantStore(t)
-			client := build(func() { _ = st.Close() })
+			client := build(t, func() { _ = st.Close() })
 
 			var provision *pools.ProvisionError
 			if _, err := pools.Link(context.Background(), client, st, "default", id, true); !errors.As(err, &provision) {
@@ -90,7 +96,7 @@ func TestLink_PartialFailureLeavesNoPoolAndCanRetry(t *testing.T) {
 				t.Fatal("pool left behind")
 			}
 
-			if _, err := pools.Link(context.Background(), cluster.Fake{}, openGrantStore(t), "default", id, true); err != nil {
+			if _, err := pools.Link(context.Background(), clustertest.For(t), openGrantStore(t), "default", id, true); err != nil {
 				t.Fatalf("retry: %v", err)
 			}
 		})
@@ -112,11 +118,11 @@ func TestStaleOwnershipRowDoesNotBlock(t *testing.T) {
 
 	for name, grant := range grants {
 		t.Run(name, func(t *testing.T) {
-			cluster.ResetFake()
-			t.Cleanup(cluster.ResetFake)
+			clustertest.New(t)
 
 			ctx := context.Background()
-			client := cluster.Fake{}
+			client := clustertest.For(t)
+			client.AddUsers("sam@corp")
 
 			if err := grant(ctx, client); err != nil {
 				t.Fatal(err)
@@ -135,14 +141,13 @@ func TestStaleOwnershipRowDoesNotBlock(t *testing.T) {
 
 // "x-pve" generated locally and linked "x@pve" slug to the same name.
 func TestLink_SlugCollision(t *testing.T) {
-	cluster.ResetFake()
-	t.Cleanup(cluster.ResetFake)
+	clustertest.New(t)
 
 	ctx := context.Background()
-	client := cluster.Fake{}
+	client := clustertest.For(t)
 	st := openAuditStore(t)
 
-	if _, err := client.EnsurePoolUser(ctx, "x", "secret"); err != nil {
+	if _, err := client.EnsurePoolUser(ctx, "x", "long-secret"); err != nil {
 		t.Fatal(err)
 	}
 
@@ -166,14 +171,13 @@ func TestLink_SlugCollision(t *testing.T) {
 
 // Creating the local user after the link must not take over the linked pool.
 func TestLink_SlugCollisionReverseOrder(t *testing.T) {
-	cluster.ResetFake()
-	t.Cleanup(cluster.ResetFake)
+	clustertest.New(t)
 
 	ctx := context.Background()
-	client := cluster.Fake{}
+	client := clustertest.For(t)
 	st := openAuditStore(t)
 
-	if _, err := client.EnsurePoolUser(ctx, "x", "secret"); err != nil {
+	if _, err := client.EnsurePoolUser(ctx, "x", "long-secret"); err != nil {
 		t.Fatal(err)
 	}
 
@@ -211,7 +215,7 @@ func openGrantStore(t *testing.T) *store.Store {
 		t.Fatal(err)
 	}
 
-	found, err := cluster.Fake{}.Realms(ctx)
+	found, err := clustertest.For(t).Realms(ctx)
 	if err != nil {
 		t.Fatal(err)
 	}

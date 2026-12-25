@@ -4,15 +4,20 @@ import (
 	"context"
 	"errors"
 	"pvmss/server/internal/cluster"
+	"pvmss/server/internal/clustertest"
+	"pvmss/server/internal/pvemock"
 	"pvmss/server/internal/vm"
 	"slices"
 	"strings"
 	"testing"
 )
 
-const actionSetLogin = "set_cloudinit_login"
+const (
+	loginUser     = "debian"
+	loginPassword = "correct horse"
+)
 
-type failLoginWriter struct{ cluster.Fake }
+type failLoginWriter struct{ *clustertest.Cluster }
 
 func (failLoginWriter) SetCloudInitLogin(context.Context, string, int, cluster.CloudInitLogin) error {
 	return errors.New("injected login failure")
@@ -21,19 +26,12 @@ func (failLoginWriter) SetCloudInitLogin(context.Context, string, int, cluster.C
 func templateLoginRequest(templateID int) vm.CreateRequest {
 	req := templateRequest(templateID)
 	req.StartAfterCreate = true
-	req.CloudInit = &vm.CloudInitRequest{User: cluster.FakeCloudInitUser, Password: "correct horse"}
+	req.CloudInit = &vm.CloudInitRequest{User: loginUser, Password: loginPassword}
 
 	return req
 }
 
-func fakeActions(vmid int) []string {
-	var actions []string
-	for _, call := range cluster.FakeCallsFor(vmid) {
-		actions = append(actions, call.Action)
-	}
-
-	return actions
-}
+func setsLogin(request pvemock.Request) bool { return request.Form.Has("ciuser") }
 
 //nolint:paralleltest // serial: shared fake VM and database fixtures
 func TestCreate_TemplateClone_LoginBeforeStart(t *testing.T) {
@@ -48,15 +46,15 @@ func TestCreate_TemplateClone_LoginBeforeStart(t *testing.T) {
 		t.Fatalf("warnings = %v, want none", result.Warnings)
 	}
 
-	actions := fakeActions(result.VMID)
-	login, start := slices.Index(actions, actionSetLogin), slices.Index(actions, actionStart)
+	writes := clustertest.For(t).WritesTo(result.VMID)
+	login, start := slices.IndexFunc(writes, setsLogin), slices.Index(clustertest.Steps(writes), actionStart)
 
 	if login < 0 || start < login {
-		t.Fatalf("actions = %v, want the login before the start", actions)
+		t.Fatalf("writes = %q, want the login before the start", clustertest.Lines(writes))
 	}
 
-	if got := cluster.FakeCallsFor(result.VMID)[login].CloudInitData; got.User != cluster.FakeCloudInitUser || got.Password != "correct horse" {
-		t.Errorf("login = %+v, want the requested account", got)
+	if form := writes[login].Form; form.Get("ciuser") != loginUser || form.Get("cipassword") != loginPassword {
+		t.Errorf("ciuser = %q, want the requested account", form.Get("ciuser"))
 	}
 }
 
@@ -76,9 +74,9 @@ func TestCreate_TemplateClone_LoginFailureKeepsStopped(t *testing.T) {
 		t.Errorf("warnings = %v, want %v", result.Warnings, want)
 	}
 
-	actions := fakeActions(result.VMID)
-	if slices.Contains(actions, actionStart) || !slices.Contains(actions, "resize_disk") {
-		t.Errorf("actions = %v, want a resize and no start", actions)
+	steps := clustertest.Steps(clustertest.For(t).WritesTo(result.VMID))
+	if slices.Contains(steps, actionStart) || !slices.Contains(steps, "resize scsi0") {
+		t.Errorf("steps = %q, want a resize and no start", steps)
 	}
 }
 
@@ -92,12 +90,12 @@ func TestCreate_LoginRefusedBeforeClone(t *testing.T) {
 			t.Errorf("%s: err = %v, want ErrInvalidCloudInit", name, err)
 		}
 
-		if err != nil && strings.Contains(err.Error(), "correct horse") {
+		if err != nil && strings.Contains(err.Error(), loginPassword) {
 			t.Errorf("%s: error repeats the password", name)
 		}
 	}
 
-	if calls := cluster.FakeCalls(); slices.ContainsFunc(calls, func(call cluster.FakeCall) bool { return call.Action == "clone" }) {
-		t.Errorf("calls = %+v, want no clone", calls)
+	if writes := clustertest.For(t).Writes(); len(writes) > 0 {
+		t.Errorf("writes = %q, want none", clustertest.Lines(writes))
 	}
 }

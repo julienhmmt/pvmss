@@ -23,9 +23,7 @@ func TestInsertAuditRow_FailureUsesInjectedLogger(t *testing.T) {
 		t.Fatalf("drop: %v", err)
 	}
 
-	if err := st.RecordAction(context.Background(), "alice@pve", "default", 101, "start"); err != nil {
-		t.Fatalf("RecordAction must not propagate: %v", err)
-	}
+	st.RecordAction(context.Background(), "alice@pve", "default", 101, "start")
 
 	out := buf.String()
 	if !strings.Contains(out, `"msg":"audit log insert failed"`) || !strings.Contains(out, `"level":"ERROR"`) {

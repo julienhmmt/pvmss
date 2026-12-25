@@ -6,7 +6,9 @@ import (
 	"pvmss/server/internal/auth"
 	"pvmss/server/internal/catalog"
 	"pvmss/server/internal/cluster"
+	"pvmss/server/internal/clustertest"
 	"pvmss/server/internal/inventory"
+	"pvmss/server/internal/pvemock"
 	"pvmss/server/internal/vm"
 	"testing"
 )
@@ -50,19 +52,19 @@ func runCDROMCase(t *testing.T, test struct {
 ) {
 	t.Helper()
 
-	cluster.ResetFake()
+	clustertest.New(t)
 
 	actor := aliceIdentity()
 	if test.name == testNonOwnerCase {
 		actor = bobIdentity()
 	}
 
-	deps := cdromDependencies(diskTestIndex(t, 101, cluster.VMRunning), actor, 101)
+	deps := cdromDependencies(t, diskTestIndex(t, 101, cluster.VMRunning), actor, 101)
 
 	state, err := vm.SetCDROM(context.Background(), deps, test.action, test.isoVolID)
 	assertCDROMResult(t, test.wantErr, err, test.wantState, state.State)
 
-	if calls := cluster.FakeCallsFor(101); len(calls) != test.wantCalls {
+	if calls := clustertest.For(t).WritesTo(101); len(calls) != test.wantCalls {
 		t.Fatalf("fake calls = %+v, want %d", calls, test.wantCalls)
 	}
 }
@@ -90,10 +92,12 @@ func assertCDROMResult(t *testing.T, wantErr, err error, wantState, gotState str
 	}
 }
 
-func cdromDependencies(index *inventory.Index, actor auth.Identity, vmid int) vm.CDROMDependencies {
+func cdromDependencies(t *testing.T, index *inventory.Index, actor auth.Identity, vmid int) vm.CDROMDependencies {
+	t.Helper()
+
 	return vm.CDROMDependencies{
 		Index: index, Actor: actor, ClusterName: testClusterName, VMID: vmid,
-		Writer: cluster.Fake{}, Resources: catalog.Resources{ISOs: []catalog.ISO{{Storage: testStorageLocal, Node: cluster.FakeNode01, File: testISOFile}}},
+		Writer: clustertest.For(t), Resources: catalog.Resources{ISOs: []catalog.ISO{{Storage: testStorageLocal, Node: pvemock.Node01, File: testISOFile}}},
 		Audit: noopAudit{}, Refresher: noopRefresher{},
 	}
 }

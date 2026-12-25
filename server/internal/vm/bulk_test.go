@@ -6,6 +6,7 @@ import (
 	"path/filepath"
 	"pvmss/server/internal/auth"
 	"pvmss/server/internal/cluster"
+	"pvmss/server/internal/clustertest"
 	"pvmss/server/internal/config"
 	"pvmss/server/internal/inventory"
 	"pvmss/server/internal/store"
@@ -40,15 +41,13 @@ func (r testIndexResolver) IndexFor(clusterName string) (*inventory.Index, error
 	return idx, nil
 }
 
-// bulkTestResolver builds a resolver from the current fake snapshot, keyed
-// under testClusterName ("default"). Every test that mutates the fake MUST
-// defer cluster.ResetFake() so later tests see the full 25-VM dataset.
+// bulkTestResolver builds a resolver from the current mock snapshot, keyed
+// under testClusterName ("default"). Each test has its own mock cluster.
 func bulkTestResolver(t *testing.T) testIndexResolver {
 	t.Helper()
-	cluster.ResetFake()
-	t.Cleanup(cluster.ResetFake)
+	clustertest.New(t)
 
-	snap, err := (cluster.Fake{}).Snapshot(context.Background())
+	snap, err := clustertest.For(t).Snapshot(context.Background())
 	if err != nil {
 		t.Fatalf("Snapshot: %v", err)
 	}
@@ -57,6 +56,9 @@ func bulkTestResolver(t *testing.T) testIndexResolver {
 
 	return testIndexResolver{indexes: map[string]*inventory.Index{testClusterName: &idx}}
 }
+
+// bulkTaskWait leaves the mock cluster time to finish the tasks of one batch.
+const bulkTaskWait = 10 * time.Second
 
 func bulkTestStore(t *testing.T) *store.Store {
 	t.Helper()
@@ -91,8 +93,9 @@ func TestBulkAction_AllSuccessBatch(t *testing.T) {
 	results := vm.BulkAction(context.Background(), vm.BulkDeps{
 		Resolver:  resolver,
 		Actor:     aliceIdentity(),
-		Writer:    cluster.Fake{},
+		Writer:    clustertest.For(t),
 		Audit:     noopAudit{},
+		TaskWait:  bulkTaskWait,
 		Refresher: noopRefresher{},
 	}, targets, "start")
 	if len(results) != 2 {
@@ -133,8 +136,9 @@ func TestBulkAction_MixedBatch(t *testing.T) {
 	results := vm.BulkAction(context.Background(), vm.BulkDeps{
 		Resolver:  resolver,
 		Actor:     aliceIdentity(),
-		Writer:    cluster.Fake{},
+		Writer:    clustertest.For(t),
 		Audit:     noopAudit{},
+		TaskWait:  bulkTaskWait,
 		Refresher: noopRefresher{},
 	}, targets, "start")
 	if len(results) != 3 {
@@ -153,8 +157,8 @@ func TestBulkAction_MixedBatch(t *testing.T) {
 		t.Errorf("result[2] (103 bob's→alice start) = %q, want error", results[2].Status)
 	}
 
-	// Non-owned target: zero fake client calls for that VMID.
-	if calls := cluster.FakeCallsFor(103); len(calls) != 0 {
+	// Non-owned target: zero mock client calls for that VMID.
+	if calls := clustertest.For(t).WritesTo(103); len(calls) != 0 {
 		t.Errorf("fake calls for 103 (non-owned) = %d, want 0", len(calls))
 	}
 }
@@ -174,8 +178,9 @@ func TestBulkAction_DuplicateTargetProcessedTwice(t *testing.T) {
 	results := vm.BulkAction(context.Background(), vm.BulkDeps{
 		Resolver:  resolver,
 		Actor:     aliceIdentity(),
-		Writer:    cluster.Fake{},
+		Writer:    clustertest.For(t),
 		Audit:     noopAudit{},
+		TaskWait:  bulkTaskWait,
 		Refresher: noopRefresher{},
 	}, targets, "start")
 	if len(results) != 2 {
@@ -202,8 +207,9 @@ func TestBulkAction_SingleTargetBatch(t *testing.T) {
 	results := vm.BulkAction(context.Background(), vm.BulkDeps{
 		Resolver:  resolver,
 		Actor:     aliceIdentity(),
-		Writer:    cluster.Fake{},
+		Writer:    clustertest.For(t),
 		Audit:     noopAudit{},
+		TaskWait:  bulkTaskWait,
 		Refresher: noopRefresher{},
 	}, targets, "start")
 	if len(results) != 1 {
@@ -216,7 +222,7 @@ func TestBulkAction_SingleTargetBatch(t *testing.T) {
 }
 
 // TestBulkAction_FullCeilingUnder2s - a 100-target batch against
-// the fake cluster.Client returns in under 2 seconds.
+// the mock cluster.Client returns in under 2 seconds.
 //
 //nolint:paralleltest // serial: shared fake dataset
 func TestBulkAction_FullCeilingUnder2s(t *testing.T) {
@@ -231,7 +237,7 @@ func TestBulkAction_FullCeilingUnder2s(t *testing.T) {
 	results := vm.BulkAction(context.Background(), vm.BulkDeps{
 		Resolver:  resolver,
 		Actor:     aliceIdentity(),
-		Writer:    cluster.Fake{},
+		Writer:    clustertest.For(t),
 		Audit:     noopAudit{},
 		Refresher: noopRefresher{},
 	}, targets, "start")
@@ -256,8 +262,10 @@ func TestBulkAction_FullCeilingUnder2s(t *testing.T) {
 func TestBulkAction_AuditRowsMatchSuccesses(t *testing.T) {
 	resolver := bulkTestResolver(t)
 	st := bulkTestStore(t)
+
+	refuseStart(clustertest.For(t), 100)
 	// 101: stopped → start → ok (1 audit row).
-	// 100: running → start → error (0 audit rows - Action returns before RecordAction).
+	// 100: start refused by the cluster → error (0 audit rows - Action returns before RecordAction).
 	// 124: stopped → start → ok (1 audit row).
 	targets := []vm.BulkTarget{
 		{Cluster: testClusterName, VMID: 101},
@@ -268,8 +276,9 @@ func TestBulkAction_AuditRowsMatchSuccesses(t *testing.T) {
 	results := vm.BulkAction(context.Background(), vm.BulkDeps{
 		Resolver:  resolver,
 		Actor:     aliceIdentity(),
-		Writer:    cluster.Fake{},
+		Writer:    clustertest.For(t),
 		Audit:     st,
+		TaskWait:  bulkTaskWait,
 		Refresher: noopRefresher{},
 	}, targets, "start")
 	if len(results) != 3 {
@@ -309,8 +318,9 @@ func TestBulkAction_NonExistentClusterError(t *testing.T) {
 	results := vm.BulkAction(context.Background(), vm.BulkDeps{
 		Resolver:  resolver,
 		Actor:     aliceIdentity(),
-		Writer:    cluster.Fake{},
+		Writer:    clustertest.For(t),
 		Audit:     noopAudit{},
+		TaskWait:  bulkTaskWait,
 		Refresher: noopRefresher{},
 	}, targets, "start")
 	if len(results) != 2 {
@@ -400,7 +410,7 @@ func TestBulkAction_SingleCluster_OneRefresh(t *testing.T) {
 		Resolver:          resolver,
 		RefresherResolver: refresherResolver,
 		Actor:             aliceIdentity(),
-		Writer:            cluster.Fake{},
+		Writer:            clustertest.For(t),
 		Audit:             noopAudit{},
 		Refresher:         refresher,
 	}, targets, "start")
@@ -417,10 +427,9 @@ func TestBulkAction_SingleCluster_OneRefresh(t *testing.T) {
 
 //nolint:paralleltest // serial: shared fake dataset
 func TestBulkAction_TwoClusters_OneRefreshPerCluster(t *testing.T) {
-	cluster.ResetFake()
-	t.Cleanup(cluster.ResetFake)
+	clustertest.New(t)
 
-	snap, err := (cluster.Fake{}).Snapshot(context.Background())
+	snap, err := clustertest.For(t).Snapshot(context.Background())
 	if err != nil {
 		t.Fatalf("Snapshot: %v", err)
 	}
@@ -450,7 +459,7 @@ func TestBulkAction_TwoClusters_OneRefreshPerCluster(t *testing.T) {
 		Resolver:          resolver,
 		RefresherResolver: refresherResolver,
 		Actor:             aliceIdentity(),
-		Writer:            cluster.Fake{},
+		Writer:            clustertest.For(t),
 		Audit:             noopAudit{},
 	}, targets, "start")
 
@@ -479,8 +488,9 @@ func TestBulkAction_FailedTarget_StillRefreshes(t *testing.T) {
 		Resolver:          resolver,
 		RefresherResolver: refresherResolver,
 		Actor:             aliceIdentity(),
-		Writer:            cluster.Fake{},
+		Writer:            clustertest.For(t),
 		Audit:             noopAudit{},
+		TaskWait:          bulkTaskWait,
 	}, targets, "start")
 
 	if results[0].Status != bulkStatusError {
@@ -501,12 +511,12 @@ func TestBulkAction_FailedTarget_StillRefreshes(t *testing.T) {
 // its own reference if it constructs identities directly).
 var _ auth.Identity
 
-// rejectingWriter is the fake writer except Action, which fails the way a real
+// rejectingWriter is the mock writer except Action, which fails the way a real
 // Proxmox does: a RejectionError carrying the raw Proxmox text.
-type rejectingWriter struct{ cluster.Fake }
+type rejectingWriter struct{ *clustertest.Cluster }
 
-func (rejectingWriter) Action(context.Context, string, int, string) error {
-	return &cluster.RejectionError{
+func (rejectingWriter) ActionTask(context.Context, string, int, string) (string, error) {
+	return "", &cluster.RejectionError{
 		Status: 501, Method: "POST", Path: "/nodes/n/qemu/101/status/pause",
 		Message: "Method 'POST /nodes/n/qemu/101/status/pause' not implemented",
 	}
@@ -520,7 +530,7 @@ func TestBulkAction_ClusterRejectionIsGeneric(t *testing.T) {
 	results := vm.BulkAction(context.Background(), vm.BulkDeps{
 		Resolver:  bulkTestResolver(t),
 		Actor:     aliceIdentity(),
-		Writer:    rejectingWriter{},
+		Writer:    rejectingWriter{clustertest.For(t)},
 		Audit:     noopAudit{},
 		Refresher: noopRefresher{},
 	}, []vm.BulkTarget{{Cluster: testClusterName, VMID: 101}}, "start")
@@ -551,7 +561,7 @@ func TestBulkAction_SharedDeadline_StopsLateTargets(t *testing.T) {
 	fake := actionsIndex(t)
 	// Always locked - without the shared deadline each target would wait
 	// MaxLockRetryWait (30s) on the lock retry.
-	writer := &lockErrorWriter{Fake: *fake, successAfter: 999}
+	writer := &lockErrorWriter{Cluster: fake, successAfter: 999}
 
 	ctx, cancel := context.WithTimeout(context.Background(), 60*time.Millisecond)
 	defer cancel()

@@ -50,12 +50,12 @@ func (service *Policy) NodeCapacities(ctx context.Context, clusterName string) (
 
 		capacity.Approved = approved[node.Name]
 		capacity.PhysicalVCPUs = node.CPUCores
-		capacity.PhysicalRAMGB = int(node.MemoryTotal / bytesPerGB)
+		capacity.PhysicalRAMGB = int(node.MemoryTotal / cluster.GiB)
 		capacity.Status = node.Status
 		capacity.CPUUsage = node.CPUUsage
-		capacity.MemoryUsedGB = int(node.MemoryUsed / bytesPerGB)
-		capacity.StorageUsedGB = int(node.StorageUsed / bytesPerGB)
-		capacity.StorageTotalGB = int(node.StorageTotal / bytesPerGB)
+		capacity.MemoryUsedGB = int(node.MemoryUsed / cluster.GiB)
+		capacity.StorageUsedGB = int(node.StorageUsed / cluster.GiB)
+		capacity.StorageTotalGB = int(node.StorageTotal / cluster.GiB)
 		result = append(result, capacity)
 	}
 

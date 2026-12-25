@@ -9,6 +9,7 @@ import (
 	"path/filepath"
 	"pvmss/server/internal/auth"
 	"pvmss/server/internal/cluster"
+	"pvmss/server/internal/clustertest"
 	"pvmss/server/internal/config"
 	"pvmss/server/internal/httpapi"
 	"pvmss/server/internal/inventory"
@@ -118,14 +119,13 @@ func newNodeSectionHandler(t *testing.T, client cluster.Client) (*httpapi.AdminC
 	snapshot, _ := client.Snapshot(context.Background())
 	index := inventory.BuildIndex(snapshot)
 	projection := inventory.NewProjectionFromIndex(&index)
-	handler := httpapi.NewAdminCatalogWithRegistry(authHandler, st, singleClientProvider(client), projection, slog.New(slog.DiscardHandler))
+	handler := httpapi.NewAdminCatalogWithRegistry(authHandler, st, singleClientProvider(client), projectionRegistry(projection), slog.New(slog.DiscardHandler))
 	return handler, authHandler, st
 }
 
 //nolint:paralleltest // serial: shared fake dataset and database fixture
 func TestAdminNodeHealth_AsAdmin_ReturnsLiveHealth(t *testing.T) {
-	t.Cleanup(cluster.ResetFake)
-	handler, authHandler, _ := newNodeSectionHandler(t, cluster.Fake{})
+	handler, authHandler, _ := newNodeSectionHandler(t, clustertest.For(t))
 	cookie := adminCookie(t, authHandler)
 	rec := adminGet(t, handler, authHandler, cookie, "/api/v1/admin/nodes/"+auditTestCluster+"/pve-node-01/health")
 	if rec.Code != http.StatusOK {
@@ -146,9 +146,8 @@ func TestAdminNodeHealth_AsAdmin_ReturnsLiveHealth(t *testing.T) {
 
 //nolint:paralleltest // serial: shared fake dataset and database fixture
 func TestAdminNodeHealth_ReadFailureFallsBackToCached(t *testing.T) {
-	t.Cleanup(cluster.ResetFake)
-	fake := cluster.Fake{}
-	handler, authHandler, _ := newNodeSectionHandler(t, nodeDetailFailureClient{Fake: fake, failHealth: true})
+	fake := clustertest.For(t)
+	handler, authHandler, _ := newNodeSectionHandler(t, nodeDetailFailureClient{Cluster: fake, failHealth: true})
 	cookie := adminCookie(t, authHandler)
 	rec := adminGet(t, handler, authHandler, cookie, "/api/v1/admin/nodes/"+auditTestCluster+"/pve-node-01/health")
 	if rec.Code != http.StatusOK {
@@ -168,8 +167,7 @@ func TestAdminNodeHealth_ReadFailureFallsBackToCached(t *testing.T) {
 
 //nolint:paralleltest // serial: shared fake dataset and database fixture
 func TestAdminNodeNetwork_AsAdmin_ReturnsInterfaces(t *testing.T) {
-	t.Cleanup(cluster.ResetFake)
-	handler, authHandler, _ := newNodeSectionHandler(t, cluster.Fake{})
+	handler, authHandler, _ := newNodeSectionHandler(t, clustertest.For(t))
 	cookie := adminCookie(t, authHandler)
 	rec := adminGet(t, handler, authHandler, cookie, "/api/v1/admin/nodes/"+auditTestCluster+"/pve-node-01/network")
 	if rec.Code != http.StatusOK {
@@ -184,16 +182,15 @@ func TestAdminNodeNetwork_AsAdmin_ReturnsInterfaces(t *testing.T) {
 	if err := json.Unmarshal(rec.Body.Bytes(), &section); err != nil {
 		t.Fatalf("decode node network: %v", err)
 	}
-	if !section.Available || len(section.Interfaces) == 0 || section.Interfaces[0].CIDR == "" {
+	if !section.Available || len(section.Interfaces) != 3 || section.Interfaces[1].CIDR == "" {
 		t.Fatalf("network = %+v", section)
 	}
 }
 
 //nolint:paralleltest // serial: shared fake dataset and database fixture
 func TestAdminNodeNetwork_ReadFailureReportsUnavailable(t *testing.T) {
-	t.Cleanup(cluster.ResetFake)
-	fake := cluster.Fake{}
-	handler, authHandler, _ := newNodeSectionHandler(t, nodeDetailFailureClient{Fake: fake, failNetwork: true})
+	fake := clustertest.For(t)
+	handler, authHandler, _ := newNodeSectionHandler(t, nodeDetailFailureClient{Cluster: fake, failNetwork: true})
 	cookie := adminCookie(t, authHandler)
 	rec := adminGet(t, handler, authHandler, cookie, "/api/v1/admin/nodes/"+auditTestCluster+"/pve-node-01/network")
 	if rec.Code != http.StatusOK {
@@ -232,7 +229,7 @@ func TestAdminNodeDetails_AsNonAdmin_Returns403(t *testing.T) {
 }
 
 type nodeDetailFailureClient struct {
-	cluster.Fake
+	*clustertest.Cluster
 	failHealth  bool
 	failNetwork bool
 	failPCI     bool
@@ -242,21 +239,21 @@ func (client nodeDetailFailureClient) ReadNodeHealth(ctx context.Context, node s
 	if client.failHealth {
 		return cluster.NodeHealth{}, cluster.ErrUnreachable
 	}
-	return client.Fake.ReadNodeHealth(ctx, node)
+	return client.Cluster.ReadNodeHealth(ctx, node)
 }
 
 func (client nodeDetailFailureClient) ReadNodeNetwork(ctx context.Context, node string) ([]cluster.NodeNetworkInterface, error) {
 	if client.failNetwork {
 		return nil, cluster.ErrUnreachable
 	}
-	return client.Fake.ReadNodeNetwork(ctx, node)
+	return client.Cluster.ReadNodeNetwork(ctx, node)
 }
 
 func (client nodeDetailFailureClient) ReadNodePCI(ctx context.Context, node string) ([]cluster.PCIDevice, error) {
 	if client.failPCI {
 		return nil, cluster.ErrUnreachable
 	}
-	return client.Fake.ReadNodePCI(ctx, node)
+	return client.Cluster.ReadNodePCI(ctx, node)
 }
 
 //nolint:paralleltest // serial: shared fake dataset and database fixture
@@ -283,15 +280,14 @@ func TestAdminNodePCI_AsAdmin_ReturnsDevices(t *testing.T) {
 
 //nolint:paralleltest // serial: shared fake dataset and database fixture
 func TestAdminNodePCI_ReadFailureReportsUnavailable(t *testing.T) {
-	t.Cleanup(cluster.ResetFake)
 	authHandler := newAuthHandler(t)
 	st := newAdminStore(t)
-	fake := cluster.Fake{}
+	fake := clustertest.For(t)
 	snapshot, _ := fake.Snapshot(context.Background())
 	index := inventory.BuildIndex(snapshot)
 	projection := inventory.NewProjectionFromIndex(&index)
-	client := nodeDetailFailureClient{Fake: fake, failPCI: true}
-	handler := httpapi.NewAdminCatalogWithRegistry(authHandler, st, singleClientProvider(client), projection, slog.New(slog.DiscardHandler))
+	client := nodeDetailFailureClient{Cluster: fake, failPCI: true}
+	handler := httpapi.NewAdminCatalogWithRegistry(authHandler, st, singleClientProvider(client), projectionRegistry(projection), slog.New(slog.DiscardHandler))
 	cookie := adminCookie(t, authHandler)
 	rec := adminGet(t, handler, authHandler, cookie, "/api/v1/admin/nodes/"+auditTestCluster+"/pve-node-01/pci")
 	if rec.Code != http.StatusOK {
@@ -380,31 +376,24 @@ func TestAdminNodes_ToggleUnknownNode_Returns404(t *testing.T) {
 
 // newMultiClusterAdminCatalogHandler builds an AdminCatalog handler backed by
 // a real cluster.Registry seeded with the store's default/secondary/
-// offline-demo rows, instead of the single fixed cluster.Fake the
+// offline-demo rows, instead of the single fixed *clustertest.Cluster the
 // single-cluster newAdminHandler above uses - needed to prove the cross-cluster catalog
 // isolation, which requires two distinct clusters'
 // discovery sets and two distinct catalog_nodes rows to exist at once.
 func newMultiClusterAdminCatalogHandler(t *testing.T) (*httpapi.AdminCatalog, *httpapi.Auth) {
 	t.Helper()
-	t.Cleanup(cluster.ResetFake)
 
 	const secret = "admin-catalog-cross-cluster-secret-32b" // deterministic test secret
-	st, err := store.Open(config.Configuration{DBPath: filepath.Join(t.TempDir(), "catalog-cross-cluster.db"), ClusterSource: cluster.SourceFake, SessionSecret: secret})
+	st, err := store.Open(config.Configuration{DBPath: filepath.Join(t.TempDir(), "catalog-cross-cluster.db"), SessionSecret: secret})
 	if err != nil {
 		t.Fatalf("store.Open: %v", err)
 	}
 	t.Cleanup(func() { _ = st.Close() })
+	testfixture.SeedDemoClusters(t, st)
 
 	testfixture.SeedDemoFixtures(t, st)
 
-	rows, err := st.ListClusters(context.Background())
-	if err != nil {
-		t.Fatalf("ListClusters: %v", err)
-	}
-	registry, err := cluster.NewRegistry("fake", rows)
-	if err != nil {
-		t.Fatalf("NewRegistry: %v", err)
-	}
+	registry := clustertest.Registry(t, auditTestCluster, crossSecondaryCluster, "offline-demo")
 	sessions, err := auth.NewSessionManager(st, secret, false)
 	if err != nil {
 		t.Fatalf("NewSessionManager: %v", err)

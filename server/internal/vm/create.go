@@ -91,10 +91,6 @@ const defaultDiskBus = "scsi"
 // Proxmox nextid does not reserve the ID. A collision requires a fresh VMID.
 const maxVMIDRetries = 2
 
-// auditLogMsg is the slog message used when RecordAction fails - the audit
-// trail is best-effort and never blocks a successful create/clone.
-const auditLogMsg = "record audit failed"
-
 // The catalog restricts bridges, so NIC models need a separate allowlist.
 var allowedNetworkModels = map[string]bool{
 	"virtio":  true,
@@ -183,8 +179,7 @@ type HardwareUpdater interface {
 // FreeSpaceChecker reads live free space from a storage backend. Used by the create path's hard
 // disk-space check before VMID
 // allocation. Defined as a narrow interface so vm.Create depends only
-// on the method it calls; cluster.Fake and the real Proxmox client both
-// satisfy it.
+// on the method it calls.
 type FreeSpaceChecker interface {
 	StorageFreeSpace(ctx context.Context, node, storage string) (int64, error)
 }

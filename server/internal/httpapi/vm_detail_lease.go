@@ -28,7 +28,7 @@ func (h *VMDetail) handleLease(w http.ResponseWriter, r *http.Request) {
 		h.handleLeaseRemove(w, r)
 	default:
 		w.Header().Set("Allow", "PUT, DELETE")
-		h.writeDetailError(w, http.StatusMethodNotAllowed, "method_not_allowed", msgMethodNotAllowed)
+		writeAPIError(w, http.StatusMethodNotAllowed, "method_not_allowed", msgMethodNotAllowed)
 	}
 }
 
@@ -37,13 +37,13 @@ func (h *VMDetail) handleLease(w http.ResponseWriter, r *http.Request) {
 func (h *VMDetail) handleLeaseExtend(w http.ResponseWriter, r *http.Request) {
 	identity, err := h.auth.Principal(r)
 	if err != nil {
-		h.writeDetailError(w, http.StatusUnauthorized, "unauthenticated", msgAuthRequired)
+		writeAPIError(w, http.StatusUnauthorized, "unauthenticated", msgAuthRequired)
 		return
 	}
 
 	clusterName, vmid, ok := h.parsePath(r)
 	if !ok {
-		h.writeDetailError(w, http.StatusBadRequest, "invalid_request", msgInvalidVMPath)
+		writeAPIError(w, http.StatusBadRequest, "invalid_request", msgInvalidVMPath)
 		return
 	}
 
@@ -55,32 +55,32 @@ func (h *VMDetail) handleLeaseExtend(w http.ResponseWriter, r *http.Request) {
 	// The ownership gate runs before the body is read, so a foreign VM is
 	// refused with 403 whatever the body holds.
 	if _, err := vm.Resolve(index, identity, clusterName, vmid, h.store); err != nil {
-		h.writeResolveError(w, err)
+		writeResolveError(w, err)
 		return
 	}
 
 	var req leaseExtendRequest
 	if err := decodeJSON(w, r, &req); err != nil {
-		h.writeDetailError(w, http.StatusBadRequest, "invalid_request", msgInvalidRequestBody)
+		writeAPIError(w, http.StatusBadRequest, "invalid_request", msgInvalidRequestBody)
 		return
 	}
 
 	gabarit, err := h.policy.Gabarit(r.Context(), clusterName)
 	if err != nil {
-		h.writeActionError(w, err)
+		writeVMError(w, err, actionErrors, "vm action failed")
 		return
 	}
 
 	lease, err := vm.ExtendLease(r.Context(), index, h.store, vm.LeaseExtension{
 		Actor: identity, ClusterName: clusterName, VMID: vmid, Days: req.Days, MaxDays: gabarit.LeaseDays,
-		IP: clientIP(r, h.auth.trustedProxyHops),
+		IP: h.auth.clientIP(r),
 	}, time.Now())
 	if err != nil {
-		h.writeLeaseError(w, err)
+		writeLeaseError(w, err)
 		return
 	}
 
-	h.writeJSONStatus(w, http.StatusOK, leaseResponse{ExpiresAt: lease.ExpiresAt.UTC().Format(time.RFC3339)})
+	writeJSON(w, http.StatusOK, leaseResponse{ExpiresAt: lease.ExpiresAt.UTC().Format(time.RFC3339)})
 }
 
 // handleLeaseRemove serves DELETE /vms/:cluster/:vmid/lease. Administrators
@@ -88,44 +88,39 @@ func (h *VMDetail) handleLeaseExtend(w http.ResponseWriter, r *http.Request) {
 func (h *VMDetail) handleLeaseRemove(w http.ResponseWriter, r *http.Request) {
 	identity, err := h.auth.Principal(r)
 	if err != nil {
-		h.writeDetailError(w, http.StatusUnauthorized, "unauthenticated", msgAuthRequired)
+		writeAPIError(w, http.StatusUnauthorized, "unauthenticated", msgAuthRequired)
 		return
 	}
 
 	if !identity.IsAdmin {
-		h.writeDetailError(w, http.StatusForbidden, "forbidden", "administrator role required")
+		writeAPIError(w, http.StatusForbidden, "forbidden", "administrator role required")
 		return
 	}
 
 	clusterName, vmid, ok := h.parsePath(r)
 	if !ok {
-		h.writeDetailError(w, http.StatusBadRequest, "invalid_request", msgInvalidVMPath)
+		writeAPIError(w, http.StatusBadRequest, "invalid_request", msgInvalidVMPath)
 		return
 	}
 
-	if err := vm.RemoveLease(r.Context(), h.store, identity, clusterName, vmid, clientIP(r, h.auth.trustedProxyHops)); err != nil {
-		h.writeLeaseError(w, err)
+	if err := vm.RemoveLease(r.Context(), h.store, identity, clusterName, vmid, h.auth.clientIP(r)); err != nil {
+		writeLeaseError(w, err)
 		return
 	}
 
-	h.writeJSONStatus(w, http.StatusOK, deleteResponse{Status: "removed"})
+	writeJSON(w, http.StatusOK, deleteResponse{Status: "removed"})
 }
 
-// writeLeaseError maps lease errors to HTTP statuses, deferring VM scope
-// errors to the shared resolve mapping.
-func (h *VMDetail) writeLeaseError(w http.ResponseWriter, err error) {
-	switch {
-	case errors.Is(err, store.ErrLeaseNotFound):
-		h.writeDetailError(w, http.StatusNotFound, "lease_not_found", "this vm has no lease")
-	case errors.Is(err, vm.ErrLeaseDisabled):
-		h.writeDetailError(w, http.StatusConflict, "lease_disabled", "leases are disabled for this cluster")
-	case errors.Is(err, vm.ErrLeaseDays):
-		h.writeDetailError(w, http.StatusBadRequest, "invalid_request", "days must be at least 1")
-	case errors.Is(err, vm.ErrNotFound), errors.Is(err, vm.ErrForbidden):
-		h.writeResolveError(w, err)
-	default:
-		SetErrorMsg(w, "vm lease failed", err)
-		h.writeDetailError(w, http.StatusInternalServerError, "internal_error", msgInternalServerError)
+// leaseErrors are the refusals of a lease change.
+var leaseErrors = errorTable{
+	{err: store.ErrLeaseNotFound, status: http.StatusNotFound, code: "lease_not_found", message: "this vm has no lease"},
+	{err: vm.ErrLeaseDisabled, status: http.StatusConflict, code: "lease_disabled", message: "leases are disabled for this cluster"},
+	{err: vm.ErrLeaseDays, status: http.StatusBadRequest, code: codeInvalidRequest, message: "days must be at least 1"},
+}
+
+func writeLeaseError(w http.ResponseWriter, err error) {
+	if !leaseErrors.write(w, err) && !vmAccessErrors.write(w, err) {
+		writeInternalError(w, "vm lease failed", err)
 	}
 }
 

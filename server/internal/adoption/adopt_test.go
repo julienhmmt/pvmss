@@ -5,6 +5,7 @@ import (
 	"context"
 	"pvmss/server/internal/adoption"
 	"pvmss/server/internal/cluster"
+	"pvmss/server/internal/clustertest"
 	"pvmss/server/internal/inventory"
 	"pvmss/server/internal/store"
 	"testing"
@@ -157,7 +158,8 @@ func TestAdopt_AdoptsHiddenItems(t *testing.T) {
 
 func TestAdoptKeepsLinkedOwner(t *testing.T) {
 	ctx, _, projection, st := adoptFixture(t)
-	client := cluster.NewFake("default")
+	client := clustertest.New(t)
+	client.AddUsers("sam@corp")
 	const name = "pvmss-sam-corp"
 	if err := client.CreatePool(ctx, name, ""); err != nil {
 		t.Fatal(err)

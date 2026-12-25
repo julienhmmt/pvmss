@@ -77,7 +77,7 @@ The server validates all environment variables at startup and refuses to start i
 | `PVMSS_PORT`               | TCP port the HTTP server listens on (`1`–`65535`)                                          | ✅            | -                |
 | `PVMSS_DB_PATH`            | Path to the SQLite database file (preset to `/data/pvmss.db` in the Docker image)          | ✅            | `/data/pvmss.db` |
 | `SESSION_SECRET`           | 32+ byte secret to sign/encrypt sessions (`openssl rand -hex 32`)                          | ✅            | -                |
-| `PVMSS_CLUSTER_SOURCE`     | `proxmox` for a real cluster, `fake` for demo data (no default on purpose)                 | ✅            | -                |
+| `PVMSS_CLUSTER_SOURCE`     | Always `proxmox`. Required by 1.1.0 and older only                                         | ✅            | -                |
 | `LOG_LEVEL`                | `debug`, `info`, `warn`, or `error` (**lowercase only**)                                   | ✅            | -                |
 | `LOG_FORMAT`               | `console` (human-readable) or `json` (log aggregators)                                     | ✅            | -                |
 | `LOG_OUTPUT`               | `stdout`, `stderr`, or a writable file path                                                | ✅            | -                |

@@ -21,7 +21,7 @@ func TestLogBanner_ContainsEveryField(t *testing.T) {
 	var buf bytes.Buffer
 
 	logger := slog.New(slog.NewJSONHandler(&buf, nil))
-	cfg := config.Configuration{Host: "0.0.0.0", Port: 50000, ClusterSource: "fake", LogLevel: "info", LogFormat: "json"}
+	cfg := config.Configuration{Host: "0.0.0.0", Port: 50000, LogLevel: "info", LogFormat: "json"}
 	bi := &debug.BuildInfo{GoVersion: "go1.27.1", Settings: []debug.BuildSetting{
 		{Key: "vcs.revision", Value: "abc123"}, {Key: "vcs.time", Value: "2026-09-29T10:00:00Z"},
 	}}
@@ -35,7 +35,7 @@ func TestLogBanner_ContainsEveryField(t *testing.T) {
 
 	want := map[string]any{
 		"msg": "pvmss starting", "level": "INFO", "version": appVersion, "commit": "abc123",
-		"commitTime": "2026-09-29T10:00:00Z", "goVersion": "go1.27.1", "clusterSource": "fake",
+		"commitTime": "2026-09-29T10:00:00Z", "goVersion": "go1.27.1",
 		"logLevel": "info", "logFormat": "json", "addr": "0.0.0.0:50000", "otel": false, "metricsAddr": "",
 	}
 	for k, v := range want {

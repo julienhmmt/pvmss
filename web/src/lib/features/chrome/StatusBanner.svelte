@@ -4,21 +4,17 @@
 	import { m } from '#lib/paraglide/messages.js';
 
 	/**
-	 * StatusBanner - one component, three severities (info / degraded /
+	 * StatusBanner - one component, two severities (degraded /
 	 * unhealthy), plus an "unknown" variant for poll failures. An aria-live
 	 * region announces severity changes. Renders nothing
 	 * when severity is "none" (SC-004 baseline). The "degraded" cluster
-	 * banner is admin-only (bannerSeverity); visitors and non-admin users
-	 * get the demo-mode "info" instead.
+	 * banner is admin-only (bannerSeverity).
 	 */
 	const status = getStatusContext();
 	const session = getSessionContext();
-	const severity: Severity = $derived(
-		bannerSeverity({ severity: status.severity, isAdmin: session.isAdmin, demoMode: status.raw?.demoMode ?? false })
-	);
+	const severity: Severity = $derived(bannerSeverity({ severity: status.severity, isAdmin: session.isAdmin }));
 
 	const SEVERITY_STYLES: Record<Exclude<Severity, 'none'>, string> = {
-		info: 'bg-info-soft text-info-soft-foreground border-info-soft-border',
 		degraded: 'bg-warning-soft text-warning-soft-foreground border-warning-soft-border',
 		unhealthy: 'bg-destructive-soft text-destructive-soft-foreground border-destructive-soft-border',
 		unknown: 'bg-muted text-muted-foreground border-border'
@@ -26,8 +22,6 @@
 
 	function message(): string {
 		switch (severity) {
-			case 'info':
-				return m['banner.info.demo']();
 			case 'degraded':
 				return status.ownClusterDown ? m['banner.degraded.ownCluster']() : m['banner.degraded.clusters']();
 			case 'unhealthy':

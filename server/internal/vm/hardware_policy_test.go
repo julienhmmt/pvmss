@@ -4,31 +4,33 @@ import (
 	"context"
 	"errors"
 	"pvmss/server/internal/cluster"
+	"pvmss/server/internal/clustertest"
 	"pvmss/server/internal/inventory"
 	"pvmss/server/internal/policy"
+	"pvmss/server/internal/pvemock"
 	"pvmss/server/internal/vm"
 	"testing"
 )
 
 //nolint:paralleltest // serial: mutates global fake cluster state
 func TestUpdateHardware_NodeCapacityExcludesResizedVM(t *testing.T) {
-	cluster.ResetFake()
+	clustertest.New(t)
 
 	index := diskTestIndex(t, 105, cluster.VMStopped)
 	st := bulkTestStore(t)
-	service := policyWithStaticProjection(st, inventory.NewProjectionFromIndex(index), cluster.Fake{})
+	service := policyWithStaticProjection(st, inventory.NewProjectionFromIndex(index), clustertest.For(t))
 
-	capacity, err := service.NodeCapacity(context.Background(), testClusterName, cluster.FakeNode02)
+	capacity, err := service.NodeCapacity(context.Background(), testClusterName, pvemock.Node02)
 	if err != nil {
 		t.Fatalf("NodeCapacity: %v", err)
 	}
 
 	capacity.MaxVCPUs = capacity.UsedVCPUs
-	if err := service.SetNodeCapacity(context.Background(), testClusterName, cluster.FakeNode02, capacity); err != nil {
+	if err := service.SetNodeCapacity(context.Background(), testClusterName, pvemock.Node02, capacity); err != nil {
 		t.Fatalf("SetNodeCapacity: %v", err)
 	}
 
-	deps := hardwareDependencies(index, bobIdentity(), 105)
+	deps := hardwareDependencies(t, index, bobIdentity(), 105)
 	deps.Policy = service
 	machine := index.ByVMID[105]
 
@@ -41,7 +43,7 @@ func TestUpdateHardware_NodeCapacityExcludesResizedVM(t *testing.T) {
 		t.Fatalf("same VM growth should be evaluated after self exclusion: %v", err)
 	}
 
-	cluster.ResetFake()
+	clustertest.New(t)
 
 	index = diskTestIndex(t, 105, cluster.VMStopped)
 	deps.Index = index
@@ -51,7 +53,7 @@ func TestUpdateHardware_NodeCapacityExcludesResizedVM(t *testing.T) {
 		t.Fatalf("capacity error = %v, want ErrNodeCapacityExceeded", err)
 	}
 
-	if calls := cluster.FakeCallsFor(105); len(calls) != 0 {
+	if calls := clustertest.For(t).WritesTo(105); len(calls) != 0 {
 		t.Fatalf("capacity rejection reached cluster: %+v", calls)
 	}
 }

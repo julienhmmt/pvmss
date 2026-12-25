@@ -27,7 +27,8 @@
 	import { getChromeContext } from '#lib/features/chrome/chrome.svelte.js';
 	import { announceEjectedIso } from '#lib/features/notifications/notifications.svelte.js';
 	import { page } from '$app/state';
-	import { afterNavigate, beforeNavigate, goto, replaceState } from '$app/navigation';
+	import { beforeNavigate, goto } from '$app/navigation';
+	import { currentUrl, writeUrl } from '#lib/shared/shallow-url.js';
 	import { resolve } from '$app/paths';
 	import Button from '#lib/shared/ui/Button.svelte';
 	import ButtonLink from '#lib/shared/ui/ButtonLink.svelte';
@@ -74,7 +75,7 @@
 
 	// Flat detail tabs (DESIGN.md §6.4): Overview answers "is it ready, and how
 	// do I connect?"; the rest are one panel each. The active tab is local
-	// state mirrored into the URL via replaceState (shallow, no navigation):
+	// state mirrored into the URL via writeUrl (shallow, no navigation):
 	// deep links (?tab=) and reloads land on the right panel, and the switch
 	// can never be swallowed by the unsaved-draft navigation guard.
 	const PANEL_TABS = ['disks', 'network', 'hardware', 'snapshots'] as const;
@@ -105,23 +106,17 @@
 		return 'overview';
 	}
 
-	let activeTab: MainTab = $state(parseTab(page.url.searchParams));
-
-	// Real navigations (deep link, back/forward) re-read the query string;
-	// replaceState writes below do not fire this, so they cannot clobber it.
-	afterNavigate(() => {
-		activeTab = parseTab(page.url.searchParams);
-	});
+	let activeTab: MainTab = $derived(parseTab(currentUrl().searchParams));
 
 	function selectTab(id: string): void {
 		activeTab = id === 'activity' || isPanelTab(id) ? id : 'overview';
 		// The default tab omits ?tab= to keep URLs clean; `sub` is a legacy
 		// parameter that no longer selects anything.
-		const url = new URL(window.location.href);
+		const url = new URL(currentUrl().href);
 		if (activeTab === 'overview') url.searchParams.delete('tab');
 		else url.searchParams.set('tab', activeTab);
 		url.searchParams.delete('sub');
-		replaceState(`${url.pathname}${url.search}`, page.state);
+		writeUrl(url, { replace: true });
 	}
 
 	const status = $derived(

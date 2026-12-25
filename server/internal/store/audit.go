@@ -3,6 +3,7 @@ package store
 import (
 	"context"
 	"database/sql"
+	"encoding/json"
 	"fmt"
 	"log/slog"
 	"pvmss/server/internal/logctx"
@@ -28,8 +29,8 @@ type AuditEntry struct {
 
 // RecordAction attributes the VM action to the human actor, never the service account.
 // Audit failures are logged without interrupting the action.
-func (s *Store) RecordAction(ctx context.Context, actor, cluster string, vmid int, action string) error {
-	return s.insertAuditRow(ctx, auditRow{
+func (s *Store) RecordAction(ctx context.Context, actor, cluster string, vmid int, action string) {
+	s.insertAuditRow(ctx, auditRow{
 		Actor:    actor,
 		Cluster:  cluster,
 		VMID:     &vmid,
@@ -39,8 +40,8 @@ func (s *Store) RecordAction(ctx context.Context, actor, cluster string, vmid in
 }
 
 // RecordVMActionDetail targets the VM and expects JSON detail with summary and changes fields.
-func (s *Store) RecordVMActionDetail(ctx context.Context, actor, cluster string, vmid int, action, detail string) error {
-	return s.insertAuditRow(ctx, auditRow{
+func (s *Store) RecordVMActionDetail(ctx context.Context, actor, cluster string, vmid int, action, detail string) {
+	s.insertAuditRow(ctx, auditRow{
 		Actor:      actor,
 		Cluster:    cluster,
 		VMID:       &vmid,
@@ -54,8 +55,8 @@ func (s *Store) RecordVMActionDetail(ctx context.Context, actor, cluster string,
 
 // RecordAdminAction audits a non-VM change with JSON summary and changes fields.
 // Audit failures are logged without interrupting the change.
-func (s *Store) RecordAdminAction(ctx context.Context, actor, action, targetType, targetID, detail, ip string) error {
-	return s.insertAuditRow(ctx, auditRow{
+func (s *Store) RecordAdminAction(ctx context.Context, actor, action, targetType, targetID, detail, ip string) {
+	s.insertAuditRow(ctx, auditRow{
 		Actor:      actor,
 		Action:     action,
 		TargetType: targetType,
@@ -80,6 +81,27 @@ type auditRow struct {
 	Severity   string
 }
 
+// AuditDetail encodes the structured detail the audit viewer reads:
+// {"summary": "...", "changes": [...]}.
+func AuditDetail(summary string, changes ...any) string {
+	if changes == nil {
+		changes = []any{}
+	}
+
+	payload, err := json.Marshal(map[string]any{"summary": summary, "changes": changes})
+	if err != nil {
+		// Only a change can fail to encode; keep the summary.
+		return AuditDetail(summary)
+	}
+
+	return string(payload)
+}
+
+// AuditChange is one changed field of an AuditDetail.
+func AuditChange(field string, before, after any) map[string]any {
+	return map[string]any{"field": field, "old": before, "new": after}
+}
+
 // auditTimeLayout is fixed-width (always nine fractional digits) so the
 // stored strings sort in time order. RFC3339Nano trims trailing zeros, which
 // put ".12Z" after ".1234Z".
@@ -90,7 +112,7 @@ func auditTimestamp(t time.Time) string {
 }
 
 // insertAuditRow writes one audit row; insert failures are logged here so they cannot break the request path.
-func (s *Store) insertAuditRow(ctx context.Context, row auditRow) error {
+func (s *Store) insertAuditRow(ctx context.Context, row auditRow) {
 	_, err := s.db.ExecContext(ctx,
 		`INSERT INTO audit_log (actor, cluster, vmid, action, timestamp, target_type, target_id, detail, ip_address, severity) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
 		row.Actor, row.Cluster, row.VMID, row.Action, auditTimestamp(time.Now()),
@@ -100,8 +122,6 @@ func (s *Store) insertAuditRow(ctx context.Context, row auditRow) error {
 	}
 
 	s.mirrorAudit(ctx, row)
-
-	return nil
 }
 
 // maxLoggedActor bounds an actor that may be attacker-supplied (a submitted
@@ -182,10 +202,40 @@ func deriveSeverity(action string) string {
 	}
 }
 
+// selectAuditLog reads the columns scanAuditEntry expects.
+const selectAuditLog = "SELECT id, actor, cluster, vmid, action, timestamp, target_type, target_id, detail, ip_address, severity FROM audit_log "
+
+func scanAuditEntry(row rowScanner) (AuditEntry, error) {
+	var (
+		entry AuditEntry
+		ts    string
+		vmid  sql.NullInt64
+	)
+
+	if err := row.Scan(&entry.ID, &entry.Actor, &entry.Cluster, &vmid, &entry.Action, &ts,
+		&entry.TargetType, &entry.TargetID, &entry.Detail, &entry.IPAddress, &entry.Severity); err != nil {
+		return AuditEntry{}, fmt.Errorf("scan audit log: %w", err)
+	}
+
+	if vmid.Valid {
+		v := int(vmid.Int64)
+		entry.VMID = &v
+	}
+
+	timestamp, err := time.Parse(time.RFC3339Nano, ts)
+	if err != nil {
+		return AuditEntry{}, fmt.Errorf("parse audit timestamp %q: %w", ts, err)
+	}
+
+	entry.Timestamp = timestamp
+
+	return entry, nil
+}
+
 // QueryAudit returns every audit_log row in insertion order for tests.
 func (s *Store) QueryAudit(ctx context.Context) ([]AuditEntry, error) {
 	rows, err := s.db.QueryContext(ctx,
-		`SELECT id, actor, cluster, vmid, action, timestamp, target_type, target_id, detail, ip_address, severity FROM audit_log ORDER BY id`)
+		selectAuditLog+"ORDER BY id")
 	if err != nil {
 		return nil, fmt.Errorf("query audit log: %w", err)
 	}
@@ -194,24 +244,9 @@ func (s *Store) QueryAudit(ctx context.Context) ([]AuditEntry, error) {
 	var entries []AuditEntry
 
 	for rows.Next() {
-		var (
-			entry AuditEntry
-			ts    string
-			vmid  sql.NullInt64
-		)
-		if err := rows.Scan(&entry.ID, &entry.Actor, &entry.Cluster, &vmid, &entry.Action, &ts,
-			&entry.TargetType, &entry.TargetID, &entry.Detail, &entry.IPAddress, &entry.Severity); err != nil {
-			return nil, fmt.Errorf("scan audit log: %w", err)
-		}
-
-		if vmid.Valid {
-			v := int(vmid.Int64)
-			entry.VMID = &v
-		}
-
-		entry.Timestamp, err = time.Parse(time.RFC3339Nano, ts)
+		entry, err := scanAuditEntry(rows)
 		if err != nil {
-			return nil, fmt.Errorf("parse audit timestamp %q: %w", ts, err)
+			return nil, err
 		}
 
 		entries = append(entries, entry)
@@ -266,7 +301,7 @@ func (s *Store) ListAuditLog(ctx context.Context, f AuditFilter) (AuditPage, err
 	offset := (page - 1) * pageSize
 
 	//nolint:gosec // whereClause is built from hardcoded literals, not user input
-	listSQL := "SELECT id, actor, cluster, vmid, action, timestamp, target_type, target_id, detail, ip_address, severity FROM audit_log " +
+	listSQL := selectAuditLog +
 		whereClause + " ORDER BY timestamp DESC, id DESC LIMIT ? OFFSET ?"
 
 	listArgs := make([]any, 0, len(args)+2)
@@ -282,24 +317,9 @@ func (s *Store) ListAuditLog(ctx context.Context, f AuditFilter) (AuditPage, err
 	items := make([]AuditEntry, 0)
 
 	for rows.Next() {
-		var (
-			entry AuditEntry
-			ts    string
-			vmid  sql.NullInt64
-		)
-		if err := rows.Scan(&entry.ID, &entry.Actor, &entry.Cluster, &vmid, &entry.Action, &ts,
-			&entry.TargetType, &entry.TargetID, &entry.Detail, &entry.IPAddress, &entry.Severity); err != nil {
-			return AuditPage{}, fmt.Errorf("scan audit log: %w", err)
-		}
-
-		if vmid.Valid {
-			v := int(vmid.Int64)
-			entry.VMID = &v
-		}
-
-		entry.Timestamp, err = time.Parse(time.RFC3339Nano, ts)
+		entry, err := scanAuditEntry(rows)
 		if err != nil {
-			return AuditPage{}, fmt.Errorf("parse audit timestamp %q: %w", ts, err)
+			return AuditPage{}, err
 		}
 
 		items = append(items, entry)

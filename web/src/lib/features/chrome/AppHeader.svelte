@@ -18,6 +18,7 @@
 	import { m } from '#lib/paraglide/messages.js';
 	import { resolve } from '$app/paths';
 	import { afterNavigate } from '$app/navigation';
+	import { isUrlWrite } from '#lib/shared/shallow-url.js';
 	import { getSessionContext } from '#lib/features/auth/session.svelte.js';
 	import { fetchMyQuotaRequest } from '#lib/features/quota-requests/quota-requests.js';
 	import { NotificationsState, quotaNotification } from '#lib/features/notifications/notifications.svelte.js';
@@ -31,7 +32,7 @@
 	const status = getStatusContext();
 	const clusterName = $derived(session.principal?.clusterDisplayName || session.principal?.cluster || '');
 	// The severity the banner shows, so the pill never disagrees with it.
-	const severity = $derived(bannerSeverity({ severity: status.severity, isAdmin: session.isAdmin, demoMode: status.raw?.demoMode ?? false }));
+	const severity = $derived(bannerSeverity({ severity: status.severity, isAdmin: session.isAdmin }));
 
 	const clusterTip = $derived(
 		session.principal
@@ -62,7 +63,9 @@
 		}
 	}
 	// Cheap enough to re-ask on every navigation; it is how a decision reaches a user mid-session.
-	afterNavigate(() => void checkQuotaDecision());
+	afterNavigate((navigation) => {
+		if (!isUrlWrite(navigation)) void checkQuotaDecision();
+	});
 	// The first navigation can land before the session does.
 	$effect(() => {
 		if (notifications) void untrack(() => checkQuotaDecision());

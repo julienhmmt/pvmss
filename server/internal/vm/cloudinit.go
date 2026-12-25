@@ -55,9 +55,7 @@ func UpdateCloudInitLogin(ctx context.Context, deps CloudInitDependencies, req C
 		return fmt.Errorf("update cloud-init login: %w", err)
 	}
 
-	if err := deps.Audit.RecordAction(ctx, deps.Actor.Username, deps.ClusterName, deps.VMID, "cloudinit_login_update"); err != nil {
-		return fmt.Errorf("record cloud-init login audit: %w", err)
-	}
+	deps.Audit.RecordAction(ctx, deps.Actor.Username, deps.ClusterName, deps.VMID, "cloudinit_login_update")
 
 	return nil
 }

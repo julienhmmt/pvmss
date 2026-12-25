@@ -4,6 +4,7 @@ import (
 	"context"
 	"pvmss/server/internal/catalog"
 	"pvmss/server/internal/cluster"
+	"pvmss/server/internal/clustertest"
 	"pvmss/server/internal/store"
 	"slices"
 	"testing"
@@ -44,7 +45,7 @@ func findDetailsApproval(t *testing.T, approvals []catalog.TemplateApproval, vmi
 //nolint:paralleltest // serial: shared database fixture
 func TestAdminListTemplates_CarriesHardwareAndDetails(t *testing.T) {
 	st := openAdminStore(t)
-	client := templateSetClient{Fake: cluster.Fake{}, templates: []cluster.TemplateVM{detailsTemplate(detailsVMIDPlain, storageLocalLVM)}}
+	client := templateSetClient{Cluster: clustertest.For(t), templates: []cluster.TemplateVM{detailsTemplate(detailsVMIDPlain, storageLocalLVM)}}
 
 	approvals, err := catalog.AdminListTemplates(context.Background(), st, client, "default")
 	if err != nil {
@@ -84,7 +85,7 @@ func TestAdminListTemplates_DescriptionPinWins(t *testing.T) {
 		t.Fatalf("UpdateTemplate: %v", err)
 	}
 
-	client := templateSetClient{Fake: cluster.Fake{}, templates: []cluster.TemplateVM{
+	client := templateSetClient{Cluster: clustertest.For(t), templates: []cluster.TemplateVM{
 		detailsTemplate(detailsVMIDPinned, storageLocalLVM),
 		detailsTemplate(detailsVMIDNoPool, storageLocalLVM),
 	}}
@@ -115,7 +116,7 @@ func TestAdminListTemplates_DiskStorageApproved(t *testing.T) {
 		t.Fatalf("SetStorageEnabled: %v", err)
 	}
 
-	client := templateSetClient{Fake: cluster.Fake{}, templates: []cluster.TemplateVM{
+	client := templateSetClient{Cluster: clustertest.For(t), templates: []cluster.TemplateVM{
 		detailsTemplate(detailsVMIDPlain, storageLocalLVM),
 		detailsTemplate(detailsVMIDNoPool, "unapproved-storage"),
 	}}

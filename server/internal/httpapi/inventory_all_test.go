@@ -10,6 +10,7 @@ import (
 	"pvmss/server/internal/cluster"
 	"pvmss/server/internal/httpapi"
 	"pvmss/server/internal/inventory"
+	"pvmss/server/internal/pvemock"
 	"testing"
 	"time"
 )
@@ -30,7 +31,7 @@ func multiRefreshRegistry(t *testing.T, names ...string) *inventory.Registry {
 	registry := inventory.NewRegistryFromProjections(projections)
 
 	for _, name := range names {
-		client := &stubClusterClient{snapshot: cluster.Snapshot{Nodes: []cluster.Node{{Name: cluster.FakeNode01, Status: cluster.NodeOnline}}}}
+		client := &stubClusterClient{snapshot: cluster.Snapshot{Nodes: []cluster.Node{{Name: pvemock.Node01, Status: cluster.NodeOnline}}}}
 		worker := inventory.NewWorker(client, projections[name], time.Hour, slog.New(slog.DiscardHandler))
 		registry.SetRefresherForTest(name, inventory.NewRefresher(worker, 5*time.Second))
 	}

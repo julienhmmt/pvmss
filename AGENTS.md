@@ -43,7 +43,7 @@ SvelteKit SPA (`web/`, Svelte 5 runes, Bun) build separately.
 Run relevant checks from the root. See [Contributing](CONTRIBUTING.md) for
 local setup and end-to-end tests, and the [Makefile](Makefile) for other targets.
 
-- `make test` (Go on the fake cluster, then web) and `make lint` (Go lint, web
+- `make test` (Go on the mock Proxmox server, then web) and `make lint` (Go lint, web
   lint and type-check).
   Run `make lint` and `cd web && bun run build` sequentially. Both regenerate
   shared files and concurrent runs can produce a blank SPA.

@@ -4,12 +4,13 @@ import (
 	"net/http"
 	"net/http/httptest"
 	"pvmss/server/internal/cluster"
+	"pvmss/server/internal/clustertest"
 	"testing"
 )
 
 //nolint:paralleltest // serial: shared fake cluster dataset
 func TestVMDetail_CDROM_DistinguishesDisconnectAndRemove(t *testing.T) {
-	cluster.ResetFake()
+	clustertest.New(t)
 
 	handler, authHandler, _, _ := newVMDetailHandler(t)
 	cookie := aliceCookie(t, authHandler)

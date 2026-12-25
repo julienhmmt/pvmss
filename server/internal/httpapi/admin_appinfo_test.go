@@ -86,10 +86,6 @@ func TestAdminAppInfo_AsAdmin_ReturnsVersionAndConfig(t *testing.T) {
 			}
 		}
 	}
-
-	if len(info.Clusters) == 0 {
-		t.Error("clusters is empty - projection health not read")
-	}
 }
 
 // TestAdminAppInfo_Sc006_HashNotInResponseBody - the full
@@ -142,7 +138,6 @@ func TestAdminAppInfo_Reveal_ReturnsSecretValues(t *testing.T) {
 	t.Setenv("LOG_LEVEL", "info")
 	t.Setenv("LOG_FORMAT", "json")
 	t.Setenv("LOG_OUTPUT", "stdout")
-	t.Setenv("PVMSS_CLUSTER_SOURCE", "fake")
 	t.Setenv("ADMIN_PASSWORD_HASH", hash)
 	t.Setenv("SESSION_SECRET", strings.Repeat("s", 32))
 

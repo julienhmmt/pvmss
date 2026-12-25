@@ -5,7 +5,9 @@ import (
 	"errors"
 	"log/slog"
 	"pvmss/server/internal/cluster"
+	"pvmss/server/internal/clustertest"
 	"pvmss/server/internal/policy"
+	"pvmss/server/internal/pvemock"
 	"pvmss/server/internal/vm"
 	"slices"
 	"strings"
@@ -24,10 +26,10 @@ func (checker *fixedFreeSpaceChecker) StorageFreeSpace(context.Context, string, 
 	return checker.free, nil
 }
 
-// failFirstAddDiskWriter delegates every write to the fake except the first
-// AddDisk, which fails before touching the fake dataset.
+// failFirstAddDiskWriter delegates every write to the mock except the first
+// AddDisk, which fails before touching the mock dataset.
 type failFirstAddDiskWriter struct {
-	cluster.Fake
+	*clustertest.Cluster
 	failed bool
 }
 
@@ -37,11 +39,11 @@ func (writer *failFirstAddDiskWriter) AddDisk(ctx context.Context, node string, 
 		return "", errInjectedAddDisk
 	}
 
-	return writer.Fake.AddDisk(ctx, node, vmid, bus, storage, sizeGB)
+	return writer.Cluster.AddDisk(ctx, node, vmid, bus, storage, sizeGB)
 }
 
 // createTemplateWithWriter runs a template clone with a writer test double
-// while keeping the fake as creator, free-space reader and template reader.
+// while keeping the mock as creator, free-space reader and template reader.
 func createTemplateWithWriter(t *testing.T, fixture createFixture, writer vm.HardwareUpdater, req vm.CreateRequest) (vm.CreateResult, error) {
 	t.Helper()
 
@@ -99,20 +101,11 @@ func TestCreate_TemplateClone_ExtraDisksWriteOrder(t *testing.T) {
 		t.Fatalf("warnings = %v, want none", result.Warnings)
 	}
 
-	calls := cluster.FakeCallsFor(result.VMID)
+	steps := clustertest.Steps(clustertest.For(t).WritesTo(result.VMID))
 
-	actions := make([]string, 0, len(calls))
-	for _, call := range calls {
-		actions = append(actions, call.Action)
-	}
-
-	want := []string{"clone", actionUpdateHW, "resize_disk", actionAddDisk, actionAddDisk, actionStart}
-	if !slices.Equal(actions, want) {
-		t.Fatalf("actions = %v, want clone/hardware/resize/disk adds/start %v", actions, want)
-	}
-
-	if calls[3].DiskKey != testSecondSCSIDisk || calls[4].DiskKey != "sata0" {
-		t.Errorf("extra disk keys = %q/%q, want scsi1/sata0", calls[3].DiskKey, calls[4].DiskKey)
+	want := []string{"clone", "config cores,memory,sockets,tags", "resize scsi0", "config scsi1", "config sata0", actionStart}
+	if !slices.Equal(steps, want) {
+		t.Fatalf("steps = %q, want clone/hardware/resize/disk adds/start %q", steps, want)
 	}
 }
 
@@ -123,7 +116,7 @@ func TestCreate_TemplateClone_ExtraDisksWriteOrder(t *testing.T) {
 //nolint:paralleltest // serial: shared fake VM and database fixtures
 func TestCreate_TemplateClone_ExtraDiskFailureKeepsStopped(t *testing.T) {
 	fixture := newCreateFixture(t)
-	writer := &failFirstAddDiskWriter{Fake: fixture.fake}
+	writer := &failFirstAddDiskWriter{Cluster: fixture.fake}
 
 	result, err := createTemplateWithWriter(t, fixture, writer, templateExtraDisksRequest())
 	if err != nil {
@@ -134,10 +127,10 @@ func TestCreate_TemplateClone_ExtraDiskFailureKeepsStopped(t *testing.T) {
 		t.Fatalf("warnings = %v, want one warning naming extra disk 2", result.Warnings)
 	}
 
-	calls := cluster.FakeCallsFor(result.VMID)
-	for _, call := range calls {
-		if call.Action == actionAddDisk || call.Action == actionStart {
-			t.Fatalf("call %q reached the cluster after the first add failed: %+v", call.Action, calls)
+	steps := clustertest.Steps(clustertest.For(t).WritesTo(result.VMID))
+	for _, step := range steps {
+		if step == "config sata0" || step == actionStart {
+			t.Fatalf("step %q reached the cluster after the first add failed: %q", step, steps)
 		}
 	}
 
@@ -166,11 +159,11 @@ func TestCreate_TemplateClone_ExtraDiskFailureKeepsStopped(t *testing.T) {
 //nolint:paralleltest // serial: shared fake VM and database fixtures
 func TestCreate_TemplateClone_ExtraDiskWarningCountsInheritedDisks(t *testing.T) {
 	fixture := newCreateFixture(t)
-	writer := &failFirstAddDiskWriter{Fake: fixture.fake}
+	writer := &failFirstAddDiskWriter{Cluster: fixture.fake}
 	req := templateRequest(9000)
 	req.Disks = []vm.DiskRequest{{Bus: string(cluster.DiskBusSATA), Storage: testStorageLocal, SizeGB: 5}}
 
-	result, err := createTemplateWithWriterAndReader(t, fixture, writer, multiDiskTemplateClient{}, req)
+	result, err := createTemplateWithWriterAndReader(t, fixture, writer, multiDiskTemplateClient{Cluster: clustertest.For(t)}, req)
 	if err != nil {
 		t.Fatalf("Create: %v", err)
 	}
@@ -210,7 +203,7 @@ func TestCreate_TemplateClone_ExtraDisksCountTowardDiskCap(t *testing.T) {
 				req.Disks = append(req.Disks, vm.DiskRequest{Bus: string(cluster.DiskBusSATA), Storage: testStorageLocal, SizeGB: 5})
 			}
 
-			_, err := createWithTemplates(t, fixture, multiDiskTemplateClient{}, req)
+			_, err := createWithTemplates(t, fixture, multiDiskTemplateClient{Cluster: clustertest.For(t)}, req)
 			if !errors.Is(err, tt.wantErr) {
 				t.Fatalf("err = %v, want %v", err, tt.wantErr)
 			}
@@ -237,7 +230,7 @@ func TestCreate_TemplateClone_TotalDiskGBIncludesInheritedDisks(t *testing.T) {
 	req.Disk.SizeGB = 20
 	req.Disks = []vm.DiskRequest{{Bus: string(cluster.DiskBusSATA), Storage: testStorageLocal, SizeGB: 5}}
 
-	_, err := createWithTemplates(t, fixture, multiDiskTemplateClient{}, req)
+	_, err := createWithTemplates(t, fixture, multiDiskTemplateClient{Cluster: clustertest.For(t)}, req)
 	if !errors.Is(err, policy.ErrGabaritExceeded) {
 		t.Fatalf("err = %v, want ErrGabaritExceeded", err)
 	}
@@ -268,13 +261,18 @@ func TestCreate_TemplateClone_ExtraDisksUseInheritedBusDistribution(t *testing.T
 				req.Disks = append(req.Disks, vm.DiskRequest{Bus: string(cluster.DiskBusSATA), Storage: testStorageLocal, SizeGB: 1})
 			}
 
-			result, err := createWithTemplates(t, fixture, multiDiskTemplateClient{}, req)
+			fixture.fake.Mock.Change(func(data *pvemock.Dataset) {
+				data.Guests[9000].Config["sata0"] = testDiskStorage + ":base-9000-disk-1,size=5G"
+				data.Guests[9000].Config["sata1"] = testDiskStorage + ":base-9000-disk-2,size=7G"
+			})
+
+			result, err := createWithTemplates(t, fixture, multiDiskTemplateClient{Cluster: clustertest.For(t)}, req)
 			if !errors.Is(err, tt.wantErr) {
 				t.Fatalf("err = %v, want %v", err, tt.wantErr)
 			}
 
 			if tt.wantErr != nil {
-				if calls := cluster.FakeCalls(); len(calls) != 0 {
+				if calls := clustertest.For(t).Writes(); len(calls) != 0 {
 					t.Fatalf("refused clone reached the cluster: %+v", calls)
 				}
 
@@ -283,9 +281,9 @@ func TestCreate_TemplateClone_ExtraDisksUseInheritedBusDistribution(t *testing.T
 
 			var diskKeys []string
 
-			for _, call := range cluster.FakeCallsFor(result.VMID) {
-				if call.Action == actionAddDisk {
-					diskKeys = append(diskKeys, call.DiskKey)
+			for _, step := range clustertest.Steps(clustertest.For(t).WritesTo(result.VMID)) {
+				if key, isAdd := strings.CutPrefix(step, "config sata"); isAdd {
+					diskKeys = append(diskKeys, "sata"+key)
 				}
 			}
 
@@ -312,12 +310,12 @@ func TestCreate_TemplateClone_FullCloneFreeSpaceIncludesInheritedDisks(t *testin
 	// passes only if the secondary disks are omitted.
 	freeSpace := &fixedFreeSpaceChecker{free: 31 << 30}
 
-	_, err := createTemplateWithFreeSpace(t, fixture, fixture.fake, multiDiskTemplateClient{}, freeSpace, req)
+	_, err := createTemplateWithFreeSpace(t, fixture, fixture.fake, multiDiskTemplateClient{Cluster: clustertest.For(t)}, freeSpace, req)
 	if !errors.Is(err, vm.ErrInsufficientDiskSpace) {
 		t.Fatalf("err = %v, want ErrInsufficientDiskSpace", err)
 	}
 
-	if calls := cluster.FakeCalls(); len(calls) != 0 {
+	if calls := clustertest.For(t).Writes(); len(calls) != 0 {
 		t.Fatalf("refused clone reached the cluster: %+v", calls)
 	}
 }
@@ -325,7 +323,7 @@ func TestCreate_TemplateClone_FullCloneFreeSpaceIncludesInheritedDisks(t *testin
 // unavailableTemplateReader simulates discovery being down while the stored
 // approval remains usable.
 type unavailableTemplateReader struct {
-	cluster.Fake
+	*clustertest.Cluster
 }
 
 func (unavailableTemplateReader) TemplateByVMID(context.Context, int) (cluster.TemplateVM, error) {
@@ -350,12 +348,12 @@ func TestCreate_TemplateClone_DiscoveryDownBusFallbackIsSafe(t *testing.T) {
 	req := templateRequest(9000)
 	req.Disks = []vm.DiskRequest{{Bus: string(cluster.DiskBusIDE), Storage: testStorageLocal, SizeGB: 1}}
 
-	_, err := createWithTemplates(t, fixture, unavailableTemplateReader{}, req)
+	_, err := createWithTemplates(t, fixture, unavailableTemplateReader{Cluster: clustertest.For(t)}, req)
 	if !errors.Is(err, vm.ErrBusFull) {
 		t.Fatalf("err = %v, want ErrBusFull", err)
 	}
 
-	if calls := cluster.FakeCalls(); len(calls) != 0 {
+	if calls := clustertest.For(t).Writes(); len(calls) != 0 {
 		t.Fatalf("refused clone reached the cluster: %+v", calls)
 	}
 }
@@ -378,12 +376,12 @@ func TestCreate_TemplateClone_DiskCountStoredFallback(t *testing.T) {
 		t.Fatalf("SetPolicy: %v", err)
 	}
 
-	_, err := createWithTemplates(t, fixture, unavailableTemplateReader{}, templateRequest(9000))
+	_, err := createWithTemplates(t, fixture, unavailableTemplateReader{Cluster: clustertest.For(t)}, templateRequest(9000))
 	if !errors.Is(err, policy.ErrGabaritExceeded) {
 		t.Fatalf("err = %v, want ErrGabaritExceeded", err)
 	}
 
-	if calls := cluster.FakeCalls(); len(calls) != 0 {
+	if calls := clustertest.For(t).Writes(); len(calls) != 0 {
 		t.Fatalf("refused clone reached the cluster: %+v", calls)
 	}
 }

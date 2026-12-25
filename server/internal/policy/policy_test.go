@@ -5,9 +5,11 @@ import (
 	"path/filepath"
 	"pvmss/server/internal/auth"
 	"pvmss/server/internal/cluster"
+	"pvmss/server/internal/clustertest"
 	"pvmss/server/internal/config"
 	"pvmss/server/internal/inventory"
 	"pvmss/server/internal/policy"
+	"pvmss/server/internal/pvemock"
 	"pvmss/server/internal/store"
 	"slices"
 	"testing"
@@ -39,16 +41,16 @@ func TestPolicyReads_SeededDefaults(t *testing.T) {
 		t.Fatalf("gabarit = %+v, want %+v", gabarit, want)
 	}
 
-	quota, err := service.Quota(ctx, "default", auth.Identity{Username: testUserAlice, Pool: cluster.FakePoolAlice})
+	quota, err := service.Quota(ctx, "default", auth.Identity{Username: testUserAlice, Pool: pvemock.PoolAlice})
 	if err != nil {
 		t.Fatalf("Quota: %v", err)
 	}
 
-	if quota.Allowed != -1 || quota.Used != len(projection.Load().ByPool[cluster.FakePoolAlice]) {
+	if quota.Allowed != -1 || quota.Used != len(projection.Load().ByPool[pvemock.PoolAlice]) {
 		t.Fatalf("quota = %+v, want allowed -1 and current pool usage", quota)
 	}
 
-	capacity, err := service.NodeCapacity(ctx, "default", cluster.FakeNode01)
+	capacity, err := service.NodeCapacity(ctx, "default", pvemock.Node01)
 	if err != nil {
 		t.Fatalf("NodeCapacity: %v", err)
 	}
@@ -62,7 +64,7 @@ func TestNodeCapacity_AggregatesPvmssBytesAndExcludesUntagged(t *testing.T) {
 	t.Parallel()
 
 	service, projection := newPolicyService(t)
-	for _, node := range []string{cluster.FakeNode01, cluster.FakeNode02} {
+	for _, node := range []string{pvemock.Node01, pvemock.Node02} {
 		t.Run(node, func(t *testing.T) {
 			t.Parallel()
 			runNodeCapacityCase(t, service, projection, node)
@@ -118,7 +120,7 @@ func newPolicyService(t *testing.T) (*policy.Policy, *inventory.Projection) {
 
 	t.Cleanup(func() { _ = st.Close() })
 
-	fake := cluster.Fake{}
+	fake := clustertest.For(t)
 
 	snapshot, err := fake.Snapshot(context.Background())
 	if err != nil {

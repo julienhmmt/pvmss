@@ -18,7 +18,7 @@ func isoGuardFor(ctx context.Context, st *store.Store, clients cluster.ClientPro
 	}
 
 	// No lister (unknown cluster client) only skips the presence check.
-	lister, _ := resolveCapability[vm.ISOLister](clients, nil, clusterName, "ISOLister")
+	lister, _ := resolveCapability[vm.ISOLister](clients, clusterName, "ISOLister")
 
 	return &vm.ISOGuard{Approved: resources.ISOs, Lister: lister}, nil
 }

@@ -9,6 +9,7 @@ import (
 	"net/http/httptest"
 	"path/filepath"
 	"pvmss/server/internal/cluster"
+	"pvmss/server/internal/clustertest"
 	"pvmss/server/internal/config"
 	"pvmss/server/internal/httpapi"
 	"pvmss/server/internal/store"
@@ -17,12 +18,12 @@ import (
 	"testing"
 )
 
-// failingCreator embeds cluster.Fake (which already satisfies cluster.Creator)
+// failingCreator embeds *clustertest.Cluster (which already satisfies cluster.Creator)
 // and overrides NextVMID so the ErrClusterCreate branch of writeCreateFailure
 // is reachable: VMID allocation fails after validation passes, which is the
 // path that maps to 502 cluster_error.
 type failingCreator struct {
-	cluster.Fake
+	*clustertest.Cluster
 	nextVMIDErr error
 }
 
@@ -31,7 +32,7 @@ func (f failingCreator) NextVMID(ctx context.Context) (int, error) {
 		return 0, f.nextVMIDErr
 	}
 
-	return f.Fake.NextVMID(ctx)
+	return f.Cluster.NextVMID(ctx)
 }
 
 // newVMCreateHandlerWithCreator builds the creation handler over the seeded
@@ -39,7 +40,6 @@ func (f failingCreator) NextVMID(ctx context.Context) (int, error) {
 // can be exercised.
 func newVMCreateHandlerWithCreator(t *testing.T, creator cluster.Creator) (*httpapi.VMCreate, *httpapi.Auth) {
 	t.Helper()
-	t.Cleanup(cluster.ResetFake)
 
 	authHandler := newAuthHandler(t)
 	logger := slog.New(slog.NewTextHandler(testWriter{t}, nil))
@@ -61,7 +61,7 @@ func newVMCreateHandlerWithCreator(t *testing.T, creator cluster.Creator) (*http
 
 	client, ok := creator.(cluster.Client)
 	if !ok {
-		client = cluster.Fake{}
+		client = clustertest.For(t)
 	}
 
 	provider := vmCreateClientProvider{clients: map[string]cluster.Client{auditTestCluster: client}}
@@ -70,7 +70,6 @@ func newVMCreateHandlerWithCreator(t *testing.T, creator cluster.Creator) (*http
 		authHandler,
 		st,
 		provider,
-		creator,
 		logger,
 		testPolicyService(st, nil),
 	), authHandler
@@ -78,7 +77,7 @@ func newVMCreateHandlerWithCreator(t *testing.T, creator cluster.Creator) (*http
 
 //nolint:paralleltest // serial: shared fake VM and database fixtures
 func TestVMCreate_Unauthenticated(t *testing.T) {
-	handler, _ := newVMCreateHandlerWithCreator(t, cluster.Fake{})
+	handler, _ := newVMCreateHandlerWithCreator(t, clustertest.For(t))
 
 	rec := postVMCreate(t, handler,
 		`{"cluster":"default","name":"web-04","profileId":"medium"}`, nil)
@@ -88,14 +87,14 @@ func TestVMCreate_Unauthenticated(t *testing.T) {
 
 	assertAPIError(t, rec.Body.Bytes(), apiCodeUnauthenticated)
 
-	if calls := cluster.FakeCalls(); len(calls) != 0 {
+	if calls := clustertest.For(t).Writes(); len(calls) != 0 {
 		t.Errorf("fake calls = %d, want 0 (unauthenticated never reaches the cluster)", len(calls))
 	}
 }
 
 //nolint:paralleltest // serial: shared fake VM and database fixtures
 func TestVMCreate_InvalidBody(t *testing.T) {
-	handler, authHandler := newVMCreateHandlerWithCreator(t, cluster.Fake{})
+	handler, authHandler := newVMCreateHandlerWithCreator(t, clustertest.For(t))
 	cookie := loginCookie(t, authHandler, `{"username":"alice","password":"pvmss-alice"}`)
 
 	rec := postVMCreate(t, handler, `{not json`, cookie)
@@ -109,6 +108,7 @@ func TestVMCreate_InvalidBody(t *testing.T) {
 //nolint:paralleltest // serial: shared fake VM and database fixtures
 func TestVMCreate_ClusterCreateErrorMapped(t *testing.T) {
 	handler, authHandler := newVMCreateHandlerWithCreator(t, failingCreator{
+		Cluster:     clustertest.For(t),
 		nextVMIDErr: errors.New("proxmox VMID endpoint down"),
 	})
 	cookie := loginCookie(t, authHandler, `{"username":"alice","password":"pvmss-alice"}`)
@@ -124,7 +124,7 @@ func TestVMCreate_ClusterCreateErrorMapped(t *testing.T) {
 
 //nolint:paralleltest // serial: shared fake VM and database fixtures
 func TestVMCreateCatalog_Unauthenticated(t *testing.T) {
-	handler, _ := newVMCreateHandlerWithCreator(t, cluster.Fake{})
+	handler, _ := newVMCreateHandlerWithCreator(t, clustertest.For(t))
 
 	req := httptest.NewRequest(http.MethodGet, "/api/v1/vm-create/catalog", nil)
 	rec := httptest.NewRecorder()
@@ -139,7 +139,7 @@ func TestVMCreateCatalog_Unauthenticated(t *testing.T) {
 
 //nolint:paralleltest // serial: shared fake VM and database fixtures
 func TestVMCreateCatalog_DefaultClusterWhenOmitted(t *testing.T) {
-	handler, authHandler := newVMCreateHandlerWithCreator(t, cluster.Fake{})
+	handler, authHandler := newVMCreateHandlerWithCreator(t, clustertest.For(t))
 	cookie := loginCookie(t, authHandler, `{"username":"alice","password":"pvmss-alice"}`)
 
 	req := httptest.NewRequest(http.MethodGet, "/api/v1/vm-create/catalog", nil)
@@ -158,7 +158,7 @@ func TestVMCreateCatalog_DefaultClusterWhenOmitted(t *testing.T) {
 }
 
 type privilegeCreator struct {
-	cluster.Fake
+	*clustertest.Cluster
 	blocked bool
 	err     error
 }
@@ -169,7 +169,7 @@ func (c *privilegeCreator) SelfServiceBlocked(context.Context, string) (bool, er
 
 //nolint:paralleltest // shared fake cluster
 func TestVMCreate_LivePrivileges(t *testing.T) {
-	client := &privilegeCreator{}
+	client := &privilegeCreator{Cluster: clustertest.For(t)}
 	handler, login := newVMCreateHandlerWithCreator(t, client)
 	cookie := loginCookie(t, login, `{"username":"alice","password":"pvmss-alice"}`)
 	client.blocked = true

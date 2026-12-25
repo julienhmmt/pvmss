@@ -8,6 +8,7 @@ import (
 	"net/http/httptest"
 	"pvmss/server/internal/auth"
 	"pvmss/server/internal/cluster"
+	"pvmss/server/internal/clustertest"
 	"pvmss/server/internal/httpapi"
 	"slices"
 	"strings"
@@ -16,11 +17,10 @@ import (
 
 // A Proxmox account is not a PVMSS account: only an assigned pool opens a session.
 func TestAuth_Login_NeedsAnAssignedPool(t *testing.T) {
-	cluster.ResetFake()
-	t.Cleanup(cluster.ResetFake)
+	clustertest.New(t)
 
 	_, st := newAuthHandlerWithStore(t)
-	client := cluster.Fake{}
+	client := clustertest.For(t)
 
 	sessions, err := auth.NewSessionManager(st, testSessionSecret, false)
 	if err != nil {
@@ -34,6 +34,14 @@ func TestAuth_Login_NeedsAnAssignedPool(t *testing.T) {
 		t.Fatal(err)
 	}
 
+	if err := client.CreatePool(t.Context(), "pvmss-juju", ""); err != nil {
+		t.Fatal(err)
+	}
+
+	if err := client.SetPoolACL(t.Context(), "juju@pve", "pvmss-juju", "PVMSSUser"); err != nil {
+		t.Fatal(err)
+	}
+
 	login := func() (int, string, int) {
 		res := serveJSON(handler.Login, "/api/v1/auth/login", `{"username":"juju","password":"juju-secret"}`)
 		return res.Code, res.Body.String(), len(res.Result().Cookies())
@@ -44,7 +52,7 @@ func TestAuth_Login_NeedsAnAssignedPool(t *testing.T) {
 	}
 
 	// The record names someone else: still no access.
-	if err := st.RegisterSSOPool(t.Context(), "default", "juju", "other@pve"); err != nil {
+	if err := st.RegisterSSOPool(t.Context(), "default", "pvmss-juju", "other@pve"); err != nil {
 		t.Fatal(err)
 	}
 
@@ -52,7 +60,7 @@ func TestAuth_Login_NeedsAnAssignedPool(t *testing.T) {
 		t.Fatalf("someone else's pool: %d %s", code, body)
 	}
 
-	if err := st.RegisterSSOPool(t.Context(), "default", "juju", "juju@pve"); err != nil {
+	if err := st.RegisterSSOPool(t.Context(), "default", "pvmss-juju", "juju@pve"); err != nil {
 		t.Fatal(err)
 	}
 
@@ -71,7 +79,7 @@ func TestAuth_Realms_PasswordRealmsOnly(t *testing.T) {
 }
 
 type realmAttempts struct {
-	cluster.Fake
+	*clustertest.Cluster
 	attempts []string
 }
 
@@ -90,7 +98,7 @@ func TestAuth_ExternalRealmUsesExactIdentity(t *testing.T) {
 	}
 
 	for _, id := range []string{"sam@corp", "sam@staff", "sam@pam"} {
-		client := &realmAttempts{}
+		client := &realmAttempts{Cluster: clustertest.For(t)}
 		handler := httpapi.NewAuthWithRegistry(singleClientProvider(client), st, sessions, "", slog.New(slog.DiscardHandler))
 
 		res := serveJSON(handler.Login, "/api/v1/auth/login", `{"username":"`+id+`","password":"wrong"}`)

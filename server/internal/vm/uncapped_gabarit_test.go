@@ -4,6 +4,7 @@ import (
 	"context"
 	"fmt"
 	"pvmss/server/internal/cluster"
+	"pvmss/server/internal/clustertest"
 	"pvmss/server/internal/inventory"
 	"pvmss/server/internal/policy"
 	"pvmss/server/internal/vm"
@@ -15,7 +16,7 @@ import (
 func uncappedPolicy(t *testing.T, index *inventory.Index) *policy.Policy {
 	t.Helper()
 
-	service := policyWithStaticProjection(bulkTestStore(t), inventory.NewProjectionFromIndex(index), cluster.Fake{})
+	service := policyWithStaticProjection(bulkTestStore(t), inventory.NewProjectionFromIndex(index), clustertest.For(t))
 	if err := service.SetPolicy(context.Background(), testClusterName, policy.Gabarit{}, -1); err != nil {
 		t.Fatalf("SetPolicy: %v", err)
 	}
@@ -25,12 +26,12 @@ func uncappedPolicy(t *testing.T, index *inventory.Index) *policy.Policy {
 
 //nolint:paralleltest // serial: shared fake cluster dataset
 func TestUpdateHardware_ZeroGabaritIsUncapped(t *testing.T) {
-	cluster.ResetFake()
+	clustertest.New(t)
 
 	index := diskTestIndex(t, 101, cluster.VMStopped)
 	service := uncappedPolicy(t, index)
 
-	deps := hardwareDependencies(index, aliceIdentity(), 101)
+	deps := hardwareDependencies(t, index, aliceIdentity(), 101)
 	deps.Policy = service
 
 	cores := 64 // beyond the shipped gabarit, under an uncapped ceiling
@@ -41,12 +42,12 @@ func TestUpdateHardware_ZeroGabaritIsUncapped(t *testing.T) {
 
 //nolint:paralleltest // serial: shared fake cluster dataset
 func TestUpdateNetwork_ZeroGabaritIsUncapped(t *testing.T) {
-	cluster.ResetFake()
+	clustertest.New(t)
 
 	index := diskTestIndex(t, 101, cluster.VMRunning)
 	service := uncappedPolicy(t, index)
 
-	deps := networkDependencies(index, aliceIdentity(), 101)
+	deps := networkDependencies(t, index, aliceIdentity(), 101)
 	deps.Policy = service
 
 	interfaces := make([]cluster.NetworkInterface, policy.DefaultGabarit().MaxNetworkCards+2)
@@ -66,8 +67,7 @@ func TestUpdateNetwork_ZeroGabaritIsUncapped(t *testing.T) {
 
 //nolint:paralleltest // serial: shared fake snapshot registry
 func TestCreateSnapshot_ZeroGabaritIsUncapped(t *testing.T) {
-	cluster.ResetFake()
-	t.Cleanup(cluster.ResetFake)
+	clustertest.New(t)
 
 	// More snapshots than the shipped cap: the uncapped gabarit must not stop
 	// the create.
@@ -84,7 +84,7 @@ func TestCreateSnapshot_ZeroGabaritIsUncapped(t *testing.T) {
 	})
 	service := uncappedPolicy(t, index)
 
-	deps := snapshotDependencies(index, 101, policy.Gabarit{})
+	deps := snapshotDependencies(t, index, 101, policy.Gabarit{})
 	deps.Policy = service
 
 	if _, err := vm.CreateSnapshot(context.Background(), deps, "one-more", "", false); err != nil {
@@ -94,12 +94,12 @@ func TestCreateSnapshot_ZeroGabaritIsUncapped(t *testing.T) {
 
 //nolint:paralleltest // serial: shared fake cluster dataset
 func TestDiskWrites_ZeroGabaritIsUncapped(t *testing.T) {
-	cluster.ResetFake()
+	clustertest.New(t)
 
 	index := diskTestIndex(t, 101, cluster.VMStopped)
 	service := uncappedPolicy(t, index)
 
-	deps := diskDependencies(index, aliceIdentity(), 101)
+	deps := diskDependencies(t, index, aliceIdentity(), 101)
 	deps.Policy = service
 
 	sizeGB := policy.DefaultGabarit().MaxDiskPerVMGB * 2 // beyond the shipped cap

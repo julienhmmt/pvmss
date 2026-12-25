@@ -9,10 +9,12 @@ import (
 	"net/http/httptest"
 	"path/filepath"
 	"pvmss/server/internal/auth"
-	"pvmss/server/internal/cluster"
+	"pvmss/server/internal/clustertest"
 	"pvmss/server/internal/config"
 	"pvmss/server/internal/httpapi"
+	"pvmss/server/internal/pvemock"
 	"pvmss/server/internal/store"
+	"pvmss/server/internal/testfixture"
 	"strings"
 	"testing"
 	"time"
@@ -38,7 +40,7 @@ func TestAuth_LoginPVE_StoresSession(t *testing.T) {
 		t.Fatalf("decode response: %v", err)
 	}
 
-	if got != (auth.Identity{Username: cluster.FakeUserAlice, DisplayName: "alice", Pool: cluster.FakePoolAlice, Provider: auth.ProviderPVE, Cluster: auditTestCluster, ClusterDisplayName: auditTestCluster}) {
+	if got != (auth.Identity{Username: pvemock.UserAlice, DisplayName: "alice", Pool: pvemock.PoolAlice, Provider: auth.ProviderPVE, Cluster: auditTestCluster, ClusterDisplayName: auditTestCluster}) {
 		t.Fatalf("identity = %+v", got)
 	}
 }
@@ -270,14 +272,14 @@ func newAuthHandler(t *testing.T) *httpapi.Auth {
 
 	logger := slog.New(slog.NewTextHandler(testWriter{t}, nil))
 
-	return httpapi.NewAuthWithRegistry(singleClientProvider(cluster.Fake{}), nil, sessions, string(hash), logger)
+	return httpapi.NewAuthWithRegistry(singleClientProvider(clustertest.For(t)), nil, sessions, string(hash), logger)
 }
 
 func newAuthHandlerWithStore(t *testing.T) (*httpapi.Auth, *store.Store) {
 	t.Helper()
 
 	dbPath := filepath.Join(t.TempDir(), "auth.db")
-	cfg := config.Configuration{DBPath: dbPath, SessionSecret: testSessionSecret, ClusterSource: cluster.SourceFake}
+	cfg := config.Configuration{DBPath: dbPath, SessionSecret: testSessionSecret}
 
 	st, err := store.Open(cfg)
 	if err != nil {
@@ -285,10 +287,9 @@ func newAuthHandlerWithStore(t *testing.T) (*httpapi.Auth, *store.Store) {
 	}
 
 	t.Cleanup(func() { _ = st.Close() })
+	testfixture.SeedDemoClusters(t, st)
 
-	if err := st.SeedDemoAssignments(t.Context()); err != nil {
-		t.Fatalf("seed demo assignments: %v", err)
-	}
+	testfixture.SeedDemoAssignments(t, st)
 
 	hash, err := bcrypt.GenerateFromPassword([]byte("pvmss-local-admin"), bcrypt.MinCost)
 	if err != nil {
@@ -302,10 +303,7 @@ func newAuthHandlerWithStore(t *testing.T) (*httpapi.Auth, *store.Store) {
 
 	logger := slog.New(slog.NewTextHandler(testWriter{t}, nil))
 
-	registry, err := cluster.NewRegistry("fake", []store.ClusterRow{{Name: auditTestCluster}})
-	if err != nil {
-		t.Fatalf("NewRegistry: %v", err)
-	}
+	registry := clustertest.Registry(t, auditTestCluster)
 
 	return httpapi.NewAuthWithRegistry(registry, st, sessions, string(hash), logger), st
 }
@@ -334,7 +332,6 @@ type authTestFreshness struct {
 }
 
 func (f authTestFreshness) Clusters() []httpapi.ClusterFreshness { return f.clusters }
-func (authTestFreshness) DemoMode() bool                         { return false }
 
 //nolint:paralleltest // serial: shared fake auth and session fixtures
 func TestAuth_Login_RejectedWhenClusterUnavailable(t *testing.T) {
@@ -437,7 +434,7 @@ func TestAuth_LoginPVE_SuccessClearsFailureWindow(t *testing.T) {
 func TestAuth_LoginPVE_DisabledUserGetsNoSession(t *testing.T) {
 	handler, st := newAuthHandlerWithStore(t)
 
-	if err := st.SetUserDisabled(context.Background(), auditTestCluster, cluster.FakeUserAlice, true, "admin"); err != nil {
+	if err := st.SetUserDisabled(context.Background(), auditTestCluster, pvemock.UserAlice, true, "admin"); err != nil {
 		t.Fatalf("SetUserDisabled: %v", err)
 	}
 
@@ -493,7 +490,10 @@ func TestTOTPLogin(t *testing.T) {
 		t.Fatal(err)
 	}
 
-	h := httpapi.NewAuthWithRegistry(singleClientProvider(cluster.Fake{TOTPCode: "123456"}), st, sessions, "", slog.Default())
+	client := clustertest.For(t)
+	code := client.EnrollSecondFactor(t, pvemock.UserAlice, pvemock.PasswordAlice)
+
+	h := httpapi.NewAuthWithRegistry(singleClientProvider(client), st, sessions, "", slog.Default())
 	login := func(body string, status int) string {
 		t.Helper()
 
@@ -520,12 +520,12 @@ func TestTOTPLogin(t *testing.T) {
 
 	id := login(start, 202)
 	next := login(`{"challengeId":"`+id+`","code":"000000"}`, 202)
-	login(`{"challengeId":"`+id+`","code":"123456"}`, 401)
-	login(`{"challengeId":"`+next+`","code":"123456"}`, 200)
-	login(`{"challengeId":"`+next+`","code":"123456"}`, 401)
+	login(`{"challengeId":"`+id+`","code":"`+code+`"}`, 401)
+	login(`{"challengeId":"`+next+`","code":"`+code+`"}`, 200)
+	login(`{"challengeId":"`+next+`","code":"`+code+`"}`, 401)
 	id = login(start, 202)
 	login(`{"challengeId":"`+id+`","cancel":true}`, 204)
-	login(`{"challengeId":"`+id+`","code":"123456"}`, 401)
+	login(`{"challengeId":"`+id+`","code":"`+code+`"}`, 401)
 
 	entries, err := st.QueryAudit(t.Context())
 	if err != nil {
@@ -544,13 +544,13 @@ func TestTOTPLogin(t *testing.T) {
 		t.Fatalf("unexpected TOTP audit events %v", events)
 	}
 
-	assertTOTPPasswordChange(t, h, login(start, 202))
+	assertTOTPPasswordChange(t, h, login(start, 202), code)
 }
 
-func assertTOTPPasswordChange(t *testing.T, h *httpapi.Auth, id string) {
+func assertTOTPPasswordChange(t *testing.T, h *httpapi.Auth, id, code string) {
 	t.Helper()
 
-	signedIn := serveJSON(h.Login, "/api/v1/auth/login", `{"challengeId":"`+id+`","code":"123456"}`)
+	signedIn := serveJSON(h.Login, "/api/v1/auth/login", `{"challengeId":"`+id+`","code":"`+code+`"}`)
 	change := httptest.NewRequest(http.MethodPost, "/api/v1/auth/password", strings.NewReader(`{"oldPassword":"pvmss-alice","newPassword":"new-alice-password"}`))
 	change.AddCookie(signedIn.Result().Cookies()[0])
 

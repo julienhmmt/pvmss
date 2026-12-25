@@ -4,7 +4,6 @@ import (
 	"context"
 	"errors"
 	"fmt"
-	"pvmss/server/internal/cluster"
 	"pvmss/server/internal/store"
 )
 
@@ -148,94 +147,6 @@ func missingBridgeApproval(row orphanRow[nameNodeKey]) BridgeApproval {
 	return BridgeApproval{Name: row.key.Name, Node: row.key.Node, Missing: true}
 }
 
-// fileEntry is one discovered ISO normalized
-// for the shared approval pipeline - both have the same fields.
-type fileEntry struct {
-	Storage   string
-	Node      string
-	File      string
-	SizeBytes int64
-}
-
-// key returns the (node, storage, file) approval key of the file.
-func (f fileEntry) key() fileKey {
-	return fileKey{Node: f.Node, Storage: f.Storage, File: f.File}
-}
-
-func isoFileEntries(discovered []cluster.ISOImage) []fileEntry {
-	out := make([]fileEntry, 0, len(discovered))
-	for _, iso := range discovered {
-		out = append(out, fileEntry{Storage: iso.Storage, Node: iso.Node, File: iso.File, SizeBytes: iso.SizeBytes})
-	}
-
-	return out
-}
-
-func isoApprovalView(file fileEntry, enabled bool) ISOApproval {
-	return ISOApproval{
-		Storage: file.Storage, Node: file.Node, File: file.File,
-		SizeBytes: file.SizeBytes, Enabled: enabled,
-	}
-}
-
 func missingISOApproval(row orphanRow[fileKey]) ISOApproval {
 	return ISOApproval{Storage: row.key.Storage, Node: row.key.Node, File: row.key.File, Missing: true}
-}
-
-// fileListing carries the inputs of adminListFiles: the discovered files and
-// the per-resource functions that adapt stored rows, orphan removal, and
-// approval views.
-type fileListing[Row, A any] struct {
-	discovered   []fileEntry
-	listRows     func(context.Context, string) ([]Row, error)
-	toOrphanRow  func(Row) orphanRow[fileKey]
-	removeOrphan func(context.Context, *store.Store, string, orphanRow[fileKey]) error
-	viewOf       func(fileEntry, bool) A
-	missing      func(orphanRow[fileKey]) A
-}
-
-// adminListFiles is the list-and-sweep pipeline for local-storage ISOs, keyed
-// by (node, storage, file). Every discovered file gets an approval view with
-// Enabled from the stored row; stored rows whose file vanished are swept as
-// orphans.
-func adminListFiles[Row, A any](
-	ctx context.Context,
-	st *store.Store,
-	clusterName string,
-	l fileListing[Row, A],
-) ([]A, error) {
-	rows, err := l.listRows(ctx, clusterName)
-	if err != nil {
-		return nil, err
-	}
-
-	orphans := toOrphanRows(rows, l.toOrphanRow)
-
-	enabledByKey := make(map[fileKey]bool, len(orphans))
-	discoveredByKey := make(map[fileKey]bool, len(l.discovered))
-
-	for _, row := range orphans {
-		enabledByKey[row.key] = row.enabled
-	}
-
-	for _, file := range l.discovered {
-		discoveredByKey[file.key()] = true
-	}
-
-	out := make([]A, 0, len(l.discovered)+len(orphans))
-	for _, file := range l.discovered {
-		out = append(out, l.viewOf(file, enabledByKey[file.key()]))
-	}
-
-	if err := sweepOrphans(ctx, st, clusterName, orphanSweep[fileKey, A]{
-		rows:       orphans,
-		discovered: discoveredByKey,
-		remove:     l.removeOrphan,
-		missing:    l.missing,
-		out:        &out,
-	}); err != nil {
-		return nil, err
-	}
-
-	return out, nil
 }

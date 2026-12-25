@@ -3,8 +3,9 @@ package httpapi
 import (
 	"context"
 	"pvmss/server/internal/auth"
-	"pvmss/server/internal/cluster"
+	"pvmss/server/internal/clustertest"
 	"pvmss/server/internal/inventory"
+	"pvmss/server/internal/pvemock"
 	"pvmss/server/internal/vm"
 	"testing"
 	"time"
@@ -12,22 +13,22 @@ import (
 
 //nolint:paralleltest // serial: shared fake dataset
 func TestPatchVM_EmptyDescriptionClearsIt(t *testing.T) {
-	cluster.ResetFake()
+	clustertest.New(t)
 
 	ctx := context.Background()
-	_ = (cluster.Fake{}).Patch(ctx, cluster.FakeNode01, 101, "", "old text")
+	_ = clustertest.For(t).Patch(ctx, pvemock.Node01, 101, "", "old text")
 
-	snapshot, _ := (cluster.Fake{}).Snapshot(ctx)
+	snapshot, _ := clustertest.For(t).Snapshot(ctx)
 	index := inventory.BuildIndex(snapshot)
-	actor := auth.Identity{Username: "alice@pve", Pool: "pool-alice"}
+	actor := auth.Identity{Username: "alice@pve", Pool: "pvmss-alice"}
 	empty := ""
 
-	err := patchVM(ctx, vm.WriteDeps{Index: &index, Actor: actor, ClusterName: "default", VMID: 101, Writer: cluster.Fake{}, Audit: nopAudit{}, Refresher: nopRefresh{}}, patchRequest{Description: &empty})
+	err := patchVM(ctx, vm.WriteDeps{Index: &index, Actor: actor, ClusterName: "default", VMID: 101, Writer: clustertest.For(t), Audit: nopAudit{}, Refresher: nopRefresh{}}, patchRequest{Description: &empty})
 	if err != nil {
 		t.Fatalf("patchVM: %v", err)
 	}
 
-	snapshot, _ = (cluster.Fake{}).Snapshot(ctx)
+	snapshot, _ = clustertest.For(t).Snapshot(ctx)
 	for _, v := range snapshot.VMs {
 		if v.VMID == 101 && v.Description != "" {
 			t.Errorf("description = %q, want cleared", v.Description)
@@ -37,7 +38,7 @@ func TestPatchVM_EmptyDescriptionClearsIt(t *testing.T) {
 
 type nopAudit struct{}
 
-func (nopAudit) RecordAction(context.Context, string, string, int, string) error { return nil }
+func (nopAudit) RecordAction(context.Context, string, string, int, string) {}
 
 type nopRefresh struct{}
 

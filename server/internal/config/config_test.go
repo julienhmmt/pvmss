@@ -22,7 +22,7 @@ const (
 	testLogLevel     = "info"
 	testLogFormat    = "json"
 	testLogOutput    = "stdout"
-	testCluster      = "fake"
+	testCluster      = "proxmox"
 )
 
 //nolint:funlen,paralleltest // comprehensive table-driven test; uses t.Setenv which is incompatible with t.Parallel
@@ -50,7 +50,6 @@ func TestLoad(t *testing.T) {
 				LogLevel:                          testLogLevel,
 				LogFormat:                         testLogFormat,
 				LogOutput:                         testLogOutput,
-				ClusterSource:                     testCluster,
 				InventoryRefreshInterval:          30 * time.Second,
 				InventoryManualRefreshMinInterval: 5 * time.Second,
 				InventoryRefreshTimeout:           25 * time.Second,
@@ -77,7 +76,6 @@ func TestLoad(t *testing.T) {
 				LogLevel:                          testLogLevel,
 				LogFormat:                         testLogFormat,
 				LogOutput:                         testLogOutput,
-				ClusterSource:                     testCluster,
 				InventoryRefreshInterval:          30 * time.Second,
 				InventoryManualRefreshMinInterval: 5 * time.Second,
 				InventoryRefreshTimeout:           25 * time.Second,
@@ -211,7 +209,6 @@ func TestLoad(t *testing.T) {
 				LogLevel:                          testLogLevel,
 				LogFormat:                         testLogFormat,
 				LogOutput:                         testLogOutput,
-				ClusterSource:                     "proxmox",
 				ProxmoxURL:                        "https://proxmox.example.com",
 				ProxmoxAPITokenName:               "root@pam!pvmss",
 				ProxmoxAPITokenValue:              "token-value",
@@ -240,7 +237,6 @@ func TestLoad(t *testing.T) {
 				LogLevel:                          testLogLevel,
 				LogFormat:                         testLogFormat,
 				LogOutput:                         testLogOutput,
-				ClusterSource:                     "proxmox",
 				InventoryRefreshInterval:          30 * time.Second,
 				InventoryManualRefreshMinInterval: 5 * time.Second,
 				InventoryRefreshTimeout:           25 * time.Second,
@@ -285,7 +281,31 @@ func TestLoad(t *testing.T) {
 				envLogFormat: testLogFormat,
 				envLogOutput: testLogOutput,
 			},
-			wantErr: "PVMSS_CLUSTER_SOURCE is required",
+			want: config.Configuration{
+				Host:                              testHost,
+				Port:                              50001,
+				DBPath:                            testDBPath,
+				LogLevel:                          testLogLevel,
+				LogFormat:                         testLogFormat,
+				LogOutput:                         testLogOutput,
+				InventoryRefreshInterval:          30 * time.Second,
+				InventoryManualRefreshMinInterval: 5 * time.Second,
+				InventoryRefreshTimeout:           25 * time.Second,
+				MaxListPageSize:                   100,
+				MaxLocalAdmins:                    5,
+			},
+		},
+		{
+			name: "removed built-in demo cluster",
+			env: map[string]string{
+				envPort:          "50001",
+				envDBPath:        testDBPath,
+				envLogLevel:      testLogLevel,
+				envLogFormat:     testLogFormat,
+				envLogOutput:     testLogOutput,
+				envClusterSource: "fake",
+			},
+			wantErr: "make demo",
 		},
 		{
 			name: "explicit cluster source vmware",
@@ -297,7 +317,7 @@ func TestLoad(t *testing.T) {
 				envLogOutput:     testLogOutput,
 				envClusterSource: "vmware",
 			},
-			wantErr: "PVMSS_CLUSTER_SOURCE must be one of",
+			wantErr: "is no longer supported",
 		},
 		{
 			name: "explicit inventory intervals",
@@ -318,7 +338,6 @@ func TestLoad(t *testing.T) {
 				LogLevel:                          testLogLevel,
 				LogFormat:                         testLogFormat,
 				LogOutput:                         testLogOutput,
-				ClusterSource:                     testCluster,
 				InventoryRefreshInterval:          10 * time.Second,
 				InventoryManualRefreshMinInterval: 2 * time.Second,
 				InventoryRefreshTimeout:           25 * time.Second,
@@ -384,7 +403,6 @@ func TestLoad(t *testing.T) {
 				LogLevel:                          testLogLevel,
 				LogFormat:                         testLogFormat,
 				LogOutput:                         testLogOutput,
-				ClusterSource:                     testCluster,
 				InventoryRefreshInterval:          30 * time.Second,
 				InventoryManualRefreshMinInterval: 5 * time.Second,
 				InventoryRefreshTimeout:           45 * time.Second,
@@ -437,7 +455,6 @@ func TestLoad(t *testing.T) {
 				LogLevel:                          testLogLevel,
 				LogFormat:                         testLogFormat,
 				LogOutput:                         testLogOutput,
-				ClusterSource:                     testCluster,
 				InventoryRefreshInterval:          30 * time.Second,
 				InventoryManualRefreshMinInterval: 5 * time.Second,
 				InventoryRefreshTimeout:           25 * time.Second,
@@ -464,7 +481,6 @@ func TestLoad(t *testing.T) {
 				LogLevel:                          testLogLevel,
 				LogFormat:                         testLogFormat,
 				LogOutput:                         testLogOutput,
-				ClusterSource:                     testCluster,
 				InventoryRefreshInterval:          30 * time.Second,
 				InventoryManualRefreshMinInterval: 5 * time.Second,
 				InventoryRefreshTimeout:           25 * time.Second,
@@ -505,7 +521,6 @@ func TestLoad(t *testing.T) {
 				LogLevel:                          testLogLevel,
 				LogFormat:                         testLogFormat,
 				LogOutput:                         testLogOutput,
-				ClusterSource:                     testCluster,
 				InventoryRefreshInterval:          30 * time.Second,
 				InventoryManualRefreshMinInterval: 5 * time.Second,
 				InventoryRefreshTimeout:           25 * time.Second,

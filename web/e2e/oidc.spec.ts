@@ -2,7 +2,7 @@ import { test, expect, type APIRequestContext } from '@playwright/test';
 import { csrfHeaders } from './support/csrf';
 import { enableRealm } from './support/realms';
 
-// The fake cluster simulates the Proxmox OpenID realm: its "IdP" redirects
+// The mock cluster simulates the Proxmox OpenID realm: its "IdP" redirects
 // straight back to the callback, signing in as alice@pve. No real IdP needed.
 async function setRealm(request: APIRequestContext, realm: string): Promise<void> {
 	const login = await request.post('/api/v1/auth/admin-login', { data: { password: 'pvmss-e2e-admin' } });

@@ -9,7 +9,6 @@ services:
       - "50000"
     environment:
       PVMSS_PORT: "50000"
-      PVMSS_CLUSTER_SOURCE: "fake"
       LOG_LEVEL: "info"
       LOG_FORMAT: "json"
       LOG_OUTPUT: "stdout"
@@ -21,12 +20,30 @@ services:
       ADMIN_PASSWORD_HASH: "$$2a$$04$$W8Da6bYNWJPztehxCYwifOoPpt0GfHtyMKGBtgy2PWkcCI7In6nee"
     restart: "no"
 
+  # Two mock Proxmox clusters. They register themselves in the app and share its
+  # network, because PVMSS accepts plain http clusters on loopback only.
+  mock:
+    build:
+      context: .
+      dockerfile: Dockerfile
+      target: pvemock
+    command: ["-seed", "http://127.0.0.1:50000", "-seed-password", "pvmss-e2e-admin"]
+    depends_on:
+      - app
+    network_mode: "service:app"
+    healthcheck:
+      test: ["CMD", "wget", "-q", "-O", "/dev/null", "http://127.0.0.1:18006/ready"]
+      interval: 2s
+      retries: 60
+    restart: "no"
+
   playwright:
     build:
       context: .
       dockerfile: web/Dockerfile.e2e
     depends_on:
-      - app
+      mock:
+        condition: service_healthy
     network_mode: "service:app"
     environment:
       PVMSS_E2E_BASE_URL: "http://127.0.0.1:50000"

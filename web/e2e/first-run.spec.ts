@@ -1,6 +1,6 @@
 import { test, expect, type Page } from '@playwright/test';
 
-// Both fake pool users own machines, so the list response is stubbed to the
+// Both mock pool users own machines, so the list response is stubbed to the
 // empty-workspace shape the server sends a brand-new pool user.
 async function signInWithEmptyWorkspace(page: Page, allowed: number): Promise<void> {
 	const response = await page.request.post('/api/v1/auth/login', {

@@ -6,14 +6,16 @@ import (
 	"errors"
 	"pvmss/server/internal/auth"
 	"pvmss/server/internal/cluster"
+	"pvmss/server/internal/clustertest"
 	"pvmss/server/internal/inventory"
+	"pvmss/server/internal/pvemock"
 	"testing"
 	"time"
 )
 
 type timeoutAudit struct{}
 
-func (timeoutAudit) RecordAction(context.Context, string, string, int, string) error { return nil }
+func (timeoutAudit) RecordAction(context.Context, string, string, int, string) {}
 
 type timeoutRefresher struct{}
 
@@ -22,13 +24,11 @@ func (timeoutRefresher) Refresh(context.Context) (time.Time, error) { return tim
 // A member still in the pool after the bounded wait must stop the cascade:
 // deleting the pool would leave that VM without an owner.
 func TestDelete_BoundedWaitRefusesWhenMembersRemain(t *testing.T) {
-	cluster.ResetFake()
-	t.Cleanup(cluster.ResetFake)
-	client := cluster.Fake{}
+	client := clustertest.New(t)
 	if err := client.CreatePool(context.Background(), "stuck", ""); err != nil {
 		t.Fatalf("CreatePool: %v", err)
 	}
-	index := inventory.BuildIndex(cluster.Snapshot{VMs: []cluster.VM{{VMID: 1, Name: "legacy", Node: cluster.FakeNode01, Pool: "stuck"}}})
+	index := inventory.BuildIndex(cluster.Snapshot{VMs: []cluster.VM{{VMID: 1, Name: "legacy", Node: pvemock.Node01, Pool: "stuck"}}})
 	projection := inventory.NewProjectionFromIndex(&index)
 	previous := maxDeleteWait
 	maxDeleteWait = time.Millisecond

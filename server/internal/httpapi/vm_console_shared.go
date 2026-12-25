@@ -1,7 +1,6 @@
 package httpapi
 
 import (
-	"encoding/json"
 	"errors"
 	"log/slog"
 	"net/http"
@@ -13,10 +12,6 @@ import (
 	"github.com/coder/websocket"
 )
 
-// consoleErrorFn writes an error response. Both VMConsole.writeConsoleError and
-// VMSerialConsole.writeSerialError satisfy this signature.
-type consoleErrorFn func(w http.ResponseWriter, status int, code, message string)
-
 // consoleEnv groups the shared collaborators both console ticket and websocket
 // flows need. Bundling them keeps the shared helper signatures under the
 // parameter-count limit (go:S107) without hiding individual dependencies.
@@ -24,7 +19,6 @@ type consoleEnv struct {
 	auth     *Auth
 	resolver vm.ClusterIndexResolver
 	clients  cluster.ClientProvider
-	relay    any
 	tickets  *vm.ConsoleTicketStore
 	store    *store.Store
 	log      *slog.Logger
@@ -61,17 +55,16 @@ func serveConsoleTicket(
 	env consoleEnv,
 	params consoleTicketParams,
 	parsePath func(r *http.Request) (string, int, bool),
-	writeError consoleErrorFn,
 ) {
 	identity, err := env.auth.Principal(r)
 	if err != nil {
-		writeError(w, http.StatusUnauthorized, "unauthenticated", "authentication required")
+		writeAPIError(w, http.StatusUnauthorized, "unauthenticated", "authentication required")
 		return
 	}
 
 	clusterName, vmid, ok := parsePath(r)
 	if !ok {
-		writeError(w, http.StatusBadRequest, "invalid_request", "invalid VM path")
+		writeAPIError(w, http.StatusBadRequest, "invalid_request", "invalid VM path")
 		return
 	}
 
@@ -79,18 +72,18 @@ func serveConsoleTicket(
 	// present the same one (see vm.ConsoleTicketStore.Consume).
 	origin := r.Header.Get("Origin")
 	if origin == "" {
-		writeError(w, http.StatusForbidden, "forbidden", "invalid origin")
+		writeAPIError(w, http.StatusForbidden, "forbidden", "invalid origin")
 		return
 	}
 
-	index, ok := loadClusterIndex(env.resolver, clusterName, func(status int, code, message string) { writeError(w, status, code, message) })
+	index, ok := loadClusterIndex(w, env.resolver, clusterName)
 	if !ok {
 		return
 	}
 
-	relay, err := resolveCapability(env.clients, env.relay, clusterName, params.capabilityName)
+	relay, err := resolveCapability[any](env.clients, clusterName, params.capabilityName)
 	if err != nil {
-		writeError(w, http.StatusNotFound, "cluster_not_found", msgClusterNotFound)
+		writeAPIError(w, http.StatusNotFound, "cluster_not_found", msgClusterNotFound)
 		return
 	}
 
@@ -108,35 +101,19 @@ func serveConsoleTicket(
 		Origin:      origin,
 	})
 	if err != nil {
-		writeConsoleTicketError(w, env.log, err, writeError, params.invalidMsg)
+		writeConsoleTicketError(w, err, params.invalidMsg)
 		return
 	}
 
 	if ticket.Token == "" {
 		SetError(w, errors.New(params.noTokenMsg))
-		writeError(w, http.StatusInternalServerError, "internal_error", "failed to issue console ticket")
+		writeAPIError(w, http.StatusInternalServerError, "internal_error", "failed to issue console ticket")
 
 		return
 	}
 
 	env.log.InfoContext(r.Context(), params.issuedMsg, "component", "httpapi", "cluster", clusterName, "vmid", vmid, "node", ticket.Node) //nolint:sloglint // message differs per console kind (vnc/serial)
-	writeConsoleJSON(w, env.log, writeError, http.StatusOK, ticketResponse{Token: ticket.Token, ExpiresInSeconds: int(vm.TicketTTL.Seconds())})
-}
-
-// writeConsoleJSON marshals value as JSON and writes it. On marshal/write
-// failure, it logs and falls back to writeError.
-func writeConsoleJSON(w http.ResponseWriter, log *slog.Logger, writeError consoleErrorFn, status int, value any) {
-	body, err := json.Marshal(value)
-	if err != nil {
-		SetErrorMsg(w, "failed to marshal response", err)
-		writeError(w, http.StatusInternalServerError, "internal_error", "internal server error")
-
-		return
-	}
-
-	if err := writeJSON(w, status, body); err != nil {
-		log.Warn("failed to write response", "component", "httpapi", "error", err)
-	}
+	writeJSON(w, http.StatusOK, ticketResponse{Token: ticket.Token, ExpiresInSeconds: int(vm.TicketTTL.Seconds())})
 }
 
 // consoleWebSocketParams captures the kind-specific differences for the
@@ -160,23 +137,22 @@ func acceptConsoleWebSocket(
 	env consoleEnv,
 	params consoleWebSocketParams,
 	parsePath func(r *http.Request) (string, int, bool),
-	writeError consoleErrorFn,
 ) (ticket vm.ConsoleTicket, conn *websocket.Conn, ok bool) {
 	principal, err := env.auth.Principal(r)
 	if err != nil {
-		writeError(w, http.StatusUnauthorized, "unauthenticated", "authentication required")
+		writeAPIError(w, http.StatusUnauthorized, "unauthenticated", "authentication required")
 		return vm.ConsoleTicket{}, nil, false
 	}
 
 	clusterName, vmid, pathOK := parsePath(r)
 	if !pathOK {
-		writeError(w, http.StatusBadRequest, "invalid_request", "invalid VM path")
+		writeAPIError(w, http.StatusBadRequest, "invalid_request", "invalid VM path")
 		return vm.ConsoleTicket{}, nil, false
 	}
 
 	token := r.URL.Query().Get("token")
 	if token == "" {
-		writeError(w, http.StatusBadRequest, "invalid_request", "missing token parameter")
+		writeAPIError(w, http.StatusBadRequest, "invalid_request", "missing token parameter")
 		return vm.ConsoleTicket{}, nil, false
 	}
 
@@ -185,12 +161,12 @@ func acceptConsoleWebSocket(
 	// burn the user's single-use ticket.
 	consumed, err := env.tickets.Consume(params.kind, token, principal.Username, clusterName, vmid, r.Header.Get("Origin"))
 	if errors.Is(err, vm.ErrConsoleOriginMismatch) {
-		writeError(w, http.StatusForbidden, "forbidden", "invalid origin")
+		writeAPIError(w, http.StatusForbidden, "forbidden", "invalid origin")
 		return vm.ConsoleTicket{}, nil, false
 	}
 
 	if err != nil {
-		writeError(w, http.StatusBadRequest, "invalid_ticket", params.invalidTicketMsg)
+		writeAPIError(w, http.StatusBadRequest, "invalid_ticket", params.invalidTicketMsg)
 		return vm.ConsoleTicket{}, nil, false
 	}
 

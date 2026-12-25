@@ -5,17 +5,22 @@ import (
 	"errors"
 	"pvmss/server/internal/catalog"
 	"pvmss/server/internal/cluster"
+	"pvmss/server/internal/clustertest"
 	"testing"
 )
 
 // emptyDiscoveryClient reports no nodes, storages, bridges, or ISOs - every
-// stored approval is an orphan. It embeds cluster.Fake so Snapshot returns a
+// stored approval is an orphan. It embeds *clustertest.Cluster so Snapshot returns a
 // valid (empty-overridden) snapshot for the storage path.
 type emptyDiscoveryClient struct {
-	cluster.Fake
+	*clustertest.Cluster
 }
 
 func (emptyDiscoveryClient) Snapshot(_ context.Context) (cluster.Snapshot, error) {
+	return cluster.Snapshot{}, nil
+}
+
+func (emptyDiscoveryClient) Topology(_ context.Context) (cluster.Snapshot, error) {
 	return cluster.Snapshot{}, nil
 }
 
@@ -36,12 +41,12 @@ func TestAdminListISOs_EnabledOrphanAutoRemoved(t *testing.T) {
 	st := openAdminStore(t)
 	ctx := context.Background()
 
-	if err := catalog.SetISOEnabled(ctx, st, cluster.Fake{}, "default",
+	if err := catalog.SetISOEnabled(ctx, st, clustertest.For(t), "default",
 		catalog.ISORef{Node: node01, Storage: storageLocal, File: debianGenericISO}, true); err != nil {
 		t.Fatalf("SetISOEnabled: %v", err)
 	}
 
-	isos, err := catalog.AdminListISOs(ctx, st, emptyDiscoveryClient{}, "default")
+	isos, err := catalog.AdminListISOs(ctx, st, emptyDiscoveryClient{Cluster: clustertest.For(t)}, "default")
 	if err != nil {
 		t.Fatalf("AdminListISOs: %v", err)
 	}
@@ -75,7 +80,7 @@ func TestAdminListISOs_DisabledOrphanSurfacedAsMissing(t *testing.T) {
 	st := openAdminStore(t)
 	ctx := context.Background()
 
-	if err := catalog.SetISOEnabled(ctx, st, cluster.Fake{}, "default",
+	if err := catalog.SetISOEnabled(ctx, st, clustertest.For(t), "default",
 		catalog.ISORef{Node: node01, Storage: storageLocal, File: debianGenericISO}, true); err != nil {
 		t.Fatalf("SetISOEnabled true: %v", err)
 	}
@@ -84,7 +89,7 @@ func TestAdminListISOs_DisabledOrphanSurfacedAsMissing(t *testing.T) {
 		t.Fatalf("SetISOEnabled false: %v", err)
 	}
 
-	isos, err := catalog.AdminListISOs(ctx, st, emptyDiscoveryClient{}, "default")
+	isos, err := catalog.AdminListISOs(ctx, st, emptyDiscoveryClient{Cluster: clustertest.For(t)}, "default")
 	if err != nil {
 		t.Fatalf("AdminListISOs: %v", err)
 	}
@@ -121,11 +126,11 @@ func TestDeleteISO_RemovesOrphan(t *testing.T) {
 		t.Fatalf("seed disabled ISO: %v", err)
 	}
 
-	if err := catalog.DeleteISO(ctx, st, cluster.Fake{}, "default", catalog.ISORef{Node: node01, Storage: storageLocal, File: debianGenericISO}); err != nil {
+	if err := catalog.DeleteISO(ctx, st, clustertest.For(t), "default", catalog.ISORef{Node: node01, Storage: storageLocal, File: debianGenericISO}); err != nil {
 		t.Fatalf("DeleteISO: %v", err)
 	}
 
-	if err := catalog.DeleteISO(ctx, st, cluster.Fake{}, "default", catalog.ISORef{Node: node01, Storage: storageLocal, File: debianGenericISO}); !errors.Is(err, catalog.ErrISONotFound) {
+	if err := catalog.DeleteISO(ctx, st, clustertest.For(t), "default", catalog.ISORef{Node: node01, Storage: storageLocal, File: debianGenericISO}); !errors.Is(err, catalog.ErrISONotFound) {
 		t.Fatalf("second DeleteISO: got %v, want ErrISONotFound", err)
 	}
 }
@@ -140,7 +145,7 @@ func TestAdminListNodes_EnabledOrphanAutoRemoved(t *testing.T) {
 
 	// pve-node-01 is seeded enabled. With empty discovery it becomes an
 	// enabled orphan and should be auto-removed.
-	nodes, err := catalog.AdminListNodes(ctx, st, emptyDiscoveryClient{}, "default")
+	nodes, err := catalog.AdminListNodes(ctx, st, emptyDiscoveryClient{Cluster: clustertest.For(t)}, "default")
 	if err != nil {
 		t.Fatalf("AdminListNodes: %v", err)
 	}
@@ -175,7 +180,7 @@ func TestAdminListNodes_DisabledOrphanSurfacedAsMissing(t *testing.T) {
 		t.Fatalf("seed disabled node: %v", err)
 	}
 
-	nodes, err := catalog.AdminListNodes(ctx, st, emptyDiscoveryClient{}, "default")
+	nodes, err := catalog.AdminListNodes(ctx, st, emptyDiscoveryClient{Cluster: clustertest.For(t)}, "default")
 	if err != nil {
 		t.Fatalf("AdminListNodes: %v", err)
 	}
@@ -227,7 +232,7 @@ func TestAdminListStorages_EnabledOrphanAutoRemoved(t *testing.T) {
 
 	// local@pve-node-02 is seeded enabled. With empty discovery it becomes an
 	// enabled orphan and should be auto-removed.
-	storages, err := catalog.AdminListStorages(ctx, st, emptyDiscoveryClient{}, "default")
+	storages, err := catalog.AdminListStorages(ctx, st, emptyDiscoveryClient{Cluster: clustertest.For(t)}, "default")
 	if err != nil {
 		t.Fatalf("AdminListStorages: %v", err)
 	}
@@ -251,7 +256,7 @@ func TestAdminListStorages_DisabledOrphanSurfacedAsMissing(t *testing.T) {
 		t.Fatalf("seed: %v", err)
 	}
 
-	storages, err := catalog.AdminListStorages(ctx, st, emptyDiscoveryClient{}, "default")
+	storages, err := catalog.AdminListStorages(ctx, st, emptyDiscoveryClient{Cluster: clustertest.For(t)}, "default")
 	if err != nil {
 		t.Fatalf("AdminListStorages: %v", err)
 	}
@@ -301,11 +306,11 @@ func TestAdminListBridges_EnabledOrphanAutoRemoved(t *testing.T) {
 	st := openAdminStore(t)
 	ctx := context.Background()
 
-	if err := catalog.SetBridgeEnabled(ctx, st, cluster.Fake{}, "default", node01, bridgeVMbr0, true); err != nil {
+	if err := catalog.SetBridgeEnabled(ctx, st, clustertest.For(t), "default", node01, bridgeVMbr0, true); err != nil {
 		t.Fatalf("SetBridgeEnabled: %v", err)
 	}
 
-	bridges, err := catalog.AdminListBridges(ctx, st, emptyDiscoveryClient{}, "default")
+	bridges, err := catalog.AdminListBridges(ctx, st, emptyDiscoveryClient{Cluster: clustertest.For(t)}, "default")
 	if err != nil {
 		t.Fatalf("AdminListBridges: %v", err)
 	}
@@ -329,7 +334,7 @@ func TestAdminListBridges_DisabledOrphanSurfacedAsMissing(t *testing.T) {
 		t.Fatalf("seed: %v", err)
 	}
 
-	bridges, err := catalog.AdminListBridges(ctx, st, emptyDiscoveryClient{}, "default")
+	bridges, err := catalog.AdminListBridges(ctx, st, emptyDiscoveryClient{Cluster: clustertest.For(t)}, "default")
 	if err != nil {
 		t.Fatalf("AdminListBridges: %v", err)
 	}

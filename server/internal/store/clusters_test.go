@@ -9,6 +9,7 @@ import (
 	"pvmss/server/internal/auth"
 	"pvmss/server/internal/config"
 	"pvmss/server/internal/store"
+	"pvmss/server/internal/testfixture"
 	"strings"
 	"testing"
 	"time"
@@ -36,13 +37,13 @@ func openClusterStore(t *testing.T) *store.Store {
 
 	st, err := store.Open(config.Configuration{
 		DBPath:        filepath.Join(t.TempDir(), "clusters.db"),
-		ClusterSource: "fake",
 		SessionSecret: clusterTestSecret,
 	})
 	if err != nil {
 		t.Fatalf("store.Open: %v", err)
 	}
 	t.Cleanup(func() { _ = st.Close() })
+	testfixture.SeedDemoClusters(t, st)
 
 	return st
 }
@@ -209,7 +210,6 @@ func openProxmoxStore(t *testing.T, dbPath, url, tokenID, tokenSecret string) *s
 
 	st, err := store.Open(config.Configuration{
 		DBPath:               dbPath,
-		ClusterSource:        "proxmox",
 		SessionSecret:        clusterTestSecret,
 		ProxmoxURL:           url,
 		ProxmoxAPITokenName:  tokenID,
@@ -282,35 +282,6 @@ func TestEnsureEnvCluster_SkipsWhenCredentialsMissing(t *testing.T) {
 	}
 	if len(rows) != 0 {
 		t.Errorf("ListClusters = %+v, want no seeded rows without credentials", rows)
-	}
-}
-
-func TestEnsureSeedClusters_SetsDisplayNames(t *testing.T) {
-	t.Parallel()
-
-	st := openClusterStore(t)
-	ctx := context.Background()
-
-	rows, err := st.ListClusters(ctx)
-	if err != nil {
-		t.Fatalf("ListClusters: %v", err)
-	}
-
-	want := map[string]string{
-		testStoreCluster: "Demo Cluster Alpha",
-		"secondary":      "Demo Cluster Beta",
-		"offline-demo":   "Offline Demo",
-	}
-
-	for _, row := range rows {
-		expected, ok := want[row.Name]
-		if !ok {
-			continue
-		}
-
-		if row.DisplayName != expected {
-			t.Errorf("cluster %q DisplayName = %q, want %q", row.Name, row.DisplayName, expected)
-		}
 	}
 }
 

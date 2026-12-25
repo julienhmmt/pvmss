@@ -5,7 +5,7 @@ import (
 	"encoding/json"
 	"net/http"
 	"net/http/httptest"
-	"pvmss/server/internal/cluster"
+	"pvmss/server/internal/clustertest"
 	"pvmss/server/internal/store"
 	"slices"
 	"testing"
@@ -14,7 +14,7 @@ import (
 
 //nolint:paralleltest // serial: shared fake cluster dataset
 func TestVMDetail_Hardware_TagsOnlyDoesNotRestart(t *testing.T) {
-	cluster.ResetFake()
+	clustertest.New(t)
 
 	handler, authHandler, _, st := newVMDetailHandler(t)
 	seedHardwareTestTag(t, st)
@@ -26,12 +26,12 @@ func TestVMDetail_Hardware_TagsOnlyDoesNotRestart(t *testing.T) {
 		t.Fatalf("status = %d, want %d; body=%s", recorder.Code, http.StatusOK, recorder.Body.String())
 	}
 
-	assertSingleFakeCall(t, 101, "update_hardware")
+	assertSingleFakeCall(t, 101, "config cores,memory,sockets,tags")
 }
 
 //nolint:paralleltest // serial: shared fake cluster dataset
 func TestVMDetail_Hardware_UnknownTagRejected(t *testing.T) {
-	cluster.ResetFake()
+	clustertest.New(t)
 
 	handler, authHandler, _, _ := newVMDetailHandler(t)
 	request := detailRequest(http.MethodPut, "/api/v1/vms/default/101/hardware", `{"tags":["forged-tag"]}`, aliceCookie(t, authHandler))
@@ -57,7 +57,7 @@ func seedHardwareTestTag(t *testing.T, st *store.Store) {
 
 //nolint:paralleltest // serial: shared fake cluster dataset
 func TestVMDetail_HardwareOptions_TagsExcludeProtected(t *testing.T) {
-	cluster.ResetFake()
+	clustertest.New(t)
 
 	handler, authHandler, _, st := newVMDetailHandler(t)
 	seedHardwareTestTag(t, st)
@@ -95,18 +95,18 @@ func TestVMDetail_HardwareOptions_TagsExcludeProtected(t *testing.T) {
 	}
 }
 
-func assertSingleFakeCall(t *testing.T, vmid int, action string) {
+func assertSingleFakeCall(t *testing.T, vmid int, step string) {
 	t.Helper()
 
-	calls := cluster.FakeCallsFor(vmid)
-	if len(calls) != 1 || calls[0].Action != action {
-		t.Fatalf("calls = %+v, want one %s call", calls, action)
+	steps := clustertest.Steps(clustertest.For(t).WritesTo(vmid))
+	if !slices.Equal(steps, []string{step}) {
+		t.Fatalf("steps = %q, want only %q", steps, step)
 	}
 }
 
 //nolint:paralleltest // serial: shared fake cluster dataset
 func TestVMDetail_Hardware_RejectsEmptyPatch(t *testing.T) {
-	cluster.ResetFake()
+	clustertest.New(t)
 
 	handler, authHandler, _, _ := newVMDetailHandler(t)
 	request := detailRequest(http.MethodPut, "/api/v1/vms/default/101/hardware", `{}`, aliceCookie(t, authHandler))

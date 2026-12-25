@@ -7,7 +7,6 @@ function makeResponse(overrides: Partial<HealthResponse> = {}): HealthResponse {
 	return {
 		status: 'healthy',
 		checks: { database: { status: 'healthy' }, clusters: { status: 'healthy' } },
-		demoMode: false,
 		timestamp: '2026-08-12T12:00:00Z',
 		...overrides
 	};
@@ -74,13 +73,7 @@ describe('StatusState.severity', () => {
 		expect(state.severity).toBe('none');
 	});
 
-	it('is "info" when demoMode is true and everything else is healthy', async () => {
-		const state = new StatusState(vi.fn().mockResolvedValue(makeResponse({ demoMode: true })));
-		await state.pollOnce();
-		expect(state.severity).toBe('info');
-	});
-
-	it('is "none" when everything is healthy and demoMode is false', async () => {
+	it('is "none" when everything is healthy', async () => {
 		const state = new StatusState(vi.fn().mockResolvedValue(makeResponse()));
 		await state.pollOnce();
 		expect(state.severity).toBe('none');
@@ -98,36 +91,20 @@ describe('StatusState.severity', () => {
 		await state.pollOnce();
 		expect(state.severity).toBe('unhealthy');
 	});
-
-	it('degraded outranks info (first match wins)', async () => {
-		const state = new StatusState(
-			vi.fn().mockResolvedValue(
-				makeResponse({
-					status: 'healthy',
-					checks: { database: { status: 'healthy' }, clusters: { status: 'unhealthy' } },
-					demoMode: true
-				})
-			)
-		);
-		await state.pollOnce();
-		expect(state.severity).toBe('degraded');
-	});
 });
 
 describe('bannerSeverity', () => {
 	// The "degraded" cluster banner is admin-only; every other severity is
 	// shown to everyone.
-	const cases: { name: string; severity: Severity; isAdmin: boolean; demoMode: boolean; want: Severity }[] = [
-		{ name: 'keeps "degraded" for an admin', severity: 'degraded', isAdmin: true, demoMode: false, want: 'degraded' },
-		{ name: 'drops "degraded" to "info" for a visitor in demo mode', severity: 'degraded', isAdmin: false, demoMode: true, want: 'info' },
-		{ name: 'drops "degraded" to "none" for a non-admin without demo mode', severity: 'degraded', isAdmin: false, demoMode: false, want: 'none' },
-		{ name: 'keeps "unhealthy" for a visitor (service down is public)', severity: 'unhealthy', isAdmin: false, demoMode: false, want: 'unhealthy' },
-		{ name: 'keeps "unknown" for a non-admin (poll failure is public)', severity: 'unknown', isAdmin: false, demoMode: false, want: 'unknown' },
-		{ name: 'keeps "info" for a non-admin', severity: 'info', isAdmin: false, demoMode: true, want: 'info' }
+	const cases: { name: string; severity: Severity; isAdmin: boolean; want: Severity }[] = [
+		{ name: 'keeps "degraded" for an admin', severity: 'degraded', isAdmin: true, want: 'degraded' },
+		{ name: 'drops "degraded" to "none" for a non-admin', severity: 'degraded', isAdmin: false, want: 'none' },
+		{ name: 'keeps "unhealthy" for a visitor (service down is public)', severity: 'unhealthy', isAdmin: false, want: 'unhealthy' },
+		{ name: 'keeps "unknown" for a non-admin (poll failure is public)', severity: 'unknown', isAdmin: false, want: 'unknown' }
 	];
-	for (const { name, severity, isAdmin, demoMode, want } of cases) {
+	for (const { name, severity, isAdmin, want } of cases) {
 		it(name, () => {
-			expect(bannerSeverity({ severity, isAdmin, demoMode })).toBe(want);
+			expect(bannerSeverity({ severity, isAdmin })).toBe(want);
 		});
 	}
 });
@@ -136,11 +113,11 @@ describe('StatusState.poll', () => {
 	afterEach(() => vi.restoreAllMocks());
 
 	it('reassigns raw wholesale on a successful poll', async () => {
-		const response = makeResponse({ demoMode: true });
+		const response = makeResponse({ status: 'unhealthy' });
 		const fetcher = vi.fn().mockResolvedValue(response);
 		const state = new StatusState(fetcher);
 		await state.pollOnce();
-		expect(state.severity).toBe('info');
+		expect(state.severity).toBe('unhealthy');
 		expect(fetcher).toHaveBeenCalledOnce();
 	});
 
@@ -148,13 +125,13 @@ describe('StatusState.poll', () => {
 		let callCount = 0;
 		const fetcher = (): Promise<HealthResponse> => {
 			callCount++;
-			if (callCount === 1) return Promise.resolve(makeResponse({ demoMode: true }));
+			if (callCount === 1) return Promise.resolve(makeResponse({ status: 'unhealthy' }));
 			return Promise.reject(new Error('network'));
 		};
 		const state = new StatusState(fetcher);
 		await state.pollOnce();
-		expect(state.severity).toBe('info');
-		// Now a failed poll - severity becomes unknown, not info
+		expect(state.severity).toBe('unhealthy');
+		// Now a failed poll - severity becomes unknown, not unhealthy
 		await state.pollOnce();
 		expect(state.severity).toBe('unknown');
 	});

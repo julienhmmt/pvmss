@@ -20,7 +20,7 @@ async function savePolicy(request: APIRequestContext, body: object): Promise<voi
 	expect(response.status()).toBe(200);
 }
 
-// The demo seed approves no bridge, so on a fresh database no node can host
+// The seed (server/cmd/pvemock/seed.go) approves no bridge, so on a fresh database no node can host
 // a VM. Approve what pve-node-02 needs (admin-catalog.spec.ts does the same
 // through the UI) so this file does not depend on running after it. Toggles
 // are idempotent and left on: later specs rely on that approved state.
@@ -30,7 +30,7 @@ async function approveNode02Hosting(request: APIRequestContext): Promise<void> {
 		expect((await request.get(path)).status(), path).toBe(200);
 	}
 	// pve-node-02 is online and carries ceph-data (images) and vmbr2 in the
-	// fake dataset; pve-node-03 is offline and has no VM-capable storage.
+	// mock dataset; pve-node-03 is offline and has no VM-capable storage.
 	for (const [path, body] of [
 		['/api/v1/admin/nodes/toggle', { cluster: 'default', name: 'pve-node-02', enabled: true }],
 		['/api/v1/admin/storages/toggle', { cluster: 'default', name: 'ceph-data', node: 'pve-node-02', enabled: true }],
@@ -132,11 +132,12 @@ test.describe('T12 admin policy', () => {
 		});
 		expect(first.status()).toBe(202);
 		const accepted = (await first.json()) as { vmid: number; upid: string };
-		for (let attempt = 0; attempt < 3; attempt += 1) {
-			const task = await page.request.get(`/api/v1/tasks/${encodeURIComponent(accepted.upid)}?cluster=default`);
-			expect(task.status()).toBe(200);
-			if (((await task.json()) as { state: string }).state === 'ok') break;
-		}
+		await expect
+			.poll(async () => {
+				const task = await page.request.get(`/api/v1/tasks/${encodeURIComponent(accepted.upid)}?cluster=default`);
+				return ((await task.json()) as { state: string }).state;
+			}, { timeout: 15_000 })
+			.toBe('ok');
 		const second = await page.request.post('/api/v1/vms', {
 			headers: await csrfHeaders(page.request),
 			data: {

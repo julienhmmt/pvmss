@@ -3,7 +3,7 @@ package httpapi_test
 import (
 	"context"
 	"net/http"
-	"pvmss/server/internal/cluster"
+	"pvmss/server/internal/pvemock"
 	"strings"
 	"testing"
 )
@@ -14,7 +14,7 @@ const disableBody = `{"disabled":true}`
 func TestAdminPools_SetDisabled_BlocksAndRestoresUser(t *testing.T) {
 	handler, authHandler, st := newAdminPoolsHandlerWithStore(t)
 	admin := adminCookie(t, authHandler)
-	path := "/api/v1/admin/pools/" + cluster.FakePoolAlice + "/disabled?cluster=default"
+	path := "/api/v1/admin/pools/" + pvemock.PoolAlice + "/disabled?cluster=default"
 	ctx := context.Background()
 
 	rec := adminPoolsRequest(t, handler.ServeSetDisabled, http.MethodPut, path, admin, disableBody)
@@ -22,11 +22,11 @@ func TestAdminPools_SetDisabled_BlocksAndRestoresUser(t *testing.T) {
 		t.Fatalf("disable status = %d: %s", rec.Code, rec.Body.String())
 	}
 
-	if disabled, err := st.IsUserDisabled(ctx, auditTestCluster, cluster.FakePoolAlice+"@pve"); err != nil || !disabled {
+	if disabled, err := st.IsUserDisabled(ctx, auditTestCluster, pvemock.PoolAlice+"@pve"); err != nil || !disabled {
 		t.Fatalf("IsUserDisabled = %v, %v; want true", disabled, err)
 	}
 
-	detail := adminPoolsRequest(t, handler.ServeDetail, http.MethodGet, "/api/v1/admin/pools/"+cluster.FakePoolAlice+"?cluster=default", admin, "")
+	detail := adminPoolsRequest(t, handler.ServeDetail, http.MethodGet, "/api/v1/admin/pools/"+pvemock.PoolAlice+"?cluster=default", admin, "")
 	if !strings.Contains(detail.Body.String(), `"disabled":true`) {
 		t.Fatalf("detail = %s, want disabled:true", detail.Body.String())
 	}
@@ -36,7 +36,7 @@ func TestAdminPools_SetDisabled_BlocksAndRestoresUser(t *testing.T) {
 		t.Fatalf("enable status = %d: %s", rec.Code, rec.Body.String())
 	}
 
-	if disabled, _ := st.IsUserDisabled(ctx, auditTestCluster, cluster.FakePoolAlice+"@pve"); disabled {
+	if disabled, _ := st.IsUserDisabled(ctx, auditTestCluster, pvemock.PoolAlice+"@pve"); disabled {
 		t.Fatal("user still disabled after enable")
 	}
 }
@@ -44,7 +44,7 @@ func TestAdminPools_SetDisabled_BlocksAndRestoresUser(t *testing.T) {
 //nolint:paralleltest // serial: shared fake and session fixtures
 func TestAdminPools_SetDisabled_Guards(t *testing.T) {
 	handler, authHandler, _ := newAdminPoolsHandlerWithStore(t)
-	path := "/api/v1/admin/pools/" + cluster.FakePoolAlice + "/disabled?cluster=default"
+	path := "/api/v1/admin/pools/" + pvemock.PoolAlice + "/disabled?cluster=default"
 
 	cases := []struct {
 		name   string
@@ -77,7 +77,7 @@ func TestAdminPools_SetDisabled_SessionRevocationFailureIsReported(t *testing.T)
 		t.Fatalf("drop sessions: %v", err)
 	}
 
-	path := "/api/v1/admin/pools/" + cluster.FakePoolAlice + "/disabled?cluster=default"
+	path := "/api/v1/admin/pools/" + pvemock.PoolAlice + "/disabled?cluster=default"
 
 	rec := adminPoolsRequest(t, handler.ServeSetDisabled, http.MethodPut, path, admin, disableBody)
 	if rec.Code != http.StatusInternalServerError {

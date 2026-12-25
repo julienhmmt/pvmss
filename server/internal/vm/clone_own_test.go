@@ -6,8 +6,10 @@ import (
 	"log/slog"
 	"pvmss/server/internal/auth"
 	"pvmss/server/internal/cluster"
+	"pvmss/server/internal/clustertest"
 	"pvmss/server/internal/inventory"
 	"pvmss/server/internal/policy"
+	"pvmss/server/internal/pvemock"
 	"pvmss/server/internal/store"
 	"pvmss/server/internal/vm"
 	"strings"
@@ -57,7 +59,7 @@ func (f cloneFixture) deps() vm.CreateDeps {
 func (f cloneFixture) aliceSource(t *testing.T) cluster.VM {
 	t.Helper()
 
-	for _, candidate := range f.index.ByPool[cluster.FakePoolAlice] {
+	for _, candidate := range f.index.ByPool[pvemock.PoolAlice] {
 		if len(candidate.Disks) > 0 && len(candidate.NetworkInterfaces) > 0 {
 			return candidate
 		}
@@ -69,7 +71,7 @@ func (f cloneFixture) aliceSource(t *testing.T) cluster.VM {
 }
 
 // cloneMutatedSource replaces the indexed source with a copy changed by mutate,
-// then clones it. Refusals are checked before dispatch, so FakeCalls stays empty.
+// then clones it. Refusals are checked before dispatch, so the cluster receives no write.
 func (f cloneFixture) cloneMutatedSource(t *testing.T, mutate func(*cluster.VM), deps vm.CreateDeps) error {
 	t.Helper()
 
@@ -77,11 +79,11 @@ func (f cloneFixture) cloneMutatedSource(t *testing.T, mutate func(*cluster.VM),
 	mutate(&source)
 	f.index.ByVMID[source.VMID] = source
 
-	cluster.ClearFakeCalls()
+	clustertest.For(t).Mock.ForgetRequests()
 
 	_, err := vm.CloneOwn(context.Background(), aliceIdentity(), f.index, testClusterName, source.VMID, "gate-copy", deps)
 
-	if calls := cluster.FakeCalls(); len(calls) != 0 {
+	if calls := clustertest.For(t).Writes(); len(calls) != 0 {
 		t.Errorf("refused clone still dispatched: %v", calls)
 	}
 
@@ -97,7 +99,7 @@ func (zeroFreeSpace) StorageFreeSpace(context.Context, string, string) (int64, e
 
 // failingTaskCreator reports every clone task as failed, the definite-failure path.
 type failingTaskCreator struct {
-	cluster.Fake
+	*clustertest.Cluster
 }
 
 func (failingTaskCreator) TaskStatus(_ context.Context, upid string) (cluster.TaskStatus, error) {
@@ -183,7 +185,7 @@ func TestCloneOwn_UnapprovedBridgeRefused(t *testing.T) {
 		t.Fatalf("unapproved bridge: err = %v, want ErrNotApproved naming %q", err, bridge)
 	}
 
-	if calls := cluster.FakeCalls(); len(calls) != 0 {
+	if calls := clustertest.For(t).Writes(); len(calls) != 0 {
 		t.Errorf("refused clone still dispatched: %v", calls)
 	}
 }
@@ -339,7 +341,7 @@ func TestCloneOwn_FailedTaskReleasesReservation(t *testing.T) {
 	source := fixture.aliceSource(t)
 
 	deps := fixture.deps()
-	deps.Creator = failingTaskCreator{}
+	deps.Creator = failingTaskCreator{Cluster: clustertest.For(t)}
 
 	_, err := vm.CloneOwn(context.Background(), aliceIdentity(), fixture.index, testClusterName, source.VMID, "retry-me", deps)
 	if !errors.Is(err, vm.ErrClusterCreate) {
@@ -420,7 +422,7 @@ func TestCloneOwn_NoLeaseWhenPolicyOff(t *testing.T) {
 }
 
 type liveCreator struct {
-	cluster.Fake
+	*clustertest.Cluster
 	blocked bool
 	err     error
 }
@@ -435,7 +437,7 @@ func TestPromotionBlocksCreateAndClone(t *testing.T) {
 	actor := aliceIdentity()
 	source := f.aliceSource(t)
 	deps := f.deps()
-	live := &liveCreator{Fake: f.fake}
+	live := &liveCreator{Cluster: f.fake}
 	deps.Creator = live
 	live.blocked = true
 
@@ -449,7 +451,7 @@ func TestPromotionBlocksCreateAndClone(t *testing.T) {
 		t.Fatalf("clone after promotion: %v", err)
 	}
 
-	if len(cluster.FakeCalls()) != 0 {
+	if len(clustertest.For(t).Writes()) != 0 {
 		t.Fatal("unexpected mutation")
 	}
 }
@@ -467,7 +469,7 @@ func TestLocalAccountsCannotUsePool(t *testing.T) {
 		{Provider: auth.ProviderLocal, Role: auth.RoleAuditor},
 	} {
 		// Even a stale pool assignment without the admin flag cannot enable self-service.
-		actor.Pool = cluster.FakePoolAlice
+		actor.Pool = pvemock.PoolAlice
 
 		_, err := vm.Create(t.Context(), actor, testClusterName, detailedRequest(), deps)
 		if !errors.Is(err, vm.ErrAdminCannotCreate) {

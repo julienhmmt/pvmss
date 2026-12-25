@@ -15,7 +15,7 @@ async function signInAlice(request: APIRequestContext): Promise<void> {
 
 test.describe('T05 VM detail & actions (closes S01)', () => {
 	// The specs below mutate VMs (start, rename, delete), so they act on VMs
-	// they create. The fake dataset is shared by the whole run, so touching a
+	// they create. The mock dataset is shared by the whole run, so touching a
 	// fixture would break every later spec that asserts the pristine set.
 	test.afterEach(async ({ request }) => {
 		await signInAlice(request);

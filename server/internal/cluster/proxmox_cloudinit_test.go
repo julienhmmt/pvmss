@@ -16,16 +16,16 @@ func TestParseCloudInitConfig(t *testing.T) {
 	t.Parallel()
 
 	cfg := proxmoxVMConfig{
-		"ciuser":       FakeCloudInitUser,
+		"ciuser":       fixtureCloudInitUser,
 		optionSSHKeys:  url.QueryEscape("ssh-ed25519 AAAA demo@laptop\nssh-ed25519 BBBB demo2@laptop"),
 		"ipconfig0":    "ip=10.0.0.42/24,gw=10.0.0.1",
-		"nameserver":   FakeCloudInitDNS,
+		"nameserver":   fixtureCloudInitDNS,
 		"searchdomain": "example.internal",
 	}
 
 	got := parseCloudInitConfig(cfg)
 
-	if got.User != FakeCloudInitUser || got.Password != "" {
+	if got.User != fixtureCloudInitUser || got.Password != "" {
 		t.Errorf("user/password = %q/%q", got.User, got.Password)
 	}
 
@@ -33,11 +33,11 @@ func TestParseCloudInitConfig(t *testing.T) {
 		t.Fatalf("sshkeys = %v", got.SSHKeys)
 	}
 
-	if got.IPMode != CloudInitIPModeStatic || got.IPAddress != "10.0.0.42/24" || got.Gateway != FakeCloudInitDNS {
+	if got.IPMode != CloudInitIPModeStatic || got.IPAddress != "10.0.0.42/24" || got.Gateway != fixtureCloudInitDNS {
 		t.Errorf("ip = %+v", got)
 	}
 
-	if got.DNSServer != FakeCloudInitDNS || got.SearchDomain != "example.internal" {
+	if got.DNSServer != fixtureCloudInitDNS || got.SearchDomain != "example.internal" {
 		t.Errorf("dns/search = %q/%q", got.DNSServer, got.SearchDomain)
 	}
 }
@@ -67,7 +67,7 @@ func TestProxmox_GetCloudInitConfig(t *testing.T) {
 		t.Fatalf("GetCloudInitConfig: %v", err)
 	}
 
-	if got.User != FakeCloudInitUser || got.IPMode != CloudInitIPModeDHCP {
+	if got.User != fixtureCloudInitUser || got.IPMode != CloudInitIPModeDHCP {
 		t.Errorf("got = %+v", got)
 	}
 }
@@ -182,7 +182,7 @@ func TestProxmox_SetCloudInitLogin(t *testing.T) {
 	t.Parallel()
 
 	keys := []string{"ssh-ed25519 AA+A/B= alice@laptop", "ssh-rsa CCCC"}
-	login := CloudInitLogin{User: FakeCloudInitUser, Password: "p@ss w+rd", SSHKeys: keys}
+	login := CloudInitLogin{User: fixtureCloudInitUser, Password: "p@ss w+rd", SSHKeys: keys}
 
 	form, err := setLogin(t, `{
 		"ide2":"local-lvm:vm-101-cloudinit,media=cdrom",
@@ -197,7 +197,7 @@ func TestProxmox_SetCloudInitLogin(t *testing.T) {
 	encoded := form.Get(optionSSHKeys)
 	form.Del(optionSSHKeys)
 
-	want := url.Values{"ciuser": {FakeCloudInitUser}, "cipassword": {"p@ss w+rd"}, "ipconfig0": {"ip=dhcp"}, "ciupgrade": {"0"}}
+	want := url.Values{"ciuser": {fixtureCloudInitUser}, "cipassword": {"p@ss w+rd"}, "ipconfig0": {"ip=dhcp"}, "ciupgrade": {"0"}}
 	if !reflect.DeepEqual(form, want) {
 		t.Errorf("form = %v, want %v", form, want)
 	}
@@ -214,7 +214,7 @@ func TestProxmox_SetCloudInitLogin(t *testing.T) {
 func TestProxmox_SetCloudInitLogin_KeepsTemplateUpgradeChoice(t *testing.T) {
 	t.Parallel()
 
-	form, err := setLogin(t, `{"ide2":"local-lvm:vm-101-cloudinit","ciupgrade":1}`, CloudInitLogin{User: FakeCloudInitUser, Password: "password"})
+	form, err := setLogin(t, `{"ide2":"local-lvm:vm-101-cloudinit","ciupgrade":1}`, CloudInitLogin{User: fixtureCloudInitUser, Password: "password"})
 	if err != nil {
 		t.Fatalf("SetCloudInitLogin: %v", err)
 	}
@@ -227,7 +227,7 @@ func TestProxmox_SetCloudInitLogin_KeepsTemplateUpgradeChoice(t *testing.T) {
 func TestProxmox_SetCloudInitLogin_NoDrive(t *testing.T) {
 	t.Parallel()
 
-	form, err := setLogin(t, `{"ide2":"none,media=cdrom"}`, CloudInitLogin{User: FakeCloudInitUser})
+	form, err := setLogin(t, `{"ide2":"none,media=cdrom"}`, CloudInitLogin{User: fixtureCloudInitUser})
 	if !errors.Is(err, ErrNoCloudInitDrive) || form != nil {
 		t.Errorf("err = %v, form = %v, want ErrNoCloudInitDrive and no write", err, form)
 	}
@@ -255,8 +255,8 @@ func TestProxmox_UpdateCloudInitLogin(t *testing.T) {
 		t.Run(name, func(t *testing.T) {
 			t.Parallel()
 
-			form, err := writeLogin(t, testCase.config, CloudInitLogin{User: FakeCloudInitUser}, Proxmox.UpdateCloudInitLogin)
-			if err == nil && form.Get("ciuser") != FakeCloudInitUser {
+			form, err := writeLogin(t, testCase.config, CloudInitLogin{User: fixtureCloudInitUser}, Proxmox.UpdateCloudInitLogin)
+			if err == nil && form.Get("ciuser") != fixtureCloudInitUser {
 				t.Errorf("ciuser = %q", form.Get("ciuser"))
 			}
 
@@ -276,9 +276,9 @@ func TestProxmox_SetCloudInitLogin_DropsTemplateSecrets(t *testing.T) {
 	const template = `{"ide2":"local-lvm:vm-101-cloudinit","ciupgrade":0,"cipassword":"**********","sshkeys":"ssh-rsa%20AAAA"}`
 
 	for want, login := range map[string]CloudInitLogin{
-		optionSSHKeys: {User: FakeCloudInitUser, Password: "password"},
-		"cipassword":  {User: FakeCloudInitUser, SSHKeys: []string{"ssh-rsa BBBB"}},
-		"":            {User: FakeCloudInitUser, Password: "password", SSHKeys: []string{"ssh-rsa BBBB"}},
+		optionSSHKeys: {User: fixtureCloudInitUser, Password: "password"},
+		"cipassword":  {User: fixtureCloudInitUser, SSHKeys: []string{"ssh-rsa BBBB"}},
+		"":            {User: fixtureCloudInitUser, Password: "password", SSHKeys: []string{"ssh-rsa BBBB"}},
 	} {
 		form, err := setLogin(t, template, login)
 		if err != nil || form.Get("delete") != want {
@@ -290,7 +290,7 @@ func TestProxmox_SetCloudInitLogin_DropsTemplateSecrets(t *testing.T) {
 func TestProxmox_SetCloudInitLogin_CustomUserData(t *testing.T) {
 	t.Parallel()
 
-	form, err := setLogin(t, `{"ide2":"local-lvm:vm-101-cloudinit","cicustom":"user=local:snippets/u.yml"}`, CloudInitLogin{User: FakeCloudInitUser})
+	form, err := setLogin(t, `{"ide2":"local-lvm:vm-101-cloudinit","cicustom":"user=local:snippets/u.yml"}`, CloudInitLogin{User: fixtureCloudInitUser})
 	if !errors.Is(err, ErrNoCloudInitDrive) || form != nil {
 		t.Errorf("err = %v, form = %v, want ErrNoCloudInitDrive and no write", err, form)
 	}

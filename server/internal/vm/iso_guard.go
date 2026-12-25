@@ -63,9 +63,7 @@ func ejectUnavailableISO(ctx context.Context, deps BulkDeps, entity Entity, clus
 		return nil, fmt.Errorf("%w: %s: %w", ErrISOEjectFailed, file, err)
 	}
 
-	if err := deps.Audit.RecordAction(ctx, deps.Actor.Username, clusterName, entity.VMID, "cdrom_eject_iso_"+reason); err != nil {
-		return nil, fmt.Errorf(auditWrapFmt, err)
-	}
+	deps.Audit.RecordAction(ctx, deps.Actor.Username, clusterName, entity.VMID, "cdrom_eject_iso_"+reason)
 
 	return &EjectedISO{File: file, Reason: reason}, nil
 }

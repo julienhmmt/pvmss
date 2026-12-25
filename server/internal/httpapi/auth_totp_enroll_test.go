@@ -6,7 +6,7 @@ import (
 	"net/http"
 	"net/http/httptest"
 	"pvmss/server/internal/auth"
-	"pvmss/server/internal/cluster"
+	"pvmss/server/internal/clustertest"
 	"pvmss/server/internal/httpapi"
 	"strings"
 	"testing"
@@ -14,8 +14,7 @@ import (
 
 //nolint:paralleltest // serial: shared fake identities
 func TestEnrollTOTPThenSignIn(t *testing.T) {
-	cluster.ResetFake()
-	t.Cleanup(cluster.ResetFake)
+	clustertest.New(t)
 
 	sessions, err := auth.NewSessionManager(newSessionRepository(), testSessionSecret, false)
 	if err != nil {
@@ -23,12 +22,15 @@ func TestEnrollTOTPThenSignIn(t *testing.T) {
 	}
 
 	_, st := newAuthHandlerWithStore(t)
-	h := httpapi.NewAuthWithRegistry(singleClientProvider(cluster.Fake{}), st, sessions, "", slog.Default())
+	h := httpapi.NewAuthWithRegistry(singleClientProvider(clustertest.For(t)), st, sessions, "", slog.Default())
 
-	const (
-		login  = `{"username":"alice","password":"pvmss-alice"}`
-		enroll = `{"username":"alice","password":"pvmss-alice","secret":"ABCDEFGHIJKLMNOPQRSTUVWXYZ234567","code":"123456"}`
-	)
+	const secret = "ABCDEFGHIJKLMNOPQRSTUVWXYZ234567"
+
+	code := clustertest.TOTPCode(t, secret)
+
+	const login = `{"username":"alice","password":"pvmss-alice"}`
+
+	enroll := `{"username":"alice","password":"pvmss-alice","secret":"` + secret + `","code":"` + code + `"}`
 
 	expect := func(handler http.HandlerFunc, body string, status int, code string) {
 		t.Helper()
@@ -59,7 +61,7 @@ func TestEnrollTOTPThenSignIn(t *testing.T) {
 		t.Fatal(err)
 	}
 
-	signedIn := serveJSON(h.Login, "/api/v1/auth/login", `{"challengeId":"`+challenge.ChallengeID+`","code":"123456"}`)
+	signedIn := serveJSON(h.Login, "/api/v1/auth/login", `{"challengeId":"`+challenge.ChallengeID+`","code":"`+code+`"}`)
 	request := httptest.NewRequestWithContext(t.Context(), http.MethodGet, "/api/v1/auth/totp", nil)
 	request.AddCookie(signedIn.Result().Cookies()[0])
 
@@ -88,7 +90,7 @@ func TestEnrollTOTPThenSignIn(t *testing.T) {
 	var added struct {
 		RecoveryKeys []string `json:"recoveryKeys"`
 	}
-	if err := json.Unmarshal(regenerate(`{"password":"pvmss-alice","code":"123456"}`).Body.Bytes(), &added); err != nil || len(added.RecoveryKeys) != 10 {
+	if err := json.Unmarshal(regenerate(`{"password":"pvmss-alice","code":"`+code+`"}`).Body.Bytes(), &added); err != nil || len(added.RecoveryKeys) != 10 {
 		t.Fatalf("keys = %v %v", added.RecoveryKeys, err)
 	}
 

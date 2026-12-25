@@ -20,7 +20,7 @@ async function nodeOf(request: APIRequestContext, node: string): Promise<number[
 	return body.inventory.vms.map((vm) => vm.vmid);
 }
 
-// Puts the VM back through the API so the shared fake fixture stays intact.
+// Puts the VM back through the API so the shared mock fixture stays intact.
 async function migrateBack(request: APIRequestContext): Promise<void> {
 	if ((await nodeOf(request, TARGET)).includes(VMID)) {
 		const response = await request.post(`/api/v1/admin/vms/default/${VMID}/migrate`, {
@@ -82,12 +82,11 @@ test.describe('admin VM migration', () => {
 		await expect(dialog.getByTestId('migrate-summary')).toContainText(`from ${SOURCE} to ${TARGET}`);
 		await dialog.getByTestId('migrate-confirm').click();
 
-		// The fake's migrate task reports running for its first two polls and
-		// seeds its log with "starting snapshot task..." (newSnapshotTask), so
-		// the dialog shows the live task log while the tray follows the UPID.
+		// The mock keeps a migration running for a few seconds, so the dialog
+		// shows the live task log while the tray follows the UPID.
 		await expect(dialog.getByTestId('migrate-progress')).toBeVisible();
 		await expect(dialog.getByTestId('migrate-log')).toBeVisible({ timeout: LOAD_TIMEOUT_MS });
-		await expect(dialog.getByTestId('migrate-log')).toContainText('starting snapshot task');
+		await expect(dialog.getByTestId('migrate-log')).toContainText(`starting qmigrate for VM ${VMID}`);
 
 		await expect(dialog.getByTestId('migrate-result')).toContainText('migrated', { timeout: SUCCESS_TIMEOUT_MS });
 		await dialog.getByRole('button', { name: 'Done' }).click();

@@ -6,18 +6,19 @@ import (
 	"encoding/json"
 	"net/http"
 	"net/http/httptest"
-	"pvmss/server/internal/cluster"
+	"pvmss/server/internal/clustertest"
 	"pvmss/server/internal/httpapi"
+	"pvmss/server/internal/pvemock"
 	"testing"
 )
 
-// completeSnapshotTask polls the fake's TaskStatus 3 times so the async
+// completeSnapshotTask polls the mock's TaskStatus 3 times so the async
 // snapshot creation completes and the snapshot becomes visible in ListSnapshots.
 func completeSnapshotTask(t *testing.T, upid string) {
 	t.Helper()
 
 	for range 3 {
-		if _, err := (cluster.Fake{}).TaskStatus(context.Background(), upid); err != nil {
+		if _, err := clustertest.For(t).TaskStatus(context.Background(), upid); err != nil {
 			t.Fatalf("TaskStatus(%q): %v", upid, err)
 		}
 	}
@@ -390,8 +391,8 @@ func TestVMSnapshotsCoverage_DeleteCollidingNameDeletesSnapshot(t *testing.T) {
 			cookie := aliceCookie(t, authHandler)
 
 			// The API refuses these names now, so seed the snapshot as a
-			// Proxmox-UI-created one would appear: straight into the fake.
-			upid, err := (cluster.Fake{}).CreateSnapshot(context.Background(), cluster.FakeNode01, 101, name, "", false)
+			// Proxmox-UI-created one would appear: straight into the mock.
+			upid, err := clustertest.For(t).CreateSnapshot(context.Background(), pvemock.Node01, 101, name, "", false)
 			if err != nil {
 				t.Fatalf("seed snapshot %q: %v", name, err)
 			}

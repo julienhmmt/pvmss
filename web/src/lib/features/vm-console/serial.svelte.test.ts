@@ -41,9 +41,13 @@ const fakes = vi.hoisted(() => {
 			terminals.push(this);
 		}
 
+		type: (data: string) => void = () => {};
+
 		loadAddon(): void {}
 		open(): void {}
-		onData(): void {}
+		onData(listener: (data: string) => void): void {
+			this.type = listener;
+		}
 		onResize(): void {}
 	}
 
@@ -110,6 +114,32 @@ describe('SerialConsoleStore.connect', () => {
 
 		expect(fakes.sockets).toHaveLength(0);
 		expect(store.state).toBe('disconnected');
+	});
+});
+
+describe('SerialConsoleStore framing', () => {
+	it('writes incoming bytes to the terminal unchanged', async () => {
+		const store = new SerialConsoleStore('default', 100);
+		await store.connect(document.createElement('div'));
+		const bytes = new Uint8Array([...new TextEncoder().encode('vm login: '), 0xc3]);
+
+		fakes.sockets[0]?.open();
+		fakes.sockets[0]?.dispatchEvent(new MessageEvent('message', { data: bytes.buffer }));
+
+		expect(fakes.terminals[0]?.write).toHaveBeenCalledWith(bytes);
+		store.disconnect();
+	});
+
+	it('sends keystrokes as binary frames sized in bytes', async () => {
+		const store = new SerialConsoleStore('default', 100);
+		await store.connect(document.createElement('div'));
+		fakes.sockets[0]?.open();
+
+		fakes.terminals[0]?.type('é');
+
+		const frame = fakes.sockets[0]?.send.mock.lastCall?.[0] as Uint8Array;
+		expect(new TextDecoder().decode(frame)).toBe('0:2:é');
+		store.disconnect();
 	});
 });
 

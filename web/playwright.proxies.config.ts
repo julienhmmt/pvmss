@@ -1,6 +1,6 @@
 /// <reference types="node" />
 // Console smoke test through every dev reverse proxy (.dev/docker-compose.dev.yml).
-// Run with `make e2e-proxies`: it starts pvmss-dev on the fake cluster source
+// Run with `make e2e-proxies`: it starts pvmss-dev on the mock clusters
 // behind the proxies, then runs this config. Chromium opens WebSockets over
 // HTTP/2 extended CONNECT where the proxy offers it, which curl cannot do.
 import { defineConfig, devices } from '@playwright/test';

@@ -3,7 +3,6 @@ package httpapi
 import (
 	"context"
 	"crypto/subtle"
-	"encoding/json"
 	"net/http"
 	"pvmss/server/internal/auth"
 	"pvmss/server/internal/store"
@@ -48,7 +47,7 @@ func (m *csrfMiddleware) enforce(next http.Handler, w http.ResponseWriter, r *ht
 	serverToken, err := m.auth.CSRFToken(r)
 	if err != nil {
 		m.recordCSRFRejected(r.Context(), r, "missing or invalid CSRF token")
-		writeAuthError(w, http.StatusForbidden, "invalid_csrf_token", "invalid or missing csrf token")
+		writeAPIError(w, http.StatusForbidden, "invalid_csrf_token", "invalid or missing csrf token")
 
 		return
 	}
@@ -58,7 +57,7 @@ func (m *csrfMiddleware) enforce(next http.Handler, w http.ResponseWriter, r *ht
 	cookie, err := r.Cookie(auth.CSRFCookieName)
 	if err != nil || !constantTimeEqual(serverToken, header) || !constantTimeEqual(serverToken, cookie.Value) {
 		m.recordCSRFRejected(r.Context(), r, "CSRF token mismatch")
-		writeAuthError(w, http.StatusForbidden, "invalid_csrf_token", "invalid or missing csrf token")
+		writeAPIError(w, http.StatusForbidden, "invalid_csrf_token", "invalid or missing csrf token")
 
 		return
 	}
@@ -97,8 +96,7 @@ func (m *csrfMiddleware) recordCSRFRejected(ctx context.Context, r *http.Request
 		actor = identity.Username
 	}
 
-	body, _ := json.Marshal(map[string]any{auditKeySummary: "CSRF rejected: " + summary, auditKeyChanges: []any{}})
-	_ = m.store.RecordAdminAction(ctx, actor, "auth.csrf_rejected", "auth", actor, string(body), clientIP(r, m.trustedProxyHops))
+	m.store.RecordAdminAction(ctx, actor, "auth.csrf_rejected", "auth", actor, store.AuditDetail("CSRF rejected: "+summary), clientIP(r, m.trustedProxyHops))
 }
 
 // csrfRequired reports whether the request is a state-changing API call that
