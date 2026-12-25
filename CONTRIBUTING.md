@@ -102,6 +102,15 @@ Dev stacks, scratch space and local artefacts live under [`.dev/`](.dev/README.m
   `cd web && bun run test:e2e:install` once. CI runs the
   fake-cluster suite on every pull request; the other two only run locally.
   The fake-cluster suite includes the accessibility checks.
+- `make mock` runs `server/cmd/pvemock`, two mock Proxmox clusters that answer
+  over HTTP. Point PVMSS at them with `PVMSS_CLUSTER_SOURCE=proxmox`,
+  `PROXMOX_URL=http://127.0.0.1:18006` and the API token it prints. Requests go
+  through the real Proxmox client. The mock is a development tool and is not in
+  the released binary or image. Its code is in `server/internal/pvemock`; Go
+  tests can start it with `httptest.NewServer(pvemock.New(pvemock.Demo()))`.
+  When PVMSS calls a new Proxmox endpoint, add it there with the parameters,
+  status codes and messages of the real API. It imitates Proxmox from its
+  documentation and code, so still check changes to the client on a real one.
 - `make sonar` scans `pvmss-server` and `pvmss-web` into the shared local
   SonarQube (`~/sonarqube`); results at `http://localhost:9000/projects`,
   stop it with `make -C ~/sonarqube down`.

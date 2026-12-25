@@ -19,7 +19,7 @@ GO_TEST_FLAGS ?=
 PVMSS_TAG     ?= latest
 SONAR_HOME    ?= $(HOME)/sonarqube
 
-.PHONY: help up up-siem up-perf dev down logs reset test lint fmt \
+.PHONY: help mock up up-siem up-perf dev down logs reset test lint fmt \
         e2e e2e-proxies e2e-pve image dist update sonar version version-check
 
 # The web check and builds regenerate shared files, so never run in parallel.
@@ -79,6 +79,10 @@ fmt: ## Format Go code and auto-fix web lint problems
 	cd web && bun run lint:fix
 
 # --- End-to-end ---
+
+mock: ## Mock Proxmox clusters on http://127.0.0.1:18006 and :18007 (no Proxmox needed)
+	cd server && go run ./cmd/pvemock
+
 
 e2e: ## Full e2e suite in Docker against the fake cluster
 	@mkdir -p .dev/tmp/e2e-docker/test-results .dev/tmp/e2e-docker/playwright-report
