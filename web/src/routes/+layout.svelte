@@ -14,6 +14,7 @@
 	import { setSessionContext } from '#lib/features/auth/session.svelte.js';
 	import { setSetupContext } from '#lib/features/setup/setup.svelte.js';
 	import { isPublicPath, loginHref, safeNext } from '#lib/features/auth/public-routes.js';
+	import { isUrlWrite } from '#lib/shared/shallow-url.js';
 	import { GITHUB_URL } from '#lib/shared/links.js';
 	import Alert from '#lib/shared/ui/Alert.svelte';
 	import Button from '#lib/shared/ui/Button.svelte';
@@ -92,14 +93,15 @@
 	});
 
 	if (typeof onNavigate === 'function' && typeof document !== 'undefined' && 'startViewTransition' in document) {
-		onNavigate((navigation) =>
-			new Promise((resolve) => {
+		onNavigate((navigation) => {
+			if (isUrlWrite(navigation)) return;
+			return new Promise((resolve) => {
 				void document.startViewTransition(async () => {
 					resolve();
 					await navigation.complete;
 				});
-			})
-		);
+			});
+		});
 	}
 
 	// DESIGN.md §5/§9: on a screen change the page heading takes focus (so a
@@ -189,7 +191,7 @@
 	const blockedCreate = $derived(session.creationBlocked && page.url.pathname.replace(/\/$/, '') === '/vms/create');
 	const allowed = $derived(!blockedCreate && canVisit(session.role, page.url.pathname));
 	$effect(() => {
-		if (!allowed) void goto(resolvePath(session.isAdmin ? '/admin/vms' : '/dashboard'), { replaceState: true });
+		if (!allowed) void goto(resolvePath(session.isAdmin ? '/admin/vms' : '/dashboard'), { replace: true });
 	});
 
 	const signedIn = $derived(session.principal !== null);
@@ -204,10 +206,10 @@
 		const status = setup.status;
 		if (status === null) return;
 		if (status.required && !isSetupPage) {
-			void goto(resolvePath('/setup'), { replaceState: true });
+			void goto(resolvePath('/setup'), { replace: true });
 		} else if (!status.required && !status.needsAdmin && isSetupPage) {
 			// Admins land on the dashboard, where the onboarding checklist picks up.
-			void goto(resolvePath(session.principal?.isAdmin ? '/admin' : '/dashboard'), { replaceState: true });
+			void goto(resolvePath(session.principal?.isAdmin ? '/admin' : '/dashboard'), { replace: true });
 		}
 	});
 
@@ -218,7 +220,7 @@
 		if (principal === null || !isLoginPage) return;
 		const next = safeNext(page.url.searchParams.get('next'));
 		const home = session.role === 'operator' ? resolvePath('/admin/vms') : resolvePath(principal.isAdmin ? '/admin' : '/dashboard');
-		void goto(next && canVisit(session.role, next) ? next : home, { replaceState: true });
+		void goto(next && canVisit(session.role, next) ? next : home, { replace: true });
 	});
 	let shortcutsOpen = $state(false);
 

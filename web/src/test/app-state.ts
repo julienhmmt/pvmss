@@ -4,5 +4,10 @@ export const page = {
 	params: {},
 	route: { id: '/' },
 	status: 200,
-	error: null
+	error: null,
+	state: {},
+	shallow: null
 };
+
+// No navigation ever runs in unit tests.
+export const navigating = { from: null, to: null, type: null, complete: null };

@@ -1,7 +1,6 @@
 <script lang="ts">
 	import { onMount } from 'svelte';
-	import { page } from '$app/state';
-	import { afterNavigate, replaceState } from '$app/navigation';
+	import { currentUrl, writeUrl } from '#lib/shared/shallow-url.js';
 	import { setAuditLogContext } from '#lib/features/admin-audit/auditLog.svelte.js';
 	import { setAuditRetentionContext } from '#lib/features/admin-audit/auditRetention.svelte.js';
 	import { setLogLevelContext } from '#lib/features/admin-logging/logLevel.svelte.js';
@@ -39,23 +38,19 @@
 		return 'audit';
 	}
 
-	// The active tab is local state mirrored into the URL via replaceState
+	// The active tab is local state mirrored into the URL via writeUrl
 	// (shallow, no navigation): deep links and back/forward land on the
 	// right panel; absent or unknown ?tab= falls back to audit.
-	let activeTab: SettingsTab = $state(parseTab(page.url.searchParams.get('tab')));
-
-	afterNavigate(() => {
-		activeTab = parseTab(page.url.searchParams.get('tab'));
-	});
+	let activeTab: SettingsTab = $derived(parseTab(currentUrl().searchParams.get('tab')));
 
 	function selectTab(id: string): void {
 		const tab: SettingsTab = parseTab(id);
 		if (tab === activeTab) return;
 		activeTab = tab;
-		const url = new URL(window.location.href);
+		const url = new URL(currentUrl().href);
 		if (tab === 'audit') url.searchParams.delete('tab');
 		else url.searchParams.set('tab', tab);
-		replaceState(`${url.pathname}${url.search}`, page.state);
+		writeUrl(url, { replace: true });
 	}
 
 	const auditStore = setAuditLogContext();
