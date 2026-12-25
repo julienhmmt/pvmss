@@ -17,6 +17,7 @@ export default [
       parserOptions: {
         project: ['./tsconfig.json', './tsconfig.e2e.json'],
         tsconfigRootDir: import.meta.dirname,
+        extraFileExtensions: ['.svelte'],
         // CLI-inferred single-run mode spins forever on admin-catalog.svelte.ts.
         disallowAutomaticSingleRunInference: true
       }
@@ -31,10 +32,28 @@ export default [
     }
   },
   {
-    // .svelte templates and root .js configs sit outside every tsconfig, so
-    // type-aware rules have no program to query there.
+    // Root .js configs sit outside every tsconfig, so type-aware rules have no
+    // program to query there. In .svelte files most of them misread snippets
+    // and component types; svelte-check covers those.
     files: ['**/*.svelte', '**/*.js'],
     ...tseslint.configs.disableTypeChecked
+  },
+  {
+    files: ['src/**/*.svelte'],
+    languageOptions: {
+      parserOptions: {
+        project: ['./tsconfig.json']
+      }
+    },
+    rules: {
+      '@typescript-eslint/no-floating-promises': 'error'
+    }
+  },
+  {
+    files: ['src/**/*.svelte', '**/*.ts'],
+    rules: {
+      '@typescript-eslint/no-deprecated': 'error'
+    }
   },
   {
     rules: {
