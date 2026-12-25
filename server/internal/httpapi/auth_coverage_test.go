@@ -7,8 +7,8 @@ import (
 	"net/http"
 	"net/http/httptest"
 	"pvmss/server/internal/auth"
-	"pvmss/server/internal/cluster"
 	"pvmss/server/internal/httpapi"
+	"pvmss/server/internal/pvemock"
 	"strings"
 	"testing"
 )
@@ -45,23 +45,6 @@ func authAuthenticatedRequest(t *testing.T, path, body string, do func(*httpapi.
 	do(handler, rec, req)
 
 	return rec
-}
-
-//nolint:paralleltest // serial: shared fake auth and session fixtures
-func TestAuthCoverage_Login_MethodNotAllowed(t *testing.T) {
-	handler := newAuthHandler(t)
-	req := httptest.NewRequest(http.MethodGet, "/api/v1/auth/login", nil)
-	rec := httptest.NewRecorder()
-	handler.Login(rec, req)
-
-	if rec.Code != http.StatusMethodNotAllowed {
-		t.Fatalf("status = %d, want %d", rec.Code, http.StatusMethodNotAllowed)
-	}
-
-	code, _ := authErrorResponse(t, rec)
-	if code != apiCodeMethodNotAllowed {
-		t.Errorf("code = %q, want method_not_allowed", code)
-	}
 }
 
 //nolint:paralleltest // serial: shared fake auth and session fixtures
@@ -114,18 +97,6 @@ func TestAuthCoverage_Login_UnknownCluster(t *testing.T) {
 }
 
 //nolint:paralleltest // serial: shared fake auth and session fixtures
-func TestAuthCoverage_AdminLogin_MethodNotAllowed(t *testing.T) {
-	handler := newAuthHandler(t)
-	req := httptest.NewRequest(http.MethodGet, "/api/v1/auth/admin-login", nil)
-	rec := httptest.NewRecorder()
-	handler.AdminLogin(rec, req)
-
-	if rec.Code != http.StatusMethodNotAllowed {
-		t.Fatalf("status = %d, want %d", rec.Code, http.StatusMethodNotAllowed)
-	}
-}
-
-//nolint:paralleltest // serial: shared fake auth and session fixtures
 func TestAuthCoverage_AdminLogin_InvalidJSON(t *testing.T) {
 	handler := newAuthHandler(t)
 	req := httptest.NewRequest(http.MethodPost, "/api/v1/auth/admin-login", strings.NewReader("{bad"))
@@ -173,18 +144,6 @@ func TestAuthCoverage_Me_Unauthenticated(t *testing.T) {
 	code, _ := authErrorResponse(t, rec)
 	if code != "unauthenticated" {
 		t.Errorf("code = %q, want unauthenticated", code)
-	}
-}
-
-//nolint:paralleltest // serial: shared fake auth and session fixtures
-func TestAuthCoverage_Logout_MethodNotAllowed(t *testing.T) {
-	handler := newAuthHandler(t)
-	req := httptest.NewRequest(http.MethodGet, "/api/v1/auth/logout", nil)
-	rec := httptest.NewRecorder()
-	handler.Logout(rec, req)
-
-	if rec.Code != http.StatusMethodNotAllowed {
-		t.Fatalf("status = %d, want %d", rec.Code, http.StatusMethodNotAllowed)
 	}
 }
 
@@ -402,8 +361,8 @@ func TestAuthCoverage_Login_PoolPrefixRetry(t *testing.T) {
 		t.Fatalf("decode: %v", err)
 	}
 
-	if identity.Username != cluster.FakeUserAlice {
-		t.Errorf("username = %q, want %q", identity.Username, cluster.FakeUserAlice)
+	if identity.Username != pvemock.UserAlice {
+		t.Errorf("username = %q, want %q", identity.Username, pvemock.UserAlice)
 	}
 }
 
@@ -481,8 +440,8 @@ func TestAuthCoverage_Me_WithStoreAndNoDisplayName(t *testing.T) {
 		t.Fatalf("decode: %v", err)
 	}
 
-	if identity.Username != cluster.FakeUserAlice {
-		t.Errorf("username = %q, want %q", identity.Username, cluster.FakeUserAlice)
+	if identity.Username != pvemock.UserAlice {
+		t.Errorf("username = %q, want %q", identity.Username, pvemock.UserAlice)
 	}
 }
 

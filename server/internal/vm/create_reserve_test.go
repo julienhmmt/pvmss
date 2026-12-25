@@ -14,9 +14,9 @@ import (
 // The projection only learns about a new VM after the create task and a
 // refresh. Until then an in-flight create must still count toward the quota
 // and reserve its name, or two quick requests both pass the checks.
-//
-//nolint:paralleltest // Uses the process-wide cluster.FakeCalls log.
 func TestCreate_InFlightCreateCountsBeforeRefresh(t *testing.T) {
+	t.Parallel()
+
 	fixture := newCreateFixture(t)
 	ctx := context.Background()
 
@@ -60,9 +60,9 @@ func TestCreate_InFlightCreateCountsBeforeRefresh(t *testing.T) {
 }
 
 // A projection that is wired but not loaded yet must refuse, not count 0.
-//
-//nolint:paralleltest // Uses the process-wide cluster.FakeCalls log.
 func TestCreate_RefusesBeforeFirstInventoryLoad(t *testing.T) {
+	t.Parallel()
+
 	fixture := newCreateFixture(t)
 	service := policyWithStaticProjection(fixture.store, inventory.NewProjection(), fixture.fake)
 
@@ -77,9 +77,9 @@ func TestCreate_RefusesBeforeFirstInventoryLoad(t *testing.T) {
 
 // Create, projection shows the VM, delete: no later create swept the
 // reservation, so it must not outlive the VM and block the name until the TTL.
-//
-//nolint:paralleltest // Uses the process-wide cluster.FakeCalls log.
 func TestDelete_FreesNameReservedByEarlierCreate(t *testing.T) {
+	t.Parallel()
+
 	fixture := newCreateFixture(t)
 	ctx := context.Background()
 

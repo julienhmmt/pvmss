@@ -9,9 +9,11 @@ import (
 	"net/http/httptest"
 	"path/filepath"
 	"pvmss/server/internal/cluster"
+	"pvmss/server/internal/clustertest"
 	"pvmss/server/internal/config"
 	"pvmss/server/internal/httpapi"
 	"pvmss/server/internal/inventory"
+	"pvmss/server/internal/pvemock"
 	"pvmss/server/internal/store"
 	"strings"
 	"testing"
@@ -27,41 +29,40 @@ var errUnexpected = errors.New("unexpected cluster failure")
 // them keeps the goconst linter quiet (the literal forms otherwise cross the
 // package-wide 4-occurrence threshold alongside pre-existing test files).
 const (
-	apiCodeInvalidRequest         = "invalid_request"
-	apiCodeUnauthenticated        = "unauthenticated"
-	apiCodeMethodNotAllowed       = "method_not_allowed"
-	apiCodeInventoryNotReady      = "inventory_not_ready"
-	apiCodeClusterNotFound        = "cluster_not_found"
-	apiCodeClusterError           = "cluster_error"
-	apiCodeClusterUnreachable     = "cluster_unreachable"
-	apiCodeInvalidStateTransition = "invalid_state_transition"
-	apiCodeInternalError          = "internal_error"
-	apiCodeClusterRequired        = "cluster_required"
-	apiCodeInvalidUpload          = "invalid_upload"
-	apiCodeInvalidPoolName        = "invalid_pool_name"
-	apiCodeInvalidRange           = "invalid_range"
-	apiCodePageSizeTooLarge       = "page_size_too_large"
-	extraPvmssTag                 = "pvmss"
+	apiCodeInvalidRequest     = "invalid_request"
+	apiCodeUnauthenticated    = "unauthenticated"
+	apiCodeMethodNotAllowed   = "method_not_allowed"
+	apiCodeInventoryNotReady  = "inventory_not_ready"
+	apiCodeClusterNotFound    = "cluster_not_found"
+	apiCodeClusterError       = "cluster_error"
+	apiCodeClusterUnreachable = "cluster_unreachable"
+	apiCodeInternalError      = "internal_error"
+	apiCodeClusterRequired    = "cluster_required"
+	apiCodeInvalidUpload      = "invalid_upload"
+	apiCodeInvalidPoolName    = "invalid_pool_name"
+	apiCodeInvalidRange       = "invalid_range"
+	apiCodePageSizeTooLarge   = "page_size_too_large"
+	extraPvmssTag             = "pvmss"
 )
 
-// detailFailingWriter embeds cluster.Fake (which already satisfies
+// detailFailingWriter embeds *clustertest.Cluster (which already satisfies
 // cluster.Writer) and overrides only Action / Delete / Patch so the
 // cluster-write error-mapping branches of writeActionError / writePatchError
 // are reachable without a live Proxmox. When the configured error is nil it
-// delegates to the embedded Fake so success paths still mutate the dataset.
+// delegates to the embedded client so success paths still mutate the dataset.
 type detailFailingWriter struct {
-	cluster.Fake
+	*clustertest.Cluster
 	actionErr error
 	deleteErr error
 	patchErr  error
 }
 
-func (w detailFailingWriter) Action(ctx context.Context, node string, vmid int, action string) error {
+func (w detailFailingWriter) ActionTask(ctx context.Context, node string, vmid int, action string) (string, error) {
 	if w.actionErr != nil {
-		return w.actionErr
+		return "", w.actionErr
 	}
 
-	return w.Fake.Action(ctx, node, vmid, action)
+	return w.Cluster.ActionTask(ctx, node, vmid, action)
 }
 
 func (w detailFailingWriter) Delete(ctx context.Context, node string, vmid int) error {
@@ -69,7 +70,7 @@ func (w detailFailingWriter) Delete(ctx context.Context, node string, vmid int) 
 		return w.deleteErr
 	}
 
-	return w.Fake.Delete(ctx, node, vmid)
+	return w.Cluster.Delete(ctx, node, vmid)
 }
 
 func (w detailFailingWriter) Patch(ctx context.Context, node string, vmid int, name, description string) error {
@@ -77,18 +78,17 @@ func (w detailFailingWriter) Patch(ctx context.Context, node string, vmid int, n
 		return w.patchErr
 	}
 
-	return w.Fake.Patch(ctx, node, vmid, name, description)
+	return w.Cluster.Patch(ctx, node, vmid, name, description)
 }
 
-// newVMDetailHandlerWithWriter builds the detail handler over the fake dataset
+// newVMDetailHandlerWithWriter builds the detail handler over the mock dataset
 // with a custom cluster.Writer, a real audit store, and a no-op refresher -
 // used by the cluster-write error-mapping tests where the write must fail after
 // Resolve succeeds.
-func newVMDetailHandlerWithWriter(t *testing.T, writer cluster.Writer) (*httpapi.VMDetail, *httpapi.Auth) {
+func newVMDetailHandlerWithWriter(t *testing.T, writer cluster.Client) (*httpapi.VMDetail, *httpapi.Auth) {
 	t.Helper()
-	t.Cleanup(cluster.ResetFake)
 
-	snap, err := (cluster.Fake{}).Snapshot(context.Background())
+	snap, err := clustertest.For(t).Snapshot(context.Background())
 	if err != nil {
 		t.Fatalf("Snapshot: %v", err)
 	}
@@ -110,7 +110,7 @@ func newVMDetailHandlerWithWriter(t *testing.T, writer cluster.Writer) (*httpapi
 
 	t.Cleanup(func() { _ = st.Close() })
 
-	handler := httpapi.NewVMDetailWithRegistry(httpapi.VMDetailDeps{Source: projectionRegistry(projection), Projection: projection, Auth: authHandler, Writer: writer, Store: st, Refresher: bulkNoopRefresher{}, Log: logger}, testPolicyService(st, projection))
+	handler := httpapi.NewVMDetailWithRegistry(httpapi.VMDetailDeps{Source: projectionRegistry(projection), Auth: authHandler, Clients: singleClientProvider(writer), Store: st, Refreshers: fixedRefresher{bulkNoopRefresher{}}, Log: logger}, testPolicyService(st, projection))
 
 	return handler, authHandler
 }
@@ -118,12 +118,11 @@ func newVMDetailHandlerWithWriter(t *testing.T, writer cluster.Writer) (*httpapi
 //nolint:paralleltest // serial: shared fake authentication state
 func TestVMDetail_Get_RegistryClusterNotFound(t *testing.T) {
 	secondaryIdx := inventory.BuildIndexForCluster(crossSecondaryCluster, cluster.Snapshot{
-		VMs: []cluster.VM{{VMID: 101, Name: "secondary-web", Node: "secondary-node", Pool: cluster.FakePoolAlice, Tags: []string{extraPvmssTag}}},
+		VMs: []cluster.VM{{VMID: 101, Name: "secondary-web", Node: "secondary-node", Pool: pvemock.PoolAlice, Tags: []string{extraPvmssTag}}},
 	})
 	registry := inventory.NewRegistryFromIndexes(map[string]*inventory.Index{crossSecondaryCluster: &secondaryIdx})
-	projection := inventory.NewProjectionFromIndex(&secondaryIdx)
 	authHandler := newAuthHandler(t)
-	handler := httpapi.NewVMDetailWithRegistry(httpapi.VMDetailDeps{Source: registry, Projection: projection, Auth: authHandler, Writer: cluster.Fake{}, Store: nil, Refresher: nil, Log: slog.Default()}, nil)
+	handler := httpapi.NewVMDetailWithRegistry(httpapi.VMDetailDeps{Source: registry, Auth: authHandler, Clients: singleClientProvider(clustertest.For(t)), Log: slog.Default()}, nil)
 	cookie := aliceCookie(t, authHandler)
 
 	rec, env := serveDetailError(handler, detailRequest(http.MethodGet, "/api/v1/vms/default/101", "", cookie))
@@ -142,7 +141,7 @@ func detailNotReadyFixture(t *testing.T) (*httpapi.VMDetail, *http.Cookie) {
 
 	authHandler := newAuthHandler(t)
 	projection := inventory.NewProjection()
-	handler := httpapi.NewVMDetailWithRegistry(httpapi.VMDetailDeps{Source: projectionRegistry(projection), Projection: projection, Auth: authHandler, Writer: cluster.Fake{}, Store: nil, Refresher: bulkNoopRefresher{}, Log: slog.Default()}, nil)
+	handler := httpapi.NewVMDetailWithRegistry(httpapi.VMDetailDeps{Source: projectionRegistry(projection), Auth: authHandler, Clients: singleClientProvider(clustertest.For(t)), Refreshers: fixedRefresher{bulkNoopRefresher{}}, Log: slog.Default()}, nil)
 
 	return handler, aliceCookie(t, authHandler)
 }
@@ -220,7 +219,7 @@ func TestVMDetail_Delete_InventoryNotReady(t *testing.T) {
 
 //nolint:paralleltest // serial: shared fake VM and database fixtures
 func TestVMDetail_Action_ClusterNotFoundMapped(t *testing.T) {
-	handler, authHandler := newVMDetailHandlerWithWriter(t, detailFailingWriter{actionErr: cluster.ErrNotFound})
+	handler, authHandler := newVMDetailHandlerWithWriter(t, detailFailingWriter{Cluster: clustertest.For(t), actionErr: cluster.ErrNotFound})
 	cookie := aliceCookie(t, authHandler)
 
 	rec, env := serveDetailError(handler, detailRequest(http.MethodPost, "/api/v1/vms/default/101/actions", `{"action":"start"}`, cookie))
@@ -235,7 +234,7 @@ func TestVMDetail_Action_ClusterNotFoundMapped(t *testing.T) {
 
 //nolint:paralleltest // serial: shared fake VM and database fixtures
 func TestVMDetail_Action_ClusterUnreachableMapped(t *testing.T) {
-	handler, authHandler := newVMDetailHandlerWithWriter(t, detailFailingWriter{actionErr: cluster.ErrUnreachable})
+	handler, authHandler := newVMDetailHandlerWithWriter(t, detailFailingWriter{Cluster: clustertest.For(t), actionErr: cluster.ErrUnreachable})
 	cookie := aliceCookie(t, authHandler)
 
 	rec, env := serveDetailError(handler, detailRequest(http.MethodPost, "/api/v1/vms/default/101/actions", `{"action":"start"}`, cookie))
@@ -249,23 +248,23 @@ func TestVMDetail_Action_ClusterUnreachableMapped(t *testing.T) {
 }
 
 //nolint:paralleltest // serial: shared fake VM and database fixtures
-func TestVMDetail_Action_InvalidStateTransitionMapped(t *testing.T) {
+func TestVMDetail_Action_ProxmoxRefusalSurfaced(t *testing.T) {
 	handler, authHandler, _, _ := newVMDetailHandler(t)
 	cookie := aliceCookie(t, authHandler)
 
 	rec, env := serveDetailError(handler, detailRequest(http.MethodPost, "/api/v1/vms/default/101/actions", `{"action":"reboot"}`, cookie))
-	if rec.Code != http.StatusConflict {
-		t.Fatalf("status = %d, want %d; body=%s", rec.Code, http.StatusConflict, rec.Body.String())
+	if rec.Code != http.StatusBadGateway {
+		t.Fatalf("status = %d, want %d; body=%s", rec.Code, http.StatusBadGateway, rec.Body.String())
 	}
 
-	if env.Code != apiCodeInvalidStateTransition {
-		t.Errorf("code = %q, want invalid_state_transition", env.Code)
+	if env.Code != "cluster_rejected" || env.Message != "VM 101 not running" {
+		t.Errorf("error = %+v, want cluster_rejected with the message of Proxmox", env)
 	}
 }
 
 //nolint:paralleltest // serial: shared fake VM and database fixtures
 func TestVMDetail_Action_DefaultErrorMapped(t *testing.T) {
-	handler, authHandler := newVMDetailHandlerWithWriter(t, detailFailingWriter{actionErr: errUnexpected})
+	handler, authHandler := newVMDetailHandlerWithWriter(t, detailFailingWriter{Cluster: clustertest.For(t), actionErr: errUnexpected})
 	cookie := aliceCookie(t, authHandler)
 
 	rec, env := serveDetailError(handler, detailRequest(http.MethodPost, "/api/v1/vms/default/101/actions", `{"action":"start"}`, cookie))
@@ -280,7 +279,7 @@ func TestVMDetail_Action_DefaultErrorMapped(t *testing.T) {
 
 //nolint:paralleltest // serial: shared fake VM and database fixtures
 func TestVMDetail_Delete_ClusterNotFoundMapped(t *testing.T) {
-	handler, authHandler := newVMDetailHandlerWithWriter(t, detailFailingWriter{deleteErr: cluster.ErrNotFound})
+	handler, authHandler := newVMDetailHandlerWithWriter(t, detailFailingWriter{Cluster: clustertest.For(t), deleteErr: cluster.ErrNotFound})
 	cookie := aliceCookie(t, authHandler)
 
 	rec, env := serveDetailError(handler, detailRequest(http.MethodDelete, "/api/v1/vms/default/101", "", cookie))
@@ -327,7 +326,7 @@ func TestVMDetail_Patch_InvalidBody(t *testing.T) {
 
 //nolint:paralleltest // serial: shared fake VM and database fixtures
 func TestVMDetail_Patch_ClusterNotFoundMapped(t *testing.T) {
-	handler, authHandler := newVMDetailHandlerWithWriter(t, detailFailingWriter{patchErr: cluster.ErrNotFound})
+	handler, authHandler := newVMDetailHandlerWithWriter(t, detailFailingWriter{Cluster: clustertest.For(t), patchErr: cluster.ErrNotFound})
 	cookie := aliceCookie(t, authHandler)
 
 	rec, env := serveDetailError(handler, detailRequest(http.MethodPatch, "/api/v1/vms/default/100", `{"name":"web-new"}`, cookie))
@@ -342,7 +341,7 @@ func TestVMDetail_Patch_ClusterNotFoundMapped(t *testing.T) {
 
 //nolint:paralleltest // serial: shared fake VM and database fixtures
 func TestVMDetail_Patch_DefaultErrorMapped(t *testing.T) {
-	handler, authHandler := newVMDetailHandlerWithWriter(t, detailFailingWriter{patchErr: errUnexpected})
+	handler, authHandler := newVMDetailHandlerWithWriter(t, detailFailingWriter{Cluster: clustertest.For(t), patchErr: errUnexpected})
 	cookie := aliceCookie(t, authHandler)
 
 	rec, env := serveDetailError(handler, detailRequest(http.MethodPatch, "/api/v1/vms/default/100", `{"name":"web-new"}`, cookie))
@@ -357,7 +356,7 @@ func TestVMDetail_Patch_DefaultErrorMapped(t *testing.T) {
 
 //nolint:paralleltest // serial: shared fake VM and database fixtures
 func TestVMDetail_Patch_RenameOntoSiblingNameIs400(t *testing.T) {
-	handler, authHandler := newVMDetailHandlerWithWriter(t, cluster.Fake{})
+	handler, authHandler := newVMDetailHandlerWithWriter(t, clustertest.For(t))
 	cookie := aliceCookie(t, authHandler)
 
 	rec, env := serveDetailError(handler, detailRequest(http.MethodPatch, "/api/v1/vms/default/100", `{"name":"web-02"}`, cookie))

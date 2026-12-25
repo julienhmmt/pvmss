@@ -94,26 +94,11 @@ func TestVMCreate_RequiresClusterWhenAmbiguous(t *testing.T) {
 	multi := vmCreateClientProvider{clients: map[string]cluster.Client{
 		dashCluster: &stubClusterClient{}, dashWestCluster: &stubClusterClient{},
 	}}
-	multiHandler := httpapi.NewVMCreateWithRegistry(authHandler, newTargetStore(t), multi, cluster.Fake{}, slog.New(slog.DiscardHandler), testPolicyService(newTargetStore(t), nil))
+	multiHandler := httpapi.NewVMCreateWithRegistry(authHandler, newTargetStore(t), multi, slog.New(slog.DiscardHandler), testPolicyService(newTargetStore(t), nil))
 
 	response := postVMCreate(t, multiHandler, `{"name":"x"}`, adminCookie(t, authHandler))
 	if response.Code != http.StatusBadRequest {
 		t.Fatalf("status = %d, want 400 cluster_required", response.Code)
-	}
-}
-
-//nolint:paralleltest // serial: shared fake fixtures
-func TestVMCreate_NilClientsUsesCreator(t *testing.T) {
-	authHandler := newAuthHandler(t)
-	handler := httpapi.NewVMCreateWithRegistry(authHandler, newTargetStore(t), nil, cluster.Fake{}, slog.New(slog.DiscardHandler), testPolicyService(newTargetStore(t), nil))
-
-	response := postVMCreate(t, handler, `{"cluster":"default","name":"x"}`, aliceCookie(t, authHandler))
-	if response.Code == http.StatusInternalServerError && response.Body.Len() == 0 {
-		t.Fatal("nil clients must resolve through the handler creator")
-	}
-
-	if response.Code == http.StatusNotFound {
-		t.Fatalf("status = %d, nil-client path must not 404", response.Code)
 	}
 }
 
@@ -122,7 +107,7 @@ func TestVMCreate_ClusterClientMissing(t *testing.T) {
 
 	authHandler := newAuthHandler(t)
 	empty := vmCreateClientProvider{clients: map[string]cluster.Client{}}
-	handler := httpapi.NewVMCreateWithRegistry(authHandler, newTargetStore(t), empty, cluster.Fake{}, slog.New(slog.DiscardHandler), testPolicyService(newTargetStore(t), nil))
+	handler := httpapi.NewVMCreateWithRegistry(authHandler, newTargetStore(t), empty, slog.New(slog.DiscardHandler), testPolicyService(newTargetStore(t), nil))
 
 	response := postVMCreate(t, handler, `{"cluster":"default","name":"x"}`, aliceCookie(t, authHandler))
 	if response.Code != http.StatusNotFound {
@@ -169,7 +154,7 @@ func TestVMCreate_RefusedWhenClusterCreationDisabled(t *testing.T) {
 	}
 
 	clients := vmCreateClientProvider{clients: map[string]cluster.Client{"default": creatorWriterClient{}}}
-	handler := httpapi.NewVMCreateWithRegistry(authHandler, st, clients, cluster.Fake{}, slog.New(slog.DiscardHandler), testPolicyService(st, nil))
+	handler := httpapi.NewVMCreateWithRegistry(authHandler, st, clients, slog.New(slog.DiscardHandler), testPolicyService(st, nil))
 
 	response := postVMCreate(t, handler, `{"cluster":"default","name":"x"}`, aliceCookie(t, authHandler))
 	if response.Code != http.StatusForbidden {

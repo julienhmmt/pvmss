@@ -3,8 +3,10 @@ package vm_test
 import (
 	"context"
 	"errors"
-	"pvmss/server/internal/cluster"
+	"pvmss/server/internal/clustertest"
+	"pvmss/server/internal/pvemock"
 	"pvmss/server/internal/vm"
+	"strconv"
 	"testing"
 	"time"
 )
@@ -20,45 +22,41 @@ func (stub configReaderStub) SnapshotConfig(_ context.Context, _ string, _ int, 
 
 //nolint:paralleltest // serial: shared fake fixtures
 func TestBindLeaseIdentity_NoLeaseNoOp(t *testing.T) {
-	t.Cleanup(cluster.ResetFake)
 	st := bulkTestStore(t)
 
-	if err := vm.BindLeaseIdentity(context.Background(), st, cluster.Fake{}, testClusterName, cluster.FakeNode01, 101); err != nil {
+	if err := vm.BindLeaseIdentity(context.Background(), st, clustertest.For(t), testClusterName, pvemock.Node01, 101); err != nil {
 		t.Fatalf("BindLeaseIdentity: %v", err)
 	}
 }
 
 //nolint:paralleltest // serial: shared fake fixtures
 func TestBindLeaseIdentity_ReadError(t *testing.T) {
-	t.Cleanup(cluster.ResetFake)
 	st := bulkTestStore(t)
 	setLease(t, st, 101, time.Now().Add(leaseDayDuration))
 
 	reader := configReaderStub{err: errors.New("proxmox down")}
-	if err := vm.BindLeaseIdentity(context.Background(), st, reader, testClusterName, cluster.FakeNode01, 101); err == nil {
+	if err := vm.BindLeaseIdentity(context.Background(), st, reader, testClusterName, pvemock.Node01, 101); err == nil {
 		t.Fatal("expected read error, got nil")
 	}
 }
 
 //nolint:paralleltest // serial: shared fake fixtures
 func TestBindLeaseIdentity_NoIdentity(t *testing.T) {
-	t.Cleanup(cluster.ResetFake)
 	st := bulkTestStore(t)
 	setLease(t, st, 101, time.Now().Add(leaseDayDuration))
 
 	reader := configReaderStub{cfg: map[string]string{"name": "web-02"}}
-	if err := vm.BindLeaseIdentity(context.Background(), st, reader, testClusterName, cluster.FakeNode01, 101); !errors.Is(err, vm.ErrNoVMIdentity) {
+	if err := vm.BindLeaseIdentity(context.Background(), st, reader, testClusterName, pvemock.Node01, 101); !errors.Is(err, vm.ErrNoVMIdentity) {
 		t.Fatalf("err = %v, want ErrNoVMIdentity", err)
 	}
 }
 
 //nolint:paralleltest // serial: shared fake fixtures
 func TestBindLeaseIdentity_Success(t *testing.T) {
-	t.Cleanup(cluster.ResetFake)
 	st := bulkTestStore(t)
 	setLease(t, st, 101, time.Now().Add(leaseDayDuration))
 
-	if err := vm.BindLeaseIdentity(context.Background(), st, cluster.Fake{}, testClusterName, cluster.FakeNode01, 101); err != nil {
+	if err := vm.BindLeaseIdentity(context.Background(), st, clustertest.For(t), testClusterName, pvemock.Node01, 101); err != nil {
 		t.Fatalf("BindLeaseIdentity: %v", err)
 	}
 
@@ -67,7 +65,7 @@ func TestBindLeaseIdentity_Success(t *testing.T) {
 		t.Fatalf("GetVMLease: %v", err)
 	}
 
-	if lease.Identity != cluster.FakeCreationTime {
-		t.Fatalf("identity = %q, want %q", lease.Identity, cluster.FakeCreationTime)
+	if lease.Identity != strconv.Itoa(pvemock.CreationTime) {
+		t.Fatalf("identity = %q, want %q", lease.Identity, strconv.Itoa(pvemock.CreationTime))
 	}
 }

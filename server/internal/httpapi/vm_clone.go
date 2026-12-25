@@ -1,7 +1,6 @@
 package httpapi
 
 import (
-	"errors"
 	"net/http"
 	"pvmss/server/internal/inventory"
 	"pvmss/server/internal/policy"
@@ -30,16 +29,14 @@ func (h *VMCreate) ServeClone(w http.ResponseWriter, r *http.Request) {
 		_ = rc.SetWriteDeadline(time.Now().Add(vm.MaxCreateTaskWait + createWriteDeadlineMargin))
 	}
 
-	identity, clusterName, vmid, ok := parseVMRequestTarget(h.auth, r, func(status int, code, message string) {
-		h.writeCreateError(w, status, code, message)
-	})
+	identity, clusterName, vmid, ok := parseVMRequestTarget(w, h.auth, r)
 	if !ok {
 		return
 	}
 
 	var req cloneRequest
 	if err := decodeJSON(w, r, &req); err != nil {
-		h.writeCreateError(w, http.StatusBadRequest, codeInvalidRequest, msgInvalidRequestBody)
+		writeAPIError(w, http.StatusBadRequest, codeInvalidRequest, msgInvalidRequestBody)
 		return
 	}
 
@@ -50,18 +47,16 @@ func (h *VMCreate) ServeClone(w http.ResponseWriter, r *http.Request) {
 
 	// An unwired route (no SetInventorySource) cannot resolve any source.
 	if h.resolver == nil {
-		h.writeCreateError(w, http.StatusServiceUnavailable, "inventory_not_ready", msgInventoryNotReady)
+		writeAPIError(w, http.StatusServiceUnavailable, "inventory_not_ready", msgInventoryNotReady)
 		return
 	}
 
-	index, ok := loadClusterIndex(h.resolver, target.clusterName, func(status int, code, message string) {
-		h.writeCreateError(w, status, code, message)
-	})
+	index, ok := loadClusterIndex(w, h.resolver, target.clusterName)
 	if !ok {
 		return
 	}
 
-	ctx := policy.ContextWithAuditIP(r.Context(), clientIP(r, h.trustedProxyHops))
+	ctx := policy.ContextWithAuditIP(r.Context(), h.auth.clientIP(r))
 
 	result, err := vm.CloneOwn(ctx, identity, index, target.clusterName, vmid, strings.TrimSpace(req.Name), vm.CreateDeps{
 		Store:     h.store,
@@ -80,7 +75,7 @@ func (h *VMCreate) ServeClone(w http.ResponseWriter, r *http.Request) {
 	h.refreshAfterCreate(r.Context(), target.creator, target.clusterName, result.UPID)
 	h.bindLeaseAfterCreate(r.Context(), target, result)
 
-	h.writeCreateJSON(w, http.StatusAccepted, createResultDTO{
+	writeJSON(w, http.StatusAccepted, createResultDTO{
 		Cluster: result.Cluster,
 		VMID:    result.VMID,
 		Name:    result.Name,
@@ -94,12 +89,7 @@ func (h *VMCreate) ServeClone(w http.ResponseWriter, r *http.Request) {
 // writeCloneFailure maps the source-resolution errors (which create never
 // meets) and defers everything else to the create error table.
 func (h *VMCreate) writeCloneFailure(w http.ResponseWriter, err error) {
-	switch {
-	case errors.Is(err, vm.ErrNotFound):
-		h.writeCreateError(w, http.StatusNotFound, "not_found", msgVMNotFound)
-	case errors.Is(err, vm.ErrForbidden):
-		h.writeCreateError(w, http.StatusForbidden, "forbidden", msgNotYourVM)
-	default:
+	if !vmAccessErrors.write(w, err) {
 		h.writeCreateFailure(w, err)
 	}
 }

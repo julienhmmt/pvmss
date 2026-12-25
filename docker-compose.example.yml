@@ -14,10 +14,7 @@ services:
     # env_file:
     #   - .env
     environment:
-      # ─── Cluster source (required, no default on purpose) ────────────────
-      # "proxmox" talks to a real cluster; "fake" serves demo data with demo
-      # credentials (admin@pve / pvmss-admin) and must never be picked by
-      # accident.
+      # Read by PVMSS 1.1.0 and older. Later versions ignore it.
       PVMSS_CLUSTER_SOURCE: "proxmox"
       PROXMOX_URL: "https://ip-or-name:8006/api2/json"
       PROXMOX_API_TOKEN_NAME: "tokenName@changeMe!value"

@@ -8,9 +8,11 @@ import (
 	"pvmss/server/internal/auth"
 	"pvmss/server/internal/catalog"
 	"pvmss/server/internal/cluster"
+	"pvmss/server/internal/clustertest"
 	"pvmss/server/internal/config"
 	"pvmss/server/internal/inventory"
 	"pvmss/server/internal/policy"
+	"pvmss/server/internal/pvemock"
 	"pvmss/server/internal/store"
 	"pvmss/server/internal/testfixture"
 	"pvmss/server/internal/vm"
@@ -19,12 +21,12 @@ import (
 	"time"
 )
 
-// createFixture wires the real seeded store and the fake Creator, so
+// createFixture wires the real seeded store and the mock cluster, so
 // validation runs against the same catalog rows production serves (the catalog is fixture data,
 // not a mock).
 type createFixture struct {
 	store *store.Store
-	fake  cluster.Fake
+	fake  *clustertest.Cluster
 }
 
 // Shared test log configuration constants - used by every test in the vm
@@ -34,9 +36,9 @@ const (
 	testLogFormat = "json"
 	testLogOutput = "stdout"
 
-	// testStorageLocal is the fake-local storage name the fixtures share.
+	// testStorageLocal is the mock-local storage name the fixtures share.
 	testStorageLocal = "local"
-	// testActionCreate is the fake's VM-create action name.
+	// testActionCreate is the mock's VM-create action name.
 	testActionCreate = "create"
 
 	// testWin11 is the Windows 11 Proxmox ostype.
@@ -51,7 +53,6 @@ const (
 
 func newCreateFixture(t *testing.T) createFixture {
 	t.Helper()
-	t.Cleanup(cluster.ResetFake)
 
 	st, err := store.Open(config.Configuration{
 		DBPath:    filepath.Join(t.TempDir(), "vm-create.db"),
@@ -86,8 +87,8 @@ func newCreateFixture(t *testing.T) createFixture {
 	// Template approvals are admin-curated - seed the two the
 	// clone tests reference (the schema ships no demo rows).
 	templates := map[int]store.TemplateValues{
-		9000: {Node: cluster.FakeNode02, Name: "debian-12-cloud", DiskStorage: cluster.FakeStorageLocalLVM, DiskSizeGB: 8, DiskBus: string(cluster.DiskBusSCSI)},
-		9001: {Node: cluster.FakeNode02, Name: "alpine-appliance", DiskStorage: cluster.FakeStorageLocal, DiskSizeGB: 2, DiskBus: string(cluster.DiskBusSCSI)},
+		9000: {Node: pvemock.Node02, Name: "debian-12-cloud", DiskStorage: pvemock.StorageLocalLVM, DiskSizeGB: 8, DiskBus: string(cluster.DiskBusSCSI)},
+		9001: {Node: pvemock.Node02, Name: "alpine-appliance", DiskStorage: pvemock.StorageLocal, DiskSizeGB: 2, DiskBus: string(cluster.DiskBusSCSI)},
 	}
 	for vmid, values := range templates {
 		if err := st.InsertTemplate(ctx, testClusterName, vmid, values, true); err != nil {
@@ -95,9 +96,9 @@ func newCreateFixture(t *testing.T) createFixture {
 		}
 	}
 
-	cluster.ClearFakeCalls()
+	clustertest.For(t).Mock.ForgetRequests()
 
-	return createFixture{store: st, fake: cluster.Fake{}}
+	return createFixture{store: st, fake: clustertest.For(t)}
 }
 
 func (f createFixture) create(t *testing.T, actor auth.Identity, req vm.CreateRequest) (vm.CreateResult, error) {
@@ -176,7 +177,7 @@ func TestCreate_TemplateClone_GateRefusals(t *testing.T) {
 				t.Fatalf("error = %v, want %v", err, tt.wantErr)
 			}
 
-			if calls := cluster.FakeCalls(); len(calls) != 0 {
+			if calls := clustertest.For(t).Writes(); len(calls) != 0 {
 				t.Fatalf("refused clone reached the cluster: %+v", calls)
 			}
 		})
@@ -203,7 +204,7 @@ func TestCreate_TemplateClone_VLANRefusedWithOverride(t *testing.T) {
 		t.Fatalf("error = %v, want ErrNotApproved", err)
 	}
 
-	if calls := cluster.FakeCalls(); len(calls) != 0 {
+	if calls := clustertest.For(t).Writes(); len(calls) != 0 {
 		t.Fatalf("refused clone reached the cluster: %+v", calls)
 	}
 }
@@ -219,17 +220,17 @@ func TestCreate_TemplateClone_ConformingTemplateClones(t *testing.T) {
 		t.Fatalf("conforming template clone: %v", err)
 	}
 
-	if len(cluster.FakeCalls()) == 0 {
+	if len(clustertest.For(t).Writes()) == 0 {
 		t.Fatal("conforming clone did not reach the cluster")
 	}
 }
 
 func aliceIdentity() auth.Identity {
-	return auth.Identity{Username: cluster.FakeUserAlice, Pool: cluster.FakePoolAlice}
+	return auth.Identity{Username: pvemock.UserAlice, Pool: pvemock.PoolAlice}
 }
 
 func bobIdentity() auth.Identity {
-	return auth.Identity{Username: cluster.FakeUserBob, Pool: cluster.FakePoolBob}
+	return auth.Identity{Username: pvemock.UserBob, Pool: pvemock.PoolBob}
 }
 
 func mustPolicyService(st *store.Store) *policy.Policy {
@@ -252,11 +253,11 @@ func detailedRequest() vm.CreateRequest {
 	return vm.CreateRequest{
 		Cluster:  testClusterName,
 		Name:     "web-01",
-		Node:     cluster.FakeNode01,
+		Node:     pvemock.Node01,
 		CPUCores: 2,
 		MemoryMB: 4096,
-		Disk:     vm.DiskRequest{Storage: cluster.FakeStorageLocalLVM, SizeGB: 40},
-		Network:  vm.NetworkRequest{{Bridge: cluster.FakeBridgeVMbr0, Model: string(cluster.DiskBusVirtio)}},
+		Disk:     vm.DiskRequest{Storage: pvemock.StorageLocalLVM, SizeGB: 40},
+		Network:  vm.NetworkRequest{{Bridge: testBridgeVMbr0, Model: string(cluster.DiskBusVirtio)}},
 	}
 }
 
@@ -350,7 +351,7 @@ func TestCreate_ValidationPipeline(t *testing.T) {
 			}
 			// Rejections happen before any cluster call (contracts behavioural
 			// rule): no VMID burned, no task created.
-			if calls := cluster.FakeCalls(); len(calls) != 0 {
+			if calls := clustertest.For(t).Writes(); len(calls) != 0 {
 				t.Fatalf("rejected request reached the cluster: %+v", calls)
 			}
 		})
@@ -423,8 +424,8 @@ func TestCreate_SimpleModeAutoSelection(t *testing.T) {
 		t.Fatalf("Create: %v", err)
 	}
 
-	if result.Node != cluster.FakeNode01 {
-		t.Errorf("auto-selected node = %q, want %q", result.Node, cluster.FakeNode01)
+	if result.Node != pvemock.Node01 {
+		t.Errorf("auto-selected node = %q, want %q", result.Node, pvemock.Node01)
 	}
 
 	snap, err := fixture.fake.Snapshot(context.Background())
@@ -466,8 +467,8 @@ func TestCreate_PoolIsAlwaysActors(t *testing.T) {
 		t.Fatalf("created VM not in snapshot")
 	}
 
-	if snap.VMs[idx].Pool != cluster.FakePoolAlice {
-		t.Errorf("pool = %q, want actor's pool %q", snap.VMs[idx].Pool, cluster.FakePoolAlice)
+	if snap.VMs[idx].Pool != pvemock.PoolAlice {
+		t.Errorf("pool = %q, want actor's pool %q", snap.VMs[idx].Pool, pvemock.PoolAlice)
 	}
 }
 
@@ -535,48 +536,13 @@ func TestCreate_RecordsAudit(t *testing.T) {
 	}
 
 	entry := entries[0]
-	if entry.Actor != cluster.FakeUserAlice || entry.Cluster != testClusterName || *entry.VMID != result.VMID || entry.Action != "vm_create" {
+	if entry.Actor != pvemock.UserAlice || entry.Cluster != testClusterName || *entry.VMID != result.VMID || entry.Action != "vm_create" {
 		t.Errorf("audit entry = %+v", entry)
 	}
 }
 
-// failingAudit always errors - simulates the audit log write failing after
-// the cluster has already accepted the creation task.
-type failingAudit struct{}
-
-func (failingAudit) RecordAction(context.Context, string, string, int, string) error {
-	return errors.New("audit write failed")
-}
-
-// TestCreate_AuditFailureDoesNotFailCreate - a step-7 audit-write failure
-// must not turn an already-dispatched creation into a client-facing error:
-// the cluster task is real by the time audit runs, so the client still needs
-// its upid to poll. Regression for the audit-failure-orphaned-task gap.
-//
-//nolint:paralleltest // serial: shared fake VM and database fixtures
-func TestCreate_AuditFailureDoesNotFailCreate(t *testing.T) {
-	fixture := newCreateFixture(t)
-	log := slog.New(slog.DiscardHandler)
-
-	result, err := vm.Create(context.Background(), aliceIdentity(), testClusterName, detailedRequest(), vm.CreateDeps{
-		Store:   fixture.store,
-		Creator: fixture.fake,
-		Writer:  fixture.fake,
-		Audit:   failingAudit{},
-		Log:     log,
-		Policy:  policy.New(fixture.store, nil),
-	})
-	if err != nil {
-		t.Fatalf("Create: %v, want nil (audit failure must not fail the request)", err)
-	}
-
-	if result.VMID < 1 || result.UPID == "" {
-		t.Fatalf("unexpected result: %+v", result)
-	}
-}
-
 // TestCreate_Sockets_PopulatesForm - sockets=2, cores=4 produces a VM with
-// Sockets=2, Cores=4, and CPUCores=8 (sockets*cores) in the fake dataset
+// Sockets=2, Cores=4, and CPUCores=8 (sockets*cores) in the mock dataset
 //
 //nolint:paralleltest // serial: shared fake VM and database fixtures
 func TestCreate_Sockets_PopulatesForm(t *testing.T) {
@@ -692,7 +658,7 @@ func TestCreate_Sockets_BeyondMaxSockets(t *testing.T) {
 		t.Errorf("field = %q, want %q", gabaritErr.Field, "sockets")
 	}
 
-	if calls := cluster.FakeCalls(); len(calls) != 0 {
+	if calls := clustertest.For(t).Writes(); len(calls) != 0 {
 		t.Fatalf("gabarit rejection reached cluster: %+v", calls)
 	}
 }
@@ -723,7 +689,7 @@ func TestCreate_Sockets_Negative(t *testing.T) {
 		t.Fatalf("error = %v, want ErrOutOfRange", err)
 	}
 
-	if calls := cluster.FakeCalls(); len(calls) != 0 {
+	if calls := clustertest.For(t).Writes(); len(calls) != 0 {
 		t.Fatalf("rejected create reached cluster: %+v", calls)
 	}
 }
@@ -747,7 +713,7 @@ func TestCreate_Sockets_NodeCapacityCountsSocketsTimesCores(t *testing.T) {
 	index := inventory.BuildIndex(snapshot)
 	service := policyWithStaticProjection(fixture.store, inventory.NewProjectionFromIndex(&index), fixture.fake)
 
-	capacity, err := service.NodeCapacity(context.Background(), testClusterName, cluster.FakeNode01)
+	capacity, err := service.NodeCapacity(context.Background(), testClusterName, pvemock.Node01)
 	if err != nil {
 		t.Fatalf("NodeCapacity: %v", err)
 	}
@@ -757,7 +723,7 @@ func TestCreate_Sockets_NodeCapacityCountsSocketsTimesCores(t *testing.T) {
 	// With sockets=2, cores=4: deltaVCPUs = 2*4 = 8 > 4 → rejected.
 	// With sockets=1, cores=4: deltaVCPUs = 1*4 = 4 = headroom → passes.
 	if err := fixture.store.UpsertNodePolicyRow(context.Background(), store.NodePolicyRow{
-		Cluster: testClusterName, Node: cluster.FakeNode01,
+		Cluster: testClusterName, Node: pvemock.Node01,
 		MaxVMs: capacity.MaxVMs, MaxVCPUs: capacity.UsedVCPUs + 4,
 		MaxRAMGB: capacity.MaxRAMGB, MaxDiskGB: capacity.MaxDiskGB,
 	}); err != nil {
@@ -780,7 +746,7 @@ func TestCreate_Sockets_NodeCapacityCountsSocketsTimesCores(t *testing.T) {
 		t.Fatalf("error = %v, want ErrNodeCapacityExceeded (8 vCPU > headroom of 4)", err)
 	}
 
-	if calls := cluster.FakeCalls(); len(calls) != 0 {
+	if calls := clustertest.For(t).Writes(); len(calls) != 0 {
 		t.Fatalf("capacity rejection reached cluster: %+v", calls)
 	}
 }
@@ -793,7 +759,7 @@ func TestCreate_MultiNIC_PopulatesForm(t *testing.T) {
 	fixture := newCreateFixture(t)
 	req := detailedRequest()
 	req.Network = vm.NetworkRequest{
-		{Bridge: cluster.FakeBridgeVMbr0, Model: testModelVirtio},
+		{Bridge: testBridgeVMbr0, Model: testModelVirtio},
 		{Bridge: testBridgeVMbr1, Model: "e1000"},
 	}
 
@@ -854,7 +820,7 @@ func TestCreate_MultiNIC_BeyondMaxNetworkCards(t *testing.T) {
 	req := detailedRequest()
 	req.Name = "multi-nic-over"
 	req.Network = vm.NetworkRequest{
-		{Bridge: cluster.FakeBridgeVMbr0, Model: testModelVirtio},
+		{Bridge: testBridgeVMbr0, Model: testModelVirtio},
 		{Bridge: testBridgeVMbr1, Model: testModelVirtio},
 		{Bridge: testBridgeVMbr0, Model: testModelVirtio},
 	}
@@ -879,7 +845,7 @@ func TestCreate_MultiNIC_BeyondMaxNetworkCards(t *testing.T) {
 		t.Errorf("field = %q, want %q", gabaritErr.Field, "networkCards")
 	}
 
-	if calls := cluster.FakeCalls(); len(calls) != 0 {
+	if calls := clustertest.For(t).Writes(); len(calls) != 0 {
 		t.Fatalf("gabarit rejection reached cluster: %+v", calls)
 	}
 }
@@ -893,7 +859,7 @@ func TestCreate_MultiNIC_EachBridgeValidated(t *testing.T) {
 	fixture := newCreateFixture(t)
 	req := detailedRequest()
 	req.Network = vm.NetworkRequest{
-		{Bridge: cluster.FakeBridgeVMbr0, Model: testModelVirtio},
+		{Bridge: testBridgeVMbr0, Model: testModelVirtio},
 		{Bridge: "vmbr9", Model: testModelVirtio},
 	}
 
@@ -902,7 +868,7 @@ func TestCreate_MultiNIC_EachBridgeValidated(t *testing.T) {
 		t.Fatalf("error = %v, want ErrNotApproved (second NIC bridge not approved)", err)
 	}
 
-	if calls := cluster.FakeCalls(); len(calls) != 0 {
+	if calls := clustertest.For(t).Writes(); len(calls) != 0 {
 		t.Fatalf("rejection reached cluster: %+v", calls)
 	}
 }
@@ -910,8 +876,8 @@ func TestCreate_MultiNIC_EachBridgeValidated(t *testing.T) {
 // TestCreate_InsufficientDiskSpace_RefusedBeforeVMID - when
 // the live free-space check on the target storage reports less than the
 // requested disk, Create returns ErrInsufficientDiskSpace before any VMID is
-// allocated or cluster call made. The fixture wires the fake as FreeSpaceChecker,
-// so the live check runs against the fake's static storage dataset.
+// allocated or cluster call made. The fixture wires the mock as FreeSpaceChecker,
+// so the live check runs against the mock's static storage dataset.
 //
 //nolint:paralleltest // serial: shared fake VM and database fixtures
 func TestCreate_InsufficientDiskSpace_RefusedBeforeVMID(t *testing.T) {
@@ -928,7 +894,7 @@ func TestCreate_InsufficientDiskSpace_RefusedBeforeVMID(t *testing.T) {
 	}
 
 	// No VMID allocation or cluster mutation may have happened.
-	if calls := cluster.FakeCalls(); len(calls) != 0 {
+	if calls := clustertest.For(t).Writes(); len(calls) != 0 {
 		t.Fatalf("disk-space rejection reached cluster: %+v", calls)
 	}
 }
@@ -972,7 +938,7 @@ func TestCreate_IsolationVLAN_StampsTagOnEveryNIC(t *testing.T) {
 	req := detailedRequest()
 	req.Name = "vlan-stamp"
 	req.Network = vm.NetworkRequest{
-		{Bridge: cluster.FakeBridgeVMbr0, Model: testModelVirtio},
+		{Bridge: testBridgeVMbr0, Model: testModelVirtio},
 		{Bridge: testBridgeVMbr1, Model: "e1000"},
 	}
 
@@ -1058,22 +1024,13 @@ func TestCreate_UEFI_ProvisionsEFIDisk(t *testing.T) {
 		t.Fatalf("Create: %v", err)
 	}
 
-	snap, err := fixture.fake.Snapshot(context.Background())
-	if err != nil {
-		t.Fatalf("Snapshot: %v", err)
+	config := fixture.fake.Mock.Config(result.VMID)
+
+	if config["bios"] != testBIOSOVMF || config["machine"] != "q35" || config["efidisk0"] == "" {
+		t.Errorf("bios=%q machine=%q efidisk0=%q, want ovmf/q35 and an EFI disk", config["bios"], config["machine"], config["efidisk0"])
 	}
 
-	idx := slices.IndexFunc(snap.VMs, func(v cluster.VM) bool { return v.VMID == result.VMID })
-	if idx < 0 {
-		t.Fatalf("created VM %d not found in snapshot", result.VMID)
-	}
-
-	got := snap.VMs[idx]
-	if got.BIOS != testBIOSOVMF || got.Machine != "q35" || !got.EFIDisk {
-		t.Errorf("bios=%q machine=%q efidisk=%v, want ovmf/q35/true", got.BIOS, got.Machine, got.EFIDisk)
-	}
-
-	if got.TPMState {
+	if config["tpmstate0"] != "" {
 		t.Errorf("tpmstate = true, want false (TPM not requested)")
 	}
 }
@@ -1093,17 +1050,9 @@ func TestCreate_UEFI_DefaultsToTrueWhenOmitted(t *testing.T) {
 		t.Fatalf("Create: %v", err)
 	}
 
-	snap, err := fixture.fake.Snapshot(context.Background())
-	if err != nil {
-		t.Fatalf("Snapshot: %v", err)
-	}
+	config := fixture.fake.Mock.Config(result.VMID)
 
-	idx := slices.IndexFunc(snap.VMs, func(v cluster.VM) bool { return v.VMID == result.VMID })
-	if idx < 0 {
-		t.Fatalf("created VM %d not found in snapshot", result.VMID)
-	}
-
-	if got := snap.VMs[idx].BIOS; got != testBIOSOVMF {
+	if got := config["bios"]; got != testBIOSOVMF {
 		t.Errorf("bios = %q, want ovmf (UEFI defaults to true when omitted)", got)
 	}
 }
@@ -1124,18 +1073,10 @@ func TestCreate_UEFI_ExplicitFalseStaysSeaBIOS(t *testing.T) {
 		t.Fatalf("Create: %v", err)
 	}
 
-	snap, err := fixture.fake.Snapshot(context.Background())
-	if err != nil {
-		t.Fatalf("Snapshot: %v", err)
-	}
+	config := fixture.fake.Mock.Config(result.VMID)
 
-	idx := slices.IndexFunc(snap.VMs, func(v cluster.VM) bool { return v.VMID == result.VMID })
-	if idx < 0 {
-		t.Fatalf("created VM %d not found in snapshot", result.VMID)
-	}
-
-	if got := snap.VMs[idx]; got.BIOS != "" || got.EFIDisk {
-		t.Errorf("bios=%q efidisk=%v, want empty/false (explicit UEFI=false)", got.BIOS, got.EFIDisk)
+	if config["bios"] != "" || config["efidisk0"] != "" {
+		t.Errorf("bios=%q efidisk0=%q, want both empty (explicit UEFI=false)", config["bios"], config["efidisk0"])
 	}
 }
 
@@ -1156,17 +1097,9 @@ func TestCreate_UEFI_WithTPM_ProvisionsTPMState(t *testing.T) {
 		t.Fatalf("Create: %v", err)
 	}
 
-	snap, err := fixture.fake.Snapshot(context.Background())
-	if err != nil {
-		t.Fatalf("Snapshot: %v", err)
-	}
+	config := fixture.fake.Mock.Config(result.VMID)
 
-	idx := slices.IndexFunc(snap.VMs, func(v cluster.VM) bool { return v.VMID == result.VMID })
-	if idx < 0 {
-		t.Fatalf("created VM %d not found in snapshot", result.VMID)
-	}
-
-	if got := snap.VMs[idx]; !got.TPMState {
+	if config["tpmstate0"] == "" {
 		t.Errorf("tpmstate = false, want true")
 	}
 }

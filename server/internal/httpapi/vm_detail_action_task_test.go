@@ -8,6 +8,7 @@ import (
 	"net/http/httptest"
 	"path/filepath"
 	"pvmss/server/internal/cluster"
+	"pvmss/server/internal/clustertest"
 	"pvmss/server/internal/config"
 	"pvmss/server/internal/httpapi"
 	"pvmss/server/internal/inventory"
@@ -17,13 +18,15 @@ import (
 	"time"
 )
 
-// taskWriter is the Fake writer plus a Proxmox-style UPID for every power action.
-type taskWriter struct {
-	cluster.Fake
-	upid string
+// taskClient is the mock client plus a Proxmox-style UPID for every power action and
+// one fixed task status.
+type taskClient struct {
+	*clustertest.Cluster
+	upid   string
+	status cluster.TaskStatus
 }
 
-func (w taskWriter) ActionTask(ctx context.Context, node string, vmid int, action string) (string, error) {
+func (w taskClient) ActionTask(ctx context.Context, node string, vmid int, action string) (string, error) {
 	if err := w.Action(ctx, node, vmid, action); err != nil {
 		return "", err
 	}
@@ -31,25 +34,18 @@ func (w taskWriter) ActionTask(ctx context.Context, node string, vmid int, actio
 	return w.upid, nil
 }
 
-// taskCreator reports a fixed task status for every UPID.
-type taskCreator struct {
-	cluster.Fake
-	status cluster.TaskStatus
-}
-
-func (c taskCreator) TaskStatus(_ context.Context, _ string) (cluster.TaskStatus, error) {
-	return c.status, nil
+func (w taskClient) TaskStatus(_ context.Context, _ string) (cluster.TaskStatus, error) {
+	return w.status, nil
 }
 
 const testActionUPID = "UPID:pve-node-01:000A1B2C:0F00:6500ABCD:qmstart:101:root@pam:"
 
 // newActionTaskHandler wires the VM detail handler with a task-aware writer and
 // task reader. The VM is the seeded stopped web-02 (VMID 101) owned by alice.
-func newActionTaskHandler(t *testing.T, creator taskCreator) (*httpapi.VMDetail, *httpapi.Auth) {
+func newActionTaskHandler(t *testing.T, status cluster.TaskStatus) (*httpapi.VMDetail, *httpapi.Auth) {
 	t.Helper()
-	t.Cleanup(cluster.ResetFake)
 
-	snap, err := (cluster.Fake{}).Snapshot(context.Background())
+	snap, err := clustertest.For(t).Snapshot(context.Background())
 	if err != nil {
 		t.Fatalf("Snapshot: %v", err)
 	}
@@ -74,17 +70,14 @@ func newActionTaskHandler(t *testing.T, creator taskCreator) (*httpapi.VMDetail,
 	testfixture.SeedDemoFixtures(t, st)
 	seedBridgeApprovals(t, st)
 
-	worker := inventory.NewWorker(cluster.Fake{}, projection, time.Hour, logger)
+	worker := inventory.NewWorker(clustertest.For(t), projection, time.Hour, logger)
 	handler := httpapi.NewVMDetailWithRegistry(httpapi.VMDetailDeps{
-		Source:       projectionRegistry(projection),
-		Projection:   projection,
-		Auth:         authHandler,
-		Writer:       taskWriter{upid: testActionUPID},
-		Store:        st,
-		Refresher:    worker,
-		StatusReader: cluster.Fake{},
-		Creator:      creator,
-		Log:          logger,
+		Source:     projectionRegistry(projection),
+		Auth:       authHandler,
+		Clients:    singleClientProvider(taskClient{Cluster: clustertest.For(t), upid: testActionUPID, status: status}),
+		Store:      st,
+		Refreshers: fixedRefresher{worker},
+		Log:        logger,
 	}, testPolicyService(st, projection))
 
 	return handler, authHandler
@@ -108,9 +101,7 @@ func postAction(t *testing.T, handler *httpapi.VMDetail, cookie *http.Cookie, ac
 func TestVmAction_FailedTaskReturns409TaskFailed(t *testing.T) {
 	const exitMsg = "VM is locked (shutdown)"
 
-	handler, authHandler := newActionTaskHandler(t, taskCreator{
-		status: cluster.TaskStatus{State: cluster.TaskError, ExitMessage: exitMsg},
-	})
+	handler, authHandler := newActionTaskHandler(t, cluster.TaskStatus{State: cluster.TaskError, ExitMessage: exitMsg})
 
 	code, body := postAction(t, handler, aliceCookie(t, authHandler), "start")
 
@@ -129,9 +120,7 @@ func TestVmAction_FailedTaskReturns409TaskFailed(t *testing.T) {
 
 //nolint:paralleltest // serial: shared fake cluster dataset
 func TestVmAction_OKTaskReturns200WithUPID(t *testing.T) {
-	handler, authHandler := newActionTaskHandler(t, taskCreator{
-		status: cluster.TaskStatus{State: cluster.TaskOK},
-	})
+	handler, authHandler := newActionTaskHandler(t, cluster.TaskStatus{State: cluster.TaskOK})
 
 	code, body := postAction(t, handler, aliceCookie(t, authHandler), "start")
 
@@ -151,9 +140,7 @@ func TestVmAction_RunningTaskPastDeadlineReturns202(t *testing.T) {
 
 	t.Cleanup(func() { httpapi.ActionTaskWait = prev })
 
-	handler, authHandler := newActionTaskHandler(t, taskCreator{
-		status: cluster.TaskStatus{State: cluster.TaskRunning},
-	})
+	handler, authHandler := newActionTaskHandler(t, cluster.TaskStatus{State: cluster.TaskRunning})
 
 	code, body := postAction(t, handler, aliceCookie(t, authHandler), "start")
 

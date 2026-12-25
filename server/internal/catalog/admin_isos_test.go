@@ -5,6 +5,8 @@ import (
 	"errors"
 	"pvmss/server/internal/catalog"
 	"pvmss/server/internal/cluster"
+	"pvmss/server/internal/clustertest"
+	"pvmss/server/internal/pvemock"
 	"pvmss/server/internal/store"
 	"testing"
 )
@@ -14,10 +16,10 @@ const (
 	sharedISOFile    = "debian-shared.iso"
 )
 
-// sharedISOClient is the fake cluster (ceph-data is shared) reporting one ISO
+// sharedISOClient is the mock cluster (ceph-data is shared) reporting one ISO
 // on ceph-data from each node in nodes.
 type sharedISOClient struct {
-	cluster.Fake
+	*clustertest.Cluster
 	nodes []string
 }
 
@@ -81,7 +83,7 @@ func listShared(ctx context.Context, t *testing.T, st *store.Store, client clust
 func TestAdminListISOs_SharedOnceAndFansOut(t *testing.T) {
 	st := openAdminStore(t)
 	ctx := context.Background()
-	client := sharedISOClient{nodes: []string{cluster.FakeNode01, cluster.FakeNode02}}
+	client := sharedISOClient{Cluster: clustertest.For(t), nodes: []string{pvemock.Node01, pvemock.Node02}}
 
 	rows := listShared(ctx, t, st, client)
 	if len(rows) != 1 || !rows[0].Shared || rows[0].NodeCount != 2 || rows[0].Enabled {
@@ -94,7 +96,7 @@ func TestAdminListISOs_SharedOnceAndFansOut(t *testing.T) {
 	}
 
 	got := enabledISONodes(ctx, t, st)
-	if !got[cluster.FakeNode01] || !got[cluster.FakeNode02] {
+	if !got[pvemock.Node01] || !got[pvemock.Node02] {
 		t.Fatalf("enabled rows = %v, want both nodes", got)
 	}
 }
@@ -107,16 +109,16 @@ func TestAdminListISOs_SharedExtendsToNewNode(t *testing.T) {
 	st := openAdminStore(t)
 	ctx := context.Background()
 
-	if err := st.SetISOEnabled(ctx, "default", cluster.FakeNode01, sharedISOStorage, sharedISOFile, true); err != nil {
+	if err := st.SetISOEnabled(ctx, "default", pvemock.Node01, sharedISOStorage, sharedISOFile, true); err != nil {
 		t.Fatalf("seed: %v", err)
 	}
 
-	rows := listShared(ctx, t, st, sharedISOClient{nodes: []string{cluster.FakeNode01, cluster.FakeNode02}})
+	rows := listShared(ctx, t, st, sharedISOClient{Cluster: clustertest.For(t), nodes: []string{pvemock.Node01, pvemock.Node02}})
 	if len(rows) != 1 || !rows[0].Enabled {
 		t.Fatalf("rows = %+v, want one enabled shared row", rows)
 	}
 
-	if !enabledISONodes(ctx, t, st)[cluster.FakeNode02] {
+	if !enabledISONodes(ctx, t, st)[pvemock.Node02] {
 		t.Fatal("approval should extend to the node that had no row")
 	}
 }
@@ -129,19 +131,19 @@ func TestSetISOEnabled_SharedRevokeSticks(t *testing.T) {
 	st := openAdminStore(t)
 	ctx := context.Background()
 
-	for _, n := range []string{cluster.FakeNode01, cluster.FakeNode02} {
+	for _, n := range []string{pvemock.Node01, pvemock.Node02} {
 		if err := st.SetISOEnabled(ctx, "default", n, sharedISOStorage, sharedISOFile, true); err != nil {
 			t.Fatalf("seed: %v", err)
 		}
 	}
 
 	// node-02 is gone from discovery when the admin revokes.
-	one := sharedISOClient{nodes: []string{cluster.FakeNode01}}
+	one := sharedISOClient{Cluster: clustertest.For(t), nodes: []string{pvemock.Node01}}
 	if err := catalog.SetISOEnabled(ctx, st, one, "default", catalog.ISORef{Storage: sharedISOStorage, File: sharedISOFile}, false); err != nil {
 		t.Fatalf("SetISOEnabled disable: %v", err)
 	}
 
-	rows := listShared(ctx, t, st, sharedISOClient{nodes: []string{cluster.FakeNode01, cluster.FakeNode02}})
+	rows := listShared(ctx, t, st, sharedISOClient{Cluster: clustertest.For(t), nodes: []string{pvemock.Node01, pvemock.Node02}})
 	if len(rows) != 1 || rows[0].Enabled {
 		t.Fatalf("rows = %+v, want the shared ISO to stay disabled", rows)
 	}
@@ -155,13 +157,13 @@ func TestAdminListISOs_SharedOrphanOnceAndDeleteAll(t *testing.T) {
 	st := openAdminStore(t)
 	ctx := context.Background()
 
-	for _, n := range []string{cluster.FakeNode01, cluster.FakeNode02} {
+	for _, n := range []string{pvemock.Node01, pvemock.Node02} {
 		if err := st.SetISOEnabled(ctx, "default", n, sharedISOStorage, sharedISOFile, false); err != nil {
 			t.Fatalf("seed: %v", err)
 		}
 	}
 
-	gone := sharedISOClient{}
+	gone := sharedISOClient{Cluster: clustertest.For(t)}
 
 	rows := listShared(ctx, t, st, gone)
 	if len(rows) != 1 || !rows[0].Missing || !rows[0].Shared {
@@ -190,13 +192,13 @@ func TestAdminListISOs_SharedEnabledOrphanAutoRemoved(t *testing.T) {
 	st := openAdminStore(t)
 	ctx := context.Background()
 
-	for _, n := range []string{cluster.FakeNode01, cluster.FakeNode02} {
-		if err := st.SetISOEnabled(ctx, "default", n, sharedISOStorage, sharedISOFile, n == cluster.FakeNode01); err != nil {
+	for _, n := range []string{pvemock.Node01, pvemock.Node02} {
+		if err := st.SetISOEnabled(ctx, "default", n, sharedISOStorage, sharedISOFile, n == pvemock.Node01); err != nil {
 			t.Fatalf("seed: %v", err)
 		}
 	}
 
-	if rows := listShared(ctx, t, st, sharedISOClient{}); len(rows) != 0 {
+	if rows := listShared(ctx, t, st, sharedISOClient{Cluster: clustertest.For(t)}); len(rows) != 0 {
 		t.Fatalf("rows = %+v, want none", rows)
 	}
 

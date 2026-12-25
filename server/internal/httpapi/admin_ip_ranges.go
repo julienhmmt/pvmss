@@ -58,11 +58,8 @@ func (h *AdminCatalog) clusterIndex(clusterName string) *inventory.Index {
 
 // ServeIPRanges handles GET /api/v1/admin/ip-ranges?cluster=<name>.
 func (h *AdminCatalog) ServeIPRanges(w http.ResponseWriter, r *http.Request) {
-	clusterName, clusterErr := ResolveClusterParam(r, h.clusters)
-	if clusterErr != nil {
-		status, code, message := clusterParamError(clusterErr)
-		writeAdminError(w, status, code, message)
-
+	clusterName, ok := requireCluster(w, queryCluster(r), h.clusters)
+	if !ok {
 		return
 	}
 
@@ -85,23 +82,20 @@ func (h *AdminCatalog) ServeIPRanges(w http.ResponseWriter, r *http.Request) {
 		items = append(items, item)
 	}
 
-	writeAdminJSON(w, http.StatusOK, items)
+	writeJSON(w, http.StatusOK, items)
 }
 
 // ipNetworkFromPath reads the {cluster}/{bridge}/{vlan} target and writes the
 // error response itself.
 func (h *AdminCatalog) ipNetworkFromPath(w http.ResponseWriter, r *http.Request) (store.IPNetwork, bool) {
-	clusterName, clusterErr := ResolveClusterValue(r.PathValue("cluster"), h.clusters)
-	if clusterErr != nil {
-		status, code, message := clusterParamError(clusterErr)
-		writeAdminError(w, status, code, message)
-
+	clusterName, ok := requireCluster(w, r.PathValue("cluster"), h.clusters)
+	if !ok {
 		return store.IPNetwork{}, false
 	}
 
 	vlan, err := strconv.Atoi(r.PathValue("vlan"))
 	if err != nil {
-		writeAdminError(w, http.StatusBadRequest, "invalid_request", "vlan must be a number (0 = untagged)")
+		writeAPIError(w, http.StatusBadRequest, "invalid_request", "vlan must be a number (0 = untagged)")
 		return store.IPNetwork{}, false
 	}
 
@@ -118,7 +112,7 @@ func (h *AdminCatalog) ServeIPRangeUpsert(w http.ResponseWriter, r *http.Request
 
 	var body ipRangeUpdate
 	if err := decodeJSON(w, r, &body); err != nil {
-		writeAdminError(w, http.StatusBadRequest, "invalid_request", msgInvalidRequestBody)
+		writeAPIError(w, http.StatusBadRequest, "invalid_request", msgInvalidRequestBody)
 		return
 	}
 
@@ -126,7 +120,7 @@ func (h *AdminCatalog) ServeIPRangeUpsert(w http.ResponseWriter, r *http.Request
 		IPNetwork: network, FirstIP: body.FirstIP, LastIP: body.LastIP, Prefix: body.Prefix, Gateway: body.Gateway, DNS: body.DNS,
 	})
 	if err != nil {
-		writeAdminError(w, http.StatusBadRequest, "invalid_ip_range", err.Error())
+		writeAPIError(w, http.StatusBadRequest, "invalid_ip_range", err.Error())
 		return
 	}
 
@@ -135,7 +129,7 @@ func (h *AdminCatalog) ServeIPRangeUpsert(w http.ResponseWriter, r *http.Request
 		return
 	}
 
-	h.recordAdminAction(r, "admin.ip_ranges.update", "ip_range", ipRangeTarget(network),
+	h.auth.recordAdminAction(r, h.store, "admin.ip_ranges.update", "ip_range", ipRangeTarget(network),
 		fmt.Sprintf("set IP range %s-%s/%d on %s of cluster %s", row.FirstIP, row.LastIP, row.Prefix, ipRangeTarget(network), network.Cluster),
 		[]any{map[string]any{auditKeyCluster: network.Cluster, auditKeyName: ipRangeTarget(network), "gateway": row.Gateway, "dns": row.DNS}})
 
@@ -145,7 +139,7 @@ func (h *AdminCatalog) ServeIPRangeUpsert(w http.ResponseWriter, r *http.Request
 		return
 	}
 
-	writeAdminJSON(w, http.StatusOK, item)
+	writeJSON(w, http.StatusOK, item)
 }
 
 // ServeIPRangeDelete handles DELETE /api/v1/admin/ip-ranges/{cluster}/{bridge}/{vlan}.
@@ -158,7 +152,7 @@ func (h *AdminCatalog) ServeIPRangeDelete(w http.ResponseWriter, r *http.Request
 
 	err := h.store.DeleteIPRange(r.Context(), network)
 	if errors.Is(err, sql.ErrNoRows) {
-		writeAdminError(w, http.StatusNotFound, "not_found", "no IP range on this network")
+		writeAPIError(w, http.StatusNotFound, "not_found", "no IP range on this network")
 		return
 	}
 
@@ -167,7 +161,7 @@ func (h *AdminCatalog) ServeIPRangeDelete(w http.ResponseWriter, r *http.Request
 		return
 	}
 
-	h.recordAdminAction(r, "admin.ip_ranges.delete", "ip_range", ipRangeTarget(network),
+	h.auth.recordAdminAction(r, h.store, "admin.ip_ranges.delete", "ip_range", ipRangeTarget(network),
 		fmt.Sprintf("removed the IP range on %s of cluster %s", ipRangeTarget(network), network.Cluster),
 		[]any{map[string]any{auditKeyCluster: network.Cluster, auditKeyName: ipRangeTarget(network)}})
 	w.WriteHeader(http.StatusNoContent)

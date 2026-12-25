@@ -162,9 +162,7 @@ func expireLease(ctx context.Context, deps LeaseSweepDeps, lease store.VMLease, 
 
 	dropLease(ctx, deps, lease)
 
-	if err := deps.Store.RecordAdminAction(ctx, systemActor.Username, "vm.lease_expired", "vm", FormatVMRef(lease.Cluster, lease.VMID), leaseDetail("lease expired, vm deleted", map[string]any{"field": "expiresAt", "old": current.ExpiresAt.Format(time.RFC3339), "new": "deleted"}), ""); err != nil {
-		deps.Log.ErrorContext(ctx, "lease expired audit failed", "component", "vm", "event", "audit_failed", "cluster", lease.Cluster, "vmid", lease.VMID, "error", err)
-	}
+	deps.Store.RecordAdminAction(ctx, systemActor.Username, "vm.lease_expired", "vm", FormatVMRef(lease.Cluster, lease.VMID), store.AuditDetail("lease expired, vm deleted", store.AuditChange("expiresAt", current.ExpiresAt.Format(time.RFC3339), "deleted")), "")
 
 	deps.Log.InfoContext(ctx, "vm lease expired and deleted", "component", "vm", "event", "lease_expired", "cluster", lease.Cluster, "vmid", lease.VMID)
 

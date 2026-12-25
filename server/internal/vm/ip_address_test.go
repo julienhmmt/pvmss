@@ -6,7 +6,9 @@ import (
 	"fmt"
 	"log/slog"
 	"pvmss/server/internal/cluster"
+	"pvmss/server/internal/clustertest"
 	"pvmss/server/internal/inventory"
+	"pvmss/server/internal/pvemock"
 	"pvmss/server/internal/store"
 	"pvmss/server/internal/vm"
 	"slices"
@@ -14,9 +16,7 @@ import (
 	"testing"
 )
 
-const actionSetAddress = "set_cloudinit_address"
-
-type failAddressWriter struct{ cluster.Fake }
+type failAddressWriter struct{ *clustertest.Cluster }
 
 func (failAddressWriter) SetCloudInitAddress(context.Context, string, int, cluster.CloudInitAddress) error {
 	return errors.New("injected address failure")
@@ -51,14 +51,21 @@ func (f createFixture) allocations(t *testing.T, network store.IPNetwork) map[st
 	return byAddress
 }
 
-func setAddressCall(vmid int) (cluster.CloudInitConfig, bool) {
-	for _, call := range cluster.FakeCallsFor(vmid) {
-		if call.Action == actionSetAddress {
-			return call.CloudInitData, true
+// setsAddress reports a write of ipconfig0 that is not part of a login.
+func setsAddress(request pvemock.Request) bool {
+	return request.Form.Has("ipconfig0") && !request.Form.Has("ciuser")
+}
+
+func setAddressCall(t *testing.T, vmid int) (string, bool) {
+	t.Helper()
+
+	for _, request := range clustertest.For(t).WritesTo(vmid) {
+		if setsAddress(request) {
+			return request.Form.Get("ipconfig0"), true
 		}
 	}
 
-	return cluster.CloudInitConfig{}, false
+	return "", false
 }
 
 //nolint:paralleltest // serial: shared fake VM and database fixtures
@@ -71,14 +78,14 @@ func TestCreate_TemplateClone_FixedAddress(t *testing.T) {
 		t.Fatalf("Create = %+v, %v", result, err)
 	}
 
-	config, _ := setAddressCall(result.VMID)
-	if config.IPAddress != "10.0.0.10/24" || config.Gateway != "10.0.0.1" || config.DNSServer != "10.0.0.2" {
-		t.Errorf("address = %+v, want the first of the range", config)
+	config, err := fixture.fake.GetCloudInitConfig(context.Background(), result.Node, result.VMID)
+	if err != nil || config.IPAddress != "10.0.0.10/24" || config.Gateway != "10.0.0.1" || config.DNSServer != "10.0.0.2" {
+		t.Errorf("address = %+v, %v, want the first of the range", config, err)
 	}
 
-	actions := fakeActions(result.VMID)
-	if slices.Index(actions, actionStart) < slices.Index(actions, actionSetAddress) {
-		t.Errorf("actions = %v, want the address before the start", actions)
+	writes := clustertest.For(t).WritesTo(result.VMID)
+	if set := slices.IndexFunc(writes, setsAddress); set < 0 || slices.Index(clustertest.Steps(writes), actionStart) < set {
+		t.Errorf("writes = %q, want the address before the start", clustertest.Lines(writes))
 	}
 
 	if got := fixture.allocations(t, network); got["10.0.0.10"] != result.VMID {
@@ -91,7 +98,7 @@ func TestCreate_TemplateClone_FixedAddress(t *testing.T) {
 		t.Fatal(err)
 	}
 
-	if _, ok := setAddressCall(appliance.VMID); ok || len(fixture.allocations(t, network)) != 1 {
+	if _, ok := setAddressCall(t, appliance.VMID); ok || len(fixture.allocations(t, network)) != 1 {
 		t.Error("a template without cloud-init took an address")
 	}
 }
@@ -147,8 +154,10 @@ func TestCreate_TemplateClone_AddressFailureKeepsStopped(t *testing.T) {
 	}
 
 	want := []string{"the network address could not be applied; the VM was left stopped"}
-	if !slices.Equal(result.Warnings, want) || slices.Contains(fakeActions(result.VMID), actionStart) {
-		t.Errorf("warnings = %v, actions = %v", result.Warnings, fakeActions(result.VMID))
+	steps := clustertest.Steps(clustertest.For(t).WritesTo(result.VMID))
+
+	if !slices.Equal(result.Warnings, want) || slices.Contains(steps, actionStart) {
+		t.Errorf("warnings = %v, steps = %q", result.Warnings, steps)
 	}
 }
 
@@ -179,7 +188,7 @@ func TestCloneOwn_FixedAddressSource(t *testing.T) {
 	source.NetworkInterfaces[0].StaticIP = "10.0.0.10/24"
 	fixture.index.ByVMID[source.VMID] = source
 
-	clone := func(name string) cluster.CloudInitConfig {
+	clone := func(name string) string {
 		t.Helper()
 
 		result, err := vm.CloneOwn(context.Background(), aliceIdentity(), fixture.index, testClusterName, source.VMID, name, fixture.deps())
@@ -187,7 +196,7 @@ func TestCloneOwn_FixedAddressSource(t *testing.T) {
 			t.Fatalf("CloneOwn = %+v, %v", result, err)
 		}
 
-		config, ok := setAddressCall(result.VMID)
+		config, ok := setAddressCall(t, result.VMID)
 		if !ok {
 			t.Fatal("the copy kept its source's address")
 		}
@@ -195,15 +204,15 @@ func TestCloneOwn_FixedAddressSource(t *testing.T) {
 		return config
 	}
 
-	if got := clone("copy-dhcp"); got.IPMode != cluster.CloudInitIPModeDHCP || got.IPAddress != "" {
-		t.Errorf("copy without a range = %+v, want DHCP", got)
+	if got := clone("copy-dhcp"); got != "ip=dhcp" {
+		t.Errorf("copy without a range = %q, want DHCP", got)
 	}
 
 	// The source's address is in the range, but in use.
 	network := fixture.setRange(t, "10.0.0.10", "10.0.0.12")
 
-	if got := clone("copy-fixed"); got.IPAddress != "10.0.0.11/24" {
-		t.Errorf("copy = %q, want the next free address", got.IPAddress)
+	if got := clone("copy-fixed"); got != "ip=10.0.0.11/24,gw=10.0.0.1" {
+		t.Errorf("copy = %q, want the next free address", got)
 	}
 
 	row := store.IPRange{IPNetwork: network, FirstIP: "10.0.0.10", LastIP: "10.0.0.12", Prefix: 24}

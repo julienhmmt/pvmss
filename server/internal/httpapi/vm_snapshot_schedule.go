@@ -1,7 +1,6 @@
 package httpapi
 
 import (
-	"errors"
 	"net/http"
 	"pvmss/server/internal/store"
 	"pvmss/server/internal/vm"
@@ -32,7 +31,7 @@ func (h *VMSnapshots) handleSchedule(w http.ResponseWriter, r *http.Request) {
 		h.handleScheduleClear(w, r)
 	default:
 		w.Header().Set("Allow", "PUT, DELETE")
-		h.writeError(w, http.StatusMethodNotAllowed, "method_not_allowed", msgMethodNotAllowed)
+		writeAPIError(w, http.StatusMethodNotAllowed, "method_not_allowed", msgMethodNotAllowed)
 	}
 }
 
@@ -44,12 +43,12 @@ func (h *VMSnapshots) handleScheduleSet(w http.ResponseWriter, r *http.Request) 
 
 	var request snapshotScheduleRequest
 	if err := decodeJSON(w, r, &request); err != nil {
-		h.writeError(w, http.StatusBadRequest, codeInvalidRequest, msgInvalidRequestBody)
+		writeAPIError(w, http.StatusBadRequest, codeInvalidRequest, msgInvalidRequestBody)
 		return
 	}
 
 	if err := vm.SetSnapshotSchedule(r.Context(), deps, request.Frequency, request.Retain); err != nil {
-		h.writeScheduleError(w, err)
+		writeScheduleError(w, err)
 		return
 	}
 
@@ -63,7 +62,7 @@ func (h *VMSnapshots) handleScheduleClear(w http.ResponseWriter, r *http.Request
 	}
 
 	if err := vm.ClearSnapshotSchedule(r.Context(), deps); err != nil {
-		h.writeSnapshotError(w, err)
+		writeSnapshotError(w, err)
 		return
 	}
 
@@ -79,7 +78,7 @@ func (h *VMSnapshots) scheduleDependencies(w http.ResponseWriter, r *http.Reques
 		return vm.ScheduleDependencies{}, false
 	}
 
-	index, ok := loadClusterIndex(h.resolver, clusterName, func(status int, code, message string) { h.writeError(w, status, code, message) })
+	index, ok := loadClusterIndex(w, h.resolver, clusterName)
 	if !ok {
 		return vm.ScheduleDependencies{}, false
 	}
@@ -87,27 +86,26 @@ func (h *VMSnapshots) scheduleDependencies(w http.ResponseWriter, r *http.Reques
 	return vm.ScheduleDependencies{Index: index, Actor: identity, ClusterName: clusterName, VMID: vmid, Policy: h.policy, Store: h.store}, true
 }
 
-// writeScheduleError maps the schedule-only validation errors to 400 and
-// defers everything else to the shared snapshot error mapping.
-func (h *VMSnapshots) writeScheduleError(w http.ResponseWriter, err error) {
-	switch {
-	case errors.Is(err, vm.ErrInvalidSnapshotSchedule):
-		h.writeError(w, http.StatusBadRequest, "invalid_schedule", err.Error())
-	case errors.Is(err, vm.ErrScheduleRetainExceedsMax):
-		h.writeError(w, http.StatusBadRequest, "retain_exceeds_max_snapshots", err.Error())
-	default:
-		h.writeSnapshotError(w, err)
+// scheduleErrors are the refusals only a snapshot schedule can meet.
+var scheduleErrors = errorTable{
+	{err: vm.ErrInvalidSnapshotSchedule, status: http.StatusBadRequest, code: "invalid_schedule"},
+	{err: vm.ErrScheduleRetainExceedsMax, status: http.StatusBadRequest, code: "retain_exceeds_max_snapshots"},
+}
+
+func writeScheduleError(w http.ResponseWriter, err error) {
+	if !scheduleErrors.write(w, err) {
+		writeSnapshotError(w, err)
 	}
 }
 
 func (h *VMSnapshots) writeScheduleResult(w http.ResponseWriter, r *http.Request, deps vm.ScheduleDependencies, status int) {
 	schedule, found, err := h.store.GetSnapshotSchedule(r.Context(), deps.ClusterName, deps.VMID)
 	if err != nil || !found {
-		h.writeError(w, http.StatusInternalServerError, "internal_error", msgInternalServerError)
+		writeAPIError(w, http.StatusInternalServerError, "internal_error", msgInternalServerError)
 		return
 	}
 
-	h.writePayload(w, status, scheduleDTOFromModel(schedule))
+	writeJSON(w, status, scheduleDTOFromModel(schedule))
 }
 
 // scheduleListDTO returns the schedule for the list response, or nil when the

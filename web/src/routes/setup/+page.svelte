@@ -34,7 +34,7 @@
 		setup.status === null ? 'loading' : setupStep(setup.status, session.principal !== null)
 	);
 	$effect(() => {
-		if (step === 'login' && !session.loading) void goto(loginHref('/setup'), { replaceState: true });
+		if (step === 'login' && !session.loading) void goto(loginHref('/setup'), { replace: true });
 	});
 
 	// A signed-in non-admin cannot create the first account: show why instead of the form.

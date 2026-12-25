@@ -79,7 +79,7 @@ func createFromTemplate(ctx context.Context, policyService *policy.Policy, deps 
 		Address:          lease,
 	}, &result)
 
-	recordCreate(ctx, deps, actor, clusterName, result.VMID)
+	deps.Audit.RecordAction(ctx, actor.Username, clusterName, result.VMID, "vm_create")
 
 	return result, nil
 }
@@ -104,20 +104,13 @@ func runClone(ctx context.Context, deps CreateDeps, clusterName string, actor au
 		cleanupFailedClone(ctx, deps, actor, clusterName, finalVMID, spec.SourceNode, spec.Name, waitErr)
 
 		if auditFailed {
-			recordCreate(ctx, deps, actor, clusterName, finalVMID)
+			deps.Audit.RecordAction(ctx, actor.Username, clusterName, finalVMID, "vm_create")
 		}
 
 		return CreateResult{}, fmt.Errorf("%w: clone task: %w", ErrClusterCreate, waitErr)
 	}
 
 	return CreateResult{Cluster: clusterName, VMID: finalVMID, Name: spec.Name, Node: spec.SourceNode, UPID: upid}, nil
-}
-
-// recordCreate writes the audit entry. A failure is logged: the VM exists.
-func recordCreate(ctx context.Context, deps CreateDeps, actor auth.Identity, clusterName string, vmid int) {
-	if err := deps.Audit.RecordAction(ctx, actor.Username, clusterName, vmid, "vm_create"); err != nil {
-		deps.Log.ErrorContext(ctx, auditLogMsg, "component", "vm", "cluster", clusterName, "vmid", vmid, "error", err)
-	}
 }
 
 // checkTemplateClone runs the last gates before a VMID is spent and returns
@@ -237,7 +230,7 @@ func templateInheritedDiskLayout(tmpl catalog.Template, live cluster.TemplateVM)
 		layout.distributionUnknown = false
 	}
 
-	totalGB := int((live.DiskTotal + bytesPerGB - 1) / bytesPerGB)
+	totalGB := int((live.DiskTotal + cluster.GiB - 1) / cluster.GiB)
 	if totalGB > tmpl.DiskSizeGB {
 		layout.additionalGB = totalGB - tmpl.DiskSizeGB
 	}

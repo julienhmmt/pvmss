@@ -4,14 +4,14 @@ import (
 	"log/slog"
 	"net/http"
 	"net/http/httptest"
-	"pvmss/server/internal/cluster"
+	"pvmss/server/internal/clustertest"
 	"pvmss/server/internal/httpapi"
 	"pvmss/server/internal/store"
 	"strings"
 	"testing"
 )
 
-// openRealms discovers the fake realms and switches the named ones on.
+// openRealms discovers the mock realms and switches the named ones on.
 func openRealms(t *testing.T, st *store.Store, key string, names ...string) {
 	t.Helper()
 
@@ -22,7 +22,7 @@ func openRealms(t *testing.T, st *store.Store, key string, names ...string) {
 		}
 	}
 
-	found, err := cluster.Fake{}.Realms(t.Context())
+	found, err := clustertest.For(t).Realms(t.Context())
 	if err != nil {
 		t.Fatal(err)
 	}

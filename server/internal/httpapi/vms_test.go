@@ -8,7 +8,9 @@ import (
 	"net/http"
 	"net/http/httptest"
 	"pvmss/server/internal/cluster"
+	"pvmss/server/internal/clustertest"
 	"pvmss/server/internal/httpapi"
+	"pvmss/server/internal/pvemock"
 	"slices"
 	"testing"
 	"time"
@@ -46,12 +48,12 @@ type vmListResponse struct {
 	Quota          *vmListQuota `json:"quota"`
 }
 
-// newVMsHandler builds the handler over the fake dataset - alice owns
-// pool-alice (VMIDs 100, 101, 102, 114, 115), bob owns pool-bob.
+// newVMsHandler builds the handler over the mock dataset - alice owns
+// pvmss-alice (VMIDs 100, 101, 102, 114, 115), bob owns pvmss-bob.
 func newVMsHandler(t *testing.T) (*httpapi.VMs, *httpapi.Auth) {
 	t.Helper()
 
-	snap, err := (cluster.Fake{}).Snapshot(context.Background())
+	snap, err := clustertest.For(t).Snapshot(context.Background())
 	if err != nil {
 		t.Fatalf("Snapshot: %v", err)
 	}
@@ -119,7 +121,7 @@ func TestVMs_DefaultScopeReturnsOnlyCallerPool(t *testing.T) {
 	}
 
 	for _, item := range list.Items {
-		if item.Pool != cluster.FakePoolAlice {
+		if item.Pool != pvemock.PoolAlice {
 			t.Errorf("item %+v leaks another pool", item)
 		}
 	}
@@ -172,14 +174,14 @@ func TestVMs_AdminScopeAllReturnsAcrossPools(t *testing.T) {
 
 //nolint:paralleltest // serial: shared fake VM and database fixtures
 func TestVMs_PoolFilterNarrowsAdminList(t *testing.T) {
-	snap, err := (cluster.Fake{}).Snapshot(context.Background())
+	snap, err := clustertest.For(t).Snapshot(context.Background())
 	if err != nil {
 		t.Fatalf("Snapshot: %v", err)
 	}
 
 	snap.VMs = append(snap.VMs,
-		cluster.VM{VMID: 200, Name: "team-a-01", Node: cluster.FakeNode01, Status: cluster.VMRunning, Pool: "pvmss-team-a", Tags: []string{extraPvmssTag}},
-		cluster.VM{VMID: 201, Name: "team-b-01", Node: cluster.FakeNode01, Status: cluster.VMRunning, Pool: "pvmss-team-b", Tags: []string{extraPvmssTag}},
+		cluster.VM{VMID: 200, Name: "team-a-01", Node: pvemock.Node01, Status: cluster.VMRunning, Pool: "pvmss-team-a", Tags: []string{extraPvmssTag}},
+		cluster.VM{VMID: 201, Name: "team-b-01", Node: pvemock.Node01, Status: cluster.VMRunning, Pool: "pvmss-team-b", Tags: []string{extraPvmssTag}},
 	)
 	projection := buildProjectionWithIndex(t, snap, time.Now())
 	authHandler := newAuthHandler(t)
@@ -204,7 +206,7 @@ func TestVMs_PoolFilterNarrowsAdminList(t *testing.T) {
 		t.Fatalf("items = %d, want 1", len(list.Items))
 	}
 
-	if got, want := list.AvailablePools, []string{"pvmss-team-a", "pvmss-team-b"}; !slices.Equal(got, want) {
+	if got, want := list.AvailablePools, []string{pvemock.PoolAlice, pvemock.PoolBob, pvemock.PoolCarol, "pvmss-team-a", "pvmss-team-b"}; !slices.Equal(got, want) {
 		t.Errorf("availablePools = %v, want %v", got, want)
 	}
 }
@@ -214,7 +216,7 @@ func TestVMs_NonAdminPoolFilterIsHarmless(t *testing.T) {
 	handler, authHandler := newVMsHandler(t)
 	cookie := loginCookie(t, authHandler, `{"username":"alice","password":"pvmss-alice"}`)
 
-	httpResponse, list := getVMList(t, handler, cookie, "pool="+cluster.FakePoolBob+"&pageSize=100")
+	httpResponse, list := getVMList(t, handler, cookie, "pool="+pvemock.PoolBob+"&pageSize=100")
 	if httpResponse.Code != http.StatusOK {
 		t.Fatalf("status = %d, want %d", httpResponse.Code, http.StatusOK)
 	}
@@ -315,7 +317,7 @@ func TestVMs_NodeFilterKeepsFacet(t *testing.T) {
 		t.Errorf("vmids = %v, want %v", got, want)
 	}
 
-	if got, want := list.AvailableNodes, []string{cluster.FakeNode01, cluster.FakeNode02}; !slices.Equal(got, want) {
+	if got, want := list.AvailableNodes, []string{pvemock.Node01, pvemock.Node02}; !slices.Equal(got, want) {
 		t.Errorf("availableNodes = %v, want %v", got, want)
 	}
 }

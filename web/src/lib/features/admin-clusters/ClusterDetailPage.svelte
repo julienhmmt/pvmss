@@ -1,8 +1,8 @@
 <script lang="ts">
 	import { getSessionContext } from '#lib/features/auth/session.svelte.js';
 	import { resolve } from '$app/paths';
-	import { page } from '$app/state';
-	import { afterNavigate, goto, pushState } from '$app/navigation';
+	import { goto } from '$app/navigation';
+	import { currentUrl, writeUrl } from '#lib/shared/shallow-url.js';
 	import { onMount } from 'svelte';
 	import { onVisibleRefresh, STALE_REFRESH_MS } from '#lib/shared/visibility-refresh.js';
 	import { ApiRequestError } from '#lib/shared/api/client.js';
@@ -66,7 +66,7 @@
 
 	// The active tab is local state pushed into the URL so ?tab= deep links,
 	// reloads and browser back/forward all land on the right panel.
-	let activeTab: ClusterTab = $state(parseClusterTab(page.url.searchParams.get('tab')));
+	let activeTab: ClusterTab = $derived(parseClusterTab(currentUrl().searchParams.get('tab')));
 
 	const label = $derived(detail ? detail.displayName || detail.name : name);
 	const inventory = $derived(detail?.inventory ?? null);
@@ -85,17 +85,13 @@
 		...(managesRealms ? [{ id: 'realms', label: () => m['admin.realms.tab']() }] : [])
 	]);
 
-	afterNavigate(() => {
-		activeTab = parseClusterTab(page.url.searchParams.get('tab'));
-	});
-
 	function selectTab(id: string): void {
 		activeTab = parseClusterTab(id);
-		const url: URL = new URL(page.url.href);
+		const url: URL = new URL(currentUrl().href);
 		const param: string | null = clusterTabParam(activeTab);
 		if (param === null) url.searchParams.delete('tab');
 		else url.searchParams.set('tab', param);
-		pushState(`${url.pathname}${url.search}`, page.state);
+		writeUrl(url);
 	}
 
 	$effect(() => {

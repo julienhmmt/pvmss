@@ -310,15 +310,13 @@ func checkLiveDiskSpace(ctx context.Context, freeSpace FreeSpaceChecker, node, s
 		return fmt.Errorf("%w: read free space on %q/%q: %w", ErrClusterCreate, node, storage, err)
 	}
 
-	needed := int64(diskGB) * bytesPerGB
+	needed := int64(diskGB) * cluster.GiB
 	if freeBytes < needed {
-		return fmt.Errorf("%w: storage %q on node %q has %d GB free, request needs %d GB", ErrInsufficientDiskSpace, storage, node, freeBytes/bytesPerGB, int64(diskGB))
+		return fmt.Errorf("%w: storage %q on node %q has %d GB free, request needs %d GB", ErrInsufficientDiskSpace, storage, node, freeBytes/cluster.GiB, int64(diskGB))
 	}
 
 	return nil
 }
-
-const bytesPerGB int64 = 1024 * 1024 * 1024
 
 // fetchNodeCapacities reads the capacity of each approved node from the policy
 // service. Nodes with no configured capacité return a zero-value Capacity

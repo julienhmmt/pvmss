@@ -2,11 +2,11 @@
 package httpapi
 
 import (
+	"cmp"
 	"context"
 	"net/http"
 	"pvmss/server/internal/cluster"
 	"pvmss/server/internal/inventory"
-	"slices"
 	"time"
 )
 
@@ -76,7 +76,7 @@ func (h *AdminCatalog) nodeSection(w http.ResponseWriter, r *http.Request) (stri
 	}
 	node, ok := findInventoryNode(index.Nodes, r.PathValue("name"))
 	if !ok {
-		writeAdminError(w, http.StatusNotFound, "not_found", nodeNotFoundMsg(r.PathValue("name")))
+		writeAPIError(w, http.StatusNotFound, "not_found", nodeNotFoundMsg(r.PathValue("name")))
 		return "", nil, nil, cluster.Node{}, false
 	}
 	return clusterKey, client, index, node, true
@@ -105,7 +105,7 @@ func (h *AdminCatalog) ServeNodeDetails(w http.ResponseWriter, r *http.Request) 
 	if !ok {
 		return
 	}
-	writeAdminJSON(w, http.StatusOK, nodeDetailDTO{
+	writeJSON(w, http.StatusOK, nodeDetailDTO{
 		ClusterKey: clusterKey, Cluster: h.clusterDisplayName(r.Context(), clusterKey), Name: node.Name,
 		Status: string(node.Status), Inventory: nodeInventory(index, node.Name),
 	})
@@ -123,7 +123,7 @@ func (h *AdminCatalog) ServeNodeHealth(w http.ResponseWriter, r *http.Request) {
 		return reader.ReadNodeHealth(r.Context(), node.Name)
 	})
 	h.logNodeDetailError("health", clusterKey, node.Name, result.err)
-	writeAdminJSON(w, http.StatusOK, nodeHealthSection(node, result))
+	writeJSON(w, http.StatusOK, nodeHealthSection(node, result))
 }
 
 // ServeNodeNetwork handles GET /api/v1/admin/nodes/{cluster}/{name}/network.
@@ -136,7 +136,7 @@ func (h *AdminCatalog) ServeNodeNetwork(w http.ResponseWriter, r *http.Request) 
 		return reader.ReadNodeNetwork(r.Context(), node.Name)
 	})
 	h.logNodeDetailError("network", clusterKey, node.Name, result.err)
-	writeAdminJSON(w, http.StatusOK, nodeNetworkSection(result))
+	writeJSON(w, http.StatusOK, nodeNetworkSection(result))
 }
 
 // ServeNodePCI handles GET /api/v1/admin/nodes/{cluster}/{name}/pci.
@@ -149,29 +149,23 @@ func (h *AdminCatalog) ServeNodePCI(w http.ResponseWriter, r *http.Request) {
 		return reader.ReadNodePCI(r.Context(), node.Name)
 	})
 	h.logNodeDetailError("PCI", clusterKey, node.Name, result.err)
-	writeAdminJSON(w, http.StatusOK, nodePCISection(result))
+	writeJSON(w, http.StatusOK, nodePCISection(result))
 }
 
 func (h *AdminCatalog) nodeDetailClient(w http.ResponseWriter, r *http.Request) (string, cluster.Client, bool) {
 	clusterKey := r.PathValue("cluster")
 	client, err := h.clientFor(clusterKey)
 	if err != nil {
-		writeAdminError(w, http.StatusNotFound, "cluster_not_found", msgClusterNotFound)
+		writeAPIError(w, http.StatusNotFound, "cluster_not_found", msgClusterNotFound)
 		return "", nil, false
 	}
 	return clusterKey, client, true
 }
 
 func (h *AdminCatalog) nodeDetailIndex(w http.ResponseWriter, clusterKey string) (*inventory.Index, bool) {
-	var index *inventory.Index
-	if h.inventory != nil {
-		index = h.inventory.All()[clusterKey]
-	}
-	if index == nil && h.projection != nil && (h.clients == nil || len(h.clients.List()) == 1) {
-		index = h.projection.Load()
-	}
-	if index == nil {
-		writeAdminError(w, http.StatusServiceUnavailable, "inventory_not_ready", msgInventoryNotReady)
+	index, err := h.registry.Index(clusterKey)
+	if err != nil || index == nil {
+		writeAPIError(w, http.StatusServiceUnavailable, "inventory_not_ready", msgInventoryNotReady)
 		return nil, false
 	}
 	return index, true
@@ -235,19 +229,14 @@ func nodeInventory(index *inventory.Index, node string) nodeInventoryDTO {
 	for _, vm := range vms {
 		vmDTOs = append(vmDTOs, nodeVMDTO{
 			VMID: vm.VMID, Name: vm.Name, Status: string(vm.Status), CPUCores: vm.CPUCores,
-			MemoryTotalBytes: vm.MemoryTotal, Managed: slices.Contains(vm.Tags, "pvmss"),
+			MemoryTotalBytes: vm.MemoryTotal, Managed: vm.IsManaged(),
 		})
 	}
 	storages := index.StoragesByNode[node]
 	storageDTOs := make([]nodeStorageDTO, 0, len(storages))
 	for _, storage := range storages {
-		storageType := storage.PluginType
-		if storageType == "" {
-			storageType = storage.Type
-		}
-		_, shared := sharedStoragePlugins[storageType]
 		storageDTOs = append(storageDTOs, nodeStorageDTO{
-			Name: storage.Name, Type: storageType, Shared: shared,
+			Name: storage.Name, Type: cmp.Or(storage.PluginType, storage.Type), Shared: cluster.IsSharedStorage(storage),
 			UsedBytes: storage.Used, TotalBytes: storage.Total,
 		})
 	}

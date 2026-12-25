@@ -1,8 +1,6 @@
 package httpapi
 
 import (
-	"encoding/json"
-	"errors"
 	"log/slog"
 	"net/http"
 	"pvmss/server/internal/auth"
@@ -11,6 +9,7 @@ import (
 	"pvmss/server/internal/logctx"
 	"pvmss/server/internal/store"
 	"pvmss/server/internal/vm"
+	"slices"
 	"strings"
 )
 
@@ -18,8 +17,6 @@ import (
 type AdminMigration struct {
 	resolver vm.ClusterIndexResolver
 	auth     *Auth
-	migrator cluster.Migrator
-	status   cluster.VMStatusReader
 	clients  cluster.ClientProvider
 	store    *store.Store
 	log      *slog.Logger
@@ -27,14 +24,11 @@ type AdminMigration struct {
 
 // AdminMigrationRegistryDeps groups the collaborators NewAdminMigrationWithRegistry needs.
 type AdminMigrationRegistryDeps struct {
-	Source     inventory.LookupSource
-	Projection *inventory.Projection
-	Auth       *Auth
-	Migrator   cluster.Migrator
-	Status     cluster.VMStatusReader
-	Clients    cluster.ClientProvider
-	Store      *store.Store
-	Log        *slog.Logger
+	Source  inventory.LookupSource
+	Auth    *Auth
+	Clients cluster.ClientProvider
+	Store   *store.Store
+	Log     *slog.Logger
 }
 
 // NewAdminMigrationWithRegistry creates the migration handler with per-request
@@ -43,8 +37,6 @@ func NewAdminMigrationWithRegistry(deps AdminMigrationRegistryDeps) *AdminMigrat
 	handler := &AdminMigration{
 		resolver: registryResolver{registry: depsSourceRegistry(deps.Source)},
 		auth:     deps.Auth,
-		migrator: deps.Migrator,
-		status:   deps.Status,
 		clients:  deps.Clients,
 		store:    deps.Store,
 		log:      deps.Log,
@@ -102,14 +94,14 @@ func (h *AdminMigration) ServePreflight(w http.ResponseWriter, r *http.Request) 
 		return
 	}
 
-	h.writePayload(w, http.StatusOK, preflightDTO(deps, preflight))
+	writeJSON(w, http.StatusOK, preflightDTO(deps, preflight))
 }
 
 // ServeStart serves POST .../migrate.
 func (h *AdminMigration) ServeStart(w http.ResponseWriter, r *http.Request) {
 	var request migrationRequest
 	if err := decodeJSON(w, r, &request); err != nil {
-		h.writeError(w, http.StatusBadRequest, codeInvalidRequest, msgInvalidRequestBody)
+		writeAPIError(w, http.StatusBadRequest, codeInvalidRequest, msgInvalidRequestBody)
 		return
 	}
 
@@ -124,12 +116,10 @@ func (h *AdminMigration) ServeStart(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	h.writePayload(w, http.StatusAccepted, migrationStartDTO{Cluster: deps.ClusterName, VMID: deps.VMID, UPID: started.UPID, Source: started.Source, Target: started.Target})
+	writeJSON(w, http.StatusAccepted, migrationStartDTO{Cluster: deps.ClusterName, VMID: deps.VMID, UPID: started.UPID, Source: started.Source, Target: started.Target})
 }
 
 func (h *AdminMigration) dependencies(w http.ResponseWriter, r *http.Request) (vm.MigrationDependencies, bool) {
-	writeErr := func(status int, code, message string) { h.writeError(w, status, code, message) }
-
 	var (
 		actor       auth.Identity
 		clusterName string
@@ -137,24 +127,24 @@ func (h *AdminMigration) dependencies(w http.ResponseWriter, r *http.Request) (v
 		ok          bool
 	)
 
-	if actor, clusterName, vmid, ok = parseVMRequestTarget(h.auth, r, writeErr); !ok {
+	if actor, clusterName, vmid, ok = parseVMRequestTarget(w, h.auth, r); !ok {
 		return vm.MigrationDependencies{}, false
 	}
 
-	index, ok := loadClusterIndex(h.resolver, clusterName, writeErr)
+	index, ok := loadClusterIndex(w, h.resolver, clusterName)
 	if !ok {
 		return vm.MigrationDependencies{}, false
 	}
 
-	migrator, err := resolveCapability(h.clients, h.migrator, clusterName, "Migrator")
+	migrator, err := resolveCapability[cluster.Migrator](h.clients, clusterName, "Migrator")
 	if err != nil {
-		h.writeError(w, http.StatusNotFound, "cluster_not_found", msgClusterNotFound)
+		writeAPIError(w, http.StatusNotFound, "cluster_not_found", msgClusterNotFound)
 		return vm.MigrationDependencies{}, false
 	}
 
-	status, err := resolveCapability(h.clients, h.status, clusterName, "VMStatusReader")
+	status, err := resolveCapability[cluster.VMStatusReader](h.clients, clusterName, "VMStatusReader")
 	if err != nil {
-		h.writeError(w, http.StatusNotFound, "cluster_not_found", msgClusterNotFound)
+		writeAPIError(w, http.StatusNotFound, "cluster_not_found", msgClusterNotFound)
 		return vm.MigrationDependencies{}, false
 	}
 
@@ -179,55 +169,22 @@ func preflightDTO(deps vm.MigrationDependencies, preflight vm.MigrationPreflight
 	return result
 }
 
+// migrationRefusals are the migrations PVMSS itself turns down.
+var migrationRefusals = errorTable{
+	{err: vm.ErrInvalidMigrationTarget, status: http.StatusBadRequest, code: "invalid_target"},
+	{err: vm.ErrVMLocked, status: http.StatusConflict, code: "vm_locked"},
+	{err: vm.ErrMigrationBlocked, status: http.StatusConflict, code: "migration_blocked"},
+}
+
 func (h *AdminMigration) writeMigrationError(w http.ResponseWriter, r *http.Request, deps vm.MigrationDependencies, err error) {
-	switch {
-	case errors.Is(err, vm.ErrForbidden):
-		h.writeError(w, http.StatusForbidden, "forbidden", msgNotYourVM)
-	case errors.Is(err, vm.ErrNotFound):
-		h.writeError(w, http.StatusNotFound, "not_found", msgVMNotFound)
-	case errors.Is(err, vm.ErrInvalidMigrationTarget):
-		h.warnRefusal(r, deps, "invalid_target")
-		h.writeError(w, http.StatusBadRequest, "invalid_target", err.Error())
-	case errors.Is(err, vm.ErrVMLocked):
-		h.warnRefusal(r, deps, "vm_locked")
-		h.writeError(w, http.StatusConflict, "vm_locked", err.Error())
-	case errors.Is(err, vm.ErrMigrationBlocked):
-		h.warnRefusal(r, deps, "migration_blocked")
-		h.writeError(w, http.StatusConflict, "migration_blocked", err.Error())
-	default:
-		if writeClusterRejection(w, err, h.log) {
-			return
-		}
-
-		if errors.Is(err, cluster.ErrNotFound) {
-			h.writeError(w, http.StatusBadGateway, "cluster_error", msgClusterRejected)
-			return
-		}
-
-		SetErrorMsg(w, "vm migration failed", err)
-		h.writeError(w, http.StatusInternalServerError, "internal_error", msgInternalServerError)
+	if refusal, ok := migrationRefusals.find(err); ok {
+		h.warnRefusal(r, deps, refusal.code)
 	}
+
+	writeVMError(w, err, slices.Concat(migrationRefusals, errorTable{clusterVMMissing}), "vm migration failed")
 }
 
 func (h *AdminMigration) warnRefusal(r *http.Request, deps vm.MigrationDependencies, reason string) {
 	logctx.FromOr(r.Context(), h.log).WarnContext(r.Context(), "vm migration refused",
 		"component", "httpapi", "cluster", deps.ClusterName, "vmid", deps.VMID, "reason", reason)
-}
-
-func (h *AdminMigration) writePayload(w http.ResponseWriter, status int, value any) {
-	body, err := json.Marshal(value)
-	if err != nil {
-		h.writeError(w, http.StatusInternalServerError, "internal_error", msgInternalServerError)
-		return
-	}
-
-	if err := writeJSON(w, status, body); err != nil {
-		h.log.Warn("failed to write migration response", "component", "httpapi", "error", err)
-	}
-}
-
-func (h *AdminMigration) writeError(w http.ResponseWriter, status int, code, message string) {
-	if err := writeClusterError(w, status, code, message); err != nil {
-		h.log.Warn("failed to write migration error", "component", "httpapi", "code", code, "error", err)
-	}
 }

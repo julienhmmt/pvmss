@@ -33,13 +33,13 @@ func (h *AdminPools) ServeResetTOTP(w http.ResponseWriter, r *http.Request) {
 
 	clusterName, err := h.resolveClusterName(r)
 	if err != nil {
-		writeAdminError(w, http.StatusNotFound, "cluster_not_found", msgClusterNotFound)
+		writeAPIError(w, http.StatusNotFound, "cluster_not_found", msgClusterNotFound)
 		return
 	}
 
 	client, err := h.clientFor(clusterName)
 	if err != nil {
-		writeAdminError(w, http.StatusNotFound, "cluster_not_found", msgClusterNotFound)
+		writeAPIError(w, http.StatusNotFound, "cluster_not_found", msgClusterNotFound)
 		return
 	}
 
@@ -56,7 +56,7 @@ func (h *AdminPools) ServeResetTOTP(w http.ResponseWriter, r *http.Request) {
 
 	key := clusterName + "|" + admin
 	if h.auth.pveFailures.exhausted(key, time.Now()) {
-		writeAdminError(w, http.StatusTooManyRequests, "rate_limited", "too many requests, try again later")
+		writeAPIError(w, http.StatusTooManyRequests, "rate_limited", "too many requests, try again later")
 		return
 	}
 
@@ -70,7 +70,7 @@ func (h *AdminPools) ServeResetTOTP(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	h.recordAdminAction(r, "admin.pools.totp_reset", "pool", name,
+	h.auth.recordAdminAction(r, h.store, "admin.pools.totp_reset", "pool", name,
 		fmt.Sprintf("removed the second factors of pool %s on cluster %s", name, clusterName),
 		[]any{map[string]any{auditKeyCluster: clusterName, auditKeyName: name, auditKeyUsername: target, "proxmoxAdmin": admin}})
 	w.WriteHeader(http.StatusNoContent)
@@ -85,21 +85,21 @@ func parseResetTOTP(w http.ResponseWriter, r *http.Request) (resetPoolTOTPReques
 	codeOK := request.AdminCode == "" || loginCode.MatchString(request.AdminCode)
 
 	if err != nil || r.PathValue("name") == "" || typed == "" || !validPVEPassword(request.AdminPassword) || !codeOK {
-		writeAdminError(w, http.StatusBadRequest, "invalid_request", msgInvalidRequestBody)
+		writeAPIError(w, http.StatusBadRequest, "invalid_request", msgInvalidRequestBody)
 		return request, "", false
 	}
 
 	// No default realm: "root" would silently become root@pve.
 	if !strings.Contains(typed, "@") {
 		SetError(w, errors.New("proxmox administrator name has no realm"))
-		writeAdminError(w, http.StatusBadRequest, "realm_required", "add @pam or @pve to the administrator name")
+		writeAPIError(w, http.StatusBadRequest, "realm_required", "add @pam or @pve to the administrator name")
 
 		return request, "", false
 	}
 
 	admin, err := normalizePVEUsername(typed, "")
 	if err != nil {
-		writeAdminError(w, http.StatusBadRequest, "invalid_request", "invalid proxmox administrator name")
+		writeAPIError(w, http.StatusBadRequest, "invalid_request", "invalid proxmox administrator name")
 		return request, "", false
 	}
 

@@ -4,19 +4,21 @@ import (
 	"context"
 	"errors"
 	"pvmss/server/internal/cluster"
+	"pvmss/server/internal/clustertest"
 	"pvmss/server/internal/inventory"
 	"pvmss/server/internal/policy"
+	"pvmss/server/internal/pvemock"
 	"pvmss/server/internal/vm"
 	"testing"
 	"time"
 )
 
-// resolvedDisks resolves the freshly created VM back from the fake snapshot,
+// resolvedDisks resolves the freshly created VM back from the mock snapshot,
 // so the test sees the disk layout the cluster actually materialized.
 func resolvedDisks(t *testing.T, vmid int) []cluster.Disk {
 	t.Helper()
 
-	snap, err := (cluster.Fake{}).Snapshot(context.Background())
+	snap, err := clustertest.For(t).Snapshot(context.Background())
 	if err != nil {
 		t.Fatalf("Snapshot: %v", err)
 	}
@@ -47,7 +49,7 @@ func TestCreate_DiskLayout_Refusals(t *testing.T) {
 		{
 			name: "unknown extra bus",
 			mutate: func(r *vm.CreateRequest) {
-				r.Disks = []vm.DiskRequest{{Bus: "usb", Storage: cluster.FakeStorageLocalLVM, SizeGB: 5}}
+				r.Disks = []vm.DiskRequest{{Bus: "usb", Storage: pvemock.StorageLocalLVM, SizeGB: 5}}
 			},
 			wantErr: vm.ErrInvalidRequest,
 		},
@@ -61,7 +63,7 @@ func TestCreate_DiskLayout_Refusals(t *testing.T) {
 		{
 			name: "extra size out of range",
 			mutate: func(r *vm.CreateRequest) {
-				r.Disks = []vm.DiskRequest{{Bus: string(cluster.DiskBusSCSI), Storage: cluster.FakeStorageLocalLVM, SizeGB: 0}}
+				r.Disks = []vm.DiskRequest{{Bus: string(cluster.DiskBusSCSI), Storage: pvemock.StorageLocalLVM, SizeGB: 0}}
 			},
 			wantErr: vm.ErrOutOfRange,
 		},
@@ -70,8 +72,8 @@ func TestCreate_DiskLayout_Refusals(t *testing.T) {
 			mutate: func(r *vm.CreateRequest) {
 				r.Disk.Bus = string(cluster.DiskBusIDE)
 				r.Disks = []vm.DiskRequest{
-					{Bus: string(cluster.DiskBusIDE), Storage: cluster.FakeStorageLocalLVM, SizeGB: 5},
-					{Bus: string(cluster.DiskBusIDE), Storage: cluster.FakeStorageLocalLVM, SizeGB: 5},
+					{Bus: string(cluster.DiskBusIDE), Storage: pvemock.StorageLocalLVM, SizeGB: 5},
+					{Bus: string(cluster.DiskBusIDE), Storage: pvemock.StorageLocalLVM, SizeGB: 5},
 				}
 			},
 			wantErr: vm.ErrBusFull,
@@ -87,7 +89,7 @@ func TestCreate_DiskLayout_Refusals(t *testing.T) {
 			name: "profile rejects extras",
 			mutate: func(r *vm.CreateRequest) {
 				r.ProfileID = testProfileIDSmall
-				r.Disks = []vm.DiskRequest{{Bus: string(cluster.DiskBusSCSI), Storage: cluster.FakeStorageLocalLVM, SizeGB: 5}}
+				r.Disks = []vm.DiskRequest{{Bus: string(cluster.DiskBusSCSI), Storage: pvemock.StorageLocalLVM, SizeGB: 5}}
 			},
 			wantErr: vm.ErrInvalidRequest,
 		},
@@ -121,7 +123,7 @@ func TestCreate_DiskLayout_Refusals(t *testing.T) {
 				t.Fatalf("error = %v, want %v", err, tt.wantErr)
 			}
 
-			if calls := cluster.FakeCalls(); len(calls) != 0 {
+			if calls := clustertest.For(t).Writes(); len(calls) != 0 {
 				t.Fatalf("refused create reached the cluster: %+v", calls)
 			}
 		})
@@ -133,7 +135,7 @@ func TestCreate_DiskLayout_HappyPath(t *testing.T) {
 	tests := []struct {
 		name      string
 		mutate    func(*vm.CreateRequest)
-		wantBuses []cluster.DiskBus
+		wantBuses []cluster.DiskBus // in the order the cluster lists them
 	}{
 		{
 			name:      "default stays scsi",
@@ -148,14 +150,14 @@ func TestCreate_DiskLayout_HappyPath(t *testing.T) {
 			},
 		},
 		{
-			name: "extras materialize in order",
+			name: "extras materialize beside the boot disk",
 			mutate: func(r *vm.CreateRequest) {
 				r.Disks = []vm.DiskRequest{
-					{Bus: string(cluster.DiskBusVirtio), Storage: cluster.FakeStorageLocalLVM, SizeGB: 5},
-					{Bus: string(cluster.DiskBusSATA), Storage: cluster.FakeStorageLocalLVM, SizeGB: 7},
+					{Bus: string(cluster.DiskBusVirtio), Storage: pvemock.StorageLocalLVM, SizeGB: 5},
+					{Bus: string(cluster.DiskBusSATA), Storage: pvemock.StorageLocalLVM, SizeGB: 7},
 				}
 			},
-			wantBuses: []cluster.DiskBus{cluster.DiskBusSCSI, cluster.DiskBusVirtio, cluster.DiskBusSATA},
+			wantBuses: []cluster.DiskBus{cluster.DiskBusVirtio, cluster.DiskBusSCSI, cluster.DiskBusSATA},
 		},
 		{
 			name: "windows install pins every disk to sata",
@@ -163,7 +165,7 @@ func TestCreate_DiskLayout_HappyPath(t *testing.T) {
 				r.OSType = testWin11
 				r.Disk.Bus = string(cluster.DiskBusVirtio)
 				r.Disks = []vm.DiskRequest{
-					{Bus: string(cluster.DiskBusSCSI), Storage: cluster.FakeStorageLocalLVM, SizeGB: 5},
+					{Bus: string(cluster.DiskBusSCSI), Storage: pvemock.StorageLocalLVM, SizeGB: 5},
 				}
 			},
 			wantBuses: []cluster.DiskBus{cluster.DiskBusSATA, cluster.DiskBusSATA},
@@ -208,7 +210,7 @@ func TestCreate_DiskLayout_Gabarit(t *testing.T) {
 			name:  "disk count at cap refused",
 			tweak: func(g *policy.Gabarit) { g.MaxDisksPerVM = 1 },
 			mutate: func(r *vm.CreateRequest) {
-				r.Disks = []vm.DiskRequest{{Bus: "sata", Storage: cluster.FakeStorageLocalLVM, SizeGB: 5}}
+				r.Disks = []vm.DiskRequest{{Bus: "sata", Storage: pvemock.StorageLocalLVM, SizeGB: 5}}
 			},
 			wantErr: policy.ErrGabaritExceeded,
 		},
@@ -216,7 +218,7 @@ func TestCreate_DiskLayout_Gabarit(t *testing.T) {
 			name:  "total GB across disks refused",
 			tweak: func(g *policy.Gabarit) { g.MaxDiskPerVMGB = 42 },
 			mutate: func(r *vm.CreateRequest) {
-				r.Disks = []vm.DiskRequest{{Bus: "sata", Storage: cluster.FakeStorageLocalLVM, SizeGB: 5}}
+				r.Disks = []vm.DiskRequest{{Bus: "sata", Storage: pvemock.StorageLocalLVM, SizeGB: 5}}
 			},
 			wantErr: policy.ErrGabaritExceeded,
 		},
@@ -224,7 +226,7 @@ func TestCreate_DiskLayout_Gabarit(t *testing.T) {
 			name:  "count under cap allowed",
 			tweak: func(g *policy.Gabarit) { g.MaxDisksPerVM = 2 },
 			mutate: func(r *vm.CreateRequest) {
-				r.Disks = []vm.DiskRequest{{Bus: "sata", Storage: cluster.FakeStorageLocalLVM, SizeGB: 5}}
+				r.Disks = []vm.DiskRequest{{Bus: "sata", Storage: pvemock.StorageLocalLVM, SizeGB: 5}}
 			},
 		},
 	}

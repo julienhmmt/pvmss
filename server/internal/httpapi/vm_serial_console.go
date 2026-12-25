@@ -29,14 +29,12 @@ import (
 // reuses the same ConsoleTicketStore (parallel terminal-ticket map), the same
 // CSWSH origin check, and the same deadline-clearing logic.
 type VMSerialConsole struct {
-	projection *inventory.Projection
-	resolver   vm.ClusterIndexResolver
-	auth       *Auth
-	relay      cluster.TerminalRelay
-	clients    cluster.ClientProvider
-	tickets    *vm.ConsoleTicketStore
-	store      *store.Store
-	log        *slog.Logger
+	resolver vm.ClusterIndexResolver
+	auth     *Auth
+	clients  cluster.ClientProvider
+	tickets  *vm.ConsoleTicketStore
+	store    *store.Store
+	log      *slog.Logger
 
 	sessionCheckEvery time.Duration
 }
@@ -57,7 +55,6 @@ func (h *VMSerialConsole) consoleEnv() consoleEnv {
 		auth:              h.auth,
 		resolver:          h.resolver,
 		clients:           h.clients,
-		relay:             h.relay,
 		tickets:           h.tickets,
 		store:             h.store,
 		log:               h.log,
@@ -69,14 +66,12 @@ func (h *VMSerialConsole) consoleEnv() consoleEnv {
 // NewVMSerialConsoleWithRegistry needs for multi-cluster wiring. Mirrors
 // VMConsoleRegistryDeps.
 type VMSerialConsoleRegistryDeps struct {
-	Source     inventory.LookupSource
-	Projection *inventory.Projection
-	Auth       *Auth
-	Relay      cluster.TerminalRelay
-	Clients    cluster.ClientProvider
-	Tickets    *vm.ConsoleTicketStore
-	Store      *store.Store
-	Log        *slog.Logger
+	Source  inventory.LookupSource
+	Auth    *Auth
+	Clients cluster.ClientProvider
+	Tickets *vm.ConsoleTicketStore
+	Store   *store.Store
+	Log     *slog.Logger
 }
 
 // NewVMSerialConsoleWithRegistry creates the handler with per-request index and
@@ -85,7 +80,7 @@ type VMSerialConsoleRegistryDeps struct {
 //
 // value. Mirrors NewVMConsoleWithRegistry.
 func NewVMSerialConsoleWithRegistry(deps VMSerialConsoleRegistryDeps) *VMSerialConsole {
-	return &VMSerialConsole{projection: deps.Projection, resolver: registryResolver{registry: depsSourceRegistry(deps.Source)}, auth: deps.Auth, relay: deps.Relay, clients: deps.Clients, tickets: deps.Tickets, store: deps.Store, log: deps.Log}
+	return &VMSerialConsole{resolver: registryResolver{registry: depsSourceRegistry(deps.Source)}, auth: deps.Auth, clients: deps.Clients, tickets: deps.Tickets, store: deps.Store, log: deps.Log}
 }
 
 // ServeHTTP dispatches between the serial ticket endpoint and the serial
@@ -101,7 +96,7 @@ func (h *VMSerialConsole) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	h.writeSerialError(w, http.StatusNotFound, "not_found", "unknown serial console endpoint")
+	writeAPIError(w, http.StatusNotFound, "not_found", "unknown serial console endpoint")
 }
 
 // handleSerialTicket serves POST /api/v1/vms/:cluster/:vmid/serial-ticket.
@@ -112,12 +107,12 @@ func (h *VMSerialConsole) handleSerialTicket(w http.ResponseWriter, r *http.Requ
 		consoleTicketParams{
 			kind:           vm.KindTerminal,
 			capabilityName: "TerminalRelay",
-			fetcher:        terminalProxyFetcher(h.clients, h.relay),
+			fetcher:        terminalProxyFetcher(h.clients),
 			invalidMsg:     "serial terminal is not available for this VM",
 			noTokenMsg:     "serial ticket has no token",
 			issuedMsg:      "serial ticket issued",
 		},
-		h.parseSerialPath, h.writeSerialError,
+		h.parseSerialPath,
 	)
 }
 
@@ -127,7 +122,7 @@ func (h *VMSerialConsole) handleSerialTicket(w http.ResponseWriter, r *http.Requ
 // WebSocket, and relays raw bytes until either side closes. Mirrors
 // handleWebSocket.
 //
-//nolint:dupl // VNC and serial websocket handlers are intentionally parallel: different relay interfaces (ConsoleRelay vs TerminalRelay), proxy ticket types (VNCProxyTicket vs TermProxyTicket), and websocket message types (Binary vs Text). The shared setup is extracted into acceptConsoleWebSocket; the relay-specific tail cannot be unified without erasing the type safety that distinguishes the two paths.
+//nolint:dupl // VNC and serial websocket handlers are intentionally parallel: different relay interfaces (ConsoleRelay vs TerminalRelay) and proxy ticket types (VNCProxyTicket vs TermProxyTicket). The shared setup is extracted into acceptConsoleWebSocket; the relay-specific tail cannot be unified without erasing the type safety that distinguishes the two paths.
 func (h *VMSerialConsole) handleSerialWebSocket(w http.ResponseWriter, r *http.Request) {
 	ticket, conn, ok := acceptConsoleWebSocket(w, r, h.consoleEnv(),
 		consoleWebSocketParams{
@@ -136,22 +131,19 @@ func (h *VMSerialConsole) handleSerialWebSocket(w http.ResponseWriter, r *http.R
 			wsUpgradeMsg:     "serial websocket upgrade failed",
 			acceptedMsg:      "serial websocket accepted, relaying to proxmox",
 		},
-		h.parseSerialPath, h.writeSerialError,
+		h.parseSerialPath,
 	)
 	if !ok {
 		return
 	}
 	defer func() { _ = conn.CloseNow() }()
 
-	// Serial tunnels speak TEXT frames (Proxmox's "type:payload" protocol and
-	// the browser's xterm.js client both send text). VNC uses MessageBinary
-	// (RFB); the serial path must use MessageText on both legs or the relay
-	// fails with "unexpected frame type read (expected MessageBinary):
-	// MessageText" the moment Proxmox sends its first text frame.
-	peer := websocket.NetConn(context.Background(), conn, websocket.MessageText)
+	// Terminal output is raw bytes, and a chunk may end inside a UTF-8 character:
+	// browsers close the socket on invalid text frames, so both ways are binary.
+	peer := websocket.NetConn(context.Background(), conn, websocket.MessageBinary)
 	defer func() { _ = peer.Close() }()
 
-	relay, err := resolveCapability(h.clients, h.relay, ticket.Cluster, "TerminalRelay")
+	relay, err := resolveCapability[cluster.TerminalRelay](h.clients, ticket.Cluster, "TerminalRelay")
 	if err != nil {
 		logctx.FromOr(r.Context(), h.log).ErrorContext(r.Context(), "serial relay resolution failed", "component", "httpapi", "cluster", ticket.Cluster, "error", err)
 		return
@@ -183,18 +175,12 @@ func (h *VMSerialConsole) parseSerialPath(r *http.Request) (string, int, bool) {
 	return clusterName, vmid, true
 }
 
-func (h *VMSerialConsole) writeSerialError(w http.ResponseWriter, status int, code, message string) {
-	if err := writeClusterError(w, status, code, message); err != nil {
-		h.log.Warn("failed to write serial error", "component", "httpapi", "code", code, "error", err)
-	}
-}
-
 // terminalProxyFetcher adapts a cluster.TerminalRelay to the vm.ProxyFetcher
 // function type, extracting just the ticket and port from the TermProxyTicket.
-func terminalProxyFetcher(clients cluster.ClientProvider, fallback cluster.TerminalRelay) vm.ProxyFetcher {
+func terminalProxyFetcher(clients cluster.ClientProvider) vm.ProxyFetcher {
 	return func(ctx context.Context, clusterName string, vmid int, node string) (string, int, error) {
 		// Resolved per call, like vncProxyFetcher.
-		relay, err := resolveCapability(clients, fallback, clusterName, "TerminalRelay")
+		relay, err := resolveCapability[cluster.TerminalRelay](clients, clusterName, "TerminalRelay")
 		if err != nil {
 			return "", 0, err
 		}

@@ -4,13 +4,13 @@ import (
 	"encoding/json"
 	"net/http"
 	"net/http/httptest"
-	"pvmss/server/internal/cluster"
+	"pvmss/server/internal/clustertest"
 	"testing"
 )
 
 //nolint:paralleltest // serial: shared fake cluster dataset
 func TestVMDetail_Serial_EnablesPortOnExistingVM(t *testing.T) {
-	cluster.ResetFake()
+	clustertest.New(t)
 
 	handler, authHandler, _, _ := newVMDetailHandler(t)
 	request := detailRequest(http.MethodPost, "/api/v1/vms/default/101/serial", "{}", aliceCookie(t, authHandler))
@@ -30,12 +30,12 @@ func TestVMDetail_Serial_EnablesPortOnExistingVM(t *testing.T) {
 		t.Fatalf("entity.HasSerial = false after enable, want true")
 	}
 
-	assertSingleFakeCall(t, 101, "enable_serial")
+	assertSingleFakeCall(t, 101, "config serial0")
 }
 
 //nolint:paralleltest,dupl // serial: shared fake cluster dataset; standard POST-403 pattern
 func TestVMDetail_Serial_NonOwnerForbidden(t *testing.T) {
-	cluster.ResetFake()
+	clustertest.New(t)
 
 	handler, authHandler, _, _ := newVMDetailHandler(t)
 	request := detailRequest(http.MethodPost, "/api/v1/vms/default/100/serial", "{}", bobCookie(t, authHandler))
@@ -48,7 +48,7 @@ func TestVMDetail_Serial_NonOwnerForbidden(t *testing.T) {
 
 	assertAPIError(t, recorder.Body.Bytes(), apiCodeForbidden)
 
-	if calls := cluster.FakeCallsFor(100); len(calls) != 0 {
+	if calls := clustertest.For(t).WritesTo(100); len(calls) != 0 {
 		t.Fatalf("expected no fake calls for non-owner, got %+v", calls)
 	}
 }

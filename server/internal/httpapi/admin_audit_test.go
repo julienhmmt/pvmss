@@ -8,7 +8,7 @@ import (
 	"net/http"
 	"net/http/httptest"
 	"path/filepath"
-	"pvmss/server/internal/cluster"
+	"pvmss/server/internal/clustertest"
 	"pvmss/server/internal/config"
 	"pvmss/server/internal/httpapi"
 	"pvmss/server/internal/inventory"
@@ -53,28 +53,23 @@ func auditAdminStore(t *testing.T) *store.Store {
 	t.Cleanup(func() { _ = st.Close() })
 
 	ctx := context.Background()
-	if err := st.RecordAction(ctx, auditTestActor, auditTestCluster, 101, "edit_cloudinit_snippet"); err != nil {
-		t.Fatalf("seed edit_cloudinit_snippet: %v", err)
-	}
+	st.RecordAction(ctx, auditTestActor, auditTestCluster, 101, "edit_cloudinit_snippet")
 
-	if err := st.RecordAction(ctx, auditTestActor, auditTestCluster, 101, auditTestAction); err != nil {
-		t.Fatalf("seed start: %v", err)
-	}
+	st.RecordAction(ctx, auditTestActor, auditTestCluster, 101, auditTestAction)
 
 	return st
 }
 
 // newAdminOpsHandler builds an AdminOps handler with a real store (seeded
-// with audit rows), the fake cluster client, and a projection populated from
-// the fake snapshot. Returns the handler, auth, and store for direct
+// with audit rows), the mock cluster client, and a projection populated from
+// the mock snapshot. Returns the handler, auth, and store for direct
 // inspection.
 func newAdminOpsHandler(t *testing.T) (*httpapi.AdminOps, *httpapi.Auth, *store.Store) {
 	t.Helper()
-	t.Cleanup(cluster.ResetFake)
 
 	authHandler := newAuthHandler(t)
 	st := auditAdminStore(t)
-	fake := cluster.Fake{}
+	fake := clustertest.For(t)
 	snap, _ := fake.Snapshot(context.Background())
 	idx := inventory.BuildIndex(snap)
 	projection := inventory.NewProjectionFromIndex(&idx)

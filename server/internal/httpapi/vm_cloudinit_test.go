@@ -8,9 +8,11 @@ import (
 	"net/http/httptest"
 	"path/filepath"
 	"pvmss/server/internal/cluster"
+	"pvmss/server/internal/clustertest"
 	"pvmss/server/internal/config"
 	"pvmss/server/internal/httpapi"
 	"pvmss/server/internal/inventory"
+	"pvmss/server/internal/pvemock"
 	"pvmss/server/internal/store"
 	"testing"
 	"time"
@@ -20,10 +22,9 @@ const cloudInitConfigPath = "/api/v1/vms/default/101/cloudinit"
 
 func newVMCloudInitHandler(t *testing.T) (*httpapi.VMCloudInit, *httpapi.Auth, *store.Store) {
 	t.Helper()
-	cluster.ResetFake()
-	t.Cleanup(cluster.ResetFake)
+	clustertest.New(t)
 
-	snapshot, err := (cluster.Fake{}).Snapshot(context.Background())
+	snapshot, err := clustertest.For(t).Snapshot(context.Background())
 	if err != nil {
 		t.Fatalf("Snapshot: %v", err)
 	}
@@ -40,7 +41,7 @@ func newVMCloudInitHandler(t *testing.T) (*httpapi.VMCloudInit, *httpapi.Auth, *
 
 	t.Cleanup(func() { _ = st.Close() })
 	logger := slog.New(slog.NewTextHandler(testWriter{t}, nil))
-	handler := httpapi.NewVMCloudInit(httpapi.VMCloudInitDeps{Source: projectionRegistry(projection), Projection: projection, Auth: authHandler, Client: cluster.Fake{}, Audit: st, Log: logger})
+	handler := httpapi.NewVMCloudInit(httpapi.VMCloudInitDeps{Source: projectionRegistry(projection), Auth: authHandler, Clients: singleClientProvider(clustertest.For(t)), Audit: st, Log: logger})
 
 	return handler, authHandler, st
 }
@@ -141,7 +142,7 @@ func TestVMCloudInit_PutLogin(t *testing.T) {
 		})
 	}
 
-	config, err := cluster.Fake{}.GetCloudInitConfig(context.Background(), cluster.FakeNode01, 101)
+	config, err := clustertest.For(t).GetCloudInitConfig(context.Background(), pvemock.Node01, 101)
 	if err != nil || config.User != "alice" || len(config.SSHKeys) != 0 || !config.PasswordSet {
 		t.Errorf("config = %+v, err = %v, want user alice, no key, password kept", config, err)
 	}

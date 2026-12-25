@@ -84,9 +84,7 @@ func rollbackFailedCreate(ctx context.Context, deps CreateDeps, actor auth.Ident
 
 	deps.Log.InfoContext(ctx, "rollback: purged half-made vm", "component", "vm", "cluster", clusterName, "vmid", vmid, "node", node, "reason", reason)
 
-	if err := deps.Audit.RecordAction(ctx, actor.Username, clusterName, vmid, "vm_create_rollback"); err != nil {
-		deps.Log.ErrorContext(ctx, auditLogMsg, "component", "vm", "cluster", clusterName, "vmid", vmid, "error", err)
-	}
+	deps.Audit.RecordAction(ctx, actor.Username, clusterName, vmid, "vm_create_rollback")
 }
 
 // defaultTemplateHardware defaults zero CPU/memory to the technical
@@ -146,14 +144,13 @@ func buildCloneSpec(tmpl catalog.Template, live cluster.TemplateVM, plan createP
 	full := (templateLiveKnown(live) && live.CloudInitCapable) || (plan.storage != "" && plan.storage != tmpl.DiskStorage)
 
 	spec := cluster.CloneSpec{
-		SourceVMID:  tmpl.VMID,
-		SourceNode:  tmpl.Node,
-		NewVMID:     vmid,
-		Name:        req.Name,
-		Full:        full,
-		Pool:        pool,
-		DiskBus:     tmpl.DiskBus,
-		SourceDisks: slices.Clone(live.Disks),
+		SourceVMID: tmpl.VMID,
+		SourceNode: tmpl.Node,
+		NewVMID:    vmid,
+		Name:       req.Name,
+		Full:       full,
+		Pool:       pool,
+		DiskBus:    tmpl.DiskBus,
 	}
 
 	if full && plan.storage != "" && plan.storage != tmpl.DiskStorage {
@@ -178,11 +175,6 @@ func planDiskSpecs(plan createPlan) []cluster.DiskSpec {
 // present. Image-mode VMs also carry "pvmss-image" so the console
 // can default to the readable text tab.
 func buildCreateSpec(actor auth.Identity, req CreateRequest, plan createPlan, vmid int) cluster.VMSpec {
-	tags := append([]string(nil), req.Tags...)
-	if !slices.Contains(tags, "pvmss") {
-		tags = append(tags, "pvmss")
-	}
-
 	// Stamp the admin-imposed isolation VLAN on every NIC.
 	// The tag comes from the per-cluster gabarit; tenants never choose
 	// it. Firewall is always true (the Proxmox per-VM firewall is armed by default, not
@@ -212,7 +204,7 @@ func buildCreateSpec(actor auth.Identity, req CreateRequest, plan createPlan, vm
 		Name:             req.Name,
 		OSType:           req.OSType,
 		Pool:             actor.Pool,
-		Tags:             tags,
+		Tags:             buildTags(req),
 		Sockets:          plan.sockets,
 		CPUCores:         plan.cpuCores,
 		MemoryMB:         plan.memoryMB,
@@ -403,8 +395,8 @@ func applyCloneDiskResize(ctx context.Context, cfg postCloneConfig, result *Crea
 // when absent. Shared by both creation paths.
 func buildTags(req CreateRequest) []string {
 	tags := append([]string(nil), req.Tags...)
-	if !slices.Contains(tags, "pvmss") {
-		tags = append(tags, "pvmss")
+	if !slices.Contains(tags, cluster.ManagedTag) {
+		tags = append(tags, cluster.ManagedTag)
 	}
 
 	return tags

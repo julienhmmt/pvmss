@@ -5,17 +5,16 @@ import (
 	"context"
 	"errors"
 	"pvmss/server/internal/auth"
-	"pvmss/server/internal/cluster"
+	"pvmss/server/internal/clustertest"
 	"pvmss/server/internal/pools"
 	"testing"
 )
 
-func resetFixture(t *testing.T) (cluster.Fake, auth.Identity, context.Context) {
+func resetFixture(t *testing.T) (*clustertest.Cluster, auth.Identity, context.Context) {
 	t.Helper()
-	cluster.ResetFake()
-	t.Cleanup(cluster.ResetFake)
+	clustertest.New(t)
 
-	return cluster.Fake{}, auth.Identity{Username: "admin", IsAdmin: true}, context.Background()
+	return clustertest.For(t), auth.Identity{Username: "admin", IsAdmin: true}, context.Background()
 }
 
 // A managed non-SSO pool rotates: the empty password generates one, a given

@@ -29,7 +29,7 @@ func (h *Auth) guardRoles(mux *http.ServeMux) http.Handler {
 			r.Pattern = pattern
 
 			if !allowsRole(id.Role, pattern) {
-				writeAuthError(w, http.StatusForbidden, "forbidden", "role does not permit this action")
+				writeAPIError(w, http.StatusForbidden, "forbidden", "role does not permit this action")
 				return
 			}
 		}

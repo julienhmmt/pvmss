@@ -30,7 +30,7 @@ const (
 func newSetupStore(t *testing.T) *store.Store {
 	t.Helper()
 
-	st, err := store.Open(config.Configuration{DBPath: filepath.Join(t.TempDir(), "setup.db"), ClusterSource: "proxmox", SessionSecret: setupTestSecret})
+	st, err := store.Open(config.Configuration{DBPath: filepath.Join(t.TempDir(), "setup.db"), SessionSecret: setupTestSecret})
 	if err != nil {
 		t.Fatalf("store.Open: %v", err)
 	}
@@ -195,7 +195,7 @@ func newSetupAuth(t *testing.T, st *store.Store, adminHash string) (*httpapi.Aut
 		t.Fatalf("NewSessionManager: %v", err)
 	}
 
-	registry, err := cluster.NewRegistry("proxmox", nil)
+	registry, err := cluster.NewRegistry(nil)
 	if err != nil {
 		t.Fatalf("NewRegistry: %v", err)
 	}
@@ -428,19 +428,6 @@ func TestSetupCreateAdmin_RejectsBadInput(t *testing.T) {
 		if code, _ := createSetupAdmin(t, handler, body); code != http.StatusBadRequest {
 			t.Fatalf("%s: status = %d, want 400", name, code)
 		}
-	}
-}
-
-func TestSetupCreateAdmin_RejectsNonPost(t *testing.T) {
-	t.Parallel()
-
-	handler := httpapi.NewSetup(newSetupStore(t), false, slog.Default())
-	request := httptest.NewRequestWithContext(context.Background(), http.MethodGet, "/api/v1/setup/admin", nil)
-	response := httptest.NewRecorder()
-	handler.ServeCreateAdmin(response, request)
-
-	if response.Code != http.StatusMethodNotAllowed {
-		t.Fatalf("GET status = %d, want 405", response.Code)
 	}
 }
 

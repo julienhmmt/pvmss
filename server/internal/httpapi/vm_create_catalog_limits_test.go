@@ -10,6 +10,7 @@ import (
 	"path/filepath"
 	"pvmss/server/internal/catalog"
 	"pvmss/server/internal/cluster"
+	"pvmss/server/internal/clustertest"
 	"pvmss/server/internal/config"
 	"pvmss/server/internal/httpapi"
 	"pvmss/server/internal/inventory"
@@ -28,7 +29,6 @@ func newVMCreateHandlerWithPolicy(t *testing.T) (*httpapi.VMCreate, *httpapi.Aut
 
 func newVMCreateHandlerWithStore(t *testing.T) (*httpapi.VMCreate, *httpapi.Auth, *store.Store) {
 	t.Helper()
-	t.Cleanup(cluster.ResetFake)
 
 	authHandler := newAuthHandler(t)
 
@@ -49,16 +49,16 @@ func newVMCreateHandlerWithStore(t *testing.T) (*httpapi.VMCreate, *httpapi.Auth
 	seedISOApprovals(t, st)
 	seedTagApprovals(t, st)
 
-	snapshot, err := cluster.Fake{}.Snapshot(context.Background())
+	snapshot, err := clustertest.For(t).Snapshot(context.Background())
 	if err != nil {
 		t.Fatalf("Snapshot: %v", err)
 	}
 
 	index := inventory.BuildIndex(snapshot)
-	service := policyWithStaticProjection(st, inventory.NewProjectionFromIndex(&index), cluster.Fake{})
-	provider := vmCreateClientProvider{clients: map[string]cluster.Client{auditTestCluster: cluster.Fake{}}}
+	service := policyWithStaticProjection(st, inventory.NewProjectionFromIndex(&index), clustertest.For(t))
+	provider := vmCreateClientProvider{clients: map[string]cluster.Client{auditTestCluster: clustertest.For(t)}}
 
-	return httpapi.NewVMCreateWithRegistry(authHandler, st, provider, cluster.Fake{}, slog.New(slog.DiscardHandler), service), authHandler, st
+	return httpapi.NewVMCreateWithRegistry(authHandler, st, provider, slog.New(slog.DiscardHandler), service), authHandler, st
 }
 
 // With a policy service wired in, the catalog carries the gabarit and the
@@ -127,7 +127,7 @@ func TestVMCreateCatalog_FlagsCloudInitTemplates(t *testing.T) {
 	handler, authHandler, st := newVMCreateHandlerWithStore(t)
 
 	for _, vmid := range []int{9000, 9001} {
-		if err := catalog.SetTemplateEnabled(context.Background(), st, cluster.Fake{}, auditTestCluster, catalog.TemplateRef{VMID: vmid}, true); err != nil {
+		if err := catalog.SetTemplateEnabled(context.Background(), st, clustertest.For(t), auditTestCluster, catalog.TemplateRef{VMID: vmid}, true); err != nil {
 			t.Fatalf("SetTemplateEnabled(%d): %v", vmid, err)
 		}
 	}

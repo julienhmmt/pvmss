@@ -5,6 +5,7 @@ import (
 	"errors"
 	"pvmss/server/internal/auth"
 	"pvmss/server/internal/cluster"
+	"pvmss/server/internal/pvemock"
 	"pvmss/server/internal/vm"
 	"testing"
 	"time"
@@ -30,7 +31,7 @@ func TestGetMetricsHistory_HappyPath(t *testing.T) {
 	t.Parallel()
 
 	idx := buildResolveIndex(t)
-	alice := auth.Identity{Username: cluster.FakeUserAlice, Pool: cluster.FakePoolAlice}
+	alice := auth.Identity{Username: pvemock.UserAlice, Pool: pvemock.PoolAlice}
 
 	want := []cluster.MetricsSample{
 		{Timestamp: time.Now(), CPUPercent: 12.5, MemoryUsed: 1024, MemoryMax: 4096},
@@ -50,8 +51,8 @@ func TestGetMetricsHistory_HappyPath(t *testing.T) {
 		t.Fatalf("samples count = %d, want %d", len(got), len(want))
 	}
 
-	if reader.gotNode != cluster.FakeNode01 {
-		t.Fatalf("reader node = %q, want %q", reader.gotNode, cluster.FakeNode01)
+	if reader.gotNode != pvemock.Node01 {
+		t.Fatalf("reader node = %q, want %q", reader.gotNode, pvemock.Node01)
 	}
 
 	if reader.gotVMID != 100 {
@@ -84,21 +85,21 @@ func assertGetMetricsHistoryError(t *testing.T, actor auth.Identity, vmid int, t
 func TestGetMetricsHistory_NonOwnerForbidden(t *testing.T) {
 	t.Parallel()
 
-	bob := auth.Identity{Username: cluster.FakeUserBob, Pool: cluster.FakePoolBob}
+	bob := auth.Identity{Username: pvemock.UserBob, Pool: pvemock.PoolBob}
 	assertGetMetricsHistoryError(t, bob, 100, cluster.MetricsTimeframeHour, vm.ErrForbidden)
 }
 
 func TestGetMetricsHistory_VMNotFound(t *testing.T) {
 	t.Parallel()
 
-	alice := auth.Identity{Username: cluster.FakeUserAlice, Pool: cluster.FakePoolAlice}
+	alice := auth.Identity{Username: pvemock.UserAlice, Pool: pvemock.PoolAlice}
 	assertGetMetricsHistoryError(t, alice, 999, cluster.MetricsTimeframeDay, vm.ErrNotFound)
 }
 
 func TestGetMetricsHistory_NilIndexReturnsNotFound(t *testing.T) {
 	t.Parallel()
 
-	alice := auth.Identity{Username: cluster.FakeUserAlice, Pool: cluster.FakePoolAlice}
+	alice := auth.Identity{Username: pvemock.UserAlice, Pool: pvemock.PoolAlice}
 
 	reader := &fakeMetricsHistoryReader{samples: []cluster.MetricsSample{{}}}
 
@@ -114,7 +115,7 @@ func TestGetMetricsHistory_ReaderErrorWraps(t *testing.T) {
 	t.Parallel()
 
 	idx := buildResolveIndex(t)
-	alice := auth.Identity{Username: cluster.FakeUserAlice, Pool: cluster.FakePoolAlice}
+	alice := auth.Identity{Username: pvemock.UserAlice, Pool: pvemock.PoolAlice}
 
 	readerErr := errors.New("proxmox timeout")
 	reader := &fakeMetricsHistoryReader{err: readerErr}
@@ -135,9 +136,9 @@ func TestGetMetricsHistory_TableDriven(t *testing.T) {
 	t.Parallel()
 
 	idx := buildResolveIndex(t)
-	alice := auth.Identity{Username: cluster.FakeUserAlice, Pool: cluster.FakePoolAlice}
+	alice := auth.Identity{Username: pvemock.UserAlice, Pool: pvemock.PoolAlice}
 
-	bob := auth.Identity{Username: cluster.FakeUserBob, Pool: cluster.FakePoolBob}
+	bob := auth.Identity{Username: pvemock.UserBob, Pool: pvemock.PoolBob}
 
 	cases := []struct {
 		name      string

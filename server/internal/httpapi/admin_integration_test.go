@@ -4,7 +4,7 @@ import (
 	"context"
 	"net/http"
 	"pvmss/server/internal/catalog"
-	"pvmss/server/internal/cluster"
+	"pvmss/server/internal/pvemock"
 	"testing"
 )
 
@@ -27,7 +27,7 @@ func TestAdminIntegration_ToggleNodeThenApprovedResourcesIncludesIt(t *testing.T
 	found := false
 
 	for _, n := range resources.Nodes {
-		if n.Name == cluster.FakeNode03 {
+		if n.Name == pvemock.Node03 {
 			found = true
 		}
 	}

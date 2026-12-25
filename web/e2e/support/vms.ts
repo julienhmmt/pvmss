@@ -1,7 +1,7 @@
 import { expect, type APIRequestContext } from '@playwright/test';
 import { csrfHeaders } from './csrf';
 
-// The fake dataset is shared by the whole run and the Go server keeps it in
+// The mock dataset is shared by the whole run and the Go server keeps it in
 // memory, so a spec that deletes or renames a fixture VM breaks every later
 // spec that asserts the pristine dataset (vm-list counts, vm-hardware, ...).
 // Specs that mutate a VM must create their own through this module instead.
@@ -12,7 +12,7 @@ export interface CreatedVm {
 }
 
 export interface CreateVmOptions {
-	/** Start the VM as part of the create task (the fake folds it in). */
+	/** Start the VM as part of the create task (the mock folds it in). */
 	start?: boolean;
 }
 

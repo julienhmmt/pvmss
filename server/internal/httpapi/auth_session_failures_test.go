@@ -6,7 +6,7 @@ import (
 	"net/http"
 	"net/http/httptest"
 	"pvmss/server/internal/auth"
-	"pvmss/server/internal/cluster"
+	"pvmss/server/internal/clustertest"
 	"pvmss/server/internal/httpapi"
 	"testing"
 	"time"
@@ -52,7 +52,7 @@ func newAuthWithBrokenSessions(t *testing.T) *httpapi.Auth {
 		t.Fatalf("NewSessionManager: %v", err)
 	}
 
-	return httpapi.NewAuthWithRegistry(singleClientProvider(cluster.Fake{}), nil, sessions, string(hash), testLogger(t))
+	return httpapi.NewAuthWithRegistry(singleClientProvider(clustertest.For(t)), nil, sessions, string(hash), testLogger(t))
 }
 
 // A session store outage must surface as a 500, never as a login that looks

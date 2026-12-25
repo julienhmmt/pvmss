@@ -44,11 +44,11 @@ func TestProxmox_CloneVM_LinkedClone(t *testing.T) {
 
 	upid, err := p.CloneVM(context.Background(), CloneSpec{
 		SourceVMID: cloneTestVMID9000,
-		SourceNode: FakeNode02,
+		SourceNode: fixtureNode02,
 		NewVMID:    cloneTestNewID,
 		Name:       cloneTestName,
 		Full:       false,
-		Pool:       FakePoolAlice,
+		Pool:       fixturePoolAlice,
 		DiskBus:    string(DiskBusSCSI),
 	})
 	if err != nil {
@@ -67,8 +67,8 @@ func TestProxmox_CloneVM_LinkedClone(t *testing.T) {
 		t.Errorf("linked clone should not send storage, got %q", capturedForm.Get("storage"))
 	}
 
-	if capturedForm.Get("pool") != FakePoolAlice {
-		t.Errorf("pool = %q, want %q", capturedForm.Get("pool"), FakePoolAlice)
+	if capturedForm.Get("pool") != fixturePoolAlice {
+		t.Errorf("pool = %q, want %q", capturedForm.Get("pool"), fixturePoolAlice)
 	}
 
 	if capturedForm.Get("newid") != cloneTestNewVMID {
@@ -104,12 +104,12 @@ func TestProxmox_CloneVM_FullClone(t *testing.T) {
 
 	_, err := p.CloneVM(context.Background(), CloneSpec{
 		SourceVMID: cloneTestVMID9000,
-		SourceNode: FakeNode02,
+		SourceNode: fixtureNode02,
 		NewVMID:    cloneTestNewID,
 		Name:       cloneTestName,
 		Full:       true,
-		Storage:    FakeStorageLocal,
-		Pool:       FakePoolAlice,
+		Storage:    fixtureStorageLocal,
+		Pool:       fixturePoolAlice,
 		DiskBus:    string(DiskBusSCSI),
 	})
 	if err != nil {
@@ -120,12 +120,12 @@ func TestProxmox_CloneVM_FullClone(t *testing.T) {
 		t.Errorf("full = %q, want 1", capturedForm.Get("full"))
 	}
 
-	if capturedForm.Get("storage") != FakeStorageLocal {
-		t.Errorf("storage = %q, want %q", capturedForm.Get("storage"), FakeStorageLocal)
+	if capturedForm.Get("storage") != fixtureStorageLocal {
+		t.Errorf("storage = %q, want %q", capturedForm.Get("storage"), fixtureStorageLocal)
 	}
 
-	if capturedForm.Get("pool") != FakePoolAlice {
-		t.Errorf("pool = %q, want %q", capturedForm.Get("pool"), FakePoolAlice)
+	if capturedForm.Get("pool") != fixturePoolAlice {
+		t.Errorf("pool = %q, want %q", capturedForm.Get("pool"), fixturePoolAlice)
 	}
 }
 
@@ -152,11 +152,11 @@ func TestProxmox_CloneVM_FullCloneSameStorage(t *testing.T) {
 
 	_, err := p.CloneVM(context.Background(), CloneSpec{
 		SourceVMID: cloneTestVMID9000,
-		SourceNode: FakeNode02,
+		SourceNode: fixtureNode02,
 		NewVMID:    cloneTestNewID,
 		Name:       cloneTestName,
 		Full:       true,
-		Pool:       FakePoolAlice,
+		Pool:       fixturePoolAlice,
 		DiskBus:    string(DiskBusVirtio),
 	})
 	if err != nil {
@@ -221,7 +221,7 @@ func TestProxmox_ListTemplates(t *testing.T) {
 	})
 	assertTemplateEquals(t, templates[1], templateExpectation{
 		VMID: cloneTestVMID9001, Node: "pve-node-02", Name: "alpine-appliance",
-		Storage: FakeStorageLocal, SizeGB: 2, Bus: string(DiskBusVirtio),
+		Storage: fixtureStorageLocal, SizeGB: 2, Bus: string(DiskBusVirtio),
 	})
 }
 
@@ -332,11 +332,11 @@ func TestProxmox_CloneVM_URLEncoding(t *testing.T) {
 
 	_, err := p.CloneVM(context.Background(), CloneSpec{
 		SourceVMID: cloneTestVMID9000,
-		SourceNode: FakeNode02,
+		SourceNode: fixtureNode02,
 		NewVMID:    cloneTestNewID,
 		Name:       cloneTestName,
 		Full:       false,
-		Pool:       FakePoolAlice,
+		Pool:       fixturePoolAlice,
 	})
 	if err != nil {
 		t.Fatalf("CloneVM: %v", err)
@@ -439,7 +439,7 @@ func TestProxmox_TemplateByVMID(t *testing.T) {
 func assertTemplateHardware(t *testing.T, tmpl TemplateVM) {
 	t.Helper()
 
-	if tmpl.Sockets != 2 || tmpl.Cores != 4 || tmpl.MemoryTotal != 4096*bytesPerMiBConfig {
+	if tmpl.Sockets != 2 || tmpl.Cores != 4 || tmpl.MemoryTotal != 4096*MiB {
 		t.Errorf("hardware = sockets:%d cores:%d memory:%d, want 2/4/4096 MiB", tmpl.Sockets, tmpl.Cores, tmpl.MemoryTotal)
 	}
 
@@ -495,7 +495,7 @@ func TestProxmox_TemplateByVMID_Unreadable(t *testing.T) {
 		t.Fatalf("TemplateByVMID: %v", err)
 	}
 
-	if !tmpl.DiskUnreadable || tmpl.Node != FakeNode02 {
+	if !tmpl.DiskUnreadable || tmpl.Node != fixtureNode02 {
 		t.Errorf("TemplateByVMID = %+v, want node kept and DiskUnreadable", tmpl)
 	}
 }

@@ -11,9 +11,11 @@ import (
 	"net/http/httptest"
 	"pvmss/server/internal/auth"
 	"pvmss/server/internal/cluster"
+	"pvmss/server/internal/clustertest"
 	"pvmss/server/internal/httpapi"
 	"pvmss/server/internal/inventory"
 	"pvmss/server/internal/pools"
+	"pvmss/server/internal/pvemock"
 	"pvmss/server/internal/store"
 	"slices"
 	"strings"
@@ -79,14 +81,14 @@ func TestAdminPools_ListCountsForEveryPool(t *testing.T) {
 		t.Fatalf("decode list: %v", err)
 	}
 	for _, row := range rows {
-		if row.Name == cluster.FakePoolAlice {
+		if row.Name == pvemock.PoolAlice {
 			if row.Total != 7 || row.Running != 3 || row.Stopped != 4 {
 				t.Fatalf("alice summary = %+v", row)
 			}
 			return
 		}
 	}
-	t.Fatalf("%q was not listed: %+v", cluster.FakePoolAlice, rows)
+	t.Fatalf("%q was not listed: %+v", pvemock.PoolAlice, rows)
 }
 
 func TestAdminPools_DeleteZeroVmPool(t *testing.T) {
@@ -122,7 +124,8 @@ func TestAdminPools_DeleteZeroVmPool(t *testing.T) {
 func TestAdminPools_DeleteSSOPoolPreservesAccountsAndEndsOwnerSessions(t *testing.T) {
 	handler, authHandler, st := newAdminPoolsHandlerWithStore(t)
 	const owner = "newteam@oidc"
-	name, err := pools.EnsureForSSO(t.Context(), cluster.Fake{}, st, auditTestCluster, owner)
+	clustertest.For(t).AddUsers(owner)
+	name, err := pools.EnsureForSSO(t.Context(), clustertest.For(t), st, auditTestCluster, owner)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -161,9 +164,9 @@ func TestAdminPools_DeleteSSOPoolPreservesAccountsAndEndsOwnerSessions(t *testin
 	if !result.UserRetained || result.UserDeleted {
 		t.Errorf("unexpected SSO deletion result: %+v", result)
 	}
-	for _, call := range cluster.FakeCalls() {
-		if call.Action == "delete_user" {
-			t.Errorf("unexpected account deletion for %s", call.Name)
+	for _, call := range clustertest.For(t).Writes() {
+		if call.Method == http.MethodDelete && strings.HasPrefix(call.Path, "/access/users/") {
+			t.Errorf("unexpected account deletion for %s", call.Path)
 		}
 	}
 	if _, err := st.FindSession(t.Context(), session.Hash); !errors.Is(err, sql.ErrNoRows) {
@@ -241,7 +244,7 @@ func TestAdminPools_DeleteUnmanagedProxmoxPoolIsRejected(t *testing.T) {
 	handler, authHandler := newAdminPoolsHandler(t)
 	cookie := adminCookie(t, authHandler)
 
-	rec := adminPoolsRequest(t, handler.ServeDelete, http.MethodDelete, "/api/v1/admin/pools/"+cluster.FakePoolAlice, cookie, "")
+	rec := adminPoolsRequest(t, handler.ServeDelete, http.MethodDelete, "/api/v1/admin/pools/"+pvemock.PoolAlice, cookie, "")
 	if rec.Code != http.StatusConflict {
 		t.Fatalf("status = %d, want 409: %s", rec.Code, rec.Body.String())
 	}
@@ -252,12 +255,12 @@ func TestAdminPools_DeleteUnmanagedProxmoxPoolIsRejected(t *testing.T) {
 	if code, _ := body["code"].(string); code != "not_managed" {
 		t.Fatalf("code = %q, want not_managed", code)
 	}
-	remaining, err := cluster.Fake{}.ListPools(context.Background())
+	remaining, err := clustertest.For(t).ListPools(context.Background())
 	if err != nil {
 		t.Fatalf("ListPools: %v", err)
 	}
 	for _, pool := range remaining {
-		if pool.Name == cluster.FakePoolAlice {
+		if pool.Name == pvemock.PoolAlice {
 			return
 		}
 	}
@@ -280,7 +283,7 @@ func TestAdminPools_ListExposesManagedFlag(t *testing.T) {
 
 	allRows := listAdminPools(t, handler, cookie, "/api/v1/admin/pools?cluster=default")
 	for _, row := range allRows {
-		if row.Name == cluster.FakePoolAlice && row.Managed {
+		if row.Name == pvemock.PoolAlice && row.Managed {
 			t.Fatalf("alice should not be managed: %+v", row)
 		}
 		if row.Name == "pvmss-team-z" && !row.Managed {
@@ -357,7 +360,7 @@ func TestAdminPools_DetailUnmanagedPool(t *testing.T) {
 	handler, authHandler := newAdminPoolsHandler(t)
 	cookie := adminCookie(t, authHandler)
 
-	rec := adminPoolsRequest(t, handler.ServeDetail, http.MethodGet, "/api/v1/admin/pools/"+cluster.FakePoolAlice+"?cluster=default", cookie, "")
+	rec := adminPoolsRequest(t, handler.ServeDetail, http.MethodGet, "/api/v1/admin/pools/"+pvemock.PoolAlice+"?cluster=default", cookie, "")
 	if rec.Code != http.StatusOK {
 		t.Fatalf("detail status = %d: %s", rec.Code, rec.Body.String())
 	}
@@ -410,7 +413,7 @@ func TestAdminPools_ResetPasswordRotatesPoolUser(t *testing.T) {
 	if rotated.Username != "pvmss-team-r@pve" || len(rotated.Password) < 8 {
 		t.Fatalf("rotated = %+v, want pvmss-team-r@pve with a generated password", rotated)
 	}
-	if _, err := (cluster.Fake{}).Authenticate(context.Background(), rotated.Username, rotated.Password); err != nil {
+	if _, err := clustertest.For(t).Authenticate(context.Background(), rotated.Username, rotated.Password); err != nil {
 		t.Fatalf("generated password does not authenticate: %v", err)
 	}
 
@@ -418,10 +421,10 @@ func TestAdminPools_ResetPasswordRotatesPoolUser(t *testing.T) {
 	if rec.Code != http.StatusOK {
 		t.Fatalf("manual reset status = %d: %s", rec.Code, rec.Body.String())
 	}
-	if _, err := (cluster.Fake{}).Authenticate(context.Background(), rotated.Username, "supplied-secret-1"); err != nil {
+	if _, err := clustertest.For(t).Authenticate(context.Background(), rotated.Username, "supplied-secret-1"); err != nil {
 		t.Fatalf("supplied password does not authenticate: %v", err)
 	}
-	if _, err := (cluster.Fake{}).Authenticate(context.Background(), rotated.Username, rotated.Password); err == nil {
+	if _, err := clustertest.For(t).Authenticate(context.Background(), rotated.Username, rotated.Password); err == nil {
 		t.Fatal("previous password still authenticates after rotation")
 	}
 }
@@ -498,7 +501,7 @@ func TestAdminPools_ResetPasswordGuards(t *testing.T) {
 		want int
 		code string
 	}{
-		{name: "unmanaged pool", path: "/api/v1/admin/pools/" + cluster.FakePoolAlice + "/password?cluster=default", body: `{}`, want: http.StatusConflict, code: "not_managed"},
+		{name: "unmanaged pool", path: "/api/v1/admin/pools/" + pvemock.PoolAlice + "/password?cluster=default", body: `{}`, want: http.StatusConflict, code: "not_managed"},
 		{name: "unknown pool", path: "/api/v1/admin/pools/pool-nope/password?cluster=default", body: `{}`, want: http.StatusNotFound, code: "not_found"},
 		{name: "weak supplied password", path: "/api/v1/admin/pools/pvmss-team-g/password?cluster=default", body: `{"password":"short"}`, want: http.StatusBadRequest, code: "weak_password"},
 		{name: "broken JSON body", path: "/api/v1/admin/pools/pvmss-team-g/password?cluster=default", body: `{"password":`, want: http.StatusBadRequest, code: "invalid_request"},
@@ -529,13 +532,13 @@ func TestAdminPools_ResetPasswordRecreatesMissingUser(t *testing.T) {
 	if rec := adminPoolsRequest(t, handler.ServeCreate, http.MethodPost, "/api/v1/admin/pools", cookie, `{"name":"team-m"}`); rec.Code != http.StatusCreated {
 		t.Fatalf("create status = %d: %s", rec.Code, rec.Body.String())
 	}
-	if err := (cluster.Fake{}).DeleteUser(context.Background(), "pvmss-team-m@pve"); err != nil {
+	if err := clustertest.For(t).DeleteUser(context.Background(), "pvmss-team-m@pve"); err != nil {
 		t.Fatalf("DeleteUser: %v", err)
 	}
 	aclCalls := func() int {
 		count := 0
-		for _, call := range cluster.FakeCalls() {
-			if call.Action == "set_acl" && call.Name == "pvmss-team-m@pve" {
+		for _, call := range clustertest.For(t).Writes() {
+			if call.Path == "/access/acl" && call.Form.Get("users") == "pvmss-team-m@pve" {
 				count++
 			}
 		}
@@ -547,7 +550,7 @@ func TestAdminPools_ResetPasswordRecreatesMissingUser(t *testing.T) {
 	if rec.Code != http.StatusOK {
 		t.Fatalf("reset status = %d: %s", rec.Code, rec.Body.String())
 	}
-	if _, err := (cluster.Fake{}).Authenticate(context.Background(), "pvmss-team-m@pve", "repaired-secret-1"); err != nil {
+	if _, err := clustertest.For(t).Authenticate(context.Background(), "pvmss-team-m@pve", "repaired-secret-1"); err != nil {
 		t.Fatalf("recreated user does not authenticate: %v", err)
 	}
 	if got := aclCalls(); got != before+1 {
@@ -619,9 +622,8 @@ func newAdminPoolsHandler(t *testing.T) (*httpapi.AdminPools, *httpapi.Auth) {
 // test can break it (close) and exercise the internal_error mapping.
 func newAdminPoolsHandlerWithStore(t *testing.T) (*httpapi.AdminPools, *httpapi.Auth, *store.Store) {
 	t.Helper()
-	t.Cleanup(cluster.ResetFake)
 	authHandler := newAuthHandler(t)
-	client := cluster.Fake{}
+	client := clustertest.For(t)
 	st := newAdminStore(t)
 	provider := vmCreateClientProvider{clients: map[string]cluster.Client{auditTestCluster: client}}
 	registry := inventory.NewRegistry(provider, time.Hour, slog.Default())
@@ -632,7 +634,7 @@ func newAdminPoolsHandlerWithStore(t *testing.T) (*httpapi.AdminPools, *httpapi.
 	if err != nil {
 		t.Fatal(err)
 	}
-	handler := httpapi.NewAdminPoolsWithRegistry(httpapi.AdminPoolsRegistryDeps{Auth: authHandler, Clients: provider, Source: registry, Projection: projection, Writer: client, Audit: st, Store: st, Policy: testPolicyService(st, projection), Log: slog.Default()})
+	handler := httpapi.NewAdminPoolsWithRegistry(httpapi.AdminPoolsRegistryDeps{Auth: authHandler, Clients: provider, Source: registry, Audit: st, Store: st, Policy: testPolicyService(st, projection), Log: slog.Default()})
 	return handler, authHandler, st
 }
 
@@ -703,8 +705,8 @@ func TestAdminPools_DeleteRefreshesOnlySelectedCluster(t *testing.T) {
 	authHandler := newAuthHandler(t)
 	st := newAdminStore(t)
 	provider := vmCreateClientProvider{clients: map[string]cluster.Client{
-		auditTestCluster: cluster.NewFake(auditTestCluster),
-		"secondary":      cluster.NewFake("secondary"),
+		auditTestCluster: clustertest.New(t),
+		"secondary":      clustertest.New(t),
 	}}
 	registry := inventory.NewRegistry(provider, time.Hour, slog.Default())
 	for _, name := range provider.List() {
@@ -712,25 +714,25 @@ func TestAdminPools_DeleteRefreshesOnlySelectedCluster(t *testing.T) {
 			t.Fatalf("refresh %s: %v", name, err)
 		}
 	}
-	primary, err := registry.Worker(auditTestCluster)
-	if err != nil {
-		t.Fatal(err)
-	}
 	before := registry.All()
 	for name, idx := range before {
-		if len(idx.ByPool[cluster.FakePoolAlice]) == 0 {
+		if len(idx.ByPool[pvemock.PoolAlice]) == 0 {
 			t.Fatalf("empty fixture pool on %s", name)
 		}
 	}
-	if err := st.RegisterManagedPool(t.Context(), "secondary", cluster.FakePoolAlice); err != nil {
+	if err := st.RegisterManagedPool(t.Context(), "secondary", pvemock.PoolAlice); err != nil {
 		t.Fatal(err)
 	}
 	handler := httpapi.NewAdminPoolsWithRegistry(httpapi.AdminPoolsRegistryDeps{
-		Auth: authHandler, Clients: provider, Source: registry,
-		Audit: st, Refresher: primary, Store: st, Log: slog.Default(),
+		Auth:    authHandler,
+		Clients: provider,
+		Source:  registry,
+		Audit:   st,
+		Store:   st,
+		Log:     slog.Default(),
 	})
 	rec := adminPoolsRequest(t, handler.ServeDelete, http.MethodDelete,
-		"/api/v1/admin/pools/"+cluster.FakePoolAlice+"?cluster=secondary", adminCookie(t, authHandler), "")
+		"/api/v1/admin/pools/"+pvemock.PoolAlice+"?cluster=secondary", adminCookie(t, authHandler), "")
 	if rec.Code != http.StatusOK {
 		t.Fatalf("delete status = %d: %s", rec.Code, rec.Body.String())
 	}
@@ -738,7 +740,7 @@ func TestAdminPools_DeleteRefreshesOnlySelectedCluster(t *testing.T) {
 	if after[auditTestCluster] != before[auditTestCluster] {
 		t.Error("default cluster projection changed")
 	}
-	if members := after["secondary"].ByPool[cluster.FakePoolAlice]; len(members) != 0 {
+	if members := after["secondary"].ByPool[pvemock.PoolAlice]; len(members) != 0 {
 		t.Errorf("secondary projection still has %d pool members", len(members))
 	}
 }
@@ -747,13 +749,12 @@ func TestAdminPools_DeleteRefreshesOnlySelectedCluster(t *testing.T) {
 func TestAdminPools_DetailSSOActivity(t *testing.T) {
 	handler, authHandler, st := newAdminPoolsHandlerWithStore(t)
 	const owner = "activity@oidc"
-	name, err := pools.EnsureForSSO(t.Context(), cluster.Fake{}, st, auditTestCluster, owner)
+	clustertest.For(t).AddUsers(owner)
+	name, err := pools.EnsureForSSO(t.Context(), clustertest.For(t), st, auditTestCluster, owner)
 	if err != nil {
 		t.Fatal(err)
 	}
-	if err := st.RecordAction(t.Context(), owner, auditTestCluster, 101, "vm.start"); err != nil {
-		t.Fatal(err)
-	}
+	st.RecordAction(t.Context(), owner, auditTestCluster, 101, "vm.start")
 
 	rec := adminPoolsRequest(t, handler.ServeDetail, http.MethodGet, "/api/v1/admin/pools/"+name+"?cluster=default", adminCookie(t, authHandler), "")
 	var detail adminPoolDetail
@@ -771,7 +772,7 @@ func TestGrantExistingPool(t *testing.T) {
 	h, login, st := newAdminPoolsHandlerWithStore(t)
 	openRealms(t, st, auditTestCluster, "corp", "staff", "pam", "zitadel")
 	cookie := adminCookie(t, login)
-	client := cluster.Fake{}
+	client := clustertest.For(t)
 	user, err := client.EnsurePoolUser(t.Context(), "linked", "original")
 	if err != nil {
 		t.Fatal(err)
@@ -807,6 +808,7 @@ func TestGrantExistingPool(t *testing.T) {
 func TestGrantDirectory(t *testing.T) {
 	h, login, st := newAdminPoolsHandlerWithStore(t)
 	openRealms(t, st, auditTestCluster, "corp", "staff", "pam", "zitadel")
+	clustertest.For(t).AddUsers("free@pve")
 	cookie := adminCookie(t, login)
 	const path = "/api/v1/admin/pools"
 	for _, tc := range []struct {
@@ -828,7 +830,7 @@ func TestGrantDirectory(t *testing.T) {
 		}
 	}
 	res := adminPoolsRequest(t, h.ServeCandidates, http.MethodGet, path+"/candidates?cluster=default&realm=pve", cookie, "")
-	if res.Code != 200 || strings.Contains(res.Body.String(), "admin@pve") || !strings.Contains(res.Body.String(), "alice@pve") {
+	if res.Code != 200 || strings.Contains(res.Body.String(), "admin@pve") || strings.Contains(res.Body.String(), "alice@pve") || !strings.Contains(res.Body.String(), "free@pve") {
 		t.Fatal(res.Body)
 	}
 }

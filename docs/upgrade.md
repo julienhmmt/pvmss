@@ -10,6 +10,11 @@ The database migration and the rollback warning below apply to both.
 
 ## Between 1.x releases
 
+**The built-in demo cluster is gone.** The server refuses to start with
+`PVMSS_CLUSTER_SOURCE=fake`. Installs that use `proxmox` need no change, and the
+variable can be removed once rolling back to 1.1.0 is ruled out. To try PVMSS
+without Proxmox, run `make demo` from a clone of the repository.
+
 **Sign-in now needs an assigned pool.** A Proxmox account that PVMSS never gave
 a pool can no longer sign in with its password, even if it has its own pool and
 ACL in Proxmox. Proxmox administrators and users created from PVMSS are not
@@ -54,8 +59,7 @@ VMs stay in Proxmox. PVMSS cannot import the old database.
    in one transaction. It refuses incompatible databases. Development Compose
    enables automatic quarantine and can move an incompatible file aside.
 3. Configure [the environment](configuration.md) and start one replica.
-   Set `PVMSS_CLUSTER_SOURCE=proxmox` for a real cluster. Seed the first
-   cluster with the three Proxmox variables or complete `/setup`.
+   Seed the first cluster with the three Proxmox variables or complete `/setup`.
 4. Recreate policies, catalog approvals and accounts. Review existing pools
    and tags in `/admin/recovery` before adopting them. This reads Proxmox.
    It cannot restore local settings, documentation edits or audit history.

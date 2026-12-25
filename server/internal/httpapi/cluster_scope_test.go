@@ -2,7 +2,6 @@
 package httpapi_test
 
 import (
-	"context"
 	"encoding/json"
 	"log/slog"
 	"net/http"
@@ -10,10 +9,12 @@ import (
 	"path/filepath"
 	"pvmss/server/internal/auth"
 	"pvmss/server/internal/cluster"
+	"pvmss/server/internal/clustertest"
 	"pvmss/server/internal/config"
 	"pvmss/server/internal/httpapi"
 	"pvmss/server/internal/inventory"
 	"pvmss/server/internal/store"
+	"pvmss/server/internal/testfixture"
 	"testing"
 	"time"
 
@@ -40,26 +41,17 @@ func newScopedAuthFixture(t *testing.T) *httpapi.Auth {
 
 	secret := "scope-test-secret-with-at-least-32-bytes" //nolint:gosec // deterministic test secret
 
-	st, err := store.Open(config.Configuration{DBPath: filepath.Join(t.TempDir(), "scope.db"), ClusterSource: cluster.SourceFake, SessionSecret: secret})
+	st, err := store.Open(config.Configuration{DBPath: filepath.Join(t.TempDir(), "scope.db"), SessionSecret: secret})
 	if err != nil {
 		t.Fatalf("store.Open: %v", err)
 	}
 
 	t.Cleanup(func() { _ = st.Close() })
+	testfixture.SeedDemoClusters(t, st)
 
-	if err := st.SeedDemoAssignments(t.Context()); err != nil {
-		t.Fatalf("seed demo assignments: %v", err)
-	}
+	testfixture.SeedDemoAssignments(t, st)
 
-	rows, err := st.ListClusters(context.Background())
-	if err != nil {
-		t.Fatalf("ListClusters: %v", err)
-	}
-
-	registry, err := cluster.NewRegistry(cluster.SourceFake, rows)
-	if err != nil {
-		t.Fatalf("NewRegistry: %v", err)
-	}
+	registry := clustertest.Registry(t, auditTestCluster, crossSecondaryCluster, "offline-demo")
 
 	sessions, err := auth.NewSessionManager(st, secret, false)
 	if err != nil {

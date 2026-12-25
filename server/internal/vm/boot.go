@@ -4,9 +4,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
-	"pvmss/server/internal/auth"
 	"pvmss/server/internal/cluster"
-	"pvmss/server/internal/inventory"
 	"pvmss/server/internal/logctx"
 	"slices"
 	"time"
@@ -35,13 +33,8 @@ const cdromBootKey = "ide2"
 // BootDependencies contains the resolved VM write dependencies for the
 // boot-from-CDROM flow.
 type BootDependencies struct {
-	Index        *inventory.Index
-	Actor        auth.Identity
-	ClusterName  string
-	VMID         int
-	Writer       cluster.Writer
-	Audit        AuditRecorder
-	Refresher    IndexRefresher
+	WriteTarget
+
 	StatusReader cluster.VMStatusReader
 }
 
@@ -56,7 +49,7 @@ type BootDependencies struct {
 // is best-effort: a failed restore is logged at Error and leaves CD-first
 // order, which the next boot-cdrom call or an admin can fix.
 func BootFromCDROM(ctx context.Context, deps BootDependencies) error {
-	entity, err := Resolve(deps.Index, deps.Actor, deps.ClusterName, deps.VMID)
+	entity, err := deps.resolve()
 	if err != nil {
 		return err
 	}
@@ -92,15 +85,9 @@ func BootFromCDROM(ctx context.Context, deps BootDependencies) error {
 		pollForStatus(ctx, deps.StatusReader, entity.Node, entity.VMID, cluster.VMRunning, MaxBootStartWait)
 	}
 
-	if err := deps.Audit.RecordAction(ctx, deps.Actor.Username, deps.ClusterName, deps.VMID, "boot_cdrom"); err != nil {
-		return fmt.Errorf(auditWrapFmt, err)
-	}
+	deps.record(ctx, "boot_cdrom")
 
-	if _, err := deps.Refresher.Refresh(ctx); err != nil {
-		return fmt.Errorf("refresh inventory after boot_cdrom: %w", err)
-	}
-
-	return nil
+	return deps.refresh(ctx, "boot_cdrom")
 }
 
 func restoreBootOrder(ctx context.Context, deps BootDependencies, entity Entity, original []string) {

@@ -14,7 +14,7 @@
 	// Admins own no machines: their home is the admin dashboard.
 	onMount(() => {
 		if (session.isAdmin) {
-			void goto(resolve('/admin'), { replaceState: true });
+			void goto(resolve('/admin'), { replace: true });
 			return;
 		}
 		void store.load();

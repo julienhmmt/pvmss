@@ -22,7 +22,7 @@ function selectAllCheckbox(page: Page) {
 
 test.describe('T17 VM bulk actions', () => {
 	// This file starts fixture VMs (web-02, sandbox-01, dev-02). Stop them again
-	// afterwards: vm-list asserts on the stopped/running counts, and the fake
+	// afterwards: vm-list asserts on the stopped/running counts, and the mock
 	// dataset is shared by the whole run.
 	test.afterAll(async ({ request }) => {
 		await signInAlice(request);
@@ -35,10 +35,10 @@ test.describe('T17 VM bulk actions', () => {
 		}
 	});
 
-	// The fake cluster is shared, mutable, in-memory state across all tests in
+	// The mock cluster is shared, mutable, in-memory state across all tests in
 	// this file. Running them in parallel would race power transitions (one
 	// test starting a VM another test expects stopped). Serial execution keeps
-	// the fake state deterministic between tests.
+	// the mock state deterministic between tests.
 	test.describe.configure({ mode: 'serial' });
 	test('select several VMs and bulk-start them, showing a per-VM result', async ({ page }) => {
 		await signInAlice(page.request);

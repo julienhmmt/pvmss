@@ -6,8 +6,8 @@ import (
 	"log/slog"
 	"net/http"
 	"net/http/httptest"
-	"pvmss/server/internal/cluster"
 	"pvmss/server/internal/logctx"
+	"pvmss/server/internal/pvemock"
 	"strings"
 	"testing"
 )
@@ -40,7 +40,7 @@ func TestAuth_Principal_AddsUserToRequestLogger(t *testing.T) {
 
 	logctx.From(req.Context()).Info("probe")
 
-	if want := `"user":"` + cluster.FakeUserAlice + `"`; !strings.Contains(buf.String(), want) {
+	if want := `"user":"` + pvemock.UserAlice + `"`; !strings.Contains(buf.String(), want) {
 		t.Fatalf("log missing %s: %s", want, buf.String())
 	}
 }

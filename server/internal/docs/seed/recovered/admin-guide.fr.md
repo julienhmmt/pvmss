@@ -39,7 +39,6 @@ rafraîchissement d'inventaire.
 `/admin/appinfo` est une vue en lecture seule de l'instance :
 
 - **Informations de build** : version de l'application, version de Go, système d'exploitation et architecture.
-- **Environnement** : PVMSS tourne-t-il sur un vrai cluster Proxmox (`PVMSS_CLUSTER_SOURCE=proxmox`) ou sur le cluster de démonstration intégré (`PVMSS_CLUSTER_SOURCE=fake`).
 - **État du cluster Proxmox** : nom du cluster et nombre de nœuds, ou mode autonome pour un nœud seul.
 - **Variables d'environnement (sous-ensemble sûr)** : configuration non sensible comme `PROXMOX_URL`, `PVMSS_PORT`, `PVMSS_DB_PATH`.
 
@@ -57,9 +56,8 @@ Requises :
 - `LOG_LEVEL` - `debug`, `info`, `warn` ou `error` (minuscules uniquement).
 - `LOG_FORMAT` - `json` ou `console`.
 - `LOG_OUTPUT` - `stdout`, `stderr` ou un chemin de fichier.
-- `PVMSS_CLUSTER_SOURCE` - `proxmox` ou `fake`. Pas de valeur par défaut, volontairement : `fake` embarque des identifiants de démonstration et ne doit jamais être choisi par accident.
 
-Optionnelles quand `PVMSS_CLUSTER_SOURCE=proxmox` (toutes ou aucune) :
+Optionnelles (toutes ou aucune) :
 
 - `PROXMOX_URL` - par exemple `https://hote:8006/api2/json`.
 - `PROXMOX_API_TOKEN_NAME` - identifiant du token d'API Proxmox (`user@pve!token`).

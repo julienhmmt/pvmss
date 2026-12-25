@@ -5,6 +5,7 @@ import (
 	"database/sql"
 	"errors"
 	"fmt"
+	"pvmss/server/internal/cluster"
 	"pvmss/server/internal/inventory"
 	"pvmss/server/internal/store"
 	"regexp"
@@ -29,7 +30,7 @@ var ErrInvalidTagName = errors.New("invalid tag name")
 var ErrInvalidTagColor = errors.New("invalid tag color")
 
 // ProtectedTagName is the one tag that cannot be deleted.
-const ProtectedTagName = "pvmss"
+const ProtectedTagName = cluster.ManagedTag
 
 // TagWithCount is one catalog_tags row with a live VM count computed from the
 // inventory projection (never stored).

@@ -9,7 +9,6 @@ import (
 	"pvmss/server/internal/inventory"
 	"pvmss/server/internal/policy"
 	"pvmss/server/internal/store"
-	"slices"
 	"time"
 )
 
@@ -137,7 +136,7 @@ func checkOwnership(ctx context.Context, deps SweepDependencies, schedule store.
 		return cluster.VM{}, ownershipDrop
 	}
 
-	if !slices.Contains(machine.Tags, pvmssTag) {
+	if !machine.IsManaged() {
 		log.WarnContext(ctx, "snapshot sweep: vm not managed by pvmss, skipping", "event", "snapshot_sweep_skipped")
 
 		return cluster.VM{}, ownershipSkip
@@ -202,7 +201,7 @@ func takeScheduledSnapshot(ctx context.Context, deps SweepDependencies, schedule
 	if target.max > 0 && len(snapshots) >= target.max {
 		// Never overflow the cap: manual snapshots may have filled it.
 		log.WarnContext(ctx, "snapshot sweep: snapshot cap reached, scheduled snapshot blocked", "event", "snapshot_sweep_blocked")
-		recordSweepAction(ctx, deps, schedule, AuditActionScheduleBlocked, log)
+		recordSweepAction(ctx, deps, schedule, AuditActionScheduleBlocked)
 		markSweepFailure(ctx, deps, schedule, ScheduleFailureCapReached, now, log)
 
 		return false
@@ -223,7 +222,7 @@ func takeScheduledSnapshot(ctx context.Context, deps SweepDependencies, schedule
 		log.ErrorContext(ctx, "snapshot sweep: mark run failed", "event", "snapshot_sweep_failed", "error", err)
 	}
 
-	recordSweepAction(ctx, deps, schedule, AuditActionSnapshotAuto, log)
+	recordSweepAction(ctx, deps, schedule, AuditActionSnapshotAuto)
 
 	return true
 }
@@ -332,7 +331,7 @@ func pruneAutoSnapshots(ctx context.Context, deps SweepDependencies, schedule st
 			continue
 		}
 
-		recordSweepAction(ctx, deps, schedule, AuditActionSnapshotPrune, log)
+		recordSweepAction(ctx, deps, schedule, AuditActionSnapshotPrune)
 	}
 
 	return ok
@@ -353,8 +352,6 @@ func markSweepFailure(ctx context.Context, deps SweepDependencies, schedule stor
 	}
 }
 
-func recordSweepAction(ctx context.Context, deps SweepDependencies, schedule store.SnapshotSchedule, action string, log *slog.Logger) {
-	if err := deps.Store.RecordAction(ctx, SystemActor, schedule.Cluster, schedule.VMID, action); err != nil {
-		log.ErrorContext(ctx, "snapshot sweep: audit row failed", "event", "snapshot_sweep_audit_failed", "action", action, "error", err)
-	}
+func recordSweepAction(ctx context.Context, deps SweepDependencies, schedule store.SnapshotSchedule, action string) {
+	deps.Store.RecordAction(ctx, SystemActor, schedule.Cluster, schedule.VMID, action)
 }

@@ -3,7 +3,6 @@ package httpapi
 import (
 	"context"
 	"database/sql"
-	"encoding/json"
 	"errors"
 	"net/http"
 	"pvmss/server/internal/catalog"
@@ -22,17 +21,14 @@ type createTarget struct {
 }
 
 // resolveCreateTarget resolves the effective cluster name from req.Cluster
-// (defaulting the same way ResolveClusterParam does for the catalog route)
+// (defaulting the same way requireCluster does for the catalog route)
 // plus that cluster's own Creator and HardwareUpdater - without this, VM
 // creation ran through the default cluster's client regardless of which
 // cluster the request named. The HardwareUpdater is needed for post-clone
 // configuration.
 func (h *VMCreate) resolveCreateTarget(ctx context.Context, w http.ResponseWriter, requestedCluster string) (createTarget, bool) {
-	clusterName, err := ResolveClusterValue(requestedCluster, h.clients)
-	if err != nil {
-		status, code, message := clusterParamError(err)
-		h.writeCreateError(w, status, code, message)
-
+	clusterName, ok := requireCluster(w, requestedCluster, h.clients)
+	if !ok {
 		return createTarget{}, false
 	}
 
@@ -40,23 +36,16 @@ func (h *VMCreate) resolveCreateTarget(ctx context.Context, w http.ResponseWrite
 		return createTarget{}, false
 	}
 
-	if h.clients == nil {
-		writer, _ := h.creator.(vm.HardwareUpdater)
-		freeSpace, _ := h.creator.(vm.FreeSpaceChecker)
-
-		return createTarget{clusterName: clusterName, creator: h.creator, writer: writer, freeSpace: freeSpace}, true
-	}
-
 	client, err := h.clients.Client(clusterName)
 	if err != nil {
-		h.writeCreateError(w, http.StatusNotFound, "not_found", msgClusterNotFound)
+		writeAPIError(w, http.StatusNotFound, "not_found", msgClusterNotFound)
 		return createTarget{}, false
 	}
 
 	creator, ok := client.(cluster.Creator)
 	if !ok {
 		SetError(w, errors.New("cluster client does not implement Creator"))
-		h.writeCreateError(w, http.StatusInternalServerError, "internal_error", msgInternalServerError)
+		writeAPIError(w, http.StatusInternalServerError, "internal_error", msgInternalServerError)
 
 		return createTarget{}, false
 	}
@@ -64,7 +53,7 @@ func (h *VMCreate) resolveCreateTarget(ctx context.Context, w http.ResponseWrite
 	writer, ok := client.(vm.HardwareUpdater)
 	if !ok {
 		SetError(w, errors.New("cluster client does not implement HardwareUpdater"))
-		h.writeCreateError(w, http.StatusInternalServerError, "internal_error", msgInternalServerError)
+		writeAPIError(w, http.StatusInternalServerError, "internal_error", msgInternalServerError)
 
 		return createTarget{}, false
 	}
@@ -83,18 +72,18 @@ func (h *VMCreate) creationOpen(ctx context.Context, w http.ResponseWriter, clus
 
 	row, err := h.store.GetCluster(ctx, clusterName)
 	if errors.Is(err, sql.ErrNoRows) {
-		return true // env-seeded or fake clusters with no row stay open
+		return true // a cluster with no row stays open
 	}
 
 	if err != nil {
 		SetError(w, err)
-		h.writeCreateError(w, http.StatusInternalServerError, "internal_error", msgInternalServerError)
+		writeAPIError(w, http.StatusInternalServerError, "internal_error", msgInternalServerError)
 
 		return false
 	}
 
 	if !row.VMCreationEnabled {
-		h.writeCreateError(w, http.StatusForbidden, "vm_creation_disabled", "vm creation is disabled on this cluster")
+		writeAPIError(w, http.StatusForbidden, "vm_creation_disabled", "vm creation is disabled on this cluster")
 		return false
 	}
 
@@ -169,92 +158,35 @@ func catalogBridgeDTOs(bridges []catalog.Bridge, live []cluster.Bridge) []catalo
 // writeCreateFailure maps vm.Create's sentinel errors to the contract's
 // status codes and error codes.
 func (h *VMCreate) writeCreateFailure(w http.ResponseWriter, err error) {
-	if status, code, message, ok := mapCreateError(err); ok {
-		if code == "cluster_error" || errors.Is(err, vm.ErrPrivilegeLookup) {
-			SetErrorMsg(w, "cluster create failed", err)
-		}
-
-		h.writeCreateError(w, status, code, message)
-
-		return
+	if !createErrors.write(w, err) {
+		writeInternalError(w, "vm create failed", err)
 	}
-
-	SetErrorMsg(w, "vm create failed", err)
-	h.writeCreateError(w, http.StatusInternalServerError, "internal_error", msgInternalServerError)
 }
 
-// createErrorMapping pairs a sentinel error with its HTTP status, error code,
-// and message. An empty message means safeClientMessage(err): the error's own
-// text, except that transport failures never reach the client.
-type createErrorMapping struct {
-	err     error
-	status  int
-	code    string
-	message string // empty → err.Error()
-}
-
-// createErrorMappings is the table writeCreateFailure consults. Order matters
-// only for errors.Is precedence, which is identity-based here.
-var createErrorMappings = []createErrorMapping{
-	{vm.ErrPrivilegeLookup, http.StatusServiceUnavailable, "privileges_unavailable", "cannot verify VM creation privileges"},
-	{vm.ErrAdminCannotCreate, http.StatusForbidden, "admin_cannot_create", "administrators cannot create VMs"},
-	{vm.ErrNoPool, http.StatusForbidden, "no_pool", "this account cannot own VMs"},
-	{policy.ErrInventoryNotReady, http.StatusServiceUnavailable, "inventory_not_ready", "inventory is still loading, retry in a few seconds"},
-	{policy.ErrQuotaExceeded, http.StatusBadRequest, "quota_exceeded", ""},
-	{policy.ErrGabaritExceeded, http.StatusBadRequest, "gabarit_exceeded", ""},
-	{policy.ErrNodeCapacityExceeded, http.StatusBadRequest, "capacity_exceeded", ""},
-	{vm.ErrInvalidName, http.StatusBadRequest, "invalid_name", "name must be a valid hostname (lowercase alphanumeric and hyphen, no leading/trailing hyphen, max 63 chars)"},
-	{vm.ErrNameTaken, http.StatusBadRequest, "name_taken", ""},
-	{vm.ErrOutOfRange, http.StatusBadRequest, "out_of_range", ""},
-	{vm.ErrNotApproved, http.StatusBadRequest, "not_approved", ""},
-	{vm.ErrInvalidSource, http.StatusBadRequest, "invalid_source", ""},
-	{vm.ErrInvalidRequest, http.StatusBadRequest, codeInvalidRequest, ""},
-	{vm.ErrInvalidCloudInit, http.StatusBadRequest, "invalid_cloudinit", ""},
-	{vm.ErrDiskReduction, http.StatusBadRequest, "disk_reduction", ""},
-	{vm.ErrBusFull, http.StatusBadRequest, "bus_full", ""},
-	{vm.ErrInsufficientDiskSpace, http.StatusBadRequest, "insufficient_disk_space", ""},
-	{vm.ErrVMIDRangeExhausted, http.StatusConflict, "vmid_range_exhausted", "every VMID of the configured range is in use on this cluster"},
-	{vm.ErrNoFreeAddress, http.StatusConflict, "no_free_address", "every address of this network's range is in use"},
-	// cluster_error passes the full error chain (empty message → err.Error()):
+// createErrors are the refusals of a VM creation or clone.
+var createErrors = errorTable{
+	{err: vm.ErrPrivilegeLookup, status: http.StatusServiceUnavailable, code: "privileges_unavailable", message: "cannot verify VM creation privileges", log: "cluster create failed"},
+	{err: vm.ErrAdminCannotCreate, status: http.StatusForbidden, code: "admin_cannot_create", message: "administrators cannot create VMs"},
+	{err: vm.ErrNoPool, status: http.StatusForbidden, code: "no_pool", message: "this account cannot own VMs"},
+	{err: policy.ErrInventoryNotReady, status: http.StatusServiceUnavailable, code: "inventory_not_ready", message: "inventory is still loading, retry in a few seconds"},
+	{err: policy.ErrQuotaExceeded, status: http.StatusBadRequest, code: "quota_exceeded"},
+	{err: policy.ErrGabaritExceeded, status: http.StatusBadRequest, code: "gabarit_exceeded"},
+	{err: policy.ErrNodeCapacityExceeded, status: http.StatusBadRequest, code: "capacity_exceeded"},
+	{err: vm.ErrInvalidName, status: http.StatusBadRequest, code: "invalid_name", message: msgInvalidVMName},
+	{err: vm.ErrNameTaken, status: http.StatusBadRequest, code: "name_taken"},
+	{err: vm.ErrOutOfRange, status: http.StatusBadRequest, code: "out_of_range"},
+	{err: vm.ErrNotApproved, status: http.StatusBadRequest, code: "not_approved"},
+	{err: vm.ErrInvalidSource, status: http.StatusBadRequest, code: "invalid_source"},
+	{err: vm.ErrInvalidRequest, status: http.StatusBadRequest, code: codeInvalidRequest},
+	{err: vm.ErrInvalidCloudInit, status: http.StatusBadRequest, code: "invalid_cloudinit"},
+	{err: vm.ErrDiskReduction, status: http.StatusBadRequest, code: "disk_reduction"},
+	{err: vm.ErrBusFull, status: http.StatusBadRequest, code: "bus_full"},
+	{err: vm.ErrInsufficientDiskSpace, status: http.StatusBadRequest, code: "insufficient_disk_space"},
+	{err: vm.ErrVMIDRangeExhausted, status: http.StatusConflict, code: "vmid_range_exhausted", message: "every VMID of the configured range is in use on this cluster"},
+	{err: vm.ErrNoFreeAddress, status: http.StatusConflict, code: "no_free_address", message: "every address of this network's range is in use"},
+	// cluster_error passes the full error chain (no message):
 	// the Proxmox rejection text ("'import-from' requires special syntax", "has wrong type 'iso'",
 	// ...) is the only way to diagnose a 502 from the
 	// browser, and the frontend surfaces it after the localized prefix.
-	{vm.ErrClusterCreate, http.StatusBadGateway, "cluster_error", ""},
-}
-
-// mapCreateError returns the HTTP status, code, and message for a known
-// sentinel error, or (0, "", "", false) for an unrecognized error.
-func mapCreateError(err error) (int, string, string, bool) {
-	for _, m := range createErrorMappings {
-		if errors.Is(err, m.err) {
-			msg := m.message
-			if msg == "" {
-				msg = safeClientMessage(err, msgClusterUnavailable)
-			}
-
-			return m.status, m.code, msg, true
-		}
-	}
-
-	return 0, "", "", false
-}
-
-func (h *VMCreate) writeCreateJSON(w http.ResponseWriter, status int, value any) {
-	body, err := json.Marshal(value)
-	if err != nil {
-		SetErrorMsg(w, "failed to marshal response", err)
-		h.writeCreateError(w, http.StatusInternalServerError, "internal_error", msgInternalServerError)
-
-		return
-	}
-
-	if err := writeJSON(w, status, body); err != nil {
-		h.log.Warn("failed to write response", "component", "httpapi", "error", err)
-	}
-}
-
-func (h *VMCreate) writeCreateError(w http.ResponseWriter, status int, code, message string) {
-	if err := writeClusterError(w, status, code, message); err != nil {
-		h.log.Warn("failed to write error response", "component", "httpapi", "code", code, "error", err)
-	}
+	{err: vm.ErrClusterCreate, status: http.StatusBadGateway, code: codeClusterError, log: "cluster create failed"},
 }

@@ -29,26 +29,24 @@ export function clusterDownCounts(raw: HealthResponse | null): { unreachable: nu
 	return { unreachable: clusters.unreachable, total: clusters.total };
 }
 
-/** GET /health response shape (extended by T19 with checks.clusters + demoMode). */
+/** GET /health response shape. */
 export interface HealthResponse {
 	status: string;
 	checks: Record<string, CheckResult>;
-	demoMode: boolean;
 	timestamp: string;
 }
 
 /** Banner severity, from most to least urgent. First match wins (data-model.md). */
-export type Severity = 'none' | 'info' | 'degraded' | 'unhealthy' | 'unknown';
+export type Severity = 'none' | 'degraded' | 'unhealthy' | 'unknown';
 
 /**
  * The severity StatusBanner actually renders. Cluster reachability is
- * admin-facing detail: for a visitor or a non-admin user "degraded" falls
- * back to the demo-mode "info" (or nothing) - the login page hint and
- * ClusterDownOverlay carry their outage UX instead.
+ * admin-facing detail: a visitor or a non-admin user gets no banner
+ * for "degraded" - the login page hint and ClusterDownOverlay carry their
+ * outage UX instead.
  */
-export function bannerSeverity({ severity, isAdmin, demoMode }: { severity: Severity; isAdmin: boolean; demoMode: boolean }): Severity {
-	if (severity !== 'degraded' || isAdmin) return severity;
-	return demoMode ? 'info' : 'none';
+export function bannerSeverity({ severity, isAdmin }: { severity: Severity; isAdmin: boolean }): Severity {
+	return severity === 'degraded' && !isAdmin ? 'none' : severity;
 }
 
 /** Polling cadence - roughly half of T03's 30s server refresh interval. */
@@ -97,7 +95,6 @@ export class StatusState {
 		} else if (data.checks?.clusters?.status === 'unhealthy') {
 			return 'degraded';
 		}
-		if (data.demoMode === true) return 'info';
 		return 'none';
 	}
 

@@ -40,9 +40,7 @@ func mirrorFixture(t *testing.T) (context.Context, func() []map[string]any, func
 	}
 
 	record := func(actor, action string) {
-		if err := st.RecordAdminAction(context.Background(), actor, action, "auth", actor, `{"summary":"s"}`, "192.0.2.1"); err != nil {
-			t.Fatal(err)
-		}
+		st.RecordAdminAction(context.Background(), actor, action, "auth", actor, `{"summary":"s"}`, "192.0.2.1")
 	}
 
 	return context.Background(), lines, record
@@ -58,9 +56,7 @@ func TestAuditMirror_VMActionFields(t *testing.T) {
 	base := slog.New(slog.NewJSONHandler(&buf, nil))
 	ctx := logctx.With(context.Background(), base.With("requestId", "rid-9", "clientIp", "192.0.2.7"))
 
-	if err := st.RecordAction(ctx, "alice@pve", "default", 101, "vm.power_on"); err != nil {
-		t.Fatal(err)
-	}
+	st.RecordAction(ctx, "alice@pve", "default", 101, "vm.power_on")
 
 	var got map[string]any
 

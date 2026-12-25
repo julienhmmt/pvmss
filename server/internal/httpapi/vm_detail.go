@@ -18,19 +18,13 @@ import (
 // PATCH /vms/:cluster/:vmid (rename/description). 403/404 semantics are
 // byte-identical across all four (contracts behavioural rule).
 type VMDetail struct {
-	projection     *inventory.Projection
-	resolver       vm.ClusterIndexResolver
-	auth           *Auth
-	writer         cluster.Writer
-	clients        cluster.ClientProvider
-	store          *store.Store
-	refresher      vm.IndexRefresher
-	refreshers     ClusterRefresherResolver
-	statusReader   cluster.VMStatusReader
-	creator        cluster.Creator
-	guestNetReader cluster.GuestNetworkReader
-	policy         *policy.Policy
-	log            *slog.Logger
+	resolver   vm.ClusterIndexResolver
+	auth       *Auth
+	clients    cluster.ClientProvider
+	store      *store.Store
+	refreshers ClusterRefresherResolver
+	policy     *policy.Policy
+	log        *slog.Logger
 }
 
 // ServeHTTP dispatches to the sub-handlers.
@@ -91,77 +85,43 @@ func (h *VMDetail) dispatchByMethod(w http.ResponseWriter, r *http.Request) {
 		h.handlePatch(w, r)
 	default:
 		w.Header().Set("Allow", "GET, POST, DELETE, PATCH")
-		h.writeDetailError(w, http.StatusMethodNotAllowed, "method_not_allowed", msgMethodNotAllowed)
+		writeAPIError(w, http.StatusMethodNotAllowed, "method_not_allowed", msgMethodNotAllowed)
 	}
 }
 
 // VMDetailDeps groups the shared dependencies for constructing a VMDetail
-// handler. It collapses the seven positional parameters NewVMDetailWithRegistry
-// used to take (SonarQube go:S107).
+// handler.
 type VMDetailDeps struct {
-	Source       inventory.LookupSource
-	Projection   *inventory.Projection
-	Auth         *Auth
-	Writer       cluster.Writer
-	Clients      cluster.ClientProvider
-	Store        *store.Store
-	Refresher    vm.IndexRefresher
-	StatusReader cluster.VMStatusReader
-	// Creator reads the task a power action started (TaskStatus), so the
-	// action response reports the task outcome rather than just the POST.
-	Creator cluster.Creator
-	// GuestNetReader supplies the live per-NIC IP addresses the detail DTO
-	// merges in - the inventory projection carries config-only interfaces.
-	GuestNetReader cluster.GuestNetworkReader
-	Log            *slog.Logger
+	Source     inventory.LookupSource
+	Auth       *Auth
+	Clients    cluster.ClientProvider
+	Store      *store.Store
+	Refreshers ClusterRefresherResolver
+	Log        *slog.Logger
 }
 
-// NewVMDetailWithRegistry adds cluster-aware reads and writes: every index
-// load and cluster.Writer call below is resolved per-request from the
-// request's own :cluster path value, never from a client bound once at
-// startup (closes the same class of bug fixed for a single default cluster - see the
-// metrics-history work that surfaced the single-client wiring pattern in main.go's
-// initCluster).
+// NewVMDetailWithRegistry creates the handler. Every index, client and
+// refresher is resolved per request from the :cluster path value, never bound
+// once at startup.
 func NewVMDetailWithRegistry(deps VMDetailDeps, service *policy.Policy) *VMDetail {
-	registry := depsSourceRegistry(deps.Source)
-
-	h := &VMDetail{
-		projection: deps.Projection, resolver: registryResolver{registry: registry},
-		refreshers: registryRefresherResolver{registry: registry},
-		auth:       deps.Auth, writer: deps.Writer, store: deps.Store, refresher: deps.Refresher,
-		policy: service, clients: deps.Clients, statusReader: deps.StatusReader,
-		creator: deps.Creator, guestNetReader: deps.GuestNetReader, log: deps.Log,
+	return &VMDetail{
+		resolver: registryResolver{registry: depsSourceRegistry(deps.Source)}, refreshers: deps.Refreshers,
+		auth: deps.Auth, store: deps.Store, policy: service, clients: deps.Clients, log: deps.Log,
 	}
-	// The writer is typically the same client that implements the status and
-	// guest-network reads (Fake and Proxmox both do); fall back to it when no
-	// dedicated reader is wired.
-	if h.statusReader == nil {
-		if reader, ok := deps.Writer.(cluster.VMStatusReader); ok {
-			h.statusReader = reader
-		}
-	}
-
-	if h.guestNetReader == nil {
-		if reader, ok := deps.Writer.(cluster.GuestNetworkReader); ok {
-			h.guestNetReader = reader
-		}
-	}
-
-	return h
 }
 
 // index resolves the current Index for clusterName, writing the appropriate
 // error response on failure.
 func (h *VMDetail) index(w http.ResponseWriter, clusterName string) (*inventory.Index, bool) {
-	return loadClusterIndex(h.resolver, clusterName, func(status int, code, message string) { h.writeDetailError(w, status, code, message) })
+	return loadClusterIndex(w, h.resolver, clusterName)
 }
 
 // writerFor resolves the cluster.Writer for clusterName, writing a 404 on an
 // unknown cluster name.
 func (h *VMDetail) writerFor(w http.ResponseWriter, clusterName string) (cluster.Writer, bool) {
-	writer, err := resolveCapability(h.clients, h.writer, clusterName, "Writer")
+	writer, err := resolveCapability[cluster.Writer](h.clients, clusterName, "Writer")
 	if err != nil {
-		h.writeDetailError(w, http.StatusNotFound, "cluster_not_found", msgClusterNotFound)
+		writeAPIError(w, http.StatusNotFound, "cluster_not_found", msgClusterNotFound)
 		return nil, false
 	}
 
@@ -179,13 +139,13 @@ type vmWriteContext struct {
 func (h *VMDetail) resolveWriteContext(w http.ResponseWriter, r *http.Request) (vmWriteContext, bool) {
 	identity, err := h.auth.Principal(r)
 	if err != nil {
-		h.writeDetailError(w, http.StatusUnauthorized, "unauthenticated", msgAuthRequired)
+		writeAPIError(w, http.StatusUnauthorized, "unauthenticated", msgAuthRequired)
 		return vmWriteContext{}, false
 	}
 
 	clusterName, vmid, ok := h.parsePath(r)
 	if !ok {
-		h.writeDetailError(w, http.StatusBadRequest, "invalid_request", msgInvalidVMPath)
+		writeAPIError(w, http.StatusBadRequest, "invalid_request", msgInvalidVMPath)
 		return vmWriteContext{}, false
 	}
 
@@ -210,7 +170,7 @@ func (h *VMDetail) writeRefreshedEntity(w http.ResponseWriter, r *http.Request, 
 
 	entity, err := vm.Resolve(refreshed, identity, clusterName, vmid, h.store)
 	if err != nil {
-		h.writeResolveError(w, err)
+		writeResolveError(w, err)
 		return
 	}
 
@@ -222,7 +182,7 @@ func (h *VMDetail) writeRefreshedEntity(w http.ResponseWriter, r *http.Request, 
 // cluster client doesn't implement VMStatusReader) - callers that need
 // escalation fall back to the immediate-shutdown path.
 func (h *VMDetail) statusReaderFor(clusterName string) cluster.VMStatusReader {
-	reader, err := resolveCapability(h.clients, h.statusReader, clusterName, "VMStatusReader")
+	reader, err := resolveCapability[cluster.VMStatusReader](h.clients, clusterName, "VMStatusReader")
 	if err != nil {
 		return nil
 	}
@@ -234,32 +194,12 @@ func (h *VMDetail) statusReaderFor(clusterName string) cluster.VMStatusReader {
 // Returns nil when unavailable - the IP column is best-effort, an absent
 // reader means "no live addresses", never an error.
 func (h *VMDetail) guestNetReaderFor(clusterName string) cluster.GuestNetworkReader {
-	reader, err := resolveCapability(h.clients, h.guestNetReader, clusterName, "GuestNetworkReader")
+	reader, err := resolveCapability[cluster.GuestNetworkReader](h.clients, clusterName, "GuestNetworkReader")
 	if err != nil {
 		return nil
 	}
 
 	return reader
-}
-
-// refresherFor resolves the vm.IndexRefresher for clusterName. Unlike
-// writerFor, a missing refresher must not fail an action already applied on
-// the cluster - so it never writes an HTTP error. When the per-cluster
-// resolver is unset (single-cluster mode) or the cluster is unknown, it
-// returns the fallback refresher and logs a warning. The result is never nil
-// when the fallback is non-nil.
-func (h *VMDetail) refresherFor(clusterName string) vm.IndexRefresher {
-	if h.refreshers == nil {
-		return h.refresher
-	}
-
-	refresher, err := h.refreshers.RefresherFor(clusterName)
-	if err != nil {
-		h.log.Warn("refresher not found for cluster, using fallback", "component", "httpapi", "cluster", clusterName, "error", err)
-		return h.refresher
-	}
-
-	return refresher
 }
 
 type vmDetailDTO struct {

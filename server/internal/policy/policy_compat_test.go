@@ -3,7 +3,7 @@ package policy_test
 import (
 	"context"
 	"pvmss/server/internal/auth"
-	"pvmss/server/internal/cluster"
+	"pvmss/server/internal/pvemock"
 	"testing"
 )
 
@@ -20,7 +20,7 @@ func TestPolicyCompat_SeededValuesMatchPriorTranches(t *testing.T) { //nolint:go
 		t.Fatalf("seeded gabarit = %+v", gabarit)
 	}
 
-	quota, err := service.Quota(ctx, "default", auth.Identity{Username: testUserAlice, Pool: cluster.FakePoolAlice})
+	quota, err := service.Quota(ctx, "default", auth.Identity{Username: testUserAlice, Pool: pvemock.PoolAlice})
 	if err != nil {
 		t.Fatalf("Quota: %v", err)
 	}
@@ -29,7 +29,7 @@ func TestPolicyCompat_SeededValuesMatchPriorTranches(t *testing.T) { //nolint:go
 		t.Fatalf("seeded quota = %+v, want unlimited", quota)
 	}
 
-	for _, node := range []string{cluster.FakeNode01, cluster.FakeNode02} {
+	for _, node := range []string{pvemock.Node01, pvemock.Node02} {
 		capacity, capacityErr := service.NodeCapacity(ctx, "default", node)
 		if capacityErr != nil {
 			t.Fatalf("NodeCapacity(%q): %v", node, capacityErr)

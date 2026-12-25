@@ -8,7 +8,6 @@ type HealthCheck = {
 
 type HealthResponse = {
 	status?: string;
-	demoMode?: boolean;
 	checks?: {
 		clusters?: HealthCheck;
 	};
@@ -34,11 +33,11 @@ test.describe('real Proxmox smoke', () => {
 				return `http-${response.status()}`;
 			}
 			const body = (await response.json()) as HealthResponse;
-			return `${body.status ?? 'missing'}:${body.checks?.clusters?.status ?? 'missing'}:${body.demoMode ?? 'missing'}`;
+			return `${body.status ?? 'missing'}:${body.checks?.clusters?.status ?? 'missing'}`;
 		};
 
 		await expect
 			.poll(readHealthState, { timeout: clusterRefreshTimeoutMs })
-			.toBe('healthy:healthy:false');
+			.toBe('healthy:healthy');
 	});
 });

@@ -111,6 +111,9 @@ linters:
       - path: ^cmd/
         text: 'global logger'
         linters: [sloglint]
+      # the repeated literals are the JSON field names of the imitated API.
+      - path: ^(internal|cmd)/pvemock/
+        linters: [goconst]
     paths:
       - vendor$
       - third_party$

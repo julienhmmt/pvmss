@@ -10,11 +10,22 @@ import (
 	"time"
 )
 
+const (
+	actionStart    = "start"
+	actionStop     = "stop"
+	actionShutdown = "shutdown"
+	actionReboot   = "reboot"
+	actionReset    = "reset"
+	actionPause    = "pause"
+	actionResume   = "resume"
+	actionDelete   = "delete"
+)
+
 // shutdownTimeout bounds ACPI shutdown so the task cannot wait on the guest forever.
 // It is a var only so tests can shorten it.
 var shutdownTimeout = 60 * time.Second
 
-// proxmoxValidActions defensively gates actions before any HTTP call, as the fake does.
+// proxmoxValidActions defensively gates actions before any HTTP call.
 var proxmoxValidActions = map[string]bool{
 	actionStart: true, actionStop: true, actionShutdown: true,
 	actionReboot: true, actionReset: true,
@@ -56,16 +67,9 @@ func (p Proxmox) ActionTask(ctx context.Context, node string, vmid int, action s
 		verb = "suspend" // Proxmox has no status/pause
 	}
 
-	raw, err := p.rest().do(ctx, http.MethodPost,
-		fmt.Sprintf("/nodes/%s/qemu/%d/status/%s", url.PathEscape(node), vmid, verb),
-		actionForm(action))
-	if err != nil {
-		return "", err
-	}
-
 	var upid string
-	if err := decodeData(raw, &upid); err != nil {
-		return "", fmt.Errorf("decode action upid: %w", err)
+	if err := p.rest().read(ctx, http.MethodPost, fmt.Sprintf("/nodes/%s/qemu/%d/status/%s", url.PathEscape(node), vmid, verb), actionForm(action), "action upid", &upid); err != nil {
+		return "", err
 	}
 
 	return upid, nil

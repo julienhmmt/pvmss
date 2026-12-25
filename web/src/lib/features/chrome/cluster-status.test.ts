@@ -7,7 +7,6 @@ beforeAll(() => setLocale('en', { reload: false }));
 describe('cluster status', () => {
 	it.each([
 		{ severity: 'none', word: 'Healthy', dot: 'bg-success' },
-		{ severity: 'info', word: 'Healthy', dot: 'bg-success' },
 		{ severity: 'degraded', word: 'Degraded', dot: 'bg-warning' },
 		{ severity: 'unhealthy', word: 'Unavailable', dot: 'bg-destructive' },
 		{ severity: 'unknown', word: 'Status unknown', dot: 'bg-muted-foreground-subtle' }

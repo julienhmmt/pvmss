@@ -500,9 +500,7 @@ func TestImportAllowlist_ListMatchesCurrentSchema(t *testing.T) {
 func seedExcludedTables(ctx context.Context, t *testing.T, st *store.Store) {
 	t.Helper()
 
-	if err := st.RecordAction(ctx, "alice@pve", "default", 101, "start"); err != nil {
-		t.Fatalf("seed audit: %v", err)
-	}
+	st.RecordAction(ctx, "alice@pve", "default", 101, "start")
 	// Seed one sessions row directly so the before/after comparison is meaningful.
 	livePath := liveDBPath(ctx, t, st)
 

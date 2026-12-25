@@ -21,9 +21,8 @@ import (
 const proxmoxFormPassword = "password"
 
 // Authenticate implements Client by exchanging username/password for a PVE
-// ticket (proving the credentials are correct - ErrNotFound on a rejection,
-// matching the fake's contract), then using that ticket, as that user, to
-// determine admin status (Permissions.Modify at "/", granted by the
+// ticket (proving the credentials are correct - ErrNotFound on a rejection),
+// then using that ticket, as that user, to determine admin status (Permissions.Modify at "/", granted by the
 // PVMSS_Admin role per proxmox-permissions.md) and - for non-admins - the
 // personal pool PVMSS provisioned for them (EnsurePoolUser's own
 // "<pool>@pve" convention, mirrored here in reverse).
@@ -162,14 +161,9 @@ func (data ticketResponse) validate(username, challenge string) (string, string,
 //
 // privilege map.
 func proxmoxHasPermission(ctx context.Context, rest proxmoxRESTClient, path, privilege string) (bool, error) {
-	raw, err := rest.do(ctx, http.MethodGet, "/access/permissions", url.Values{"path": {path}})
-	if err != nil {
-		return false, err
-	}
-
 	var perms map[string]map[string]int
-	if err := decodeData(raw, &perms); err != nil {
-		return false, fmt.Errorf("decode permissions: %w", err)
+	if err := rest.read(ctx, http.MethodGet, "/access/permissions", url.Values{"path": {path}}, "permissions", &perms); err != nil {
+		return false, err
 	}
 
 	return perms[path][privilege] == 1, nil
@@ -193,19 +187,21 @@ func proxmoxOwnedPool(ctx context.Context, rest proxmoxRESTClient, username stri
 		return candidate, nil
 	}
 
+	return firstPool(ctx, matches), nil
+}
+
+// firstPool is the first match, "" when there is none. Several matches are logged.
+func firstPool(ctx context.Context, matches []string) string {
 	if len(matches) == 0 {
-		return "", nil
+		return ""
 	}
 
 	if len(matches) > 1 {
 		logctx.From(ctx).WarnContext(ctx, "pool multiple matches", "pools", matches)
 	}
 
-	return matches[0], nil
+	return matches[0]
 }
-
-// managedPoolPrefix mirrors pools.PoolPrefix (importing pools here would cycle).
-const managedPoolPrefix = "pvmss-"
 
 // proxmoxACLPools lists, sorted, the PVMSS pools the user's own ACL grants, in
 // the exact shape SetPoolACL writes: type user, poolRoleName, path
@@ -231,7 +227,7 @@ func proxmoxACLPools(ctx context.Context, rest proxmoxRESTClient, username strin
 
 	for _, row := range rows {
 		pool, ok := strings.CutPrefix(row.Path, "/pool/")
-		if ok && row.Type == "user" && row.UGID == username && row.RoleID == poolRoleName && strings.HasPrefix(pool, managedPoolPrefix) {
+		if ok && row.Type == "user" && row.UGID == username && row.RoleID == poolRoleName && strings.HasPrefix(pool, ManagedPoolPrefix) {
 			matches = append(matches, pool)
 		}
 	}
@@ -244,15 +240,11 @@ func proxmoxACLPools(ctx context.Context, rest proxmoxRESTClient, username strin
 // proxmoxACLPool is the first pool of proxmoxACLPools, "" when there is none.
 func proxmoxACLPool(ctx context.Context, rest proxmoxRESTClient, username string) (string, error) {
 	matches, err := proxmoxACLPools(ctx, rest, username)
-	if err != nil || len(matches) == 0 {
+	if err != nil {
 		return "", err
 	}
 
-	if len(matches) > 1 {
-		logctx.From(ctx).WarnContext(ctx, "pool multiple matches", "pools", matches)
-	}
-
-	return matches[0], nil
+	return firstPool(ctx, matches), nil
 }
 
 // ChangePassword implements Client by re-authenticating as username with

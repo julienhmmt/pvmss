@@ -21,13 +21,11 @@ const createWriteDeadlineMargin = 2 * time.Minute
 // All validation lives in vm.Create; this handler only decodes,
 // maps errors, and encodes.
 type VMCreate struct {
-	auth             *Auth
-	store            *store.Store
-	clients          cluster.ClientProvider
-	creator          cluster.Creator
-	policy           *policy.Policy
-	log              *slog.Logger
-	trustedProxyHops int
+	auth    *Auth
+	store   *store.Store
+	clients cluster.ClientProvider
+	policy  *policy.Policy
+	log     *slog.Logger
 	// refreshers, when set, rebuilds the target cluster's inventory right
 	// after a successful create so the VM is in /api/v1/vms by the time
 	// the wizard navigates to the list - instead of depending on the task
@@ -129,17 +127,10 @@ func NewVMCreateWithRegistry(
 	authHandler *Auth,
 	st *store.Store,
 	clients cluster.ClientProvider,
-	creator cluster.Creator,
 	log *slog.Logger,
 	service *policy.Policy,
 ) *VMCreate {
-	return &VMCreate{auth: authHandler, store: st, clients: clients, creator: creator, policy: service, log: log}
-}
-
-// SetTrustedProxyHops configures how many X-Forwarded-For hops to trust for
-// client IP extraction used in audit log entries.
-func (h *VMCreate) SetTrustedProxyHops(n int) {
-	h.trustedProxyHops = n
+	return &VMCreate{auth: authHandler, store: st, clients: clients, policy: service, log: log}
 }
 
 type createResultDTO struct {
@@ -271,7 +262,7 @@ type catalogDTO struct {
 func (h *VMCreate) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	identity, err := h.auth.Principal(r)
 	if err != nil {
-		h.writeCreateError(w, http.StatusUnauthorized, "unauthenticated", msgAuthRequired)
+		writeAPIError(w, http.StatusUnauthorized, "unauthenticated", msgAuthRequired)
 		return
 	}
 
@@ -288,13 +279,13 @@ func (h *VMCreate) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 
 	var req vm.CreateRequest
 	if err := decodeJSON(w, r, &req); err != nil {
-		h.writeCreateError(w, http.StatusBadRequest, codeInvalidRequest, msgInvalidRequestBody)
+		writeAPIError(w, http.StatusBadRequest, codeInvalidRequest, msgInvalidRequestBody)
 		return
 	}
 
 	clusterName, allowed := vm.TargetCluster(identity, req.Cluster)
 	if !allowed {
-		h.writeCreateError(w, http.StatusNotFound, "not_found", msgClusterNotFound)
+		writeAPIError(w, http.StatusNotFound, "not_found", msgClusterNotFound)
 		return
 	}
 
@@ -303,7 +294,7 @@ func (h *VMCreate) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	ctx := policy.ContextWithAuditIP(r.Context(), clientIP(r, h.trustedProxyHops))
+	ctx := policy.ContextWithAuditIP(r.Context(), h.auth.clientIP(r))
 
 	// The cluster client also serves the clone-time template reads (the
 	// freshness backstop and the isolation VLAN gate); nil if it cannot.
@@ -327,7 +318,7 @@ func (h *VMCreate) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	h.refreshAfterCreate(r.Context(), target.creator, target.clusterName, result.UPID)
 	h.bindLeaseAfterCreate(r.Context(), target, result)
 
-	h.writeCreateJSON(w, http.StatusAccepted, createResultDTO{
+	writeJSON(w, http.StatusAccepted, createResultDTO{
 		Cluster:  result.Cluster,
 		VMID:     result.VMID,
 		Name:     result.Name,
