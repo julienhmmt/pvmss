@@ -23,8 +23,8 @@ func (h *VMDetail) awaitActionTask(ctx context.Context, clusterName, upid string
 		return cluster.TaskStatus{}, false
 	}
 
-	creator, err := resolveCapability(h.clients, h.creator, clusterName, "Creator")
-	if err != nil || creator == nil {
+	creator, err := resolveCapability[cluster.Creator](h.clients, clusterName, "Creator")
+	if err != nil {
 		return cluster.TaskStatus{}, false
 	}
 

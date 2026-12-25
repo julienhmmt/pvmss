@@ -20,9 +20,8 @@ func TestVMDetail_CrossClusterVMIDReturnsDistinctEntities(t *testing.T) {
 	defaultIndex := inventory.BuildIndexForCluster(auditTestCluster, cluster.Snapshot{VMs: []cluster.VM{{VMID: 101, Name: "default-web", Node: "default-node", Pool: cluster.FakePoolAlice, Tags: []string{extraPvmssTag}}}})
 	secondaryIndex := inventory.BuildIndexForCluster(crossSecondaryCluster, cluster.Snapshot{VMs: []cluster.VM{{VMID: 101, Name: "secondary-web", Node: "secondary-node", Pool: cluster.FakePoolAlice, Tags: []string{extraPvmssTag}}}})
 	registry := inventory.NewRegistryFromIndexes(map[string]*inventory.Index{auditTestCluster: &defaultIndex, crossSecondaryCluster: &secondaryIndex})
-	projection := inventory.NewProjectionFromIndex(&defaultIndex)
 	authHandler := newAuthHandler(t)
-	handler := httpapi.NewVMDetailWithRegistry(httpapi.VMDetailDeps{Source: registry, Projection: projection, Auth: authHandler, Writer: cluster.Fake{}, Store: nil, Refresher: nil, Log: slog.Default()}, nil)
+	handler := httpapi.NewVMDetailWithRegistry(httpapi.VMDetailDeps{Source: registry, Auth: authHandler, Clients: vmCreateClientProvider{clients: map[string]cluster.Client{auditTestCluster: cluster.Fake{}, crossSecondaryCluster: cluster.Fake{}}}, Log: slog.Default()}, nil)
 	cookie := adminCookie(t, authHandler)
 
 	get := func(name string) string {

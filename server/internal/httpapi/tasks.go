@@ -1,7 +1,6 @@
 package httpapi
 
 import (
-	"context"
 	"errors"
 	"log/slog"
 	"net/http"
@@ -20,14 +19,6 @@ import (
 // plus a margin.
 const taskRefreshWriteDeadline = 30 * time.Second
 
-// TaskInvalidator rebuilds the inventory projection when a creation task
-// completes. *inventory.Worker satisfies it; the unguarded
-// Refresh is used deliberately - the manual-refresh minimum interval does
-// not apply to write-triggered invalidation.
-type TaskInvalidator interface {
-	Refresh(ctx context.Context) (time.Time, error)
-}
-
 // Tasks serves GET /api/v1/tasks/{upid} - a live read of an asynchronous
 // cluster task. No PVMSS-side task table exists; the state is asked
 // of the cluster client on every poll.
@@ -41,12 +32,10 @@ type TaskInvalidator interface {
 // polled against the default cluster's client - silently reporting "not found"
 // or foreign state for any non-default-cluster creation.
 type Tasks struct {
-	auth        *Auth
-	creator     cluster.Creator
-	clients     cluster.ClientProvider
-	invalidator TaskInvalidator
-	refreshers  ClusterRefresherResolver
-	log         *slog.Logger
+	auth       *Auth
+	clients    cluster.ClientProvider
+	refreshers ClusterRefresherResolver
+	log        *slog.Logger
 
 	mu        sync.Mutex
 	refreshed map[string]struct{} // UPIDs whose ok already triggered a refresh
@@ -74,14 +63,10 @@ func (h *Tasks) firstOk(upid string) bool {
 	return true
 }
 
-// NewTasksWithRegistry creates the handler with per-request Creator resolution,
-// keyed on the request's ?cluster= query param. creator is the default
-// cluster's Creator, kept as the fallback for the single-cluster / unit-test
-// path (clients == nil), matching every other WithRegistry constructor.
-// refreshers resolves the per-cluster invalidator; nil keeps
-// invalidator as the fallback for every cluster.
-func NewTasksWithRegistry(authHandler *Auth, clients cluster.ClientProvider, creator cluster.Creator, invalidator TaskInvalidator, refreshers ClusterRefresherResolver, log *slog.Logger) *Tasks {
-	return &Tasks{auth: authHandler, clients: clients, creator: creator, invalidator: invalidator, refreshers: refreshers, log: log}
+// NewTasksWithRegistry creates the handler. The task reader and the index to
+// refresh both come from the request's ?cluster= query param.
+func NewTasksWithRegistry(authHandler *Auth, clients cluster.ClientProvider, refreshers ClusterRefresherResolver, log *slog.Logger) *Tasks {
+	return &Tasks{auth: authHandler, clients: clients, refreshers: refreshers, log: log}
 }
 
 type taskStatusDTO struct {
@@ -137,7 +122,7 @@ func (h *Tasks) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	creator, err := resolveCapability(h.clients, h.creator, clusterName, "Creator")
+	creator, err := resolveCapability[cluster.Creator](h.clients, clusterName, "Creator")
 	if err != nil {
 		writeAPIError(w, http.StatusNotFound, "cluster_not_found", msgClusterNotFound)
 
@@ -173,8 +158,7 @@ func (h *Tasks) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		// (25s default). The worker's singleflight deduplicates concurrent
 		// refreshes, and the frontend stops polling after ok (the task is
 		// removed from the tray), so only this one poll blocks for the refresh.
-		invalidator := h.refresherFor(clusterName)
-		if _, err := invalidator.Refresh(r.Context()); err != nil {
+		if _, err := refresherOrMissing(h.refreshers, clusterName).Refresh(r.Context()); err != nil {
 			// The task genuinely succeeded; a failed invalidation only
 			// delays list visibility until the next automatic cycle - do
 			// not fail the poll for it.
@@ -189,25 +173,4 @@ func (h *Tasks) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		ExitMessage: status.ExitMessage,
 		Warnings:    status.Warnings,
 	})
-}
-
-// refresherFor resolves the TaskInvalidator for clusterName - the write-side
-// sibling of the per-request Creator resolution above. Without
-// it, a task polled with ?cluster=b invalidates the default cluster's
-// projection instead of b's. A missing resolver or unknown cluster falls back
-// to the startup invalidator with a warning - a failed invalidation only
-// delays list visibility, never fails the poll.
-func (h *Tasks) refresherFor(clusterName string) TaskInvalidator {
-	if h.refreshers == nil {
-		return h.invalidator
-	}
-
-	refresher, err := h.refreshers.RefresherFor(clusterName)
-	if err != nil {
-		h.log.Warn("task invalidator not found for cluster", "component", "httpapi", "cluster", clusterName, "error", err)
-
-		return h.invalidator
-	}
-
-	return refresher
 }

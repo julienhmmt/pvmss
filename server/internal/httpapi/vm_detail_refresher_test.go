@@ -69,19 +69,12 @@ func newTwoClusterRefresherFixture(t *testing.T) (*httpapi.VMDetail, *http.Cooki
 
 	authHandler := newAuthHandler(t)
 
-	defaultWorker, err := inventoryRegistry.Worker(auditTestCluster)
-	if err != nil {
-		t.Fatalf("Worker(default): %v", err)
-	}
-
 	handler := httpapi.NewVMDetailWithRegistry(httpapi.VMDetailDeps{
 		Source:     inventoryRegistry,
-		Projection: defaultProjection,
 		Auth:       authHandler,
-		Writer:     cluster.Fake{},
 		Clients:    clusterRegistry,
 		Store:      st,
-		Refresher:  defaultWorker,
+		Refreshers: httpapi.NewRegistryRefresherResolver(inventoryRegistry),
 		Log:        logger,
 	}, testPolicyService(st, defaultProjection))
 
@@ -140,59 +133,6 @@ func TestVMDetail_ActionOnSecondaryClusterRefreshesOnlySecondaryProjection(t *te
 	// The default projection must NOT have been refreshed.
 	if defaultAfter.After(defaultBefore) {
 		t.Errorf("default projection RefreshedAt was updated: before=%s after=%s (a non-default-cluster action must not refresh the default cluster's projection)", defaultBefore, defaultAfter)
-	}
-}
-
-// Without a registry, every cluster shares the bound refresher.
-//
-//nolint:paralleltest // serial: shared fake cluster and database fixtures
-func TestVMDetail_SingleClusterFallbackUsesBoundRefresher(t *testing.T) {
-	t.Cleanup(cluster.ResetFake)
-	cluster.ResetFake()
-
-	logger := slog.New(slog.NewTextHandler(testWriter{t}, nil))
-
-	snap, err := (cluster.Fake{}).Snapshot(context.Background())
-	if err != nil {
-		t.Fatalf("Snapshot: %v", err)
-	}
-
-	index := inventory.BuildIndex(snap)
-	index.RefreshedAt = time.Now()
-	projection := inventory.NewProjectionFromIndex(&index)
-
-	st, err := store.Open(config.Configuration{
-		Port:      50001,
-		DBPath:    filepath.Join(t.TempDir(), "single-cluster.db"),
-		LogLevel:  snapshotTestLogLevel,
-		LogFormat: snapshotTestLogFormat,
-		LogOutput: snapshotTestLogOutput,
-	})
-	if err != nil {
-		t.Fatalf("store.Open: %v", err)
-	}
-	t.Cleanup(func() { _ = st.Close() })
-
-	authHandler := newAuthHandler(t)
-	worker := inventory.NewWorker(cluster.Fake{}, projection, time.Hour, logger)
-
-	// No Source (no registry) - single-cluster mode, fallback refresher is the worker.
-	handler := httpapi.NewVMDetailWithRegistry(httpapi.VMDetailDeps{Source: projectionRegistry(projection), Projection: projection, Auth: authHandler, Writer: cluster.Fake{}, Store: st, Refresher: worker, Log: logger}, testPolicyService(st, projection))
-
-	cookie := aliceCookie(t, authHandler)
-
-	before := projection.Load().RefreshedAt
-
-	req := detailRequest(http.MethodPost, "/api/v1/vms/default/101/actions", `{"action":"start"}`, cookie)
-	rec := httptest.NewRecorder()
-	handler.ServeHTTP(rec, req)
-	if rec.Code != http.StatusOK {
-		t.Fatalf("status = %d, want 200; body=%s", rec.Code, rec.Body.String())
-	}
-
-	after := projection.Load().RefreshedAt
-	if !after.After(before) {
-		t.Errorf("fallback refresher was not used: RefreshedAt before=%s after=%s (single-cluster mode must use the bound refresher)", before, after)
 	}
 }
 

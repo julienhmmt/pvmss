@@ -191,7 +191,11 @@ func newTasksHandlerWithRegistry(t *testing.T, clients map[string]cluster.Client
 
 	provider := vmCreateClientProvider{clients: clients}
 
-	return httpapi.NewTasksWithRegistry(authHandler, provider, cluster.Fake{}, worker, refreshers, logger), authHandler, projection
+	if refreshers == nil {
+		refreshers = fixedRefresher{worker}
+	}
+
+	return httpapi.NewTasksWithRegistry(authHandler, provider, refreshers, logger), authHandler, projection
 }
 
 // getTaskWithCluster issues GET /api/v1/tasks/{upid}?cluster={cluster} against
@@ -238,7 +242,7 @@ func newPinnedTasksFixture(t *testing.T, clients map[string]cluster.Client) (*ht
 	authHandler := httpapi.NewAuthWithRegistry(singleClientProvider(cluster.Fake{}), nil, sessions, "", logger)
 	provider := vmCreateClientProvider{clients: clients}
 
-	return httpapi.NewTasksWithRegistry(authHandler, provider, cluster.Fake{}, worker, nil, logger), sessions
+	return httpapi.NewTasksWithRegistry(authHandler, provider, fixedRefresher{worker}, logger), sessions
 }
 
 func signedSessionCookie(t *testing.T, sessions *auth.SessionManager, identity auth.Identity) *http.Cookie {
@@ -439,7 +443,7 @@ func TestTasks_WithRegistry_DefaultFallback(t *testing.T) {
 	}
 }
 
-// recordedInvalidator is a TaskInvalidator test double that counts refreshes.
+// recordedInvalidator is a vm.IndexRefresher test double that counts refreshes.
 type recordedInvalidator struct {
 	label     string
 	refreshed atomic.Int32

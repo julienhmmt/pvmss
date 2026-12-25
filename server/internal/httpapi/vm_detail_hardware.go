@@ -50,7 +50,7 @@ func (h *VMDetail) handleHardware(w http.ResponseWriter, r *http.Request) {
 
 	err = vm.UpdateHardware(r.Context(), vm.HardwareDependencies{
 		Index: wctx.index, Actor: wctx.identity, ClusterName: wctx.clusterName, VMID: wctx.vmid, Writer: wctx.writer,
-		Policy: h.policy, Audit: h.store, Refresher: h.refresherFor(wctx.clusterName), AllowedTags: allowedTags,
+		Policy: h.policy, Audit: h.store, Refresher: refresherOrMissing(h.refreshers, wctx.clusterName), AllowedTags: allowedTags,
 	}, vm.HardwarePatch{Sockets: request.Sockets, Cores: request.Cores, MemoryMB: request.MemoryMB, Tags: request.Tags})
 	if err != nil {
 		writeVMError(w, err, hardwareErrors, "vm hardware operation failed")
@@ -78,7 +78,7 @@ func (h *VMDetail) handleEnableSerial(w http.ResponseWriter, r *http.Request) {
 		VMID:        wctx.vmid,
 		Writer:      wctx.writer,
 		Audit:       h.store,
-		Refresher:   h.refresherFor(wctx.clusterName),
+		Refresher:   refresherOrMissing(h.refreshers, wctx.clusterName),
 	})
 	if err != nil {
 		if vmAccessErrors.write(w, err) {
@@ -135,7 +135,7 @@ func (h *VMDetail) handleRetrofitSeaBIOS(w http.ResponseWriter, r *http.Request)
 		Writer:       wctx.writer,
 		StatusReader: h.statusReaderFor(wctx.clusterName),
 		Audit:        h.store,
-		Refresher:    h.refresherFor(wctx.clusterName),
+		Refresher:    refresherOrMissing(h.refreshers, wctx.clusterName),
 		Confirm:      request.Confirm,
 	})
 	if err != nil {

@@ -11,15 +11,6 @@ import (
 	"time"
 )
 
-// workerResolver resolves the single test cluster to a real inventory worker.
-type workerResolver struct {
-	worker *inventory.Worker
-}
-
-func (r workerResolver) RefresherFor(string) (vm.IndexRefresher, error) {
-	return r.worker, nil
-}
-
 //nolint:paralleltest // serial: shared fake VM and database fixtures, poll var
 func TestVMCreate_ProjectionContainsVMAfterTaskCompletes(t *testing.T) {
 	origPoll := vm.CreateTaskPoll
@@ -33,7 +24,7 @@ func TestVMCreate_ProjectionContainsVMAfterTaskCompletes(t *testing.T) {
 	projection := inventory.NewProjection()
 	logger := slog.New(slog.NewTextHandler(testWriter{t}, nil))
 	worker := inventory.NewWorker(cluster.Fake{}, projection, time.Hour, logger)
-	handler.SetInventoryRefreshers(workerResolver{worker: worker})
+	handler.SetInventoryRefreshers(fixedRefresher{worker})
 
 	response := postVMCreate(t, handler,
 		`{"cluster":"default","name":"web-proj","profileId":"medium"}`, cookie)

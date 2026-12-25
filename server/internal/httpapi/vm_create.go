@@ -24,7 +24,6 @@ type VMCreate struct {
 	auth    *Auth
 	store   *store.Store
 	clients cluster.ClientProvider
-	creator cluster.Creator
 	policy  *policy.Policy
 	log     *slog.Logger
 	// refreshers, when set, rebuilds the target cluster's inventory right
@@ -128,11 +127,10 @@ func NewVMCreateWithRegistry(
 	authHandler *Auth,
 	st *store.Store,
 	clients cluster.ClientProvider,
-	creator cluster.Creator,
 	log *slog.Logger,
 	service *policy.Policy,
 ) *VMCreate {
-	return &VMCreate{auth: authHandler, store: st, clients: clients, creator: creator, policy: service, log: log}
+	return &VMCreate{auth: authHandler, store: st, clients: clients, policy: service, log: log}
 }
 
 type createResultDTO struct {

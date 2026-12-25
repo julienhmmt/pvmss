@@ -17,8 +17,6 @@ import (
 type AdminMigration struct {
 	resolver vm.ClusterIndexResolver
 	auth     *Auth
-	migrator cluster.Migrator
-	status   cluster.VMStatusReader
 	clients  cluster.ClientProvider
 	store    *store.Store
 	log      *slog.Logger
@@ -26,14 +24,11 @@ type AdminMigration struct {
 
 // AdminMigrationRegistryDeps groups the collaborators NewAdminMigrationWithRegistry needs.
 type AdminMigrationRegistryDeps struct {
-	Source     inventory.LookupSource
-	Projection *inventory.Projection
-	Auth       *Auth
-	Migrator   cluster.Migrator
-	Status     cluster.VMStatusReader
-	Clients    cluster.ClientProvider
-	Store      *store.Store
-	Log        *slog.Logger
+	Source  inventory.LookupSource
+	Auth    *Auth
+	Clients cluster.ClientProvider
+	Store   *store.Store
+	Log     *slog.Logger
 }
 
 // NewAdminMigrationWithRegistry creates the migration handler with per-request
@@ -42,8 +37,6 @@ func NewAdminMigrationWithRegistry(deps AdminMigrationRegistryDeps) *AdminMigrat
 	handler := &AdminMigration{
 		resolver: registryResolver{registry: depsSourceRegistry(deps.Source)},
 		auth:     deps.Auth,
-		migrator: deps.Migrator,
-		status:   deps.Status,
 		clients:  deps.Clients,
 		store:    deps.Store,
 		log:      deps.Log,
@@ -143,13 +136,13 @@ func (h *AdminMigration) dependencies(w http.ResponseWriter, r *http.Request) (v
 		return vm.MigrationDependencies{}, false
 	}
 
-	migrator, err := resolveCapability(h.clients, h.migrator, clusterName, "Migrator")
+	migrator, err := resolveCapability[cluster.Migrator](h.clients, clusterName, "Migrator")
 	if err != nil {
 		writeAPIError(w, http.StatusNotFound, "cluster_not_found", msgClusterNotFound)
 		return vm.MigrationDependencies{}, false
 	}
 
-	status, err := resolveCapability(h.clients, h.status, clusterName, "VMStatusReader")
+	status, err := resolveCapability[cluster.VMStatusReader](h.clients, clusterName, "VMStatusReader")
 	if err != nil {
 		writeAPIError(w, http.StatusNotFound, "cluster_not_found", msgClusterNotFound)
 		return vm.MigrationDependencies{}, false

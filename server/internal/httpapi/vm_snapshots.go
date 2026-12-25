@@ -15,37 +15,31 @@ import (
 
 // VMSnapshots serves the live snapshot list and asynchronous snapshot actions.
 type VMSnapshots struct {
-	projection *inventory.Projection
-	resolver   vm.ClusterIndexResolver
-	auth       *Auth
-	reader     cluster.SnapshotReader
-	writer     cluster.SnapshotWriter
-	clients    cluster.ClientProvider
-	store      *store.Store
-	policy     *policy.Policy
-	log        *slog.Logger
+	resolver vm.ClusterIndexResolver
+	auth     *Auth
+	clients  cluster.ClientProvider
+	store    *store.Store
+	policy   *policy.Policy
+	log      *slog.Logger
 }
 
 // VMSnapshotsRegistryDeps groups the collaborators NewVMSnapshotsWithRegistry
 // needs for multi-cluster wiring. Bundling them keeps the parameter count
 // under go:S107 without losing the optional-policy-services variadic contract.
 type VMSnapshotsRegistryDeps struct {
-	Source     inventory.LookupSource
-	Projection *inventory.Projection
-	Auth       *Auth
-	Reader     cluster.SnapshotReader
-	Writer     cluster.SnapshotWriter
-	Clients    cluster.ClientProvider
-	Store      *store.Store
-	Log        *slog.Logger
-	Policy     *policy.Policy
+	Source  inventory.LookupSource
+	Auth    *Auth
+	Clients cluster.ClientProvider
+	Store   *store.Store
+	Log     *slog.Logger
+	Policy  *policy.Policy
 }
 
 // NewVMSnapshotsWithRegistry creates the snapshot handler with per-request
 // index and cluster.SnapshotReader/Writer resolution, keyed on the request's
 // own :cluster path value.
 func NewVMSnapshotsWithRegistry(deps VMSnapshotsRegistryDeps) *VMSnapshots {
-	return &VMSnapshots{projection: deps.Projection, resolver: registryResolver{registry: depsSourceRegistry(deps.Source)}, auth: deps.Auth, reader: deps.Reader, writer: deps.Writer, store: deps.Store, clients: deps.Clients, policy: deps.Policy, log: deps.Log}
+	return &VMSnapshots{resolver: registryResolver{registry: depsSourceRegistry(deps.Source)}, auth: deps.Auth, store: deps.Store, clients: deps.Clients, policy: deps.Policy, log: deps.Log}
 }
 
 type snapshotCreateRequest struct {
@@ -242,13 +236,13 @@ func (h *VMSnapshots) requestTarget(w http.ResponseWriter, r *http.Request) (aut
 }
 
 func (h *VMSnapshots) dependencies(w http.ResponseWriter, index *inventory.Index, actor auth.Identity, clusterName string, vmid int) (vm.SnapshotDependencies, bool) {
-	reader, err := resolveCapability(h.clients, h.reader, clusterName, "SnapshotReader")
+	reader, err := resolveCapability[cluster.SnapshotReader](h.clients, clusterName, "SnapshotReader")
 	if err != nil {
 		writeAPIError(w, http.StatusNotFound, "cluster_not_found", msgClusterNotFound)
 		return vm.SnapshotDependencies{}, false
 	}
 
-	writer, err := resolveCapability(h.clients, h.writer, clusterName, "SnapshotWriter")
+	writer, err := resolveCapability[cluster.SnapshotWriter](h.clients, clusterName, "SnapshotWriter")
 	if err != nil {
 		writeAPIError(w, http.StatusNotFound, "cluster_not_found", msgClusterNotFound)
 		return vm.SnapshotDependencies{}, false

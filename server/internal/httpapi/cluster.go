@@ -14,10 +14,9 @@ import (
 // handler is the literal fix exists for: reads no longer pay a
 // per-request client call.
 type ClusterNodes struct {
-	projection *inventory.Projection
-	registry   *inventory.Registry
-	auth       *Auth
-	log        *slog.Logger
+	registry *inventory.Registry
+	auth     *Auth
+	log      *slog.Logger
 }
 
 // NewClusterNodesWithRegistry creates the handler that scopes nodes per
@@ -66,12 +65,7 @@ func (h *ClusterNodes) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	if h.registry != nil && h.auth != nil {
-		h.serveScoped(w, r)
-		return
-	}
-
-	h.serveProjection(w)
+	h.serveScoped(w, r)
 }
 
 // serveScoped resolves the caller's cluster and answers from that cluster's
@@ -147,18 +141,6 @@ func (h *ClusterNodes) serveUnion(w http.ResponseWriter) {
 	}
 
 	h.writeNodes(w, nodes, refreshedAt)
-}
-
-// serveProjection is the legacy single-projection path kept for tests that
-// construct the handler directly without a registry.
-func (h *ClusterNodes) serveProjection(w http.ResponseWriter) {
-	idx := h.projection.Load()
-	if idx == nil {
-		h.writeNotReady(w)
-		return
-	}
-
-	h.writeNodes(w, nodeDTOs(idx, ""), idx.RefreshedAt)
 }
 
 func (h *ClusterNodes) writeNotReady(w http.ResponseWriter) {

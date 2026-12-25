@@ -9,10 +9,7 @@ import (
 
 func (h *AdminCatalog) clientFor(name string) (cluster.Client, error) {
 	if h.clients == nil {
-		if h.client == nil {
-			return nil, cluster.ErrClusterNotFound
-		}
-		return h.client, nil
+		return nil, cluster.ErrClusterNotFound
 	}
 	return h.clients.Client(name)
 }

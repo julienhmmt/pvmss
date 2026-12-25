@@ -13,32 +13,26 @@ import (
 // VMCloudInit serves the per-VM cloud-init read (SSH user for the Connect
 // tab).
 type VMCloudInit struct {
-	projection *inventory.Projection
-	resolver   vm.ClusterIndexResolver
-	auth       *Auth
-	reader     cluster.CloudInitReader
-	clients    cluster.ClientProvider
-	log        *slog.Logger
+	resolver vm.ClusterIndexResolver
+	auth     *Auth
+	clients  cluster.ClientProvider
+	log      *slog.Logger
 }
 
 // VMCloudInitDeps groups the dependencies for constructing a VMCloudInit
-// handler. Source and Clients are optional: when set (a multi-cluster
-// deployment), every index load and cluster.CloudInitReader call resolves
-// per-request from the request's own :cluster path value.
+// handler. Index and client resolve per request from the :cluster path value.
 type VMCloudInitDeps struct {
-	Source     inventory.LookupSource
-	Projection *inventory.Projection
-	Auth       *Auth
-	Reader     cluster.CloudInitReader
-	Clients    cluster.ClientProvider
-	Log        *slog.Logger
+	Source  inventory.LookupSource
+	Auth    *Auth
+	Clients cluster.ClientProvider
+	Log     *slog.Logger
 }
 
 // NewVMCloudInit creates the dedicated cloud-init handler.
 func NewVMCloudInit(deps VMCloudInitDeps) *VMCloudInit {
 	resolver := vm.ClusterIndexResolver(registryResolver{registry: depsSourceRegistry(deps.Source)})
 
-	return &VMCloudInit{projection: deps.Projection, resolver: resolver, auth: deps.Auth, reader: deps.Reader, clients: deps.Clients, log: deps.Log}
+	return &VMCloudInit{resolver: resolver, auth: deps.Auth, clients: deps.Clients, log: deps.Log}
 }
 
 // index resolves the current Index for clusterName, writing the appropriate
@@ -48,7 +42,7 @@ func (h *VMCloudInit) index(w http.ResponseWriter, clusterName string) (*invento
 }
 
 func (h *VMCloudInit) readerFor(w http.ResponseWriter, clusterName string) (cluster.CloudInitReader, bool) {
-	reader, err := resolveCapability(h.clients, h.reader, clusterName, "CloudInitReader")
+	reader, err := resolveCapability[cluster.CloudInitReader](h.clients, clusterName, "CloudInitReader")
 	if err != nil {
 		writeAPIError(w, http.StatusNotFound, "cluster_not_found", msgClusterNotFound)
 		return nil, false

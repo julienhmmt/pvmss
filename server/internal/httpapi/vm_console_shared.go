@@ -19,7 +19,6 @@ type consoleEnv struct {
 	auth     *Auth
 	resolver vm.ClusterIndexResolver
 	clients  cluster.ClientProvider
-	relay    any
 	tickets  *vm.ConsoleTicketStore
 	store    *store.Store
 	log      *slog.Logger
@@ -82,7 +81,7 @@ func serveConsoleTicket(
 		return
 	}
 
-	relay, err := resolveCapability(env.clients, env.relay, clusterName, params.capabilityName)
+	relay, err := resolveCapability[any](env.clients, clusterName, params.capabilityName)
 	if err != nil {
 		writeAPIError(w, http.StatusNotFound, "cluster_not_found", msgClusterNotFound)
 		return

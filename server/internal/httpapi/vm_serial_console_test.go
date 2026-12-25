@@ -45,7 +45,7 @@ func newVMSerialConsoleHandler(t *testing.T) (*httpapi.VMSerialConsole, *httpapi
 		func(snap cluster.Snapshot, auth *httpapi.Auth, tk *vm.ConsoleTicketStore, st *store.Store, logger *slog.Logger) http.Handler {
 			tickets = tk
 			projection := buildProjectionWithIndex(t, snap, time.Now())
-			handler = httpapi.NewVMSerialConsoleWithRegistry(httpapi.VMSerialConsoleRegistryDeps{Source: projectionRegistry(projection), Projection: projection, Auth: auth, Relay: cluster.Fake{}, Tickets: tk, Store: st, Log: logger})
+			handler = httpapi.NewVMSerialConsoleWithRegistry(httpapi.VMSerialConsoleRegistryDeps{Source: projectionRegistry(projection), Auth: auth, Clients: singleClientProvider(cluster.Fake{}), Tickets: tk, Store: st, Log: logger})
 
 			return handler
 		},
@@ -234,7 +234,7 @@ func serial502Handler(t *testing.T, snap cluster.Snapshot, authHandler *httpapi.
 
 	projection := buildProjectionWithIndex(t, snap, time.Now())
 
-	return httpapi.NewVMSerialConsoleWithRegistry(httpapi.VMSerialConsoleRegistryDeps{Source: projectionRegistry(projection), Projection: projection, Auth: authHandler, Relay: &failingTerminalRelay{}, Tickets: tickets, Store: st, Log: logger})
+	return httpapi.NewVMSerialConsoleWithRegistry(httpapi.VMSerialConsoleRegistryDeps{Source: projectionRegistry(projection), Auth: authHandler, Clients: singleClientProvider(&failingTerminalRelay{}), Tickets: tickets, Store: st, Log: logger})
 }
 
 //nolint:paralleltest // serial: shared fake VM and database fixtures
@@ -250,7 +250,7 @@ func TestVMSerialConsole_PostSerialTicket_ClusterUnavailableReturns502(t *testin
 
 // failingTerminalRelay is a TerminalRelay whose GetTermProxy always fails -
 // used to test the 502 console_unavailable path.
-type failingTerminalRelay struct{}
+type failingTerminalRelay struct{ cluster.Fake }
 
 func (failingTerminalRelay) GetTermProxy(_ context.Context, _ string, _ int, _ string) (cluster.TermProxyTicket, error) {
 	return cluster.TermProxyTicket{}, errFailingTerminal

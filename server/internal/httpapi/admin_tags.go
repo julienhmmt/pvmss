@@ -1,4 +1,3 @@
-//nolint:wsl_v5 // tag handlers keep cluster selection and catalog mapping adjacent
 package httpapi
 
 import (
@@ -179,14 +178,16 @@ func (h *AdminCatalog) ServeTagDelete(w http.ResponseWriter, r *http.Request) {
 
 // A missing registry entry has no counts. Never substitute another cluster's projection.
 func (h *AdminCatalog) tagProjection(clusterName string) *inventory.Projection {
-	if registry, ok := h.inventory.(*inventory.Registry); ok {
-		projection, err := registry.Projection(clusterName)
-		if err != nil {
-			return nil
-		}
-		return projection
+	if h.registry == nil {
+		return nil
 	}
-	return h.projection
+
+	projection, err := h.registry.Projection(clusterName)
+	if err != nil {
+		return nil
+	}
+
+	return projection
 }
 
 func (h *AdminCatalog) tagVMCount(clusterName, name string) int {

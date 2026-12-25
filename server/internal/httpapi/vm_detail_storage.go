@@ -33,7 +33,7 @@ func (h *VMDetail) handleDisk(w http.ResponseWriter, r *http.Request) {
 		Resources:   resources,
 		Policy:      h.policy,
 		Audit:       h.store,
-		Refresher:   h.refresherFor(wctx.clusterName),
+		Refresher:   refresherOrMissing(h.refreshers, wctx.clusterName),
 	}
 
 	switch r.Method {
@@ -131,7 +131,7 @@ func (h *VMDetail) handleBootCDROM(w http.ResponseWriter, r *http.Request) {
 		VMID:         wctx.vmid,
 		Writer:       wctx.writer,
 		Audit:        h.store,
-		Refresher:    h.refresherFor(wctx.clusterName),
+		Refresher:    refresherOrMissing(h.refreshers, wctx.clusterName),
 		StatusReader: h.statusReaderFor(wctx.clusterName),
 	}); err != nil {
 		writeVMError(w, err, bootCDROMErrors, "vm boot-cdrom failed")
@@ -168,7 +168,7 @@ func (h *VMDetail) handleCDROM(w http.ResponseWriter, r *http.Request) {
 		Writer:      wctx.writer,
 		Resources:   resources,
 		Audit:       h.store,
-		Refresher:   h.refresherFor(wctx.clusterName),
+		Refresher:   refresherOrMissing(h.refreshers, wctx.clusterName),
 	}, request.Action, request.ISOVolID)
 	if err != nil {
 		writeVMError(w, err, cdromErrors, "vm cdrom operation failed")

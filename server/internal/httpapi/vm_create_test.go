@@ -93,7 +93,6 @@ func newVMCreateHandlerWithClient(t *testing.T, client cluster.Client) (*httpapi
 		authHandler,
 		st,
 		provider,
-		cluster.Fake{},
 		logger,
 		testPolicyService(st, nil),
 	), authHandler, st
@@ -438,7 +437,6 @@ func TestVMCreateCatalog_SelectsStorageClientByCluster(t *testing.T) {
 		authHandler,
 		st,
 		provider,
-		cluster.Fake{},
 		logger,
 		testPolicyService(st, nil),
 	)
@@ -633,7 +631,7 @@ func newTasksHandler(t *testing.T) (*httpapi.Tasks, *httpapi.Auth, *inventory.Pr
 
 	provider := vmCreateClientProvider{clients: map[string]cluster.Client{auditTestCluster: cluster.Fake{}}}
 
-	return httpapi.NewTasksWithRegistry(authHandler, provider, cluster.Fake{}, worker, nil, logger), authHandler, projection
+	return httpapi.NewTasksWithRegistry(authHandler, provider, fixedRefresher{worker}, logger), authHandler, projection
 }
 
 // TestVMCreateCatalog_ProfileDescriptionHTML - the catalog renders the admin's

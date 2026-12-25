@@ -482,19 +482,15 @@ func newAdminPoolsRegistryHandler(t *testing.T) (*httpapi.AdminPools, *httpapi.A
 
 	index := inventory.BuildIndex(snapshot)
 	projection := inventory.NewProjectionFromIndex(&index)
-	worker := inventory.NewWorker(fake, projection, 0, logger)
 
 	handler := httpapi.NewAdminPoolsWithRegistry(httpapi.AdminPoolsRegistryDeps{
-		Auth:       authHandler,
-		Clients:    registry,
-		Source:     inventory.NewRegistry(registry, 0, logger),
-		Projection: projection,
-		Writer:     fake,
-		Audit:      st,
-		Refresher:  worker,
-		Store:      st,
-		Policy:     testPolicyService(st, projection),
-		Log:        logger,
+		Auth:    authHandler,
+		Clients: registry,
+		Source:  inventory.NewRegistry(registry, 0, logger),
+		Audit:   st,
+		Store:   st,
+		Policy:  testPolicyService(st, projection),
+		Log:     logger,
 	})
 
 	return handler, authHandler

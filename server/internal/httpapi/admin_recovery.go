@@ -32,10 +32,9 @@ type cachedRecoveryReport struct {
 // /admin/recovery page: it surfaces cluster-side leftovers from a previous
 // PVMSS instance and re-registers the ones the administrator selects.
 type AdminRecovery struct {
+	clusterScope
+
 	auth         *Auth
-	clients      cluster.ClientProvider
-	source       inventory.LookupSource
-	projection   *inventory.Projection
 	store        *store.Store
 	log          *slog.Logger
 	scanCooldown time.Duration
@@ -45,12 +44,11 @@ type AdminRecovery struct {
 
 // AdminRecoveryDeps groups the collaborators NewAdminRecovery needs.
 type AdminRecoveryDeps struct {
-	Auth       *Auth
-	Clients    cluster.ClientProvider
-	Source     inventory.LookupSource
-	Projection *inventory.Projection
-	Store      *store.Store
-	Log        *slog.Logger
+	Auth    *Auth
+	Clients cluster.ClientProvider
+	Source  inventory.LookupSource
+	Store   *store.Store
+	Log     *slog.Logger
 	// ScanCooldown caps automatic rescans; <= 0 uses the 5-minute default.
 	ScanCooldown time.Duration
 }
@@ -62,7 +60,7 @@ func NewAdminRecovery(deps AdminRecoveryDeps) *AdminRecovery {
 	if cooldown <= 0 {
 		cooldown = defaultRecoveryScanCooldown
 	}
-	return &AdminRecovery{auth: deps.Auth, clients: deps.Clients, source: deps.Source, projection: deps.Projection, store: deps.Store, log: deps.Log, scanCooldown: cooldown, cache: map[string]cachedRecoveryReport{}}
+	return &AdminRecovery{clusterScope: newClusterScope(deps.Clients, deps.Source), auth: deps.Auth, store: deps.Store, log: deps.Log, scanCooldown: cooldown, cache: map[string]cachedRecoveryReport{}}
 }
 
 // recoveryVMRefDTO is the stable JSON shape for one VM row in the report.
@@ -457,56 +455,6 @@ func adoptedTagDTOs(tags []adoption.AdoptedTag) []recoveryTagDTO {
 		out[i] = recoveryTagDTO{Name: tag.Name, Color: tag.Color}
 	}
 	return out
-}
-
-// clientFor resolves the cluster.Client for clusterName; when empty, the
-// first registered cluster is used (mirrors AdminPools).
-func (h *AdminRecovery) clientFor(clusterName string) (cluster.Client, error) {
-	if h.clients == nil {
-		return nil, cluster.ErrClusterNotFound
-	}
-	if clusterName == "" {
-		names := h.clients.List()
-		if len(names) == 0 {
-			return nil, cluster.ErrClusterNotFound
-		}
-		clusterName = names[0]
-	}
-	return h.clients.Client(clusterName)
-}
-
-// projectionFor resolves the inventory.Projection for clusterName, falling
-// back to the single bound projection when source is not a Registry.
-func (h *AdminRecovery) projectionFor(clusterName string) (*inventory.Projection, error) {
-	registry, ok := h.source.(*inventory.Registry)
-	if !ok {
-		return h.projection, nil
-	}
-	if clusterName == "" {
-		names := h.clients.List()
-		if len(names) == 0 {
-			return nil, cluster.ErrClusterNotFound
-		}
-		clusterName = names[0]
-	}
-	return registry.Projection(clusterName)
-}
-
-// resolveClusterName resolves the ?cluster= query parameter, falling back to
-// the first available cluster (mirrors AdminPools).
-func (h *AdminRecovery) resolveClusterName(r *http.Request) (string, error) {
-	clusterName := queryCluster(r)
-	if clusterName != "" {
-		return clusterName, nil
-	}
-	if h.clients == nil {
-		return "", nil
-	}
-	names := h.clients.List()
-	if len(names) == 0 {
-		return "", cluster.ErrClusterNotFound
-	}
-	return names[0], nil
 }
 
 func (h *AdminRecovery) adminActor(w http.ResponseWriter, r *http.Request) (auth.Identity, bool) {

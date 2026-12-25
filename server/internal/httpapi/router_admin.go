@@ -1,4 +1,3 @@
-//nolint:wsl_v5 // optional admin dependencies stay adjacent to route registration
 package httpapi
 
 import "net/http"
@@ -13,9 +12,6 @@ type adminRouteProtect func(next http.Handler) http.Handler
 // stays a flat sequence of registrations (SonarQube go:S3776 on NewRouter).
 func registerAdminRoutes(mux routeRegistrar, cfg RouterConfig, adminProtect adminRouteProtect) {
 	if cfg.AdminCatalog != nil {
-		if cfg.AdminOps != nil && cfg.AdminOps.inventory != nil {
-			cfg.AdminCatalog.inventory = cfg.AdminOps.inventory
-		}
 		registerAdminCatalogRoutes(mux, adminProtect, cfg.AdminCatalog)
 	}
 

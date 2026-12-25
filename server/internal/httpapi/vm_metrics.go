@@ -20,13 +20,10 @@ import (
 // GET .../metrics/stream. Both are resolved and ownership-checked the same
 // way as every other /vms/{cluster}/{vmid}/... read (vm.Resolve()).
 type VMMetrics struct {
-	projection    *inventory.Projection
-	resolver      vm.ClusterIndexResolver
-	auth          *Auth
-	reader        cluster.MetricsHistoryReader
-	currentReader cluster.MetricsCurrentReader
-	clients       cluster.ClientProvider
-	log           *slog.Logger
+	resolver vm.ClusterIndexResolver
+	auth     *Auth
+	clients  cluster.ClientProvider
+	log      *slog.Logger
 
 	sessionCheckEvery time.Duration
 }
@@ -49,8 +46,8 @@ const (
 // index and cluster reader resolution, keyed on the request's own :cluster
 // path value - the fix for the cross-cluster leak this endpoint's
 // single-client wiring surfaced.
-func NewVMMetricsWithRegistry(source inventory.LookupSource, projection *inventory.Projection, authHandler *Auth, reader cluster.MetricsHistoryReader, currentReader cluster.MetricsCurrentReader, clients cluster.ClientProvider, log *slog.Logger) *VMMetrics {
-	return &VMMetrics{projection: projection, resolver: registryResolver{registry: depsSourceRegistry(source)}, auth: authHandler, reader: reader, currentReader: currentReader, clients: clients, log: log}
+func NewVMMetricsWithRegistry(source inventory.LookupSource, authHandler *Auth, clients cluster.ClientProvider, log *slog.Logger) *VMMetrics {
+	return &VMMetrics{resolver: registryResolver{registry: depsSourceRegistry(source)}, auth: authHandler, clients: clients, log: log}
 }
 
 type metricsSampleDTO struct {
@@ -96,7 +93,7 @@ func (h *VMMetrics) handleHistory(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	reader, err := resolveCapability(h.clients, h.reader, clusterName, "MetricsHistoryReader")
+	reader, err := resolveCapability[cluster.MetricsHistoryReader](h.clients, clusterName, "MetricsHistoryReader")
 	if err != nil {
 		writeAPIError(w, http.StatusNotFound, "cluster_not_found", msgClusterNotFound)
 		return
@@ -122,7 +119,7 @@ func (h *VMMetrics) handleStream(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	currentReader, err := resolveCapability(h.clients, h.currentReader, clusterName, "MetricsCurrentReader")
+	currentReader, err := resolveCapability[cluster.MetricsCurrentReader](h.clients, clusterName, "MetricsCurrentReader")
 	if err != nil {
 		writeAPIError(w, http.StatusNotFound, "cluster_not_found", msgClusterNotFound)
 		return
