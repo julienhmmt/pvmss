@@ -61,7 +61,7 @@ func (h *AdminPools) ServeSetDisabled(w http.ResponseWriter, r *http.Request) {
 		action, summary = "admin.pools.disable_user", fmt.Sprintf("disabled user %s of pool %s on cluster %s", username, name, clusterName)
 	}
 
-	h.recordAdminAction(r, action, "pool", name, summary,
+	h.auth.recordAdminAction(r, h.store, action, "pool", name, summary,
 		[]any{auditChange("disabled", strconv.FormatBool(!request.Disabled), strconv.FormatBool(request.Disabled))})
 
 	writeJSON(w, http.StatusOK, poolDisabledRequest{Disabled: request.Disabled})

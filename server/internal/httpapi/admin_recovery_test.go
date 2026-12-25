@@ -589,7 +589,7 @@ func TestAdminRecovery_AllHiddenReportIsNotPinned(t *testing.T) {
 // client IP source.
 func TestAdminRecovery_AdoptWithTrustedProxyHops(t *testing.T) {
 	handler, authHandler, _, _ := newAdminRecoveryHandler(t)
-	handler.SetTrustedProxyHops(1)
+	authHandler.SetTrustedProxyHops(1)
 	cookie := adminCookie(t, authHandler)
 
 	rec := adminRecoveryRequest(t, handler.ServeAdopt, http.MethodPost, "/api/v1/admin/recovery", cookie,

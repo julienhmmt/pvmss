@@ -30,7 +30,7 @@ func (h *AdminCatalog) ServeNodeDelete(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	h.recordAdminAction(r, "admin.nodes.delete", "node", name,
+	h.auth.recordAdminAction(r, h.store, "admin.nodes.delete", "node", name,
 		fmt.Sprintf("deleted node approval %q on cluster %s", name, clusterName),
 		[]any{map[string]any{auditKeyCluster: clusterName, auditKeyName: name}})
 	w.WriteHeader(http.StatusNoContent)
@@ -60,7 +60,7 @@ func (h *AdminCatalog) ServeStorageDelete(w http.ResponseWriter, r *http.Request
 		return
 	}
 
-	h.recordAdminAction(r, "admin.storages.delete", "storage", name,
+	h.auth.recordAdminAction(r, h.store, "admin.storages.delete", "storage", name,
 		fmt.Sprintf("deleted storage approval %q on node %s cluster %s", name, node, clusterName),
 		[]any{map[string]any{auditKeyCluster: clusterName, auditKeyName: name, auditKeyNode: node}})
 	w.WriteHeader(http.StatusNoContent)
@@ -90,7 +90,7 @@ func (h *AdminCatalog) ServeBridgeDelete(w http.ResponseWriter, r *http.Request)
 		return
 	}
 
-	h.recordAdminAction(r, "admin.bridges.delete", "bridge", name,
+	h.auth.recordAdminAction(r, h.store, "admin.bridges.delete", "bridge", name,
 		fmt.Sprintf("deleted bridge approval %q on node %s cluster %s", name, node, clusterName),
 		[]any{map[string]any{auditKeyCluster: clusterName, auditKeyName: name, auditKeyNode: node}})
 	w.WriteHeader(http.StatusNoContent)

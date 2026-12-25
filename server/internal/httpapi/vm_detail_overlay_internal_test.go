@@ -37,7 +37,7 @@ func TestPatchVM_EmptyDescriptionClearsIt(t *testing.T) {
 
 type nopAudit struct{}
 
-func (nopAudit) RecordAction(context.Context, string, string, int, string) error { return nil }
+func (nopAudit) RecordAction(context.Context, string, string, int, string) {}
 
 type nopRefresh struct{}
 

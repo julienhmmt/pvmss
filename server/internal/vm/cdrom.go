@@ -45,9 +45,7 @@ func SetCDROM(ctx context.Context, deps CDROMDependencies, action, isoVolID stri
 		return cluster.CDROMState{}, fmt.Errorf("set cdrom: %w", err)
 	}
 
-	if err := deps.Audit.RecordAction(ctx, deps.Actor.Username, deps.ClusterName, deps.VMID, auditAction); err != nil {
-		return cluster.CDROMState{}, fmt.Errorf("record cdrom audit: %w", err)
-	}
+	deps.Audit.RecordAction(ctx, deps.Actor.Username, deps.ClusterName, deps.VMID, auditAction)
 
 	if _, err := deps.Refresher.Refresh(ctx); err != nil {
 		return cluster.CDROMState{}, fmt.Errorf("refresh inventory after cdrom write: %w", err)

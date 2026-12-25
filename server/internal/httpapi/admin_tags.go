@@ -30,10 +30,8 @@ type tagColorRequest struct {
 // ServeTags handles GET /api/v1/admin/tags - lists all tags with live VM
 // counts computed from the inventory projection.
 func (h *AdminCatalog) ServeTags(w http.ResponseWriter, r *http.Request) {
-	clusterName, clusterErr := ResolveClusterParam(r, h.clusters)
-	if clusterErr != nil {
-		status, code, message := clusterParamError(clusterErr)
-		writeAPIError(w, status, code, message)
+	clusterName, ok := requireCluster(w, queryCluster(r), h.clusters)
+	if !ok {
 		return
 	}
 
@@ -62,10 +60,8 @@ func (h *AdminCatalog) ServeTagCreate(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	clusterName, clusterErr := ResolveClusterValue(req.Cluster, h.clusters)
-	if clusterErr != nil {
-		status, code, message := clusterParamError(clusterErr)
-		writeAPIError(w, status, code, message)
+	clusterName, ok := requireCluster(w, req.Cluster, h.clusters)
+	if !ok {
 		return
 	}
 
@@ -86,7 +82,7 @@ func (h *AdminCatalog) ServeTagCreate(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	h.recordAdminAction(r, "admin.tags.create", "tag", tag.Name,
+	h.auth.recordAdminAction(r, h.store, "admin.tags.create", "tag", tag.Name,
 		fmt.Sprintf("created tag %s on cluster %s", tag.Name, clusterName),
 		[]any{map[string]any{auditKeyCluster: clusterName, auditKeyName: tag.Name, "color": tag.Color, "protected": tag.Protected}})
 	writeJSON(w, http.StatusCreated, adminTagDTO{
@@ -108,10 +104,8 @@ func (h *AdminCatalog) ServeTagColor(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	clusterName, clusterErr := ResolveClusterValue(req.Cluster, h.clusters)
-	if clusterErr != nil {
-		status, code, message := clusterParamError(clusterErr)
-		writeAPIError(w, status, code, message)
+	clusterName, ok := requireCluster(w, req.Cluster, h.clusters)
+	if !ok {
 		return
 	}
 
@@ -137,7 +131,7 @@ func (h *AdminCatalog) ServeTagColor(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	h.recordAdminAction(r, "admin.tags.color", "tag", name,
+	h.auth.recordAdminAction(r, h.store, "admin.tags.color", "tag", name,
 		fmt.Sprintf("updated tag %s color to %s on cluster %s", name, tag.Color, clusterName),
 		[]any{map[string]any{auditKeyCluster: clusterName, auditKeyName: tag.Name, "color": tag.Color, "protected": tag.Protected}})
 	writeJSON(w, http.StatusOK, adminTagDTO{
@@ -155,10 +149,8 @@ func (h *AdminCatalog) ServeTagDelete(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	clusterName, clusterErr := ResolveClusterParam(r, h.clusters)
-	if clusterErr != nil {
-		status, code, message := clusterParamError(clusterErr)
-		writeAPIError(w, status, code, message)
+	clusterName, ok := requireCluster(w, queryCluster(r), h.clusters)
+	if !ok {
 		return
 	}
 
@@ -179,7 +171,7 @@ func (h *AdminCatalog) ServeTagDelete(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	h.recordAdminAction(r, "admin.tags.delete", "tag", name,
+	h.auth.recordAdminAction(r, h.store, "admin.tags.delete", "tag", name,
 		fmt.Sprintf("deleted tag %s on cluster %s", name, clusterName),
 		[]any{map[string]any{auditKeyCluster: clusterName, auditKeyName: name}})
 	writeJSON(w, http.StatusOK, statusResponse{Status: statusDeleted})

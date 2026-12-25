@@ -69,9 +69,7 @@ func UpdateNetwork(ctx context.Context, deps NetworkDependencies, requested []cl
 		return nil, fmt.Errorf("update network: %w", err)
 	}
 
-	if err := deps.Audit.RecordAction(ctx, deps.Actor.Username, deps.ClusterName, deps.VMID, "network_update"); err != nil {
-		return nil, fmt.Errorf("record network audit: %w", err)
-	}
+	deps.Audit.RecordAction(ctx, deps.Actor.Username, deps.ClusterName, deps.VMID, "network_update")
 
 	if _, err := deps.Refresher.Refresh(ctx); err != nil {
 		return nil, fmt.Errorf("refresh inventory after network write: %w", err)

@@ -29,8 +29,8 @@ type AuditEntry struct {
 
 // RecordAction attributes the VM action to the human actor, never the service account.
 // Audit failures are logged without interrupting the action.
-func (s *Store) RecordAction(ctx context.Context, actor, cluster string, vmid int, action string) error {
-	return s.insertAuditRow(ctx, auditRow{
+func (s *Store) RecordAction(ctx context.Context, actor, cluster string, vmid int, action string) {
+	s.insertAuditRow(ctx, auditRow{
 		Actor:    actor,
 		Cluster:  cluster,
 		VMID:     &vmid,
@@ -40,8 +40,8 @@ func (s *Store) RecordAction(ctx context.Context, actor, cluster string, vmid in
 }
 
 // RecordVMActionDetail targets the VM and expects JSON detail with summary and changes fields.
-func (s *Store) RecordVMActionDetail(ctx context.Context, actor, cluster string, vmid int, action, detail string) error {
-	return s.insertAuditRow(ctx, auditRow{
+func (s *Store) RecordVMActionDetail(ctx context.Context, actor, cluster string, vmid int, action, detail string) {
+	s.insertAuditRow(ctx, auditRow{
 		Actor:      actor,
 		Cluster:    cluster,
 		VMID:       &vmid,
@@ -55,8 +55,8 @@ func (s *Store) RecordVMActionDetail(ctx context.Context, actor, cluster string,
 
 // RecordAdminAction audits a non-VM change with JSON summary and changes fields.
 // Audit failures are logged without interrupting the change.
-func (s *Store) RecordAdminAction(ctx context.Context, actor, action, targetType, targetID, detail, ip string) error {
-	return s.insertAuditRow(ctx, auditRow{
+func (s *Store) RecordAdminAction(ctx context.Context, actor, action, targetType, targetID, detail, ip string) {
+	s.insertAuditRow(ctx, auditRow{
 		Actor:      actor,
 		Action:     action,
 		TargetType: targetType,
@@ -97,6 +97,11 @@ func AuditDetail(summary string, changes ...any) string {
 	return string(payload)
 }
 
+// AuditChange is one changed field of an AuditDetail.
+func AuditChange(field string, before, after any) map[string]any {
+	return map[string]any{"field": field, "old": before, "new": after}
+}
+
 // auditTimeLayout is fixed-width (always nine fractional digits) so the
 // stored strings sort in time order. RFC3339Nano trims trailing zeros, which
 // put ".12Z" after ".1234Z".
@@ -107,7 +112,7 @@ func auditTimestamp(t time.Time) string {
 }
 
 // insertAuditRow writes one audit row; insert failures are logged here so they cannot break the request path.
-func (s *Store) insertAuditRow(ctx context.Context, row auditRow) error {
+func (s *Store) insertAuditRow(ctx context.Context, row auditRow) {
 	_, err := s.db.ExecContext(ctx,
 		`INSERT INTO audit_log (actor, cluster, vmid, action, timestamp, target_type, target_id, detail, ip_address, severity) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
 		row.Actor, row.Cluster, row.VMID, row.Action, auditTimestamp(time.Now()),
@@ -117,8 +122,6 @@ func (s *Store) insertAuditRow(ctx context.Context, row auditRow) error {
 	}
 
 	s.mirrorAudit(ctx, row)
-
-	return nil
 }
 
 // maxLoggedActor bounds an actor that may be attacker-supplied (a submitted

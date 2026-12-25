@@ -84,9 +84,7 @@ func rollbackFailedCreate(ctx context.Context, deps CreateDeps, actor auth.Ident
 
 	deps.Log.InfoContext(ctx, "rollback: purged half-made vm", "component", "vm", "cluster", clusterName, "vmid", vmid, "node", node, "reason", reason)
 
-	if err := deps.Audit.RecordAction(ctx, actor.Username, clusterName, vmid, "vm_create_rollback"); err != nil {
-		deps.Log.ErrorContext(ctx, auditLogMsg, "component", "vm", "cluster", clusterName, "vmid", vmid, "error", err)
-	}
+	deps.Audit.RecordAction(ctx, actor.Username, clusterName, vmid, "vm_create_rollback")
 }
 
 // defaultTemplateHardware defaults zero CPU/memory to the technical

@@ -259,7 +259,7 @@ func (h *Auth) rejectUnassigned(w http.ResponseWriter, r *http.Request, clusterN
 	}
 
 	SetError(w, errors.New("account has no assigned pool"))
-	h.recordLoginFailed(r.Context(), id.Username, clientIP(r, h.trustedProxyHops))
+	h.recordLoginFailed(r.Context(), id.Username, h.clientIP(r))
 	writeAPIError(w, http.StatusForbidden, "no_pool_access", "this account has no access, contact your administrator")
 
 	return true
@@ -439,7 +439,7 @@ func (h *Auth) rejectLocalLogin(w http.ResponseWriter, r *http.Request, username
 	logctx.FromOr(r.Context(), h.log).WarnContext(r.Context(), "local login failed", "component", "httpapi", "event", "auth", "result", "failure", "user", username, "reason", reason)
 
 	if h.clusterStore != nil {
-		_ = h.clusterStore.RecordAdminAction(r.Context(), username, "auth.login_failed", "auth", username, loginFailedDetail(username), clientIP(r, h.trustedProxyHops))
+		h.clusterStore.RecordAdminAction(r.Context(), username, "auth.login_failed", "auth", username, loginFailedDetail(username), h.clientIP(r))
 	}
 
 	writeAPIError(w, http.StatusUnauthorized, "invalid_credentials", msgInvalidCredentials)
@@ -991,17 +991,11 @@ func (h *Auth) recordLoginFailed(ctx context.Context, username, ip string) {
 		return
 	}
 
-	detail := loginFailedDetail(username)
-	_ = h.clusterStore.RecordAdminAction(ctx, username, "auth.login_failed", "auth", username, detail, ip)
+	h.clusterStore.RecordAdminAction(ctx, username, "auth.login_failed", "auth", username, loginFailedDetail(username), ip)
 }
 
 func loginFailedDetail(username string) string {
-	body, err := json.Marshal(map[string]any{auditKeySummary: fmt.Sprintf("login failed for user %q", username), auditKeyChanges: []any{}})
-	if err != nil {
-		return `{"summary":"login failed","changes":[]}`
-	}
-
-	return string(body)
+	return store.AuditDetail(fmt.Sprintf("login failed for user %q", username))
 }
 
 func (h *Auth) authenticateLogin(w http.ResponseWriter, r *http.Request, client cluster.Client, request loginRequest, pending pendingLogin, pveKey string) (cluster.Identity, bool) {
@@ -1027,7 +1021,7 @@ func (h *Auth) authenticateLogin(w http.ResponseWriter, r *http.Request, client 
 	if err != nil {
 		SetErrorMsg(w, "pve authentication failed", err)
 		h.pveFailures.allow(pveKey, time.Now())
-		h.recordLoginFailed(r.Context(), username, clientIP(r, h.trustedProxyHops))
+		h.recordLoginFailed(r.Context(), username, h.clientIP(r))
 		writeAPIError(w, http.StatusUnauthorized, "invalid_credentials", msgInvalidCredentials)
 		return cluster.Identity{}, false
 	}

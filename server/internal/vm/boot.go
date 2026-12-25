@@ -92,9 +92,7 @@ func BootFromCDROM(ctx context.Context, deps BootDependencies) error {
 		pollForStatus(ctx, deps.StatusReader, entity.Node, entity.VMID, cluster.VMRunning, MaxBootStartWait)
 	}
 
-	if err := deps.Audit.RecordAction(ctx, deps.Actor.Username, deps.ClusterName, deps.VMID, "boot_cdrom"); err != nil {
-		return fmt.Errorf(auditWrapFmt, err)
-	}
+	deps.Audit.RecordAction(ctx, deps.Actor.Username, deps.ClusterName, deps.VMID, "boot_cdrom")
 
 	if _, err := deps.Refresher.Refresh(ctx); err != nil {
 		return fmt.Errorf("refresh inventory after boot_cdrom: %w", err)

@@ -70,7 +70,7 @@ func (h *AdminPools) ServeResetTOTP(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	h.recordAdminAction(r, "admin.pools.totp_reset", "pool", name,
+	h.auth.recordAdminAction(r, h.store, "admin.pools.totp_reset", "pool", name,
 		fmt.Sprintf("removed the second factors of pool %s on cluster %s", name, clusterName),
 		[]any{map[string]any{auditKeyCluster: clusterName, auditKeyName: name, auditKeyUsername: target, "proxmoxAdmin": admin}})
 	w.WriteHeader(http.StatusNoContent)

@@ -124,11 +124,8 @@ func (h *Tasks) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	clusterName, err := ResolveClusterParam(r, h.clients)
-	if err != nil {
-		status, code, message := clusterParamError(err)
-		writeAPIError(w, status, code, message)
-
+	clusterName, ok := requireCluster(w, queryCluster(r), h.clients)
+	if !ok {
 		return
 	}
 

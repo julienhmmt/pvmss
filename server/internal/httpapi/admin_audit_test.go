@@ -53,13 +53,9 @@ func auditAdminStore(t *testing.T) *store.Store {
 	t.Cleanup(func() { _ = st.Close() })
 
 	ctx := context.Background()
-	if err := st.RecordAction(ctx, auditTestActor, auditTestCluster, 101, "edit_cloudinit_snippet"); err != nil {
-		t.Fatalf("seed edit_cloudinit_snippet: %v", err)
-	}
+	st.RecordAction(ctx, auditTestActor, auditTestCluster, 101, "edit_cloudinit_snippet")
 
-	if err := st.RecordAction(ctx, auditTestActor, auditTestCluster, 101, auditTestAction); err != nil {
-		t.Fatalf("seed start: %v", err)
-	}
+	st.RecordAction(ctx, auditTestActor, auditTestCluster, 101, auditTestAction)
 
 	return st
 }

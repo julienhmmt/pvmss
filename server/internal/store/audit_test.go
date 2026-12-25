@@ -50,9 +50,7 @@ func TestRecordAction_InsertsOneRowWithRealActor(t *testing.T) {
 
 	before := time.Now()
 
-	if err := st.RecordAction(ctx, testAuditActor, testStoreCluster, 101, "stop"); err != nil {
-		t.Fatalf("RecordAction: %v", err)
-	}
+	st.RecordAction(ctx, testAuditActor, testStoreCluster, 101, "stop")
 
 	after := time.Now()
 
@@ -103,9 +101,7 @@ func TestRecordAction_AppendsDistinctRows(t *testing.T) {
 		{"admin", testStoreCluster, "delete", 109},
 	}
 	for _, a := range actions {
-		if err := st.RecordAction(ctx, a.actor, a.cluster, a.vmid, a.action); err != nil {
-			t.Fatalf("RecordAction %v: %v", a, err)
-		}
+		st.RecordAction(ctx, a.actor, a.cluster, a.vmid, a.action)
 	}
 
 	rows, err := st.QueryAudit(ctx)
@@ -141,9 +137,7 @@ func seedAuditRows(t *testing.T, st *store.Store) {
 		{testAuditActor, "secondary", testAuditAction, 301},
 	}
 	for _, r := range rows {
-		if err := st.RecordAction(ctx, r.actor, r.cluster, r.vmid, r.action); err != nil {
-			t.Fatalf("RecordAction %v: %v", r, err)
-		}
+		st.RecordAction(ctx, r.actor, r.cluster, r.vmid, r.action)
 	}
 }
 
@@ -266,21 +260,13 @@ func TestListAuditLog_FiltersByTarget(t *testing.T) {
 	st := newAuditStore(t)
 	ctx := context.Background()
 
-	if err := st.RecordAdminAction(ctx, "admin", "admin.pools.create", "pool", "pvmss-a", `{"summary":"created"}`, "127.0.0.1"); err != nil {
-		t.Fatalf("RecordAdminAction: %v", err)
-	}
+	st.RecordAdminAction(ctx, "admin", "admin.pools.create", "pool", "pvmss-a", `{"summary":"created"}`, "127.0.0.1")
 
-	if err := st.RecordAdminAction(ctx, "admin", "admin.pools.delete", "pool", "pvmss-b", `{"summary":"deleted"}`, "127.0.0.1"); err != nil {
-		t.Fatalf("RecordAdminAction: %v", err)
-	}
+	st.RecordAdminAction(ctx, "admin", "admin.pools.delete", "pool", "pvmss-b", `{"summary":"deleted"}`, "127.0.0.1")
 
-	if err := st.RecordAdminAction(ctx, "admin", "admin.policy.update", "policy", "default", `{"summary":"updated"}`, "127.0.0.1"); err != nil {
-		t.Fatalf("RecordAdminAction: %v", err)
-	}
+	st.RecordAdminAction(ctx, "admin", "admin.policy.update", "policy", "default", `{"summary":"updated"}`, "127.0.0.1")
 
-	if err := st.RecordAction(ctx, testAuditActor, "default", 101, testAuditAction); err != nil {
-		t.Fatalf("RecordAction: %v", err)
-	}
+	st.RecordAction(ctx, testAuditActor, "default", 101, testAuditAction)
 
 	tests := []struct {
 		name         string
@@ -392,9 +378,7 @@ func TestListAuditLog_Sc002_AllActionsFromT05ToT10(t *testing.T) {
 		{testAuditActor, "default", "console_open", 101},
 	}
 	for _, a := range actions {
-		if err := st.RecordAction(ctx, a.actor, a.cluster, a.vmid, a.action); err != nil {
-			t.Fatalf("RecordAction %s: %v", a.action, err)
-		}
+		st.RecordAction(ctx, a.actor, a.cluster, a.vmid, a.action)
 	}
 
 	for _, want := range actions {
@@ -440,9 +424,7 @@ func TestRecordAdminAction_InsertsRowWithAdminFields(t *testing.T) {
 	st := newAuditStore(t)
 	ctx := context.Background()
 
-	if err := st.RecordAdminAction(ctx, "admin", "admin.clusters.create", "cluster", "prod", `{"summary":"cluster=prod created"}`, "203.0.113.5"); err != nil {
-		t.Fatalf("RecordAdminAction: %v", err)
-	}
+	st.RecordAdminAction(ctx, "admin", "admin.clusters.create", "cluster", "prod", `{"summary":"cluster=prod created"}`, "203.0.113.5")
 
 	var (
 		cluster, action, targetType, targetID, detail, ip, severity string
@@ -496,9 +478,7 @@ func TestRecordAction_StillWritesSeverity(t *testing.T) {
 	st := newAuditStore(t)
 	ctx := context.Background()
 
-	if err := st.RecordAction(ctx, testAuditActor, testStoreCluster, 101, "vm.destroy"); err != nil {
-		t.Fatalf("RecordAction: %v", err)
-	}
+	st.RecordAction(ctx, testAuditActor, testStoreCluster, 101, "vm.destroy")
 
 	var severity string
 	if err := st.DB().QueryRowContext(ctx,
@@ -711,9 +691,7 @@ func TestListAuditLog_CurrentIncarnation_ExcludesPreviousVMIDOwner(t *testing.T)
 		{"jho", "vm_create"},
 		{"jho", "stop"},
 	} {
-		if err := st.RecordAction(ctx, step.actor, testStoreCluster, vmid, step.action); err != nil {
-			t.Fatalf("RecordAction %s: %v", step.action, err)
-		}
+		st.RecordAction(ctx, step.actor, testStoreCluster, vmid, step.action)
 	}
 
 	page, err := st.ListAuditLog(ctx, store.AuditFilter{
@@ -757,9 +735,7 @@ func TestListAuditLog_CurrentIncarnation_ExternalCreateAfterDelete(t *testing.T)
 		{"pvmss-test", "delete"},
 		{"jho", "start"},
 	} {
-		if err := st.RecordAction(ctx, step.actor, testStoreCluster, vmid, step.action); err != nil {
-			t.Fatalf("RecordAction %s: %v", step.action, err)
-		}
+		st.RecordAction(ctx, step.actor, testStoreCluster, vmid, step.action)
 	}
 
 	page, err := st.ListAuditLog(ctx, store.AuditFilter{
@@ -782,9 +758,7 @@ func TestRecordVMActionDetail_InsertsRowWithDetail(t *testing.T) {
 	ctx := context.Background()
 
 	detail := `{"summary":"vm=101 started","changes":[]}`
-	if err := st.RecordVMActionDetail(ctx, testAuditActor, testStoreCluster, 101, "vm.start", detail); err != nil {
-		t.Fatalf("RecordVMActionDetail: %v", err)
-	}
+	st.RecordVMActionDetail(ctx, testAuditActor, testStoreCluster, 101, "vm.start", detail)
 
 	var (
 		cluster, action, targetType, targetID, gotDetail string

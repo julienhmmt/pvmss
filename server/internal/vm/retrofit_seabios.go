@@ -96,9 +96,7 @@ func RetrofitToSeaBIOS(ctx context.Context, deps RetrofitDependencies) error {
 		return err
 	}
 
-	if err := deps.Audit.RecordAction(ctx, deps.Actor.Username, deps.ClusterName, deps.VMID, "retrofit_seabios"); err != nil {
-		return fmt.Errorf("record retrofit audit: %w", err)
-	}
+	deps.Audit.RecordAction(ctx, deps.Actor.Username, deps.ClusterName, deps.VMID, "retrofit_seabios")
 
 	if _, err := deps.Refresher.Refresh(ctx); err != nil {
 		return fmt.Errorf("refresh inventory after retrofit: %w", err)

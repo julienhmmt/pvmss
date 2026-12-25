@@ -40,9 +40,7 @@ func EnableSerialConsole(ctx context.Context, deps EnableSerialDependencies) err
 		return fmt.Errorf("enable serial: %w", err)
 	}
 
-	if err := deps.Audit.RecordAction(ctx, deps.Actor.Username, deps.ClusterName, deps.VMID, "serial_enable"); err != nil {
-		return fmt.Errorf("record serial enable audit: %w", err)
-	}
+	deps.Audit.RecordAction(ctx, deps.Actor.Username, deps.ClusterName, deps.VMID, "serial_enable")
 
 	if _, err := deps.Refresher.Refresh(ctx); err != nil {
 		return fmt.Errorf("refresh inventory after serial enable: %w", err)

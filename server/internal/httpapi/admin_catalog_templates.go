@@ -90,10 +90,8 @@ func templateDTOFromApproval(tmpl catalog.TemplateApproval) adminTemplateDTO {
 
 // ServeTemplates handles GET /api/v1/admin/templates.
 func (h *AdminCatalog) ServeTemplates(w http.ResponseWriter, r *http.Request) {
-	clusterName, clusterErr := ResolveClusterParam(r, h.clusters)
-	if clusterErr != nil {
-		status, code, message := clusterParamError(clusterErr)
-		writeAPIError(w, status, code, message)
+	clusterName, ok := requireCluster(w, queryCluster(r), h.clusters)
+	if !ok {
 		return
 	}
 
@@ -141,10 +139,8 @@ func (h *AdminCatalog) ServeTemplateToggle(w http.ResponseWriter, r *http.Reques
 		return
 	}
 
-	clusterName, clusterErr := ResolveClusterValue(req.Cluster, h.clusters)
-	if clusterErr != nil {
-		status, code, message := clusterParamError(clusterErr)
-		writeAPIError(w, status, code, message)
+	clusterName, ok := requireCluster(w, req.Cluster, h.clusters)
+	if !ok {
 		return
 	}
 
@@ -175,7 +171,7 @@ func (h *AdminCatalog) ServeTemplateToggle(w http.ResponseWriter, r *http.Reques
 		return
 	}
 
-	h.recordAdminAction(r, "admin.templates.toggle", "template", strconv.Itoa(req.VMID),
+	h.auth.recordAdminAction(r, h.store, "admin.templates.toggle", "template", strconv.Itoa(req.VMID),
 		fmt.Sprintf("template vmid %d cluster %s set enabled=%v", req.VMID, clusterName, req.Enabled),
 		[]any{map[string]any{auditKeyCluster: clusterName, auditKeyVMID: req.VMID, auditKeyEnabled: req.Enabled}})
 	writeJSON(w, http.StatusOK, templateToggleResponse{VMID: req.VMID, Enabled: req.Enabled})
@@ -207,7 +203,7 @@ func (h *AdminCatalog) ServeTemplateDelete(w http.ResponseWriter, r *http.Reques
 		return
 	}
 
-	h.recordAdminAction(r, "admin.templates.delete", "template", strconv.Itoa(vmid),
+	h.auth.recordAdminAction(r, h.store, "admin.templates.delete", "template", strconv.Itoa(vmid),
 		fmt.Sprintf("deleted template approval vmid %d on cluster %s", vmid, clusterName),
 		[]any{map[string]any{auditKeyCluster: clusterName, auditKeyVMID: vmid}})
 	w.WriteHeader(http.StatusNoContent)
@@ -283,7 +279,7 @@ func (h *AdminCatalog) ServeTemplateUpdate(w http.ResponseWriter, r *http.Reques
 		return
 	}
 
-	h.recordAdminAction(r, "admin.templates.update", "template", strconv.Itoa(vmid),
+	h.auth.recordAdminAction(r, h.store, "admin.templates.update", "template", strconv.Itoa(vmid),
 		fmt.Sprintf("overrode template vmid %d on cluster %s: node=%s name=%q disk=%dGB@%s bus=%s",
 			vmid, clusterName, req.Node, req.Name, req.DiskSizeGB, req.DiskStorage, req.DiskBus),
 		[]any{map[string]any{

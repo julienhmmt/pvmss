@@ -107,9 +107,7 @@ func restartContext(ctx context.Context, needsRestart bool) (context.Context, co
 // finalizeHardwareWrite records the audit entry and refreshes the inventory
 // projection after a successful hardware mutation.
 func finalizeHardwareWrite(ctx context.Context, deps HardwareDependencies) error {
-	if err := deps.Audit.RecordAction(ctx, deps.Actor.Username, deps.ClusterName, deps.VMID, "hardware_update"); err != nil {
-		return fmt.Errorf("record hardware audit: %w", err)
-	}
+	deps.Audit.RecordAction(ctx, deps.Actor.Username, deps.ClusterName, deps.VMID, "hardware_update")
 
 	if _, err := deps.Refresher.Refresh(ctx); err != nil {
 		return fmt.Errorf("refresh inventory after hardware write: %w", err)

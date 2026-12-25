@@ -104,7 +104,7 @@ func AddDisk(ctx context.Context, deps DiskDependencies, bus cluster.DiskBus, st
 		return cluster.Disk{}, fmt.Errorf("add disk: %w", err)
 	}
 
-	warnDiskFollowUp(ctx, deps, "add_disk", recordDiskAction(ctx, deps, "add_disk"))
+	deps.Audit.RecordAction(ctx, deps.Actor.Username, deps.ClusterName, deps.VMID, "add_disk")
 	warnDiskFollowUp(ctx, deps, "add_disk", refreshDiskIndex(ctx, deps))
 
 	return cluster.Disk{Key: key, Bus: bus, BusIndex: nextDiskIndex(entity.Disks, bus), Storage: storage, SizeGB: sizeGB}, nil
@@ -167,7 +167,7 @@ func ResizeDisk(ctx context.Context, deps DiskDependencies, diskKey string, size
 		return fmt.Errorf("resize disk: %w", err)
 	}
 
-	warnDiskFollowUp(ctx, deps, "resize_disk", recordDiskAction(ctx, deps, "resize_disk"))
+	deps.Audit.RecordAction(ctx, deps.Actor.Username, deps.ClusterName, deps.VMID, "resize_disk")
 	warnDiskFollowUp(ctx, deps, "resize_disk", refreshDiskIndex(ctx, deps))
 
 	return nil
@@ -192,7 +192,7 @@ func DeleteDisk(ctx context.Context, deps DiskDependencies, diskKey string) erro
 		return fmt.Errorf("delete disk: %w", err)
 	}
 
-	warnDiskFollowUp(ctx, deps, "delete_disk", recordDiskAction(ctx, deps, "delete_disk"))
+	deps.Audit.RecordAction(ctx, deps.Actor.Username, deps.ClusterName, deps.VMID, "delete_disk")
 	warnDiskFollowUp(ctx, deps, "delete_disk", refreshDiskIndex(ctx, deps))
 
 	return nil
@@ -230,14 +230,6 @@ func findDiskTarget(deps DiskDependencies, diskKey string) (Entity, cluster.Disk
 	}
 
 	return Entity{}, cluster.Disk{}, fmt.Errorf("%w: %s", ErrDiskNotFound, diskKey)
-}
-
-func recordDiskAction(ctx context.Context, deps DiskDependencies, action string) error {
-	if err := deps.Audit.RecordAction(ctx, deps.Actor.Username, deps.ClusterName, deps.VMID, action); err != nil {
-		return fmt.Errorf("record disk audit: %w", err)
-	}
-
-	return nil
 }
 
 func refreshDiskIndex(ctx context.Context, deps DiskDependencies) error {

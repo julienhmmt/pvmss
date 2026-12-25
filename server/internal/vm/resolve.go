@@ -29,7 +29,7 @@ func FormatVMRef(clusterName string, vmid int) string {
 }
 
 type adminActionRecorder interface {
-	RecordAdminAction(ctx context.Context, actor, action, targetType, targetID, detail, ip string) error
+	RecordAdminAction(ctx context.Context, actor, action, targetType, targetID, detail, ip string)
 }
 
 func recordResolveFailed(auditor adminActionRecorder, actor auth.Identity, clusterName string, vmid int, reason string) {
@@ -38,7 +38,7 @@ func recordResolveFailed(auditor adminActionRecorder, actor auth.Identity, clust
 	}
 
 	targetID := FormatVMRef(clusterName, vmid)
-	_ = auditor.RecordAdminAction(context.Background(), actor.Username, "vm.resolve_failed", "vm", targetID, store.AuditDetail(reason), "")
+	auditor.RecordAdminAction(context.Background(), actor.Username, "vm.resolve_failed", "vm", targetID, store.AuditDetail(reason), "")
 }
 
 // Entity identifies an authorized VM. Its node always comes from inventory.

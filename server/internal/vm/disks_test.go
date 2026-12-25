@@ -233,7 +233,7 @@ func diskTestIndex(t *testing.T, vmid int, status cluster.VMStatus) *inventory.I
 
 type noopAudit struct{}
 
-func (noopAudit) RecordAction(context.Context, string, string, int, string) error { return nil }
+func (noopAudit) RecordAction(context.Context, string, string, int, string) {}
 
 type noopRefresher struct{}
 
@@ -264,7 +264,6 @@ func TestDiskWrites_FollowUpFailureStillSucceeds(t *testing.T) {
 		},
 	}
 	followUps := map[string]func(*vm.DiskDependencies){
-		"audit":   func(deps *vm.DiskDependencies) { deps.Audit = failingAuditErr{err: followUpErr} },
 		"refresh": func(deps *vm.DiskDependencies) { deps.Refresher = failingRefresher{err: followUpErr} },
 	}
 

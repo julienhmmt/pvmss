@@ -7,6 +7,7 @@ import (
 	"net/http"
 	"pvmss/server/internal/cluster"
 	"pvmss/server/internal/policy"
+	"pvmss/server/internal/store"
 	"time"
 )
 
@@ -56,10 +57,8 @@ func (handler *AdminPolicy) ServePolicyNodes(w http.ResponseWriter, r *http.Requ
 		return
 	}
 
-	clusterName, clusterErr := ResolveClusterParam(r, handler.clusters)
-	if clusterErr != nil {
-		status, code, message := clusterParamError(clusterErr)
-		writeAPIError(w, status, code, message)
+	clusterName, ok := requireCluster(w, queryCluster(r), handler.clusters)
+	if !ok {
 		return
 	}
 	capacities, err := handler.service.NodeCapacities(r.Context(), clusterName)
@@ -97,10 +96,8 @@ func (handler *AdminPolicy) ServePolicyNodeUpdate(w http.ResponseWriter, r *http
 		return
 	}
 
-	clusterName, clusterErr := ResolveClusterValue(request.Cluster, handler.clusters)
-	if clusterErr != nil {
-		status, code, message := clusterParamError(clusterErr)
-		writeAPIError(w, status, code, message)
+	clusterName, ok := requireCluster(w, request.Cluster, handler.clusters)
+	if !ok {
 		return
 	}
 
@@ -139,7 +136,7 @@ func (handler *AdminPolicy) ServePolicyNodeUpdate(w http.ResponseWriter, r *http
 	}
 
 	changes := nodeCapacityChangeDiff(original, updated)
-	handler.recordAdminAction(r, "admin.policy.nodes.update", "node_capacity", node,
+	handler.auth.recordAdminAction(r, handler.store, "admin.policy.nodes.update", "node_capacity", node,
 		fmt.Sprintf("updated node capacity for %s on cluster %s", node, clusterName), changes)
 	writeJSON(w, http.StatusOK, nodePolicyResponseFromModel(updated))
 }
@@ -149,16 +146,16 @@ func (handler *AdminPolicy) ServePolicyNodeUpdate(w http.ResponseWriter, r *http
 func nodeCapacityChangeDiff(original, updated policy.Capacity) []any {
 	changes := []any{}
 	if original.MaxVMs != updated.MaxVMs {
-		changes = append(changes, map[string]any{auditKeyField: "maxVms", auditKeyOld: original.MaxVMs, auditKeyNew: updated.MaxVMs})
+		changes = append(changes, store.AuditChange("maxVms", original.MaxVMs, updated.MaxVMs))
 	}
 	if original.MaxVCPUs != updated.MaxVCPUs {
-		changes = append(changes, map[string]any{auditKeyField: "maxVcpus", auditKeyOld: original.MaxVCPUs, auditKeyNew: updated.MaxVCPUs})
+		changes = append(changes, store.AuditChange("maxVcpus", original.MaxVCPUs, updated.MaxVCPUs))
 	}
 	if original.MaxRAMGB != updated.MaxRAMGB {
-		changes = append(changes, map[string]any{auditKeyField: "maxRamGb", auditKeyOld: original.MaxRAMGB, auditKeyNew: updated.MaxRAMGB})
+		changes = append(changes, store.AuditChange("maxRamGb", original.MaxRAMGB, updated.MaxRAMGB))
 	}
 	if original.MaxDiskGB != updated.MaxDiskGB {
-		changes = append(changes, map[string]any{auditKeyField: "maxDiskGb", auditKeyOld: original.MaxDiskGB, auditKeyNew: updated.MaxDiskGB})
+		changes = append(changes, store.AuditChange("maxDiskGb", original.MaxDiskGB, updated.MaxDiskGB))
 	}
 	return changes
 }

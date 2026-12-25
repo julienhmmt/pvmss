@@ -30,9 +30,7 @@ func createFromISO(ctx context.Context, policyService *policy.Policy, deps Creat
 	spec.VMID = finalVMID
 	result := CreateResult{Cluster: clusterName, VMID: finalVMID, Name: req.Name, Node: plan.node, UPID: upid}
 
-	if err := deps.Audit.RecordAction(ctx, actor.Username, clusterName, finalVMID, "vm_create"); err != nil {
-		deps.Log.ErrorContext(ctx, auditLogMsg, "component", "vm", "cluster", clusterName, "vmid", finalVMID, "error", err)
-	}
+	deps.Audit.RecordAction(ctx, actor.Username, clusterName, finalVMID, "vm_create")
 
 	return result, nil
 }

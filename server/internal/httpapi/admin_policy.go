@@ -6,7 +6,6 @@ import (
 	"errors"
 	"log/slog"
 	"net/http"
-	"pvmss/server/internal/logctx"
 	"pvmss/server/internal/policy"
 	"pvmss/server/internal/store"
 )
@@ -14,12 +13,11 @@ import (
 // AdminPolicy serves the single global gabarit/quota surface and the dedicated
 // node-capacité surface. Router registration supplies the admin role guard.
 type AdminPolicy struct {
-	auth             *Auth
-	service          *policy.Policy
-	clusters         ClusterLister
-	store            *store.Store
-	log              *slog.Logger
-	trustedProxyHops int
+	auth     *Auth
+	service  *policy.Policy
+	clusters ClusterLister
+	store    *store.Store
+	log      *slog.Logger
 }
 
 // NewAdminPolicyWithRegistry creates policy handlers with explicit cluster selection.
@@ -30,12 +28,6 @@ func NewAdminPolicyWithRegistry(auth *Auth, service *policy.Policy, registry Clu
 // SetStore wires the store used for admin action audit records.
 func (handler *AdminPolicy) SetStore(st *store.Store) {
 	handler.store = st
-}
-
-// SetTrustedProxyHops configures how many X-Forwarded-For hops to trust for
-// client IP extraction used in audit log entries.
-func (handler *AdminPolicy) SetTrustedProxyHops(n int) {
-	handler.trustedProxyHops = n
 }
 
 type policyResponse struct {
@@ -93,10 +85,8 @@ func (handler *AdminPolicy) ServePolicy(w http.ResponseWriter, r *http.Request) 
 		return
 	}
 
-	clusterName, clusterErr := ResolveClusterParam(r, handler.clusters)
-	if clusterErr != nil {
-		status, code, message := clusterParamError(clusterErr)
-		writeAPIError(w, status, code, message)
+	clusterName, ok := requireCluster(w, queryCluster(r), handler.clusters)
+	if !ok {
 		return
 	}
 
@@ -117,10 +107,8 @@ func (handler *AdminPolicy) ServePolicyUpdate(w http.ResponseWriter, r *http.Req
 		return
 	}
 
-	clusterName, clusterErr := ResolveClusterValue(request.Cluster, handler.clusters)
-	if clusterErr != nil {
-		status, code, message := clusterParamError(clusterErr)
-		writeAPIError(w, status, code, message)
+	clusterName, ok := requireCluster(w, request.Cluster, handler.clusters)
+	if !ok {
 		return
 	}
 
@@ -138,7 +126,7 @@ func (handler *AdminPolicy) ServePolicyUpdate(w http.ResponseWriter, r *http.Req
 
 	if update.Changed {
 		changes := policyChangeDiff(update.Before, update.After)
-		handler.recordAdminAction(r, "admin.policy.update", "policy", clusterName,
+		handler.auth.recordAdminAction(r, handler.store, "admin.policy.update", "policy", clusterName,
 			"updated policy for cluster "+clusterName, changes)
 	}
 
@@ -154,40 +142,40 @@ func (handler *AdminPolicy) ServePolicyUpdate(w http.ResponseWriter, r *http.Req
 func policyChangeDiff(before, after policy.Settings) []any {
 	changes := []any{}
 	if before.Allowed != after.Allowed {
-		changes = append(changes, map[string]any{auditKeyField: "quota.maxVmPerUser", auditKeyOld: before.Allowed, auditKeyNew: after.Allowed})
+		changes = append(changes, store.AuditChange("quota.maxVmPerUser", before.Allowed, after.Allowed))
 	}
 	if before.Gabarit.MaxSockets != after.Gabarit.MaxSockets {
-		changes = append(changes, map[string]any{auditKeyField: "gabarit.maxSockets", auditKeyOld: before.Gabarit.MaxSockets, auditKeyNew: after.Gabarit.MaxSockets})
+		changes = append(changes, store.AuditChange("gabarit.maxSockets", before.Gabarit.MaxSockets, after.Gabarit.MaxSockets))
 	}
 	if before.Gabarit.MaxCores != after.Gabarit.MaxCores {
-		changes = append(changes, map[string]any{auditKeyField: "gabarit.maxCores", auditKeyOld: before.Gabarit.MaxCores, auditKeyNew: after.Gabarit.MaxCores})
+		changes = append(changes, store.AuditChange("gabarit.maxCores", before.Gabarit.MaxCores, after.Gabarit.MaxCores))
 	}
 	if before.Gabarit.MaxMemoryMB != after.Gabarit.MaxMemoryMB {
-		changes = append(changes, map[string]any{auditKeyField: "gabarit.maxMemoryMB", auditKeyOld: before.Gabarit.MaxMemoryMB, auditKeyNew: after.Gabarit.MaxMemoryMB})
+		changes = append(changes, store.AuditChange("gabarit.maxMemoryMB", before.Gabarit.MaxMemoryMB, after.Gabarit.MaxMemoryMB))
 	}
 	if before.Gabarit.MaxDiskPerVMGB != after.Gabarit.MaxDiskPerVMGB {
-		changes = append(changes, map[string]any{auditKeyField: "gabarit.maxDiskPerVmGb", auditKeyOld: before.Gabarit.MaxDiskPerVMGB, auditKeyNew: after.Gabarit.MaxDiskPerVMGB})
+		changes = append(changes, store.AuditChange("gabarit.maxDiskPerVmGb", before.Gabarit.MaxDiskPerVMGB, after.Gabarit.MaxDiskPerVMGB))
 	}
 	if before.Gabarit.MaxDisksPerVM != after.Gabarit.MaxDisksPerVM {
-		changes = append(changes, map[string]any{auditKeyField: "gabarit.maxDisksPerVm", auditKeyOld: before.Gabarit.MaxDisksPerVM, auditKeyNew: after.Gabarit.MaxDisksPerVM})
+		changes = append(changes, store.AuditChange("gabarit.maxDisksPerVm", before.Gabarit.MaxDisksPerVM, after.Gabarit.MaxDisksPerVM))
 	}
 	if before.Gabarit.MaxNetworkCards != after.Gabarit.MaxNetworkCards {
-		changes = append(changes, map[string]any{auditKeyField: "gabarit.maxNetworkCards", auditKeyOld: before.Gabarit.MaxNetworkCards, auditKeyNew: after.Gabarit.MaxNetworkCards})
+		changes = append(changes, store.AuditChange("gabarit.maxNetworkCards", before.Gabarit.MaxNetworkCards, after.Gabarit.MaxNetworkCards))
 	}
 	if before.Gabarit.MaxSnapshots != after.Gabarit.MaxSnapshots {
-		changes = append(changes, map[string]any{auditKeyField: "gabarit.maxSnapshots", auditKeyOld: before.Gabarit.MaxSnapshots, auditKeyNew: after.Gabarit.MaxSnapshots})
+		changes = append(changes, store.AuditChange("gabarit.maxSnapshots", before.Gabarit.MaxSnapshots, after.Gabarit.MaxSnapshots))
 	}
 	if before.Gabarit.IsolationVLANTag != after.Gabarit.IsolationVLANTag {
-		changes = append(changes, map[string]any{auditKeyField: "gabarit.isolationVlanTag", auditKeyOld: before.Gabarit.IsolationVLANTag, auditKeyNew: after.Gabarit.IsolationVLANTag})
+		changes = append(changes, store.AuditChange("gabarit.isolationVlanTag", before.Gabarit.IsolationVLANTag, after.Gabarit.IsolationVLANTag))
 	}
 	if before.Gabarit.VMIDMin != after.Gabarit.VMIDMin {
-		changes = append(changes, map[string]any{auditKeyField: "gabarit.vmidMin", auditKeyOld: before.Gabarit.VMIDMin, auditKeyNew: after.Gabarit.VMIDMin})
+		changes = append(changes, store.AuditChange("gabarit.vmidMin", before.Gabarit.VMIDMin, after.Gabarit.VMIDMin))
 	}
 	if before.Gabarit.LeaseDays != after.Gabarit.LeaseDays {
-		changes = append(changes, map[string]any{auditKeyField: "gabarit.leaseDays", auditKeyOld: before.Gabarit.LeaseDays, auditKeyNew: after.Gabarit.LeaseDays})
+		changes = append(changes, store.AuditChange("gabarit.leaseDays", before.Gabarit.LeaseDays, after.Gabarit.LeaseDays))
 	}
 	if before.Gabarit.VMIDMax != after.Gabarit.VMIDMax {
-		changes = append(changes, map[string]any{auditKeyField: "gabarit.vmidMax", auditKeyOld: before.Gabarit.VMIDMax, auditKeyNew: after.Gabarit.VMIDMax})
+		changes = append(changes, store.AuditChange("gabarit.vmidMax", before.Gabarit.VMIDMax, after.Gabarit.VMIDMax))
 	}
 	return changes
 }
@@ -277,15 +265,4 @@ func (handler *AdminPolicy) writePolicyValidation(w http.ResponseWriter, err err
 
 func (handler *AdminPolicy) writeFailure(w http.ResponseWriter, operation string, err error) {
 	writeInternalError(w, operation+" failed", err)
-}
-
-func (handler *AdminPolicy) recordAdminAction(r *http.Request, action, targetType, targetID, summary string, changes []any) {
-	if handler.store == nil {
-		return
-	}
-
-	actor, _ := handler.auth.Principal(r)
-	if err := handler.store.RecordAdminAction(r.Context(), actor.Username, action, targetType, targetID, detailJSON(summary, changes), clientIP(r, handler.trustedProxyHops)); err != nil {
-		logctx.FromOr(r.Context(), handler.log).WarnContext(r.Context(), "failed to record admin action", "component", "httpapi", "action", action, "error", err)
-	}
 }

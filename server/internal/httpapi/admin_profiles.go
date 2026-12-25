@@ -1,4 +1,3 @@
-//nolint:wsl_v5 // profile handlers keep cluster selection and catalog mapping adjacent
 package httpapi
 
 import (
@@ -53,10 +52,8 @@ const statusDeleted = "deleted"
 // ServeProfiles handles GET /api/v1/admin/profiles - lists all profiles
 // including disabled ones (unlike catalog.Profiles which filters by enabled = 1).
 func (h *AdminCatalog) ServeProfiles(w http.ResponseWriter, r *http.Request) {
-	clusterName, clusterErr := ResolveClusterParam(r, h.clusters)
-	if clusterErr != nil {
-		status, code, message := clusterParamError(clusterErr)
-		writeAPIError(w, status, code, message)
+	clusterName, ok := requireCluster(w, queryCluster(r), h.clusters)
+	if !ok {
 		return
 	}
 
@@ -87,10 +84,8 @@ func (h *AdminCatalog) ServeProfileCreate(w http.ResponseWriter, r *http.Request
 		return
 	}
 
-	clusterName, clusterErr := ResolveClusterValue(req.Cluster, h.clusters)
-	if clusterErr != nil {
-		status, code, message := clusterParamError(clusterErr)
-		writeAPIError(w, status, code, message)
+	clusterName, ok := requireCluster(w, req.Cluster, h.clusters)
+	if !ok {
 		return
 	}
 
@@ -111,7 +106,7 @@ func (h *AdminCatalog) ServeProfileCreate(w http.ResponseWriter, r *http.Request
 		return
 	}
 
-	h.recordAdminAction(r, "admin.profiles.create", "profile", profile.ID,
+	h.auth.recordAdminAction(r, h.store, "admin.profiles.create", "profile", profile.ID,
 		fmt.Sprintf("created profile %s (%s) on cluster %s", profile.Label, profile.ID, clusterName),
 		[]any{map[string]any{auditKeyCluster: clusterName, auditKeyLabel: profile.Label, "sockets": profile.Sockets, "cpuCores": profile.CPUCores, "memoryMB": profile.MemoryMB, "diskGB": profile.DiskGB, "bus": profile.Bus, auditKeyEnabled: profile.Enabled, "description": profile.Description}})
 	writeJSON(w, http.StatusCreated, adminProfileDTO{
@@ -135,10 +130,8 @@ func (h *AdminCatalog) ServeProfileUpdate(w http.ResponseWriter, r *http.Request
 		return
 	}
 
-	clusterName, clusterErr := ResolveClusterValue(req.Cluster, h.clusters)
-	if clusterErr != nil {
-		status, code, message := clusterParamError(clusterErr)
-		writeAPIError(w, status, code, message)
+	clusterName, ok := requireCluster(w, req.Cluster, h.clusters)
+	if !ok {
 		return
 	}
 
@@ -164,7 +157,7 @@ func (h *AdminCatalog) ServeProfileUpdate(w http.ResponseWriter, r *http.Request
 		return
 	}
 
-	h.recordAdminAction(r, "admin.profiles.update", "profile", id,
+	h.auth.recordAdminAction(r, h.store, "admin.profiles.update", "profile", id,
 		fmt.Sprintf("updated profile %s (%s) on cluster %s", profile.Label, profile.ID, clusterName),
 		[]any{map[string]any{auditKeyCluster: clusterName, "id": profile.ID, "previousId": id, auditKeyLabel: profile.Label, "sockets": profile.Sockets, "cpuCores": profile.CPUCores, "memoryMB": profile.MemoryMB, "diskGB": profile.DiskGB, "bus": profile.Bus, auditKeyEnabled: profile.Enabled, "description": profile.Description}})
 	writeJSON(w, http.StatusOK, adminProfileDTO{

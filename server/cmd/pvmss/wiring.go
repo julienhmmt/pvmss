@@ -96,7 +96,6 @@ func buildRouter(deps routerDeps) (http.Handler, error) {
 		policyService,
 	)
 	vmCreate.SetPostCreateRunner(deps.runPostCreate)
-	vmCreate.SetTrustedProxyHops(cfg.TrustedProxyHops)
 	vmCreate.SetInventoryRefreshers(httpapi.NewRegistryRefresherResolver(inventoryRegistry))
 	vmCreate.SetInventorySource(inventoryRegistry)
 	tasks := httpapi.NewTasksWithRegistry(authHandler, clusterRegistry, clients.creator, worker, httpapi.NewRegistryRefresherResolver(inventoryRegistry), logger)
@@ -106,21 +105,15 @@ func buildRouter(deps routerDeps) (http.Handler, error) {
 	vmSerialConsole := httpapi.NewVMSerialConsoleWithRegistry(httpapi.VMSerialConsoleRegistryDeps{Source: inventoryRegistry, Projection: projection, Auth: authHandler, Relay: clients.serialRelay, Clients: clusterRegistry, Tickets: consoleTickets, Store: st, Log: logger})
 	vmMetrics := httpapi.NewVMMetricsWithRegistry(inventoryRegistry, projection, authHandler, clients.metricsReader, clients.metricsCurrentReader, clusterRegistry, logger)
 	adminCatalog := httpapi.NewAdminCatalogWithRegistry(authHandler, st, clusterRegistry, projection, logger)
-	adminCatalog.SetTrustedProxyHops(cfg.TrustedProxyHops)
 	adminPolicy := httpapi.NewAdminPolicyWithRegistry(authHandler, policyService, clusterRegistry, logger)
 	adminPolicy.SetStore(st)
-	adminPolicy.SetTrustedProxyHops(cfg.TrustedProxyHops)
 	quotaRequests := httpapi.NewQuotaRequests(authHandler, policyService, st, logger)
-	quotaRequests.SetTrustedProxyHops(cfg.TrustedProxyHops)
 	adminPools := httpapi.NewAdminPoolsWithRegistry(httpapi.AdminPoolsRegistryDeps{Auth: authHandler, Clients: clusterRegistry, Source: inventoryRegistry, Projection: projection, Writer: clients.writer, Audit: st, Refresher: worker, Store: st, Policy: policyService, Log: logger})
-	adminPools.SetTrustedProxyHops(cfg.TrustedProxyHops)
 	adminRecovery := httpapi.NewAdminRecovery(httpapi.AdminRecoveryDeps{Auth: authHandler, Clients: clusterRegistry, Source: inventoryRegistry, Projection: projection, Store: st, Log: logger})
-	adminRecovery.SetTrustedProxyHops(cfg.TrustedProxyHops)
 	adminOps := httpapi.NewAdminOps(authHandler, st, projection, appVersion, logger)
 	// The level at build time is the startup default (LOG_LEVEL); nothing has
 	// changed it yet. The runtime endpoint can move it and reset back to it.
 	adminOps.SetLogLevel(deps.logLevel, deps.logLevel.Level())
-	adminOps.SetTrustedProxyHops(cfg.TrustedProxyHops)
 	adminOps.SetInventorySource(inventoryRegistry, 2*cfg.InventoryRefreshInterval)
 
 	// Browser trace export (ADR 0002): the proxy exists only when an OTLP
@@ -129,12 +122,9 @@ func buildRouter(deps routerDeps) (http.Handler, error) {
 	traces := newTracesProxy(logger)
 	adminOps.SetBrowserTelemetry(traces != nil)
 	adminClusters := httpapi.NewAdminClusters(authHandler, st, clusterRegistry, inventoryRegistry, logger)
-	adminClusters.SetTrustedProxyHops(cfg.TrustedProxyHops)
 	docsHandler := httpapi.NewDocsAPIHandler(authHandler, st, logger)
 	adminDocs := httpapi.NewAdminDocs(authHandler, st, docsHandler, logger)
-	adminDocs.SetTrustedProxyHops(cfg.TrustedProxyHops)
 	adminAccounts := httpapi.NewAdminAccounts(authHandler, st, cfg.MaxLocalAdmins, logger)
-	adminAccounts.SetTrustedProxyHops(cfg.TrustedProxyHops)
 	setup := httpapi.NewSetup(st, cfg.AdminPasswordHash != "", logger)
 
 	authHandler.SetTrustedProxyHops(cfg.TrustedProxyHops)
@@ -199,7 +189,6 @@ func buildSetupRouter(deps routerDeps) http.Handler {
 	health.SetAuthHandler(authHandler)
 	authHandler.SetTrustedProxyHops(cfg.TrustedProxyHops)
 	adminClusters := httpapi.NewAdminClusters(authHandler, st, deps.clusterRegistry, deps.inventoryRegistry, logger)
-	adminClusters.SetTrustedProxyHops(cfg.TrustedProxyHops)
 	return httpapi.NewRouter(httpapi.RouterConfig{
 		Health:           health,
 		Auth:             authHandler,

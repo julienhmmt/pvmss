@@ -156,9 +156,7 @@ func TestRenameCluster_AuditHistoryFollowsNewID(t *testing.T) {
 	const oldName, newName = "audit-old", "audit-new"
 	createTestCluster(t, st, oldName)
 
-	if err := st.RecordAction(ctx, "alice@pve", oldName, 100, "vm.start"); err != nil {
-		t.Fatalf("RecordAction: %v", err)
-	}
+	st.RecordAction(ctx, "alice@pve", oldName, 100, "vm.start")
 	if err := st.RenameCluster(ctx, oldName, newName); err != nil {
 		t.Fatalf("RenameCluster: %v", err)
 	}

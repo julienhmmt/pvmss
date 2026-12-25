@@ -35,13 +35,9 @@ func newExportStore(t *testing.T) *store.Store {
 	testfixture.SeedDemoFixtures(t, st)
 
 	ctx := context.Background()
-	if err := st.RecordAction(ctx, "alice@pve", "default", 101, "start"); err != nil {
-		t.Fatalf("RecordAction: %v", err)
-	}
+	st.RecordAction(ctx, "alice@pve", "default", 101, "start")
 
-	if err := st.RecordAction(ctx, "bob@pve", "default", 102, "stop"); err != nil {
-		t.Fatalf("RecordAction: %v", err)
-	}
+	st.RecordAction(ctx, "bob@pve", "default", 102, "stop")
 
 	return st
 }
@@ -102,9 +98,7 @@ func TestExportDatabase_DoesNotBlockConcurrentWrite(t *testing.T) {
 		t.Fatalf("ExportDatabase: %v", err)
 	}
 
-	if err := st.RecordAction(ctx, "carol@pve", "default", 103, "reboot"); err != nil {
-		t.Fatalf("post-export write failed: %v", err)
-	}
+	st.RecordAction(ctx, "carol@pve", "default", 103, "reboot")
 
 	rows, err := st.QueryAudit(ctx)
 	if err != nil {
@@ -128,9 +122,7 @@ func TestExportDatabase_SnapshotIsConsistent(t *testing.T) {
 		t.Fatalf("ExportDatabase: %v", err)
 	}
 
-	if err := st.RecordAction(ctx, "dave@pve", "default", 104, "delete"); err != nil {
-		t.Fatalf("post-export write: %v", err)
-	}
+	st.RecordAction(ctx, "dave@pve", "default", 104, "delete")
 
 	exportedPath := filepath.Join(t.TempDir(), "consistent.db")
 	if err := writeFile(exportedPath, buf.Bytes()); err != nil {

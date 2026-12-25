@@ -14,15 +14,14 @@ import (
 
 // AdminCatalog serves admin catalog and node-detail endpoints. Every route is wrapped by Auth.RequireAdmin.
 type AdminCatalog struct {
-	auth             *Auth
-	store            *store.Store
-	client           cluster.Client
-	projection       *inventory.Projection
-	inventory        dashboardInventory
-	clusters         ClusterLister
-	clients          cluster.ClientProvider
-	log              *slog.Logger
-	trustedProxyHops int
+	auth       *Auth
+	store      *store.Store
+	client     cluster.Client
+	projection *inventory.Projection
+	inventory  dashboardInventory
+	clusters   ClusterLister
+	clients    cluster.ClientProvider
+	log        *slog.Logger
 }
 
 // NewAdminCatalogWithRegistry creates the handler for all admin catalog
@@ -47,10 +46,8 @@ type adminNodeDTO struct {
 
 // ServeNodes handles GET /api/v1/admin/nodes.
 func (h *AdminCatalog) ServeNodes(w http.ResponseWriter, r *http.Request) {
-	clusterName, clusterErr := ResolveClusterParam(r, h.clusters)
-	if clusterErr != nil {
-		status, code, message := clusterParamError(clusterErr)
-		writeAPIError(w, status, code, message)
+	clusterName, ok := requireCluster(w, queryCluster(r), h.clusters)
+	if !ok {
 		return
 	}
 
@@ -98,10 +95,8 @@ func (h *AdminCatalog) ServeNodeToggle(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	clusterName, clusterErr := ResolveClusterValue(req.Cluster, h.clusters)
-	if clusterErr != nil {
-		status, code, message := clusterParamError(clusterErr)
-		writeAPIError(w, status, code, message)
+	clusterName, ok := requireCluster(w, req.Cluster, h.clusters)
+	if !ok {
 		return
 	}
 
@@ -122,7 +117,7 @@ func (h *AdminCatalog) ServeNodeToggle(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	h.recordAdminAction(r, "admin.nodes.toggle", "node", req.Name,
+	h.auth.recordAdminAction(r, h.store, "admin.nodes.toggle", "node", req.Name,
 		fmt.Sprintf("node %s on cluster %s set enabled=%v", req.Name, clusterName, req.Enabled),
 		[]any{map[string]any{auditKeyCluster: clusterName, auditKeyName: req.Name, auditKeyEnabled: req.Enabled}})
 	writeJSON(w, http.StatusOK, toggleResponse{Name: req.Name, Enabled: req.Enabled})

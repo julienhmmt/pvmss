@@ -107,9 +107,9 @@ func (handler *QuotaRequests) ServeApprove(w http.ResponseWriter, r *http.Reques
 
 	summary := "approved quota request " + strconv.FormatInt(id, 10) + " for " + row.Requester +
 		" on pool " + row.Pool + " (" + row.Cluster + ")"
-	handler.recordAudit(r, actor, "quota.request_approved", id, summary, []any{
-		map[string]any{auditKeyField: "quota.poolMaxVmPerUser", auditKeyOld: update.Before.Allowed, auditKeyNew: update.After.Allowed},
-		map[string]any{auditKeyField: "quota.requested", auditKeyOld: row.CurrentQuota, auditKeyNew: row.RequestedQuota},
+	handler.auth.recordAdminAction(r, handler.store, "quota.request_approved", "quota_request", strconv.FormatInt(id, 10), summary, []any{
+		store.AuditChange("quota.poolMaxVmPerUser", update.Before.Allowed, update.After.Allowed),
+		store.AuditChange("quota.requested", row.CurrentQuota, row.RequestedQuota),
 	})
 
 	handler.writeDecided(w, r, id)
@@ -135,8 +135,8 @@ func (handler *QuotaRequests) ServeDeny(w http.ResponseWriter, r *http.Request) 
 
 	summary := "denied quota request " + strconv.FormatInt(id, 10) + " for " + row.Requester +
 		" on pool " + row.Pool + " (" + row.Cluster + ")"
-	handler.recordAudit(r, actor, "quota.request_denied", id, summary, []any{
-		map[string]any{auditKeyField: "quota.requested", auditKeyOld: row.CurrentQuota, auditKeyNew: row.RequestedQuota},
+	handler.auth.recordAdminAction(r, handler.store, "quota.request_denied", "quota_request", strconv.FormatInt(id, 10), summary, []any{
+		store.AuditChange("quota.requested", row.CurrentQuota, row.RequestedQuota),
 	})
 
 	handler.writeDecided(w, r, id)

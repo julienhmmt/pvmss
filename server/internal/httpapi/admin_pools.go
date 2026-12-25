@@ -23,18 +23,17 @@ import (
 
 // AdminPools serves the admin pool list, provisioning, and cascade endpoints.
 type AdminPools struct {
-	auth             *Auth
-	client           cluster.Client
-	clients          cluster.ClientProvider
-	source           inventory.LookupSource
-	projection       *inventory.Projection
-	writer           cluster.Writer
-	audit            vm.AuditRecorder
-	refresher        vm.IndexRefresher
-	store            *store.Store
-	policy           *policy.Policy
-	log              *slog.Logger
-	trustedProxyHops int
+	auth       *Auth
+	client     cluster.Client
+	clients    cluster.ClientProvider
+	source     inventory.LookupSource
+	projection *inventory.Projection
+	writer     cluster.Writer
+	audit      vm.AuditRecorder
+	refresher  vm.IndexRefresher
+	store      *store.Store
+	policy     *policy.Policy
+	log        *slog.Logger
 }
 
 // AdminPoolsRegistryDeps groups the collaborators NewAdminPoolsWithRegistry
@@ -294,7 +293,7 @@ func (h *AdminPools) ServeCreate(w http.ResponseWriter, r *http.Request) {
 		}
 		creds, err = pools.Link(r.Context(), client, h.store, clusterName, request.Username, request.Register)
 		if err != nil {
-			h.recordAdminAction(r, "admin.pools.link_failed", "pool", clusterName, "failed to grant pool access", []any{map[string]any{auditKeyCluster: clusterName, auditKeyUsername: request.Username}})
+			h.auth.recordAdminAction(r, h.store, "admin.pools.link_failed", "pool", clusterName, "failed to grant pool access", []any{map[string]any{auditKeyCluster: clusterName, auditKeyUsername: request.Username}})
 		}
 	} else {
 		creds, err = pools.CreateManaged(r.Context(), actor, client, h.store, clusterName, request.Name, request.Comment)
@@ -304,7 +303,7 @@ func (h *AdminPools) ServeCreate(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	h.recordAdminAction(r, "admin.pools.create", "pool", creds.PoolName,
+	h.auth.recordAdminAction(r, h.store, "admin.pools.create", "pool", creds.PoolName,
 		fmt.Sprintf("created managed pool %s on cluster %s", creds.PoolName, clusterName),
 		[]any{map[string]any{auditKeyCluster: clusterName, auditKeyName: creds.PoolName, auditKeyUsername: creds.Username, "comment": creds.Comment, "managed": true}})
 	writeJSON(w, http.StatusCreated, createPoolResponse{
@@ -352,7 +351,7 @@ func (h *AdminPools) ServeUpdate(w http.ResponseWriter, r *http.Request) {
 		writeAPIError(w, http.StatusBadGateway, "update_failed", "pool update failed")
 		return
 	}
-	h.recordAdminAction(r, "admin.pools.update", "pool", name,
+	h.auth.recordAdminAction(r, h.store, "admin.pools.update", "pool", name,
 		fmt.Sprintf("updated comment of pool %s on cluster %s", name, clusterName),
 		[]any{map[string]any{auditKeyCluster: clusterName, auditKeyName: name, "comment": comment}})
 	writeJSON(w, http.StatusOK, updatePoolRequest{Comment: comment})
@@ -403,7 +402,7 @@ func (h *AdminPools) ServeResetPassword(w http.ResponseWriter, r *http.Request) 
 	if err := h.store.DeleteAccountSessions(r.Context(), clusterName, creds.Username); err != nil {
 		logctx.FromOr(r.Context(), h.log).WarnContext(r.Context(), "pool user session revocation failed", "component", "httpapi", "cluster", clusterName, "user", creds.Username, "error", err)
 	}
-	h.recordAdminAction(r, "admin.pools.password_reset", "pool", name,
+	h.auth.recordAdminAction(r, h.store, "admin.pools.password_reset", "pool", name,
 		fmt.Sprintf("reset sign-in password of pool %s on cluster %s", name, clusterName),
 		[]any{map[string]any{auditKeyCluster: clusterName, auditKeyName: name, auditKeyUsername: creds.Username}})
 	writeJSON(w, http.StatusOK, resetPoolPasswordResponse{Username: creds.Username, Password: creds.Password})
@@ -493,7 +492,7 @@ func (h *AdminPools) ServeDelete(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	h.revokePoolUserSessions(r, clusterName, result)
-	h.recordAdminAction(r, "admin.pools.delete", "pool", name,
+	h.auth.recordAdminAction(r, h.store, "admin.pools.delete", "pool", name,
 		fmt.Sprintf("deleted managed pool %s on cluster %s", name, clusterName),
 		[]any{map[string]any{auditKeyCluster: clusterName, auditKeyName: name, "status": result.Status, "userDeleted": result.UserDeleted}})
 	writeJSON(w, http.StatusOK, deletePoolResponse{Status: result.Status, UserDeleted: result.UserDeleted, UserRetained: result.UserRetained})
@@ -635,19 +634,6 @@ func (h *AdminPools) adminActor(w http.ResponseWriter, r *http.Request) (auth.Id
 		return auth.Identity{}, false
 	}
 	return actor, true
-}
-
-// SetTrustedProxyHops configures how many X-Forwarded-For hops to trust for
-// client IP extraction used in audit log entries.
-func (h *AdminPools) SetTrustedProxyHops(n int) {
-	h.trustedProxyHops = n
-}
-
-func (h *AdminPools) recordAdminAction(r *http.Request, action, targetType, targetID, summary string, changes []any) {
-	actor, _ := h.auth.Principal(r)
-	if err := h.store.RecordAdminAction(r.Context(), actor.Username, action, targetType, targetID, detailJSON(summary, changes), clientIP(r, h.trustedProxyHops)); err != nil {
-		logctx.FromOr(r.Context(), h.log).WarnContext(r.Context(), "failed to record admin action", "component", "httpapi", "action", action, "error", err)
-	}
 }
 
 func (h *AdminPools) writeCreateError(w http.ResponseWriter, err error) {

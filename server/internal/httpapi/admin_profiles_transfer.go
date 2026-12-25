@@ -55,10 +55,8 @@ func (h *AdminCatalog) ServeProfileReorder(w http.ResponseWriter, r *http.Reques
 		return
 	}
 
-	clusterName, clusterErr := ResolveClusterValue(req.Cluster, h.clusters)
-	if clusterErr != nil {
-		status, code, message := clusterParamError(clusterErr)
-		writeAPIError(w, status, code, message)
+	clusterName, ok := requireCluster(w, req.Cluster, h.clusters)
+	if !ok {
 		return
 	}
 
@@ -67,7 +65,7 @@ func (h *AdminCatalog) ServeProfileReorder(w http.ResponseWriter, r *http.Reques
 		return
 	}
 
-	h.recordAdminAction(r, "admin.profiles.reorder", "profile", clusterName,
+	h.auth.recordAdminAction(r, h.store, "admin.profiles.reorder", "profile", clusterName,
 		"reordered profiles on cluster "+clusterName,
 		[]any{map[string]any{auditKeyCluster: clusterName, "ids": req.IDs}})
 	writeJSON(w, http.StatusOK, statusResponse{Status: "ok"})
@@ -85,10 +83,8 @@ func (h *AdminCatalog) ServeProfileImport(w http.ResponseWriter, r *http.Request
 
 	clusters := make([]string, 0, len(req.Clusters))
 	for _, c := range req.Clusters {
-		name, err := ResolveClusterValue(c, h.clusters)
-		if err != nil {
-			status, code, message := clusterParamError(err)
-			writeAPIError(w, status, code, message)
+		name, ok := requireCluster(w, c, h.clusters)
+		if !ok {
 			return
 		}
 		clusters = append(clusters, name)
@@ -117,7 +113,7 @@ func (h *AdminCatalog) ServeProfileImport(w http.ResponseWriter, r *http.Request
 	// A mid-import failure still returns the outcomes already written: audit
 	// them so a partial import never lands silently.
 	if len(outcomes) > 0 {
-		h.recordAdminAction(r, "admin.profiles.import", "profile", "",
+		h.auth.recordAdminAction(r, h.store, "admin.profiles.import", "profile", "",
 			fmt.Sprintf("imported profiles to %d cluster(s): %d created, %d updated, %d skipped, %d invalid",
 				len(clusters), counts[catalog.ImportCreated], counts[catalog.ImportUpdated], counts[catalog.ImportSkipped], counts[catalog.ImportInvalid]),
 			[]any{map[string]any{"clusters": clusters, "overwrite": req.Overwrite, "results": counts}})

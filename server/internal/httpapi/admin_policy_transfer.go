@@ -68,8 +68,7 @@ func (handler *AdminPolicy) ServePolicyImport(w http.ResponseWriter, r *http.Req
 
 	clusters, err := handler.resolveClusters(request.Clusters)
 	if err != nil {
-		status, code, message := clusterParamError(err)
-		writeAPIError(w, status, code, message)
+		writeClusterParamError(w, err)
 		return
 	}
 
@@ -86,7 +85,7 @@ func (handler *AdminPolicy) ServePolicyImport(w http.ResponseWriter, r *http.Req
 	// A mid-import failure still returns the outcomes already written: audit
 	// them so a partial import never lands silently.
 	if len(outcomes) > 0 {
-		handler.recordAdminAction(r, "admin.policy.import", "policy", "",
+		handler.auth.recordAdminAction(r, handler.store, "admin.policy.import", "policy", "",
 			fmt.Sprintf("imported policy to %d cluster(s): %d updated, %d unchanged, %d invalid, %d failed",
 				len(clusters), counts[policy.ImportUpdated], counts[policy.ImportUnchanged],
 				counts[policy.ImportInvalid], counts[policy.ImportFailed]),
@@ -110,10 +109,8 @@ func (handler *AdminPolicy) ServePolicyNodesImport(w http.ResponseWriter, r *htt
 		return
 	}
 
-	clusterName, clusterErr := ResolveClusterValue(request.Cluster, handler.clusters)
-	if clusterErr != nil {
-		status, code, message := clusterParamError(clusterErr)
-		writeAPIError(w, status, code, message)
+	clusterName, ok := requireCluster(w, request.Cluster, handler.clusters)
+	if !ok {
 		return
 	}
 
@@ -135,7 +132,7 @@ func (handler *AdminPolicy) ServePolicyNodesImport(w http.ResponseWriter, r *htt
 
 	// Same partial-write rule as the policy import above.
 	if len(outcomes) > 0 {
-		handler.recordAdminAction(r, "admin.policy.nodes.import", "node_capacity", clusterName,
+		handler.auth.recordAdminAction(r, handler.store, "admin.policy.nodes.import", "node_capacity", clusterName,
 			fmt.Sprintf("imported node capacity on cluster %s: %d updated, %d unchanged, %d skipped, %d not found, %d invalid",
 				clusterName, counts[policy.ImportUpdated], counts[policy.ImportUnchanged], counts[policy.ImportSkipped],
 				counts[policy.ImportNotFound], counts[policy.ImportInvalid]),

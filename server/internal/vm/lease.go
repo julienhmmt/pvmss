@@ -2,7 +2,6 @@ package vm
 
 import (
 	"context"
-	"encoding/json"
 	"errors"
 	"fmt"
 	"log/slog"
@@ -101,13 +100,11 @@ func ExtendLease(ctx context.Context, source inventory.LookupSource, st *store.S
 		return store.VMLease{}, fmt.Errorf("extend vm lease: %w", err)
 	}
 
-	detail := leaseDetail(
+	detail := store.AuditDetail(
 		fmt.Sprintf("lease extended by %d day(s)", days),
-		map[string]any{"field": "expiresAt", "old": current.ExpiresAt.Format(time.RFC3339), "new": next.ExpiresAt.Format(time.RFC3339)},
+		store.AuditChange("expiresAt", current.ExpiresAt.Format(time.RFC3339), next.ExpiresAt.Format(time.RFC3339)),
 	)
-	if err := st.RecordAdminAction(ctx, req.Actor.Username, "vm.lease_extended", "vm", FormatVMRef(req.ClusterName, req.VMID), detail, req.IP); err != nil {
-		return store.VMLease{}, fmt.Errorf(auditWrapFmt, err)
-	}
+	st.RecordAdminAction(ctx, req.Actor.Username, "vm.lease_extended", "vm", FormatVMRef(req.ClusterName, req.VMID), detail, req.IP)
 
 	return next, nil
 }
@@ -123,23 +120,10 @@ func RemoveLease(ctx context.Context, st *store.Store, actor auth.Identity, clus
 		return err
 	}
 
-	detail := leaseDetail("lease removed by administrator", map[string]any{"field": "expiresAt", "old": "set", "new": "none"})
-	if err := st.RecordAdminAction(ctx, actor.Username, "vm.lease_removed", "vm", FormatVMRef(clusterName, vmid), detail, ip); err != nil {
-		return fmt.Errorf(auditWrapFmt, err)
-	}
+	detail := store.AuditDetail("lease removed by administrator", store.AuditChange("expiresAt", "set", "none"))
+	st.RecordAdminAction(ctx, actor.Username, "vm.lease_removed", "vm", FormatVMRef(clusterName, vmid), detail, ip)
 
 	return nil
-}
-
-// leaseDetail builds the structured audit detail the admin_audit viewer
-// expects: {"summary": "...", "changes": [...]}.
-func leaseDetail(summary string, change map[string]any) string {
-	payload, err := json.Marshal(map[string]any{"summary": summary, "changes": []any{change}})
-	if err != nil {
-		return fmt.Sprintf(`{"summary":%q,"changes":[]}`, summary)
-	}
-
-	return string(payload)
 }
 
 // ErrNoVMIdentity reports that the live VM config carries no creation identity.

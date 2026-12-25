@@ -2,7 +2,6 @@ package httpapi
 
 import (
 	"context"
-	"encoding/json"
 	"fmt"
 	"net/http"
 	"pvmss/server/internal/store"
@@ -164,11 +163,8 @@ func (l *windowLimiter) recordRateLimited(ctx context.Context, r *http.Request, 
 		return
 	}
 
-	body, _ := json.Marshal(map[string]any{
-		auditKeySummary: fmt.Sprintf("rate limited on %s key", keyType),
-		auditKeyChanges: []any{map[string]any{"keyType": keyType, "actor": actor}},
-	})
-	_ = l.store.RecordAdminAction(ctx, actor, "auth.rate_limited", "auth", actor, string(body), clientIP(r, l.trustedProxyHops))
+	detail := store.AuditDetail(fmt.Sprintf("rate limited on %s key", keyType), map[string]any{"keyType": keyType, "actor": actor})
+	l.store.RecordAdminAction(ctx, actor, "auth.rate_limited", "auth", actor, detail, clientIP(r, l.trustedProxyHops))
 }
 
 // ipRateLimiter is a per-IP limiter for unauthenticated endpoints (login,
