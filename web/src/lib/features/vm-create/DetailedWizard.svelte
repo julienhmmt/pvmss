@@ -16,8 +16,7 @@
 	import { m } from '#lib/paraglide/messages.js';
 
 	// Detailed-mode wizard (V09): five steps - Base, Hardware, Disk, Network,
-	// Review - over the shared create store. Cloud-init is T08's step, not
-	// this tranche's (spec Assumptions). Keyboard-navigable: steps are
+	// Review - over the shared create store. Keyboard-navigable: steps are
 	// buttons in a tablist, fields are native inputs.
 	const form = getVmCreateContext();
 
@@ -56,7 +55,7 @@
 				if (name === '' || !HOSTNAME_PATTERN.test(name) || form.machineNamed(name) !== null) return false;
 				if (form.sourceType !== 'template' && form.node === '') return false;
 				if (form.sourceType === 'template' && form.templateId === 0) return false;
-				return true;
+				return form.loginValid();
 			}
 			case 'Hardware': {
 				const maxSockets = gabaritCeiling(cat.gabarit?.maxSockets, 4);

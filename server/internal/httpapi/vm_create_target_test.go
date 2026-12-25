@@ -42,6 +42,10 @@ func (creatorOnlyClient) TaskStatus(context.Context, string) (cluster.TaskStatus
 // the embedded cluster.Client, so the last capability gate is structural.
 type creatorWriterClient struct{ creatorOnlyClient }
 
+func (creatorWriterClient) SetCloudInitLogin(context.Context, string, int, cluster.CloudInitLogin) error {
+	return nil
+}
+
 func (creatorWriterClient) UpdateHardware(context.Context, string, int, int, int, int, []string) error {
 	return nil
 }

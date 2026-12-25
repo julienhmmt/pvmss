@@ -97,6 +97,14 @@ type CloudInitConfig struct {
 	Agent bool
 }
 
+// CloudInitLogin is the account a new clone gets on its first boot. Callers
+// validate every field: Proxmox copies User and SSHKeys into YAML unescaped.
+type CloudInitLogin struct {
+	User     string
+	Password string
+	SSHKeys  []string
+}
+
 // ActionTasker returns the power-action task UPID so callers can observe success beyond queueing.
 type ActionTasker interface {
 	ActionTask(ctx context.Context, node string, vmid int, action string) (string, error)
@@ -357,10 +365,13 @@ type TemplateVM struct {
 	Node             string
 	Name             string
 	CloudInitCapable bool
-	DiskStorage      string
-	DiskSizeGB       int
-	DiskBus          string
-	DiskUnreadable   bool
+	// CustomUserData marks a template whose own user-data snippet replaces the
+	// native login options.
+	CustomUserData bool
+	DiskStorage    string
+	DiskSizeGB     int
+	DiskBus        string
+	DiskUnreadable bool
 	// Hardware and NICs come from the template config so clone validation can enforce capacity and isolation.
 	Sockets     int
 	Cores       int

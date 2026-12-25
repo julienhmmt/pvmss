@@ -19,7 +19,7 @@ ferme les sessions sur tous les appareils. Les comptes existants conservent le r
 1. Ouvrez le panneau d'administration sur `/admin` (compte administrateur requis).
 2. Vérifiez **Infos application** (`/admin/appinfo`) pour confirmer que l'instance est connectée au bon environnement Proxmox.
 3. Ajoutez ou vérifiez vos **Clusters** (`/admin/clusters`) et lancez le **Test** de connexion.
-4. Approuvez les ressources utilisables : **Nœuds**, **Stockages**, **ISO**, **Templates de VM** et **Bridges**. Préparez chaque template avec les accès dont les utilisateurs auront besoin (voir **Les templates de VM portent les accès** plus bas).
+4. Approuvez les ressources utilisables : **Nœuds**, **Stockages**, **ISO**, **Templates de VM** et **Bridges**. Préparez les accès de chaque template (voir **Templates de VM et accès** plus bas).
 5. Optionnel mais recommandé : créez des **profils de VM** pour proposer des gabarits matériels pré-approuvés et définissez des **Tags**.
 6. Réglez la **Politique** (gabarit et quota par cluster) et la **Capacité des nœuds**.
 7. Créez autant d'**utilisateurs PVMSS** que nécessaire depuis `/admin/pools`.
@@ -143,7 +143,7 @@ Les groupes **Ressources** et **Provisionnement** du menu admin contrôlent ce q
 
 - **Stockages** (`/admin/storages`) - approuver les stockages pouvant héberger des disques de VM, regroupés par nœud, avec barres d'usage. Un stockage partagé (Ceph, NFS, CephFS) est approuvé une seule fois par cluster.
 - **ISO** (`/admin/isos`) - approuver les images ISO de démarrage.
-- **Templates de VM** (`/admin/templates`) - approuver les templates Proxmox clonables, avec surcharges optionnelles par template. Un clone reste sur le nœud du template ; l'assistant prévient quand le stockage cible impose une copie complète. Un clone garde les accès du template : PVMSS n'en ajoute aucun.
+- **Templates de VM** (`/admin/templates`) - approuver les templates Proxmox clonables, avec surcharges optionnelles par template. Un clone reste sur le nœud du template ; l'assistant prévient quand le stockage cible impose une copie complète. Les utilisateurs définissent leurs propres accès quand le template a un lecteur cloud-init.
 - **Bridges** (`/admin/bridges`) - approuver les bridges réseau (VMBR) pour les cartes réseau. Les bridges Open vSwitch ne sont pas listés.
 - **Profils** (`/admin/profiles`) - définir des profils matériels pré-approuvés (sockets, cœurs, mémoire, disque, bus). La fenêtre de création ou d'édition propose un bouton **mode expert** qui remplace le formulaire par un éditeur JSON validé pour un seul profil ; les noms de champs correspondent au fichier d'export et l'activation reste dans la liste.
 - **Tags** (`/admin/tags`) - gérer les étiquettes attachables aux VM, chacune avec une couleur. Un tag est immuable une fois créé (seule sa couleur change) ; le tag `pvmss` est réservé et ne peut pas être supprimé.
@@ -252,25 +252,36 @@ Au-delà des réglages de la politique, l'application elle-même impose :
 - **Nom de pool** - 1 à 32 caractères alphanumériques minuscules avec tirets internes (stocké en `pvmss-<nom>`).
 - **Listes** - au plus `PVMSS_MAX_LIST_PAGE_SIZE` entrées par page (défaut 100).
 
-## Les templates de VM portent les accès
+## Templates de VM et accès
 
-PVMSS n'ajoute ni clé SSH ni mot de passe aux VM qu'il crée : l'écriture
-cloud-init (clés par VM, templates cloud-init administrateur, images cloud) a
-été supprimée. Un clone garde exactement ce que porte son template Proxmox :
-préparez donc chaque template approuvé avec les accès dont les utilisateurs
-auront besoin :
+Quand un template Linux a un lecteur cloud-init, les utilisateurs choisissent
+leur nom d'utilisateur, leur mot de passe et leurs clés publiques SSH à la
+création de la VM. PVMSS les écrit par l'API Proxmox avant le premier
+démarrage. Rien n'est installé sur les nœuds.
 
 1. Construisez le template dans Proxmox (par exemple depuis une image cloud :
-   importez le disque, ajoutez un lecteur Cloud-Init).
-2. Dans l'onglet **Cloud-Init** du template, renseignez l'utilisateur et une
-   clé SSH publique ou un mot de passe - ou intégrez un compte directement
-   dans l'image.
+   importez le disque). `cloud-init` doit être installé dans l'image. Ajoutez
+   un lecteur **Cloud-Init**, sur n'importe quel emplacement.
+2. Si vous le souhaitez, renseignez un utilisateur et une clé SSH publique ou
+   un mot de passe dans l'onglet **Cloud-Init** : ils s'appliquent quand
+   l'utilisateur laisse les champs vides. Les clés saisies par l'utilisateur
+   remplacent celles du template.
 3. Installez et activez `qemu-guest-agent`, pour que les VM signalent leur
    adresse et que l'onglet **Informations générales** affiche la commande SSH.
 4. Convertissez-le (`qm template <vmid>`) et approuvez-le dans **Templates de
    VM**.
 
-Toutes les VM clonées d'un même template partagent ces accès : transmettez-les
+Quand un utilisateur définit ses accès, PVMSS demande aussi le DHCP sur chaque
+carte réseau sans adresse et désactive la mise à jour des paquets que Proxmox
+lance au premier démarrage. Une adresse ou un réglage de mise à jour déjà
+présent dans le template est conservé.
+
+Le compte de service a besoin de `VM.Config.Cloudinit`, inclus dans le rôle
+`PVMSS_Service` documenté. Proxmox hache le mot de passe et PVMSS ne le conserve
+pas. La plupart des images refusent les mots de passe en SSH : il faut une clé.
+
+Sans lecteur cloud-init, sous Windows, ou si les champs restent vides, le clone
+garde les accès de son template, partagés par toutes ces VM : transmettez-les
 aux utilisateurs autorisés à utiliser ce template, ou gardez un template par
 équipe. Les installations ISO ne sont pas concernées - l'utilisateur crée son
 propre compte pendant l'installation, depuis la console du navigateur.

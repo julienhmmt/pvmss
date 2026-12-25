@@ -52,20 +52,8 @@ func createFromTemplate(ctx context.Context, policyService *policy.Policy, deps 
 		return CreateResult{}, err
 	}
 
-	// Reject disk reduction before VMID allocation. Run after
-	// planCreate so the check sees the resolved disk size - a forged
-	// request carrying both a profileId (whose DiskGB may be smaller than
-	// the template's) and a templateId would otherwise bypass this guard.
-	// The plan's diskGB is what applyPostCloneConfig uses for the resize
-	// decision, so it is the right value to compare against.
-	if err := checkDiskReduction(plan.diskGB, tmpl); err != nil {
-		return CreateResult{}, err
-	}
-
-	// Without an override the clone inherits the template's live hardware and
-	// NICs, so the same gates an own-VM clone passes apply to it, before a
-	// VMID is spent.
-	if err := checkInheritedTemplate(ctx, policyService, clusterName, hardwareOverride, live); err != nil {
+	login, err := checkTemplateClone(ctx, policyService, clusterName, req, plan, hardwareOverride, tmpl, live)
+	if err != nil {
 		return CreateResult{}, err
 	}
 
@@ -99,11 +87,32 @@ func createFromTemplate(ctx context.Context, policyService *policy.Policy, deps 
 		StartAfterCreate: req.StartAfterCreate,
 		Tags:             buildTags(req), DiskKey: primaryDiskKey(tmpl.DiskBus),
 		HardwareOverride: hardwareOverride,
+		Login:            login,
 	}, &result)
 
 	deps.Audit.RecordAction(ctx, actor.Username, clusterName, finalVMID, "vm_create")
 
 	return result, nil
+}
+
+// checkTemplateClone runs the last gates before a VMID is spent and returns
+// the validated cloud-init login (nil when none was requested).
+func checkTemplateClone(ctx context.Context, policyService *policy.Policy, clusterName string, req CreateRequest, plan createPlan, hardwareOverride bool, tmpl catalog.Template, live cluster.TemplateVM) (*cluster.CloudInitLogin, error) {
+	// Run after planCreate so the check sees the resolved disk size: a forged
+	// request carrying both a profileId (whose DiskGB may be smaller than the
+	// template's) and a templateId would otherwise bypass this guard. The
+	// plan's diskGB is what applyPostCloneConfig uses for the resize decision.
+	if err := checkDiskReduction(plan.diskGB, tmpl); err != nil {
+		return nil, err
+	}
+
+	// Without an override the clone inherits the template's live hardware and
+	// NICs, so the same gates an own-VM clone passes apply to it.
+	if err := checkInheritedTemplate(ctx, policyService, clusterName, hardwareOverride, live); err != nil {
+		return nil, err
+	}
+
+	return resolveCloudInitLogin(req.CloudInit, live)
 }
 
 // refreshTemplateFromDiscovery is the clone-time freshness backstop. The stored row is the
