@@ -48,13 +48,7 @@ test.describe('tabs and browser history', () => {
 	test('Back to the pools page does not reopen the create dialog', async ({ page }) => {
 		// In-app link, so the URL write meets a navigation that is still running.
 		await page.goto('/admin');
-		await page.evaluate(() => {
-			const link = document.createElement('a');
-			link.href = '/admin/pools?create=1';
-			document.body.append(link);
-			link.click();
-			link.remove();
-		});
+		await page.getByTestId('dashboard-create-user').click();
 		await expect(page.locator('dialog[open]')).toBeVisible();
 		await expect(page).toHaveURL(/\/admin\/pools$/);
 		await page.keyboard.press('Escape');
