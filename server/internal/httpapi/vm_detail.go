@@ -210,7 +210,7 @@ func (h *VMDetail) writeRefreshedEntity(w http.ResponseWriter, r *http.Request, 
 
 	entity, err := vm.Resolve(refreshed, identity, clusterName, vmid, h.store)
 	if err != nil {
-		h.writeResolveError(w, err)
+		writeResolveError(w, err)
 		return
 	}
 

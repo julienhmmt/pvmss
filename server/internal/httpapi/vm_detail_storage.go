@@ -58,7 +58,7 @@ func (h *VMDetail) handleDiskCreate(w http.ResponseWriter, r *http.Request, deps
 
 	disk, err := vm.AddDisk(r.Context(), deps, cluster.DiskBus(request.Bus), request.Storage, request.SizeGB)
 	if err != nil {
-		h.writeDiskError(w, err)
+		writeVMError(w, err, diskErrors, "vm disk operation failed")
 		return
 	}
 
@@ -79,7 +79,7 @@ func (h *VMDetail) handleDiskResize(w http.ResponseWriter, r *http.Request, deps
 	}
 
 	if err := vm.ResizeDisk(r.Context(), deps, r.PathValue("diskKey"), request.SizeGB); err != nil {
-		h.writeDiskError(w, err)
+		writeVMError(w, err, diskErrors, "vm disk operation failed")
 		return
 	}
 
@@ -90,7 +90,7 @@ func (h *VMDetail) handleDiskResize(w http.ResponseWriter, r *http.Request, deps
 
 	entity, err := vm.Resolve(refreshed, identity, clusterName, vmid, h.store)
 	if err != nil {
-		h.writeResolveError(w, err)
+		writeResolveError(w, err)
 		return
 	}
 
@@ -101,12 +101,12 @@ func (h *VMDetail) handleDiskResize(w http.ResponseWriter, r *http.Request, deps
 		}
 	}
 
-	h.writeDiskError(w, vm.ErrDiskNotFound)
+	writeVMError(w, vm.ErrDiskNotFound, diskErrors, "vm disk operation failed")
 }
 
 func (h *VMDetail) handleDiskDelete(w http.ResponseWriter, r *http.Request, deps vm.DiskDependencies, diskKey string) {
 	if err := vm.DeleteDisk(r.Context(), deps, diskKey); err != nil {
-		h.writeDiskError(w, err)
+		writeVMError(w, err, diskErrors, "vm disk operation failed")
 		return
 	}
 
@@ -134,7 +134,7 @@ func (h *VMDetail) handleBootCDROM(w http.ResponseWriter, r *http.Request) {
 		Refresher:    h.refresherFor(wctx.clusterName),
 		StatusReader: h.statusReaderFor(wctx.clusterName),
 	}); err != nil {
-		h.writeBootCDROMError(w, err)
+		writeVMError(w, err, bootCDROMErrors, "vm boot-cdrom failed")
 		return
 	}
 
@@ -171,7 +171,7 @@ func (h *VMDetail) handleCDROM(w http.ResponseWriter, r *http.Request) {
 		Refresher:   h.refresherFor(wctx.clusterName),
 	}, request.Action, request.ISOVolID)
 	if err != nil {
-		h.writeCDROMError(w, err)
+		writeVMError(w, err, cdromErrors, "vm cdrom operation failed")
 		return
 	}
 

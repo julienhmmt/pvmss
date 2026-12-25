@@ -5,11 +5,14 @@ import (
 	"database/sql"
 	"errors"
 	"fmt"
+	"strings"
 )
 
-// PolicyRow is the persisted per-cluster gabarit and quota row.
-type PolicyRow struct {
-	Cluster          string
+// Gabarit is the administrator-editable size ceiling for one VM. A zero
+// field imposes no cap - the same convention as the node capacités.
+// IsolationVLANTag is the per-cluster imposed VLAN:
+// 0 means no tag imposed; a positive value is stamped on every created NIC.
+type Gabarit struct {
 	MaxSockets       int
 	MaxCores         int
 	MaxMemoryMB      int
@@ -17,11 +20,52 @@ type PolicyRow struct {
 	MaxDisksPerVM    int
 	MaxNetworkCards  int
 	MaxSnapshots     int
-	MaxVMPerUser     int
 	IsolationVLANTag int
-	VMIDMin          int
-	VMIDMax          int
-	LeaseDays        int
+	// VMIDMin/VMIDMax bound the ids of new VMs; both 0 = Proxmox's next free id.
+	VMIDMin int
+	VMIDMax int
+	// LeaseDays is the lease length given to new VMs and the cap on owner
+	// extensions; 0 = no lease (VMs never expire).
+	LeaseDays int
+}
+
+// PolicyRow is the persisted per-cluster gabarit and quota row.
+type PolicyRow struct {
+	Gabarit
+
+	Cluster      string
+	MaxVMPerUser int
+}
+
+// policyColumns lists the vm_limits columns besides the cluster key. Every
+// query on the table is built from it, with PolicyRow.values in the same order.
+var policyColumns = []string{
+	"max_sockets", "max_cores", "max_memory_mb", "max_disk_per_vm_gb", "max_disks_per_vm", "max_network_cards",
+	"max_snapshots", "max_vm_per_user", "isolation_vlan_tag", "vmid_min", "vmid_max", "lease_days",
+}
+
+// values points at the fields behind policyColumns, for a Scan or as arguments.
+func (row *PolicyRow) values() []any {
+	return []any{
+		&row.MaxSockets, &row.MaxCores, &row.MaxMemoryMB, &row.MaxDiskPerVMGB, &row.MaxDisksPerVM, &row.MaxNetworkCards,
+		&row.MaxSnapshots, &row.MaxVMPerUser, &row.IsolationVLANTag, &row.VMIDMin, &row.VMIDMax, &row.LeaseDays,
+	}
+}
+
+var (
+	policySelect = "SELECT " + strings.Join(policyColumns, ", ") + " FROM vm_limits WHERE cluster = ?"
+	policyInsert = "INSERT INTO vm_limits (cluster, " + strings.Join(policyColumns, ", ") + ") VALUES (?" + strings.Repeat(", ?", len(policyColumns)) + ") ON CONFLICT(cluster) DO "
+	policyUpdate = "UPDATE vm_limits SET " + eachPolicyColumn("%[1]s = ?", ", ") + " WHERE cluster = ? AND " + eachPolicyColumn("%[1]s = ?", " AND ")
+	policyUpsert = policyInsert + "UPDATE SET " + eachPolicyColumn("%[1]s = excluded.%[1]s", ", ") //nolint:gosec // built from policyColumns only, never from input
+)
+
+func eachPolicyColumn(format, separator string) string {
+	parts := make([]string, len(policyColumns))
+	for i, column := range policyColumns {
+		parts[i] = fmt.Sprintf(format, column)
+	}
+
+	return strings.Join(parts, separator)
 }
 
 // NodePolicyRow is the persisted per-node capacité row.
@@ -36,16 +80,9 @@ type NodePolicyRow struct {
 
 // PolicyRow reads one cluster's persisted gabarit and quota values.
 func (s *Store) PolicyRow(ctx context.Context, cluster string) (PolicyRow, error) {
-	var row PolicyRow
+	row := PolicyRow{Cluster: cluster}
 
-	err := s.db.QueryRowContext(ctx, `
-		SELECT cluster, max_sockets, max_cores, max_memory_mb, max_disk_per_vm_gb,
-		       max_disks_per_vm, max_network_cards, max_snapshots, max_vm_per_user, isolation_vlan_tag, vmid_min, vmid_max, lease_days
-		FROM vm_limits WHERE cluster = ?`, cluster).Scan(
-		&row.Cluster, &row.MaxSockets, &row.MaxCores, &row.MaxMemoryMB,
-		&row.MaxDiskPerVMGB, &row.MaxDisksPerVM, &row.MaxNetworkCards, &row.MaxSnapshots,
-		&row.MaxVMPerUser, &row.IsolationVLANTag, &row.VMIDMin, &row.VMIDMax, &row.LeaseDays,
-	)
+	err := s.db.QueryRowContext(ctx, policySelect, cluster).Scan(row.values()...)
 	if errors.Is(err, sql.ErrNoRows) {
 		return PolicyRow{}, fmt.Errorf("policy row for cluster %q: %w", cluster, sql.ErrNoRows)
 	}
@@ -77,16 +114,7 @@ type execer interface {
 
 func replacePolicyRow(ctx context.Context, db execer, expected *PolicyRow, next PolicyRow) error {
 	if expected == nil {
-		res, err := db.ExecContext(ctx, `
-			INSERT INTO vm_limits (
-				cluster, max_sockets, max_cores, max_memory_mb, max_disk_per_vm_gb,
-				max_disks_per_vm, max_network_cards, max_snapshots, max_vm_per_user, isolation_vlan_tag, vmid_min, vmid_max, lease_days
-			) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
-			ON CONFLICT(cluster) DO NOTHING`,
-			next.Cluster, next.MaxSockets, next.MaxCores, next.MaxMemoryMB,
-			next.MaxDiskPerVMGB, next.MaxDisksPerVM, next.MaxNetworkCards, next.MaxSnapshots,
-			next.MaxVMPerUser, next.IsolationVLANTag, next.VMIDMin, next.VMIDMax, next.LeaseDays,
-		)
+		res, err := db.ExecContext(ctx, policyInsert+"NOTHING", append([]any{next.Cluster}, next.values()...)...)
 		if err != nil {
 			return fmt.Errorf("insert policy row: %w", err)
 		}
@@ -98,19 +126,9 @@ func replacePolicyRow(ctx context.Context, db execer, expected *PolicyRow, next 
 		return nil
 	}
 
-	res, err := db.ExecContext(ctx, `
-		UPDATE vm_limits SET
-			max_sockets = ?, max_cores = ?, max_memory_mb = ?, max_disk_per_vm_gb = ?,
-			max_disks_per_vm = ?, max_network_cards = ?, max_snapshots = ?, max_vm_per_user = ?, isolation_vlan_tag = ?, vmid_min = ?, vmid_max = ?, lease_days = ?
-		WHERE cluster = ? AND max_sockets = ? AND max_cores = ? AND max_memory_mb = ?
-		  AND max_disk_per_vm_gb = ? AND max_disks_per_vm = ? AND max_network_cards = ? AND max_snapshots = ?
-		  AND max_vm_per_user = ? AND isolation_vlan_tag = ? AND vmid_min = ? AND vmid_max = ? AND lease_days = ?`,
-		next.MaxSockets, next.MaxCores, next.MaxMemoryMB, next.MaxDiskPerVMGB,
-		next.MaxDisksPerVM, next.MaxNetworkCards, next.MaxSnapshots, next.MaxVMPerUser, next.IsolationVLANTag, next.VMIDMin, next.VMIDMax, next.LeaseDays,
-		expected.Cluster, expected.MaxSockets, expected.MaxCores, expected.MaxMemoryMB,
-		expected.MaxDiskPerVMGB, expected.MaxDisksPerVM, expected.MaxNetworkCards, expected.MaxSnapshots,
-		expected.MaxVMPerUser, expected.IsolationVLANTag, expected.VMIDMin, expected.VMIDMax, expected.LeaseDays,
-	)
+	args := append(next.values(), expected.Cluster)
+
+	res, err := db.ExecContext(ctx, policyUpdate, append(args, expected.values()...)...)
 	if err != nil {
 		return fmt.Errorf("replace policy row: %w", err)
 	}
@@ -124,28 +142,7 @@ func replacePolicyRow(ctx context.Context, db execer, expected *PolicyRow, next 
 
 // UpsertPolicyRow persists the complete gabarit and quota row atomically.
 func (s *Store) UpsertPolicyRow(ctx context.Context, row PolicyRow) error {
-	_, err := s.db.ExecContext(ctx, `
-		INSERT INTO vm_limits (
-			cluster, max_sockets, max_cores, max_memory_mb, max_disk_per_vm_gb,
-			max_disks_per_vm, max_network_cards, max_snapshots, max_vm_per_user, isolation_vlan_tag, vmid_min, vmid_max, lease_days
-		) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
-		ON CONFLICT(cluster) DO UPDATE SET
-			max_sockets = excluded.max_sockets,
-			max_cores = excluded.max_cores,
-			max_memory_mb = excluded.max_memory_mb,
-			max_disk_per_vm_gb = excluded.max_disk_per_vm_gb,
-			max_disks_per_vm = excluded.max_disks_per_vm,
-			max_network_cards = excluded.max_network_cards,
-			max_snapshots = excluded.max_snapshots,
-			max_vm_per_user = excluded.max_vm_per_user,
-			isolation_vlan_tag = excluded.isolation_vlan_tag,
-			vmid_min = excluded.vmid_min,
-			vmid_max = excluded.vmid_max,
-			lease_days = excluded.lease_days`,
-		row.Cluster, row.MaxSockets, row.MaxCores, row.MaxMemoryMB,
-		row.MaxDiskPerVMGB, row.MaxDisksPerVM, row.MaxNetworkCards, row.MaxSnapshots,
-		row.MaxVMPerUser, row.IsolationVLANTag, row.VMIDMin, row.VMIDMax, row.LeaseDays,
-	)
+	_, err := s.db.ExecContext(ctx, policyUpsert, append([]any{row.Cluster}, row.values()...)...)
 	if err != nil {
 		return fmt.Errorf("upsert policy row: %w", err)
 	}

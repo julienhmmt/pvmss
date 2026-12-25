@@ -55,26 +55,8 @@ const (
 	dimensionDisk  = "disk"
 )
 
-// Gabarit is the administrator-editable size ceiling for one VM. A zero
-// field imposes no cap - the same convention as the node capacités.
-// IsolationVLANTag is the per-cluster imposed VLAN:
-// 0 means no tag imposed; a positive value is stamped on every created NIC.
-type Gabarit struct {
-	MaxSockets       int
-	MaxCores         int
-	MaxMemoryMB      int
-	MaxDiskPerVMGB   int
-	MaxDisksPerVM    int
-	MaxNetworkCards  int
-	MaxSnapshots     int
-	IsolationVLANTag int
-	// VMIDMin/VMIDMax bound the ids of new VMs; both 0 = Proxmox's next free id.
-	VMIDMin int
-	VMIDMax int
-	// LeaseDays is the lease length given to new VMs and the cap on owner
-	// extensions; 0 = no lease (VMs never expire).
-	LeaseDays int
-}
+// Gabarit is the administrator-editable size ceiling for one VM.
+type Gabarit = store.Gabarit
 
 // Quota is the actor's pool VM count and the pool allowance.
 type Quota struct {
@@ -223,7 +205,7 @@ func (service *Policy) Settings(ctx context.Context, clusterName string) (Settin
 		return Settings{}, err
 	}
 
-	return Settings{Gabarit: gabaritFromRow(row), Allowed: row.MaxVMPerUser}, nil
+	return Settings{Gabarit: row.Gabarit, Allowed: row.MaxVMPerUser}, nil
 }
 
 // Gabarit reads the current cluster gabarit from SQLite, falling back to the
@@ -234,20 +216,7 @@ func (service *Policy) Gabarit(ctx context.Context, clusterName string) (Gabarit
 		return Gabarit{}, err
 	}
 
-	return gabaritFromRow(row), nil
-}
-
-func gabaritFromRow(row store.PolicyRow) Gabarit {
-	return Gabarit{
-		MaxSockets: row.MaxSockets, MaxCores: row.MaxCores, MaxMemoryMB: row.MaxMemoryMB,
-		MaxDiskPerVMGB: row.MaxDiskPerVMGB, MaxDisksPerVM: row.MaxDisksPerVM,
-		MaxNetworkCards:  row.MaxNetworkCards,
-		MaxSnapshots:     row.MaxSnapshots,
-		IsolationVLANTag: row.IsolationVLANTag,
-		VMIDMin:          row.VMIDMin,
-		VMIDMax:          row.VMIDMax,
-		LeaseDays:        row.LeaseDays,
-	}
+	return row.Gabarit, nil
 }
 
 // policyRowOrDefault reads the persisted policy row, substituting the shipped
@@ -266,38 +235,11 @@ func (service *Policy) policyRowOrDefault(ctx context.Context, clusterName strin
 
 // defaultPolicyRow is the shipped policy row for a cluster that has none yet.
 func defaultPolicyRow(clusterName string) store.PolicyRow {
-	defaults := DefaultGabarit()
-
-	return store.PolicyRow{
-		Cluster:          clusterName,
-		MaxSockets:       defaults.MaxSockets,
-		MaxCores:         defaults.MaxCores,
-		MaxMemoryMB:      defaults.MaxMemoryMB,
-		MaxDiskPerVMGB:   defaults.MaxDiskPerVMGB,
-		MaxDisksPerVM:    defaults.MaxDisksPerVM,
-		MaxNetworkCards:  defaults.MaxNetworkCards,
-		MaxSnapshots:     defaults.MaxSnapshots,
-		MaxVMPerUser:     defaultMaxVMPerUser,
-		IsolationVLANTag: defaults.IsolationVLANTag,
-	}
+	return store.PolicyRow{Cluster: clusterName, Gabarit: DefaultGabarit(), MaxVMPerUser: defaultMaxVMPerUser}
 }
 
 func policyRowFrom(clusterName string, settings Settings) store.PolicyRow {
-	return store.PolicyRow{
-		Cluster:          clusterName,
-		MaxSockets:       settings.Gabarit.MaxSockets,
-		MaxCores:         settings.Gabarit.MaxCores,
-		MaxMemoryMB:      settings.Gabarit.MaxMemoryMB,
-		MaxDiskPerVMGB:   settings.Gabarit.MaxDiskPerVMGB,
-		MaxDisksPerVM:    settings.Gabarit.MaxDisksPerVM,
-		MaxNetworkCards:  settings.Gabarit.MaxNetworkCards,
-		MaxSnapshots:     settings.Gabarit.MaxSnapshots,
-		MaxVMPerUser:     settings.Allowed,
-		IsolationVLANTag: settings.Gabarit.IsolationVLANTag,
-		VMIDMin:          settings.Gabarit.VMIDMin,
-		VMIDMax:          settings.Gabarit.VMIDMax,
-		LeaseDays:        settings.Gabarit.LeaseDays,
-	}
+	return store.PolicyRow{Cluster: clusterName, Gabarit: settings.Gabarit, MaxVMPerUser: settings.Allowed}
 }
 
 // Quota reads the cluster allowance and calculates the actor's pool usage

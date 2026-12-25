@@ -2,7 +2,6 @@ package httpapi
 
 import (
 	"context"
-	"errors"
 	"net/http"
 	"pvmss/server/internal/catalog"
 	"pvmss/server/internal/cluster"
@@ -14,67 +13,27 @@ import (
 // writeRetrofitError maps a RetrofitToSeaBIOS failure to its HTTP response:
 // refusals and the confirmation gate are 409s, a restart failure is a 500,
 // anything unmapped is logged and reported as internal_error.
-func (h *VMDetail) writeRetrofitError(w http.ResponseWriter, err error) {
-	if h.writeCommonVMError(w, err) {
-		return
-	}
+// retrofitErrors are the refusals of the SeaBIOS retrofit.
+var retrofitErrors = errorTable{
+	{err: vm.ErrRetrofitRefused, status: http.StatusConflict, code: "retrofit_refused"},
+	{err: vm.ErrRetrofitRequiresConfirmation, status: http.StatusConflict, code: "retrofit_confirm_required"},
+	{err: vm.ErrRetrofitRestartFailed, status: http.StatusInternalServerError, code: "retrofit_restart_failed"},
+}
 
-	switch {
-	case errors.Is(err, vm.ErrRetrofitRefused):
-		writeAPIError(w, http.StatusConflict, "retrofit_refused", err.Error())
-	case errors.Is(err, vm.ErrRetrofitRequiresConfirmation):
-		writeAPIError(w, http.StatusConflict, "retrofit_confirm_required", err.Error())
-	case errors.Is(err, vm.ErrRetrofitRestartFailed):
-		writeAPIError(w, http.StatusInternalServerError, "retrofit_restart_failed", err.Error())
-	default:
+func writeRetrofitError(w http.ResponseWriter, err error) {
+	if !vmAccessErrors.write(w, err) && !retrofitErrors.write(w, err) {
 		writeInternalError(w, "retrofit seabios failed", err)
 	}
 }
 
-func (h *VMDetail) writeHardwareError(w http.ResponseWriter, err error) {
-	if h.writeCommonVMError(w, err) {
-		return
-	}
-
-	switch {
-	case errors.Is(err, vm.ErrEmptyHardwarePatch):
-		writeAPIError(w, http.StatusBadRequest, "empty_patch", err.Error())
-	case errors.Is(err, vm.ErrNotApproved):
-		writeAPIError(w, http.StatusBadRequest, "not_approved", err.Error())
-	case errors.Is(err, policy.ErrNodeCapacityExceeded):
-		writeAPIError(w, http.StatusBadRequest, "capacity_exceeded", err.Error())
-	case errors.Is(err, policy.ErrUnavailable):
-		writeAPIError(w, http.StatusServiceUnavailable, "policy_unavailable", msgPolicyUnavailable)
-	case errors.Is(err, vm.ErrHardwareExceedsLimit):
-		writeAPIError(w, http.StatusBadRequest, "hardware_exceeds_limit", err.Error())
-	case errors.Is(err, vm.ErrShutdownTimeout):
-		writeAPIError(w, http.StatusConflict, "shutdown_timeout", "the VM did not shut down in time; nothing was changed")
-	default:
-		h.writeUnhandledVMError(w, "vm hardware operation failed", err)
-	}
-}
-
-func (h *VMDetail) writeCommonVMError(w http.ResponseWriter, err error) bool {
-	switch {
-	case errors.Is(err, vm.ErrForbidden):
-		writeAPIError(w, http.StatusForbidden, "forbidden", msgNotYourVM)
-	case errors.Is(err, vm.ErrNotFound):
-		writeAPIError(w, http.StatusNotFound, "not_found", msgVMNotFound)
-	default:
-		return false
-	}
-
-	return true
-}
-
-func (h *VMDetail) writeUnhandledVMError(w http.ResponseWriter, message string, err error) {
-	// A cluster rejection is not an unhandled error: surface Proxmox's own
-	// message with its machine code instead of a generic 500 (ADR 0002).
-	if writeClusterRejection(w, err) {
-		return
-	}
-
-	writeInternalError(w, message, err)
+// hardwareErrors are the refusals of a hardware change.
+var hardwareErrors = errorTable{
+	{err: vm.ErrEmptyHardwarePatch, status: http.StatusBadRequest, code: "empty_patch"},
+	{err: vm.ErrNotApproved, status: http.StatusBadRequest, code: "not_approved"},
+	{err: policy.ErrNodeCapacityExceeded, status: http.StatusBadRequest, code: "capacity_exceeded"},
+	policyUnavailable,
+	{err: vm.ErrHardwareExceedsLimit, status: http.StatusBadRequest, code: "hardware_exceeds_limit"},
+	{err: vm.ErrShutdownTimeout, status: http.StatusConflict, code: "shutdown_timeout", message: "the VM did not shut down in time; nothing was changed"},
 }
 
 func (h *VMDetail) handleNetwork(w http.ResponseWriter, r *http.Request) {
@@ -125,62 +84,34 @@ func (h *VMDetail) handleNetwork(w http.ResponseWriter, r *http.Request) {
 		Resources: resources, Policy: h.policy, Audit: h.store, Refresher: h.refresherFor(clusterName),
 	}, interfaces)
 	if err != nil {
-		h.writeNetworkError(w, err)
+		writeVMError(w, err, networkErrors, "vm network operation failed")
 		return
 	}
 
 	writeJSON(w, http.StatusOK, updated)
 }
 
-func (h *VMDetail) writeNetworkError(w http.ResponseWriter, err error) {
-	switch {
-	case errors.Is(err, vm.ErrForbidden):
-		writeAPIError(w, http.StatusForbidden, "forbidden", msgNotYourVM)
-	case errors.Is(err, vm.ErrNotFound):
-		writeAPIError(w, http.StatusNotFound, "not_found", msgVMNotFound)
-	case errors.Is(err, vm.ErrBridgeNotApproved):
-		writeAPIError(w, http.StatusBadRequest, "bridge_not_approved", err.Error())
-	case errors.Is(err, vm.ErrNetworkCardsExceedLimit):
-		writeAPIError(w, http.StatusBadRequest, "network_cards_exceed_limit", err.Error())
-	case errors.Is(err, policy.ErrUnavailable):
-		writeAPIError(w, http.StatusServiceUnavailable, "policy_unavailable", msgPolicyUnavailable)
-	case errors.Is(err, vm.ErrInvalidNetworkModel), errors.Is(err, vm.ErrInvalidNetworkIndex), errors.Is(err, vm.ErrDuplicateNetworkIndex), errors.Is(err, vm.ErrLastNetworkCard):
-		writeAPIError(w, http.StatusBadRequest, "invalid_request", err.Error())
-	case errors.Is(err, cluster.ErrClusterRejected):
-		writeClusterRejection(w, err)
-	default:
-		writeInternalError(w, "vm network operation failed", err)
-	}
+// networkErrors are the refusals of a network change.
+var networkErrors = errorTable{
+	{err: vm.ErrBridgeNotApproved, status: http.StatusBadRequest, code: "bridge_not_approved"},
+	{err: vm.ErrNetworkCardsExceedLimit, status: http.StatusBadRequest, code: "network_cards_exceed_limit"},
+	policyUnavailable,
+	{err: vm.ErrInvalidNetworkModel, status: http.StatusBadRequest, code: codeInvalidRequest},
+	{err: vm.ErrInvalidNetworkIndex, status: http.StatusBadRequest, code: codeInvalidRequest},
+	{err: vm.ErrDuplicateNetworkIndex, status: http.StatusBadRequest, code: codeInvalidRequest},
+	{err: vm.ErrLastNetworkCard, status: http.StatusBadRequest, code: codeInvalidRequest},
 }
 
-func (h *VMDetail) writeCDROMError(w http.ResponseWriter, err error) {
-	if h.writeCommonVMError(w, err) {
-		return
-	}
-
-	switch {
-	case errors.Is(err, vm.ErrInvalidCDROMAction):
-		writeAPIError(w, http.StatusBadRequest, "invalid_action", err.Error())
-	case errors.Is(err, vm.ErrISOVolumeNotApproved):
-		writeAPIError(w, http.StatusBadRequest, "iso_not_approved", err.Error())
-	default:
-		h.writeUnhandledVMError(w, "vm cdrom operation failed", err)
-	}
+// cdromErrors are the refusals of a CD-ROM change.
+var cdromErrors = errorTable{
+	{err: vm.ErrInvalidCDROMAction, status: http.StatusBadRequest, code: "invalid_action"},
+	{err: vm.ErrISOVolumeNotApproved, status: http.StatusBadRequest, code: "iso_not_approved"},
 }
 
-func (h *VMDetail) writeBootCDROMError(w http.ResponseWriter, err error) {
-	if h.writeCommonVMError(w, err) {
-		return
-	}
-
-	switch {
-	case errors.Is(err, vm.ErrCDROMNotMounted):
-		writeAPIError(w, http.StatusConflict, "no_cdrom", err.Error())
-	case errors.Is(err, cluster.ErrVMRunning):
-		writeAPIError(w, http.StatusConflict, "vm_running", msgVMRunning)
-	default:
-		h.writeUnhandledVMError(w, "vm boot-cdrom failed", err)
-	}
+// bootCDROMErrors are the refusals of a one-time CD-ROM boot.
+var bootCDROMErrors = errorTable{
+	{err: vm.ErrCDROMNotMounted, status: http.StatusConflict, code: "no_cdrom"},
+	vmRunning,
 }
 
 // allowedTagNames loads the admin-curated tag allowlist for a cluster.
@@ -227,7 +158,7 @@ func (h *VMDetail) handleHardwareOptions(w http.ResponseWriter, r *http.Request)
 
 	entity, err := vm.Resolve(index, identity, clusterName, vmid, h.store)
 	if err != nil {
-		h.writeResolveError(w, err)
+		writeResolveError(w, err)
 		return
 	}
 
@@ -354,60 +285,19 @@ func hardwareISOs(isos []catalog.ISO) []hardwareISODTO {
 	return result
 }
 
-func (h *VMDetail) writeDiskError(w http.ResponseWriter, err error) {
-	switch {
-	case errors.Is(err, vm.ErrForbidden):
-		writeAPIError(w, http.StatusForbidden, "forbidden", msgNotYourVM)
-	case errors.Is(err, vm.ErrNotFound):
-		writeAPIError(w, http.StatusNotFound, "not_found", msgVMNotFound)
-	case errors.Is(err, vm.ErrDiskNotFound):
-		writeAPIError(w, http.StatusNotFound, "disk_not_found", err.Error())
-	case errors.Is(err, policy.ErrUnavailable):
-		writeAPIError(w, http.StatusServiceUnavailable, "policy_unavailable", msgPolicyUnavailable)
-	case errors.Is(err, cluster.ErrNotFound), errors.Is(err, vm.ErrClusterCreate):
-		writeAPIError(w, http.StatusBadGateway, "cluster_error", msgClusterRejected)
-	case errors.Is(err, cluster.ErrClusterRejected):
-		writeClusterRejection(w, err)
-	case h.writeDiskClientError(w, err):
-		return
-	default:
-		writeInternalError(w, "vm disk operation failed", err)
-	}
-}
-
-// writeDiskClientError maps the domain and policy refusals a disk request can
-// produce to their 400 responses. It returns false for unmatched errors.
-func (h *VMDetail) writeDiskClientError(w http.ResponseWriter, err error) bool {
-	var code, message string
-
-	switch {
-	case errors.Is(err, vm.ErrBootDiskProtected):
-		code, message = "boot_disk_protected", "the boot disk cannot be deleted"
-	case errors.Is(err, vm.ErrVMNotStopped):
-		code = "vm_not_stopped"
-	case errors.Is(err, vm.ErrDiskStorageNotApproved):
-		code = "storage_not_approved"
-	case errors.Is(err, policy.ErrNodeCapacityExceeded):
-		code = "capacity_exceeded"
-	case errors.Is(err, vm.ErrInsufficientDiskSpace):
-		code = "insufficient_disk_space"
-	case errors.Is(err, vm.ErrDiskSizeExceedsLimit):
-		code = "disk_size_exceeds_limit"
-	case errors.Is(err, policy.ErrGabaritExceeded):
-		code = "gabarit_exceeded"
-	case errors.Is(err, vm.ErrDiskSizeNotGreater):
-		code = "disk_size_not_greater"
-	case errors.Is(err, vm.ErrBusFull):
-		code = "bus_full"
-	default:
-		return false
-	}
-
-	if message == "" {
-		message = err.Error()
-	}
-
-	writeAPIError(w, http.StatusBadRequest, code, message)
-
-	return true
+// diskErrors are the refusals of a disk change.
+var diskErrors = errorTable{
+	{err: vm.ErrDiskNotFound, status: http.StatusNotFound, code: "disk_not_found"},
+	policyUnavailable,
+	clusterVMMissing,
+	{err: vm.ErrClusterCreate, status: http.StatusBadGateway, code: codeClusterError, message: msgClusterRejected},
+	{err: vm.ErrBootDiskProtected, status: http.StatusBadRequest, code: "boot_disk_protected", message: "the boot disk cannot be deleted"},
+	{err: vm.ErrVMNotStopped, status: http.StatusBadRequest, code: "vm_not_stopped"},
+	{err: vm.ErrDiskStorageNotApproved, status: http.StatusBadRequest, code: "storage_not_approved"},
+	{err: policy.ErrNodeCapacityExceeded, status: http.StatusBadRequest, code: "capacity_exceeded"},
+	{err: vm.ErrInsufficientDiskSpace, status: http.StatusBadRequest, code: "insufficient_disk_space"},
+	{err: vm.ErrDiskSizeExceedsLimit, status: http.StatusBadRequest, code: "disk_size_exceeds_limit"},
+	{err: policy.ErrGabaritExceeded, status: http.StatusBadRequest, code: "gabarit_exceeded"},
+	{err: vm.ErrDiskSizeNotGreater, status: http.StatusBadRequest, code: "disk_size_not_greater"},
+	{err: vm.ErrBusFull, status: http.StatusBadRequest, code: "bus_full"},
 }

@@ -153,7 +153,7 @@ func (service *Policy) stagePolicy(ctx context.Context, clusterName string, muta
 		row = defaultPolicyRow(clusterName)
 	}
 
-	before := Settings{Gabarit: gabaritFromRow(row), Allowed: row.MaxVMPerUser}
+	before := Settings{Gabarit: row.Gabarit, Allowed: row.MaxVMPerUser}
 	after := mutate(before)
 
 	if err := validateSettings(after); err != nil {

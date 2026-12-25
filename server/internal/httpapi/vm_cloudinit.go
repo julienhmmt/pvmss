@@ -1,13 +1,11 @@
 package httpapi
 
 import (
-	"errors"
 	"log/slog"
 	"net/http"
 	"pvmss/server/internal/auth"
 	"pvmss/server/internal/cluster"
 	"pvmss/server/internal/inventory"
-	"pvmss/server/internal/policy"
 	"pvmss/server/internal/vm"
 	"strconv"
 )
@@ -113,7 +111,7 @@ func (h *VMCloudInit) getConfig(w http.ResponseWriter, r *http.Request, actor au
 
 	config, err := vm.GetCloudInitConfig(r.Context(), index, actor, clusterName, vmid, reader)
 	if err != nil {
-		h.writeDomainError(w, err)
+		writeVMError(w, err, cloudInitErrors, "cloud-init read failed")
 		return
 	}
 
@@ -124,37 +122,13 @@ func (h *VMCloudInit) getConfig(w http.ResponseWriter, r *http.Request, actor au
 	})
 }
 
-func (h *VMCloudInit) writeDomainError(w http.ResponseWriter, err error) {
-	switch {
-	case errors.Is(err, vm.ErrNotApproved):
-		writeAPIError(w, http.StatusBadRequest, "not_approved", err.Error())
-	case errors.Is(err, policy.ErrUnavailable):
-		writeAPIError(w, http.StatusServiceUnavailable, "policy_unavailable", msgPolicyUnavailable)
-	case errors.Is(err, vm.ErrForbidden):
-		writeAPIError(w, http.StatusForbidden, "forbidden", msgNotYourVM)
-	case errors.Is(err, vm.ErrNotFound):
-		writeAPIError(w, http.StatusNotFound, "not_found", msgVMNotFound)
-	case h.writeClusterFailure(w, err):
-		// Already written: the cluster failed or refused the call.
-	default:
-		writeInternalError(w, "cloud-init read failed", err)
-	}
-}
-
-// writeClusterFailure maps a cluster-side failure (unreachable, missing, or a
-// Proxmox rejection such as a missing privilege) and reports true when it
-// wrote the response.
-func (h *VMCloudInit) writeClusterFailure(w http.ResponseWriter, err error) bool {
-	if writeClusterRejection(w, err) {
-		return true
-	}
-
-	if errors.Is(err, cluster.ErrNotImplemented) || errors.Is(err, cluster.ErrUnreachable) || errors.Is(err, cluster.ErrNotFound) {
-		writeAPIError(w, http.StatusBadGateway, "cluster_error", msgClusterRejected)
-		return true
-	}
-
-	return false
+// cloudInitErrors are the refusals of a cloud-init read.
+var cloudInitErrors = errorTable{
+	{err: vm.ErrNotApproved, status: http.StatusBadRequest, code: "not_approved"},
+	policyUnavailable,
+	clusterVMMissing,
+	{err: cluster.ErrNotImplemented, status: http.StatusBadGateway, code: codeClusterError, message: msgClusterRejected},
+	{err: cluster.ErrUnreachable, status: http.StatusBadGateway, code: codeClusterError, message: msgClusterRejected},
 }
 
 func parseCloudInitPath(r *http.Request) (string, int, bool) {

@@ -54,8 +54,8 @@ func TestClusterPermissionDenied_ReportsPrivilegeAndPath(t *testing.T) {
 	}
 
 	writers := map[string]func(http.ResponseWriter, error){
-		"cloud-init domain": (&VMCloudInit{log: slog.New(slog.DiscardHandler)}).writeDomainError,
-		"vm network":        (&VMDetail{log: slog.New(slog.DiscardHandler)}).writeNetworkError,
+		"cloud-init domain": vmErrorWriter(cloudInitErrors),
+		"vm network":        vmErrorWriter(networkErrors),
 		"migrate preflight": func(w http.ResponseWriter, err error) {
 			(&AdminMigration{log: slog.New(slog.DiscardHandler)}).writeMigrationError(w, httptest.NewRequestWithContext(t.Context(), http.MethodGet, "/", nil), vm.MigrationDependencies{}, err)
 		},
@@ -135,20 +135,20 @@ func TestSafeClientMessage_HidesTransportURL(t *testing.T) {
 
 // The create path echoes ErrClusterCreate text; a transport failure inside it
 // must not reach the client.
-func TestMapCreateError_ClusterErrorHidesTransportURL(t *testing.T) {
+func TestCreateErrors_ClusterErrorHidesTransportURL(t *testing.T) {
 	t.Parallel()
 
 	urlErr := &url.Error{Op: "Post", URL: "https://192.168.1.1:8006/api2/json/nodes/n/qemu", Err: context.DeadlineExceeded}
 	err := fmt.Errorf("%w: create: %w", vm.ErrClusterCreate, fmt.Errorf("%w: %w", cluster.ErrUnreachable, urlErr))
 
-	status, code, msg, ok := mapCreateError(err)
-	if !ok || status != http.StatusBadGateway || code != testClusterErrorCode {
-		t.Fatalf("mapCreateError = %d %q %v", status, code, ok)
+	answer, ok := createErrors.find(err)
+	if !ok || answer.status != http.StatusBadGateway || answer.code != testClusterErrorCode {
+		t.Fatalf("answer = %+v %v", answer, ok)
 	}
 
 	for _, leak := range []string{"http", "8006", "api2"} {
-		if strings.Contains(msg, leak) {
-			t.Errorf("client message leaks %q: %q", leak, msg)
+		if strings.Contains(answer.message, leak) {
+			t.Errorf("client message leaks %q: %q", leak, answer.message)
 		}
 	}
 }

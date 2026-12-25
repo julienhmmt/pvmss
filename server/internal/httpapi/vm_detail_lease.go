@@ -55,7 +55,7 @@ func (h *VMDetail) handleLeaseExtend(w http.ResponseWriter, r *http.Request) {
 	// The ownership gate runs before the body is read, so a foreign VM is
 	// refused with 403 whatever the body holds.
 	if _, err := vm.Resolve(index, identity, clusterName, vmid, h.store); err != nil {
-		h.writeResolveError(w, err)
+		writeResolveError(w, err)
 		return
 	}
 
@@ -67,7 +67,7 @@ func (h *VMDetail) handleLeaseExtend(w http.ResponseWriter, r *http.Request) {
 
 	gabarit, err := h.policy.Gabarit(r.Context(), clusterName)
 	if err != nil {
-		h.writeActionError(w, err)
+		writeVMError(w, err, actionErrors, "vm action failed")
 		return
 	}
 
@@ -76,7 +76,7 @@ func (h *VMDetail) handleLeaseExtend(w http.ResponseWriter, r *http.Request) {
 		IP: h.auth.clientIP(r),
 	}, time.Now())
 	if err != nil {
-		h.writeLeaseError(w, err)
+		writeLeaseError(w, err)
 		return
 	}
 
@@ -104,26 +104,22 @@ func (h *VMDetail) handleLeaseRemove(w http.ResponseWriter, r *http.Request) {
 	}
 
 	if err := vm.RemoveLease(r.Context(), h.store, identity, clusterName, vmid, h.auth.clientIP(r)); err != nil {
-		h.writeLeaseError(w, err)
+		writeLeaseError(w, err)
 		return
 	}
 
 	writeJSON(w, http.StatusOK, deleteResponse{Status: "removed"})
 }
 
-// writeLeaseError maps lease errors to HTTP statuses, deferring VM scope
-// errors to the shared resolve mapping.
-func (h *VMDetail) writeLeaseError(w http.ResponseWriter, err error) {
-	switch {
-	case errors.Is(err, store.ErrLeaseNotFound):
-		writeAPIError(w, http.StatusNotFound, "lease_not_found", "this vm has no lease")
-	case errors.Is(err, vm.ErrLeaseDisabled):
-		writeAPIError(w, http.StatusConflict, "lease_disabled", "leases are disabled for this cluster")
-	case errors.Is(err, vm.ErrLeaseDays):
-		writeAPIError(w, http.StatusBadRequest, "invalid_request", "days must be at least 1")
-	case errors.Is(err, vm.ErrNotFound), errors.Is(err, vm.ErrForbidden):
-		h.writeResolveError(w, err)
-	default:
+// leaseErrors are the refusals of a lease change.
+var leaseErrors = errorTable{
+	{err: store.ErrLeaseNotFound, status: http.StatusNotFound, code: "lease_not_found", message: "this vm has no lease"},
+	{err: vm.ErrLeaseDisabled, status: http.StatusConflict, code: "lease_disabled", message: "leases are disabled for this cluster"},
+	{err: vm.ErrLeaseDays, status: http.StatusBadRequest, code: codeInvalidRequest, message: "days must be at least 1"},
+}
+
+func writeLeaseError(w http.ResponseWriter, err error) {
+	if !leaseErrors.write(w, err) && !vmAccessErrors.write(w, err) {
 		writeInternalError(w, "vm lease failed", err)
 	}
 }

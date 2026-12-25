@@ -1,7 +1,6 @@
 package httpapi
 
 import (
-	"errors"
 	"net/http"
 	"pvmss/server/internal/store"
 	"pvmss/server/internal/vm"
@@ -49,7 +48,7 @@ func (h *VMSnapshots) handleScheduleSet(w http.ResponseWriter, r *http.Request) 
 	}
 
 	if err := vm.SetSnapshotSchedule(r.Context(), deps, request.Frequency, request.Retain); err != nil {
-		h.writeScheduleError(w, err)
+		writeScheduleError(w, err)
 		return
 	}
 
@@ -63,7 +62,7 @@ func (h *VMSnapshots) handleScheduleClear(w http.ResponseWriter, r *http.Request
 	}
 
 	if err := vm.ClearSnapshotSchedule(r.Context(), deps); err != nil {
-		h.writeSnapshotError(w, err)
+		writeSnapshotError(w, err)
 		return
 	}
 
@@ -87,16 +86,15 @@ func (h *VMSnapshots) scheduleDependencies(w http.ResponseWriter, r *http.Reques
 	return vm.ScheduleDependencies{Index: index, Actor: identity, ClusterName: clusterName, VMID: vmid, Policy: h.policy, Store: h.store}, true
 }
 
-// writeScheduleError maps the schedule-only validation errors to 400 and
-// defers everything else to the shared snapshot error mapping.
-func (h *VMSnapshots) writeScheduleError(w http.ResponseWriter, err error) {
-	switch {
-	case errors.Is(err, vm.ErrInvalidSnapshotSchedule):
-		writeAPIError(w, http.StatusBadRequest, "invalid_schedule", err.Error())
-	case errors.Is(err, vm.ErrScheduleRetainExceedsMax):
-		writeAPIError(w, http.StatusBadRequest, "retain_exceeds_max_snapshots", err.Error())
-	default:
-		h.writeSnapshotError(w, err)
+// scheduleErrors are the refusals only a snapshot schedule can meet.
+var scheduleErrors = errorTable{
+	{err: vm.ErrInvalidSnapshotSchedule, status: http.StatusBadRequest, code: "invalid_schedule"},
+	{err: vm.ErrScheduleRetainExceedsMax, status: http.StatusBadRequest, code: "retain_exceeds_max_snapshots"},
+}
+
+func writeScheduleError(w http.ResponseWriter, err error) {
+	if !scheduleErrors.write(w, err) {
+		writeSnapshotError(w, err)
 	}
 }
 

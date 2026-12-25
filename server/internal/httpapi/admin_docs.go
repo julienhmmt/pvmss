@@ -25,6 +25,7 @@ type AdminDocs struct {
 // live in one place (go:S1192).
 const (
 	codeInvalidRequest     = "invalid_request"
+	codeClusterError       = "cluster_error"
 	codeDocNotFound        = "not_found"
 	codeDocDuplicatePage   = "duplicate_page"
 	codeDocInvalidPage     = "invalid_page"

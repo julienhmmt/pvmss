@@ -2,7 +2,6 @@ package httpapi
 
 import (
 	"context"
-	"errors"
 	"log/slog"
 	"net/http"
 	"pvmss/server/internal/auth"
@@ -140,7 +139,7 @@ func (h *VMSnapshots) handleConfig(w http.ResponseWriter, r *http.Request) {
 
 	config, err := vm.SnapshotConfig(r.Context(), deps, name)
 	if err != nil {
-		h.writeSnapshotError(w, err)
+		writeSnapshotError(w, err)
 
 		return
 	}
@@ -166,7 +165,7 @@ func (h *VMSnapshots) handleList(w http.ResponseWriter, r *http.Request) {
 
 	snapshots, maxSnapshots, capability, err := vm.ListSnapshots(r.Context(), deps)
 	if err != nil {
-		h.writeSnapshotError(w, err)
+		writeSnapshotError(w, err)
 		return
 	}
 
@@ -202,7 +201,7 @@ func (h *VMSnapshots) handleCreate(w http.ResponseWriter, r *http.Request) {
 
 	upid, err := vm.CreateSnapshot(r.Context(), deps, strings.TrimSpace(request.Name), request.Description, request.VMState)
 	if err != nil {
-		h.writeSnapshotError(w, err)
+		writeSnapshotError(w, err)
 		return
 	}
 
@@ -231,7 +230,7 @@ func (h *VMSnapshots) handleNamedAction(w http.ResponseWriter, r *http.Request, 
 
 	upid, err := action(r.Context(), deps, name)
 	if err != nil {
-		h.writeSnapshotError(w, err)
+		writeSnapshotError(w, err)
 		return
 	}
 
@@ -262,52 +261,22 @@ func snapshotDTOFromModel(snapshot vm.Snapshot) snapshotDTO {
 	return snapshotDTO{Name: snapshot.Name, Description: snapshot.Description, CreatedAt: snapshot.CreatedAt.UTC().Format("2006-01-02T15:04:05.999999999Z07:00"), VMState: snapshot.VMState}
 }
 
-func (h *VMSnapshots) writeSnapshotError(w http.ResponseWriter, err error) {
-	switch {
-	case errors.Is(err, vm.ErrForbidden):
-		writeAPIError(w, http.StatusForbidden, "forbidden", msgNotYourVM)
-	case errors.Is(err, vm.ErrNotFound):
-		writeAPIError(w, http.StatusNotFound, "not_found", msgVMNotFound)
-	case errors.Is(err, vm.ErrInvalidSnapshotName):
-		writeAPIError(w, http.StatusBadRequest, "invalid_name", err.Error())
-	case errors.Is(err, vm.ErrDuplicateSnapshotName):
-		writeAPIError(w, http.StatusBadRequest, "duplicate_name", err.Error())
-	case errors.Is(err, vm.ErrMaxSnapshotsReached):
-		writeAPIError(w, http.StatusBadRequest, "max_snapshots_reached", err.Error())
-	case errors.Is(err, vm.ErrVMStateRequiresRunning):
-		writeAPIError(w, http.StatusBadRequest, "vmstate_requires_running", "RAM state can only be captured while the VM is running")
-	case errors.Is(err, vm.ErrVMStateUnsupportedStorage):
-		writeAPIError(w, http.StatusBadRequest, "vmstate_unsupported_storage", err.Error())
-	case errors.Is(err, vm.ErrSnapshotUnsupportedStorage):
-		writeAPIError(w, http.StatusBadRequest, "snapshot_storage_unsupported", err.Error())
-	case errors.Is(err, vm.ErrSnapshotNotFound):
-		writeAPIError(w, http.StatusNotFound, "snapshot_not_found", err.Error())
-	case errors.Is(err, policy.ErrUnavailable):
-		writeAPIError(w, http.StatusServiceUnavailable, "policy_unavailable", msgPolicyUnavailable)
-	case errors.Is(err, cluster.ErrNotFound):
-		writeAPIError(w, http.StatusBadGateway, "cluster_error", msgClusterRejected)
-	case errors.Is(err, cluster.ErrClusterRejected), errors.Is(err, vm.ErrVMLocked):
-		// A Proxmox rejection surfaces its own message with a stable machine
-		// code; a lock that did not clear within the retry budget surfaces the
-		// retry-expiry message under the same vm_locked code (ADR 0002).
-		h.writeSnapshotRejection(w, err)
-	default:
-		writeInternalError(w, "vm snapshot operation failed", err)
-	}
+// snapshotErrors are the refusals of a snapshot operation. vm.ErrVMLocked is a lock
+// that did not clear within the retry budget: it shares the vm_locked code of
+// the same refusal from Proxmox (ADR 0002).
+var snapshotErrors = errorTable{
+	{err: vm.ErrInvalidSnapshotName, status: http.StatusBadRequest, code: "invalid_name"},
+	{err: vm.ErrDuplicateSnapshotName, status: http.StatusBadRequest, code: "duplicate_name"},
+	{err: vm.ErrMaxSnapshotsReached, status: http.StatusBadRequest, code: "max_snapshots_reached"},
+	{err: vm.ErrVMStateRequiresRunning, status: http.StatusBadRequest, code: "vmstate_requires_running", message: "RAM state can only be captured while the VM is running"},
+	{err: vm.ErrVMStateUnsupportedStorage, status: http.StatusBadRequest, code: "vmstate_unsupported_storage"},
+	{err: vm.ErrSnapshotUnsupportedStorage, status: http.StatusBadRequest, code: "snapshot_storage_unsupported"},
+	{err: vm.ErrSnapshotNotFound, status: http.StatusNotFound, code: "snapshot_not_found"},
+	policyUnavailable,
+	clusterVMMissing,
+	{err: vm.ErrVMLocked, status: http.StatusBadGateway, code: "vm_locked"},
 }
 
-// writeSnapshotRejection writes a cluster rejection (cluster.ErrClusterRejected)
-// or a lock-retry expiry (vm.ErrVMLocked) with the (code, message) pair the UI
-// acts on. Returns false when err is neither.
-func (h *VMSnapshots) writeSnapshotRejection(w http.ResponseWriter, err error) bool {
-	if writeClusterRejection(w, err) {
-		return true
-	}
-
-	if errors.Is(err, vm.ErrVMLocked) {
-		writeAPIError(w, http.StatusBadGateway, "vm_locked", err.Error())
-		return true
-	}
-
-	return false
+func writeSnapshotError(w http.ResponseWriter, err error) {
+	writeVMError(w, err, snapshotErrors, "vm snapshot operation failed")
 }
