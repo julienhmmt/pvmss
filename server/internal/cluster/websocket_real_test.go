@@ -166,7 +166,7 @@ func TestProxmoxRelayConsole_VNCAuthHandshake(t *testing.T) {
 	relayDone := make(chan error, 1)
 	go func() {
 		relayDone <- p.RelayConsole(ctx, "cluster-a", testVMID,
-			VNCProxyTicket{Ticket: testTicket, Port: 5900, Node: testNodeName}, relaySide)
+			ConsoleProxyTicket{Ticket: testTicket, Port: 5900, Node: testNodeName}, relaySide)
 	}()
 
 	if err := browser.SetDeadline(time.Now().Add(5 * time.Second)); err != nil {
@@ -313,7 +313,7 @@ func TestProxmoxRelayConsole_UnsupportedSecurityTypes(t *testing.T) {
 	p := Proxmox{BaseURL: srv.URL, APITokenName: testTokenName, APITokenValue: testTokenVal}
 
 	err := p.RelayConsole(context.Background(), "cluster-a", testVMID,
-		VNCProxyTicket{Ticket: testTicket, Port: 5900, Node: testNodeName}, relaySide)
+		ConsoleProxyTicket{Ticket: testTicket, Port: 5900, Node: testNodeName}, relaySide)
 	if err == nil || !strings.Contains(err.Error(), "no supported security type") {
 		t.Fatalf("RelayConsole error = %v, want 'no supported security type'", err)
 	}

@@ -412,7 +412,7 @@ func TestProxmoxRelayConsole_DialError(t *testing.T) {
 	p := Proxmox{BaseURL: srv.URL, APITokenName: testTokenName, APITokenValue: testTokenVal}
 	peer := nopReadWriteCloser{Buffer: &bytes.Buffer{}}
 
-	err := p.RelayConsole(context.Background(), "cluster-a", testVMID, VNCProxyTicket{
+	err := p.RelayConsole(context.Background(), "cluster-a", testVMID, ConsoleProxyTicket{
 		Ticket: testTicket,
 		Port:   5901,
 		Node:   testNodeName,
@@ -440,7 +440,7 @@ func TestProxmoxRelayConsole_CancelledContext(t *testing.T) {
 	p := Proxmox{BaseURL: srv.URL, APITokenName: testTokenName, APITokenValue: testTokenVal}
 	peer := nopReadWriteCloser{Buffer: &bytes.Buffer{}}
 
-	err := p.RelayConsole(ctx, "cluster-a", testVMID, VNCProxyTicket{
+	err := p.RelayConsole(ctx, "cluster-a", testVMID, ConsoleProxyTicket{
 		Ticket: testTicket,
 		Port:   5901,
 		Node:   testNodeName,
