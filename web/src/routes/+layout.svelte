@@ -14,7 +14,7 @@
 	import { setSessionContext } from '#lib/features/auth/session.svelte.js';
 	import { setSetupContext } from '#lib/features/setup/setup.svelte.js';
 	import { isPublicPath, loginHref, safeNext } from '#lib/features/auth/public-routes.js';
-	import { isUrlWrite } from '#lib/shared/shallow-url.js';
+	import { currentUrl, isUrlWrite } from '#lib/shared/shallow-url.js';
 	import { GITHUB_URL } from '#lib/shared/links.js';
 	import Alert from '#lib/shared/ui/Alert.svelte';
 	import Button from '#lib/shared/ui/Button.svelte';
@@ -86,7 +86,7 @@
 		const onUnauthorized = (): void => {
 			if (!session.expire()) return;
 			toasts.info(m['auth.sessionExpired']());
-			void goto(loginHref(page.url.pathname + page.url.search));
+			void goto(loginHref(currentUrl().pathname + currentUrl().search));
 		};
 		globalThis.addEventListener(UNAUTHORIZED_EVENT, onUnauthorized);
 		return () => globalThis.removeEventListener(UNAUTHORIZED_EVENT, onUnauthorized);

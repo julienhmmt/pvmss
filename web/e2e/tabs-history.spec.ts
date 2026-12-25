@@ -61,4 +61,14 @@ test.describe('tabs and browser history', () => {
 		await expect(page.getByRole('heading', { level: 1 })).toBeVisible();
 		await expect(page.locator('dialog[open]')).toHaveCount(0);
 	});
+
+	test('an expired session keeps the tab for the next sign-in', async ({ page }) => {
+		await page.goto('/admin/clusters/default');
+		await page.locator('#tab-infrastructure').click();
+		await expectTab(page, 'infrastructure', /\?tab=infrastructure$/);
+
+		// The API client sends this event on any 401.
+		await page.evaluate(() => globalThis.dispatchEvent(new Event('pvmss-unauthorized')));
+		await expect(page).toHaveURL(/\?next=.*tab%3Dinfrastructure$/);
+	});
 });
