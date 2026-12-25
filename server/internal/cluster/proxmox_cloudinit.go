@@ -10,9 +10,10 @@ import (
 	"strings"
 )
 
-// ErrNoCloudInitDrive reports a VM without a cloud-init drive. Proxmox accepts
-// the cloud-init options there but never hands them to the guest.
-var ErrNoCloudInitDrive = errors.New("vm has no cloud-init drive")
+// ErrNoCloudInitDrive reports a VM without a usable cloud-init drive (see
+// loginEditable). Proxmox accepts the cloud-init options there but never hands
+// them to the guest.
+var ErrNoCloudInitDrive = errors.New("vm has no usable cloud-init drive")
 
 // cloudInitVolumeRe matches a cloud-init drive's volume, as qemu-server's
 // drive_is_cloudinit does.
@@ -80,6 +81,34 @@ func encodeSSHKeys(keys []string) string {
 // and SSH keys do not: left in place, they would open the user's own account to
 // everyone who knows them.
 func (p Proxmox) SetCloudInitLogin(ctx context.Context, node string, vmid int, login CloudInitLogin) error {
+	return p.writeCloudInitLogin(ctx, node, vmid, login, func(cfg proxmoxVMConfig, form url.Values) {
+		if inherited := inheritedSecrets(cfg, login); len(inherited) > 0 {
+			form.Set("delete", strings.Join(inherited, ","))
+		}
+
+		for index := range NetworkSlots {
+			key := fmt.Sprintf("ipconfig%d", index)
+			if cfg.str(fmt.Sprintf("net%d", index)) != "" && cfg.str(key) == "" {
+				form.Set(key, "ip=dhcp")
+			}
+		}
+	})
+}
+
+// UpdateCloudInitLogin implements CloudInitWriter. The new account reaches the
+// guest when Proxmox next starts the VM. It leaves the network options alone:
+// an installed guest may have been configured by hand.
+func (p Proxmox) UpdateCloudInitLogin(ctx context.Context, node string, vmid int, login CloudInitLogin) error {
+	return p.writeCloudInitLogin(ctx, node, vmid, login, func(cfg proxmoxVMConfig, form url.Values) {
+		if len(login.SSHKeys) == 0 && cfg.str("sshkeys") != "" {
+			form.Set("delete", "sshkeys")
+		}
+	})
+}
+
+// writeCloudInitLogin writes the account options, plus those extend adds from
+// the live config.
+func (p Proxmox) writeCloudInitLogin(ctx context.Context, node string, vmid int, login CloudInitLogin, extend func(proxmoxVMConfig, url.Values)) error {
 	rest := p.rest()
 
 	cfg, err := fetchVMConfig(ctx, rest, node, vmid)
@@ -87,7 +116,7 @@ func (p Proxmox) SetCloudInitLogin(ctx context.Context, node string, vmid int, l
 		return err
 	}
 
-	if !hasCloudInitDrive(cfg) || hasCustomSnippet(cfg, "user") {
+	if !loginEditable(cfg) {
 		return ErrNoCloudInitDrive
 	}
 
@@ -101,24 +130,22 @@ func (p Proxmox) SetCloudInitLogin(ctx context.Context, node string, vmid int, l
 		form.Set("sshkeys", encodeSSHKeys(login.SSHKeys))
 	}
 
-	if inherited := inheritedSecrets(cfg, login); len(inherited) > 0 {
-		form.Set("delete", strings.Join(inherited, ","))
-	}
-
-	for index := range NetworkSlots {
-		key := fmt.Sprintf("ipconfig%d", index)
-		if cfg.str(fmt.Sprintf("net%d", index)) != "" && cfg.str(key) == "" {
-			form.Set(key, "ip=dhcp")
-		}
-	}
-
 	if _, set := cfg["ciupgrade"]; !set {
 		form.Set("ciupgrade", "0")
 	}
 
+	extend(cfg, form)
+
 	_, err = rest.do(ctx, http.MethodPut, vmConfigPath(node, vmid), form)
 
 	return err
+}
+
+// loginEditable reports whether the native login options reach the guest: it
+// needs a cloud-init drive, no custom user-data that replaces them, and a Linux
+// guest (Proxmox stores a Windows password unhashed).
+func loginEditable(cfg proxmoxVMConfig) bool {
+	return hasCloudInitDrive(cfg) && !hasCustomSnippet(cfg, "user") && !strings.HasPrefix(cfg.str("ostype"), "w")
 }
 
 // inheritedSecrets lists the template's login secrets that login does not replace.
@@ -149,7 +176,10 @@ func hasCustomSnippet(cfg proxmoxVMConfig, part string) bool {
 }
 
 func parseCloudInitConfig(cfg proxmoxVMConfig) CloudInitConfig {
-	result := CloudInitConfig{IPMode: CloudInitIPModeDHCP, User: cfg.str("ciuser"), Agent: agentEnabled(cfg.str("agent"))}
+	result := CloudInitConfig{
+		IPMode: CloudInitIPModeDHCP, User: cfg.str("ciuser"), Agent: agentEnabled(cfg.str("agent")),
+		PasswordSet: cfg.str("cipassword") != "", LoginEditable: loginEditable(cfg),
+	}
 
 	if keys := cfg.str("sshkeys"); keys != "" {
 		// encodeSSHKeys never emits a literal '+' (every space and literal

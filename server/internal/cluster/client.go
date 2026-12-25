@@ -68,9 +68,15 @@ type Client interface {
 	StorageFreeSpace(ctx context.Context, node, storage string) (int64, error)
 }
 
-// CloudInitReader reads per-VM cloud-init state and server-side snippet targets.
+// CloudInitReader reads per-VM cloud-init state.
 type CloudInitReader interface {
 	GetCloudInitConfig(ctx context.Context, node string, vmid int) (CloudInitConfig, error)
+}
+
+// CloudInitWriter changes the cloud-init account of an existing VM.
+type CloudInitWriter interface {
+	// UpdateCloudInitLogin replaces the user and the SSH keys. An empty password keeps the current one.
+	UpdateCloudInitLogin(ctx context.Context, node string, vmid int, login CloudInitLogin) error
 }
 
 // CloudInitIPMode identifies the network mode used by cloud-init.
@@ -95,9 +101,13 @@ type CloudInitConfig struct {
 	SearchDomain string
 	// Agent mirrors the VM config's agent flag for the password pre-flight; it is not exposed in the API DTO.
 	Agent bool
+	// PasswordSet reports a stored password, whose value Proxmox never returns.
+	PasswordSet bool
+	// LoginEditable reports a Linux VM whose cloud-init drive carries the native login options.
+	LoginEditable bool
 }
 
-// CloudInitLogin is the account a new clone gets on its first boot. Callers
+// CloudInitLogin is the account cloud-init creates on the next boot. Callers
 // validate every field: Proxmox copies User and SSHKeys into YAML unescaped.
 type CloudInitLogin struct {
 	User     string

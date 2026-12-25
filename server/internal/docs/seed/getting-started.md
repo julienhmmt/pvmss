@@ -48,7 +48,8 @@ How you sign in depends on the source:
   key. Without these fields, or if you left them empty, the system comes with
   the sign-in your team built into the template: ask your administrator if you
   do not have it. The VM's **Overview** tab shows the SSH command once
-  the machine reports its address.
+  the machine reports its address. To change this account later, choose
+  **Change login** in that tab, then restart the VM from PVMSS.
 - **ISO** - you install the system yourself from the browser console and
   choose your own account during the installation.
 

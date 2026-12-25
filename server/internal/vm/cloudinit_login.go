@@ -71,11 +71,19 @@ func resolveCloudInitLogin(req *CloudInitRequest, live cluster.TemplateVM) (*clu
 		return nil, fmt.Errorf("%w: the template does not support it", ErrInvalidCloudInit)
 	}
 
-	if !cloudInitUserRe.MatchString(req.User) || reservedCloudInitUsers[req.User] {
+	return checkCloudInitLogin(*req, cluster.CloudInitConfig{})
+}
+
+// checkCloudInitLogin validates req against the VM's current login, which is
+// zero for a new clone. The current user name is always allowed: the
+// administrator may have chosen one that a user could not.
+func checkCloudInitLogin(req CloudInitRequest, current cluster.CloudInitConfig) (*cluster.CloudInitLogin, error) {
+	known := req.User != "" && req.User == current.User
+	if !known && (!cloudInitUserRe.MatchString(req.User) || reservedCloudInitUsers[req.User]) {
 		return nil, fmt.Errorf("%w: user name not allowed", ErrInvalidCloudInit)
 	}
 
-	if req.Password == "" && len(req.SSHKeys) == 0 {
+	if req.Password == "" && len(req.SSHKeys) == 0 && !current.PasswordSet {
 		return nil, fmt.Errorf("%w: a password or an SSH key is required", ErrInvalidCloudInit)
 	}
 

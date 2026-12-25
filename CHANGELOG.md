@@ -4,6 +4,8 @@
 
 - Choose a user name, a password and SSH public keys when creating a VM from a
   Linux template that has a cloud-init drive (#275).
+- Change that login later from the VM's **Overview** tab. It applies the next
+  time the VM is started or restarted from PVMSS (#275).
 - Detect a template's cloud-init drive on any slot, not only `ide3`. Clones of
   templates that keep it on another slot, such as `ide2`, are now full copies,
   as `ide3` ones already were.

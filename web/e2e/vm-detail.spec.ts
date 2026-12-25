@@ -114,6 +114,26 @@ test.describe('T05 VM detail & actions (closes S01)', () => {
 		await expect(page.getByTestId('vm-status')).toContainText(/running/i);
 	});
 
+	test('changes the login of a cloud-init machine', async ({ page }) => {
+		await signInAlice(page.request);
+		const before = (await (await page.request.get('/api/v1/vms/default/101/cloudinit')).json()) as { user: string; sshKeys: string[] };
+		await page.goto('/vms/default/101');
+		try {
+			await page.getByTestId('vm-login-edit').click();
+			const dialog = page.getByRole('dialog');
+			await dialog.getByLabel('User name').fill('root');
+			await page.getByTestId('vm-login-save').click();
+			await expect(dialog.getByText(/"root" and words such as/)).toBeVisible();
+			await dialog.getByLabel('User name').fill('alice');
+			await page.getByTestId('vm-login-save').click();
+			await expect(dialog).toHaveCount(0);
+			await expect(page.getByTestId('vm-login-summary')).toContainText('User: alice.');
+		} finally {
+			// Fixture 101 is shared by the whole run.
+			await page.request.put('/api/v1/vms/default/101/cloudinit', { headers: await csrfHeaders(page.request), data: { user: before.user, sshKeys: before.sshKeys } });
+		}
+	});
+
 	test('delete opens a confirmation dialog, confirms, and the VM disappears', async ({ page }) => {
 		await signInAlice(page.request);
 		const vm = await createVm(page.request, 'detail-e2e-del');
