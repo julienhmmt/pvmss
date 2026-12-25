@@ -36,12 +36,9 @@ type routerDeps struct {
 	logLevel          *slog.LevelVar
 }
 
-// buildRouter wires all HTTP handlers into the final router. With zero clusters
-// (first run) it builds the reduced setup router instead.
+// buildRouter wires all HTTP handlers into the final router. On a first run,
+// with zero clusters, buildSetupRouter is served until one is registered.
 func buildRouter(deps routerDeps) http.Handler {
-	if len(deps.clusterRegistry.List()) == 0 {
-		return buildSetupRouter(deps)
-	}
 	cfg := deps.cfg
 	clusterRegistry := deps.clusterRegistry
 	inventoryRegistry := deps.inventoryRegistry

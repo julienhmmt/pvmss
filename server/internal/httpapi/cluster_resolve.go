@@ -81,8 +81,8 @@ func (m missingRefresher) Refresh(context.Context) (time.Time, error) {
 	return time.Time{}, m.err
 }
 
-// refresherOrMissing never returns nil: a cluster that cannot be refreshed
-// must not fail an action already applied on it.
+// refresherOrMissing never returns nil: for a cluster that left the registry,
+// the refresh itself reports the error.
 func refresherOrMissing(refreshers ClusterRefresherResolver, clusterName string) vm.IndexRefresher {
 	if refreshers == nil {
 		return missingRefresher{err: inventory.ErrClusterNotFound}
