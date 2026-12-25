@@ -237,6 +237,8 @@ type postCloneConfig struct {
 	// (simple template mode). The clone inherits the template's hardware
 	// and UpdateHardware is skipped.
 	HardwareOverride bool
+	// Login is the account to create on first boot; nil keeps the template's.
+	Login *cluster.CloudInitLogin
 }
 
 // Post-clone warnings. The creation UI matches these texts to translate them, and
@@ -246,18 +248,22 @@ const (
 	warnTagFailed       = "the pvmss tag could not be set" + leftStopped
 	warnHardwareFailed  = "the hardware settings could not be applied"
 	warnResizeFailed    = "the disk could not be resized"
+	warnLoginFailed     = "the login could not be applied" + leftStopped
 	warnStartFailed     = "the VM could not be started" + leftStopped
 	warnExtraDiskFailed = "extra disk %d could not be added" + leftStopped
 )
 
-// applyPostCloneConfig runs hardware overrides, the boot resize, extra disk
-// writes, then the optional start. Every failure is a partial success: the
-// clone is kept and the user gets a warning. A failed tag or extra disk also
-// skips the start, so an unmanageable or incomplete VM never runs.
+// applyPostCloneConfig runs hardware overrides, the cloud-init login, the boot
+// resize, extra disk writes, then the optional start. Every failure is a
+// partial success: the clone is kept and the user gets a warning. A failed tag,
+// login or extra disk also skips the start, so an unmanageable, locked or
+// incomplete VM never runs.
 func applyPostCloneConfig(ctx context.Context, cfg postCloneConfig, result *CreateResult) {
 	if !applyCloneHardware(ctx, cfg, result) {
 		return
 	}
+
+	loginApplied := applyCloneLogin(ctx, cfg, result)
 
 	applyCloneDiskResize(ctx, cfg, result)
 
@@ -265,13 +271,31 @@ func applyPostCloneConfig(ctx context.Context, cfg postCloneConfig, result *Crea
 		return
 	}
 
-	if cfg.StartAfterCreate && cfg.Deps.Writer != nil {
+	if cfg.StartAfterCreate && loginApplied && cfg.Deps.Writer != nil {
 		if err := cfg.Deps.Writer.Action(ctx, cfg.Node, cfg.VMID, "start"); err != nil {
 			result.Warnings = append(result.Warnings, warnStartFailed)
 
 			cfg.Deps.Log.ErrorContext(ctx, "post-clone start failed", "component", "vm", "cluster", cfg.ClusterName, "vmid", cfg.VMID, "error", err)
 		}
 	}
+}
+
+// applyCloneLogin sets the requested account before the first start. It returns
+// false when the VM must stay stopped because nobody could sign in to it.
+func applyCloneLogin(ctx context.Context, cfg postCloneConfig, result *CreateResult) bool {
+	if cfg.Login == nil || cfg.Deps.Writer == nil {
+		return true
+	}
+
+	if err := cfg.Deps.Writer.SetCloudInitLogin(ctx, cfg.Node, cfg.VMID, *cfg.Login); err != nil {
+		result.Warnings = append(result.Warnings, warnLoginFailed)
+
+		cfg.Deps.Log.ErrorContext(ctx, "post-clone cloud-init login failed", "component", "vm", "cluster", cfg.ClusterName, "vmid", cfg.VMID, "error", err)
+
+		return false
+	}
+
+	return true
 }
 
 // applyCloneExtraDisks writes detailed-template extra disks after the clone

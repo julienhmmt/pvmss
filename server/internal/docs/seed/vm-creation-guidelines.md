@@ -17,8 +17,10 @@ activity log than `vm1`.
 - **Template** - clones an approved Proxmox template. The VM stays on the
   template's node, the disk cannot be smaller than the template's, and the
   wizard tells you when the target storage forces a full copy instead of a
-  linked clone. The clone keeps the sign-in built into the template (SSH key
-  or password): PVMSS adds none, so ask your administrator for it.
+  linked clone. If the template supports cloud-init, choose your user name, a
+  password and SSH public keys in the wizard. Otherwise, or if you leave these
+  fields empty, the clone keeps the sign-in built into the template: ask your
+  administrator for it.
 
 ## Resources
 

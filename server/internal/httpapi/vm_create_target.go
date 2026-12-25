@@ -178,6 +178,7 @@ var createErrors = errorTable{
 	{err: vm.ErrNotApproved, status: http.StatusBadRequest, code: "not_approved"},
 	{err: vm.ErrInvalidSource, status: http.StatusBadRequest, code: "invalid_source"},
 	{err: vm.ErrInvalidRequest, status: http.StatusBadRequest, code: codeInvalidRequest},
+	{err: vm.ErrInvalidCloudInit, status: http.StatusBadRequest, code: "invalid_cloudinit"},
 	{err: vm.ErrDiskReduction, status: http.StatusBadRequest, code: "disk_reduction"},
 	{err: vm.ErrBusFull, status: http.StatusBadRequest, code: "bus_full"},
 	{err: vm.ErrInsufficientDiskSpace, status: http.StatusBadRequest, code: "insufficient_disk_space"},
