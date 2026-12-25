@@ -2,6 +2,7 @@
 package httpapi
 
 import (
+	"cmp"
 	"context"
 	"net/http"
 	"pvmss/server/internal/cluster"
@@ -241,13 +242,8 @@ func nodeInventory(index *inventory.Index, node string) nodeInventoryDTO {
 	storages := index.StoragesByNode[node]
 	storageDTOs := make([]nodeStorageDTO, 0, len(storages))
 	for _, storage := range storages {
-		storageType := storage.PluginType
-		if storageType == "" {
-			storageType = storage.Type
-		}
-		_, shared := sharedStoragePlugins[storageType]
 		storageDTOs = append(storageDTOs, nodeStorageDTO{
-			Name: storage.Name, Type: storageType, Shared: shared,
+			Name: storage.Name, Type: cmp.Or(storage.PluginType, storage.Type), Shared: cluster.IsSharedStorage(storage),
 			UsedBytes: storage.Used, TotalBytes: storage.Total,
 		})
 	}
