@@ -23,7 +23,9 @@
 	"devDependencies": {
 		"@axe-core/playwright": "4.10.2",
 		"@eslint/js": "^10.0.1",
-		"@inlang/paraglide-js": "2.29.3",
+		"@inlang/paraglide-js": "3.5.1",
+		"@inlang/plugin-m-function-matcher": "2.2.6",
+		"@inlang/plugin-message-format": "4.4.0",
 		"@playwright/test": "^1.66.1",
 		"@sveltejs/adapter-static": "^4.0.2",
 		"@sveltejs/kit": "^3.7.0",

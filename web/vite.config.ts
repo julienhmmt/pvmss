@@ -6,22 +6,6 @@ import { paraglideVitePlugin } from '@inlang/paraglide-js';
 import { readFileSync } from 'node:fs';
 import { defineConfig } from 'vite';
 
-// @lix-js/sdk (used by @inlang/paraglide-js during buildStart) schedules 30s
-// WASM timers via globalThis.setTimeout without calling .unref(), which otherwise
-// keeps `vite build` hanging for ~25s after adapter-static finishes writing build/.
-const originalSetTimeout = globalThis.setTimeout;
-globalThis.setTimeout = Object.assign(
-	function (...args: Parameters<typeof originalSetTimeout>): ReturnType<typeof originalSetTimeout> {
-		const timer = originalSetTimeout(...args);
-		const maybeTimeout = timer as unknown as { unref?: () => void };
-		if (args[1] === 30_000 && typeof maybeTimeout?.unref === 'function') {
-			maybeTimeout.unref();
-		}
-		return timer;
-	},
-	originalSetTimeout
-);
-
 const backendUrl = process.env.VITE_BACKEND_URL ?? 'http://localhost:50000';
 
 // Backend behind mutual TLS (.dev/docker-compose.dev.yml): VITE_BACKEND_TLS_DIR
@@ -41,7 +25,7 @@ const backendTarget = tlsDir
 		})()
 	: backendUrl;
 
-export default defineConfig({
+export default defineConfig(({ command }) => ({
 	plugins: [
 		tailwindcss(),
 		sveltekit({
@@ -52,7 +36,11 @@ export default defineConfig({
 		paraglideVitePlugin({
 			project: './project.inlang',
 			outdir: './src/lib/paraglide',
-			emitTsDeclarations: true
+			emitTsDeclarations: true,
+			// Real files, not the default virtual modules: Vitest and svelte-check
+			// read this folder without the plugin. One file per locale keeps the
+			// dev server fast, one per message lets the build drop unused ones.
+			outputStructure: command === 'build' ? 'message-modules' : 'locale-modules'
 		})
 	],
 	server: {
@@ -115,4 +103,4 @@ export default defineConfig({
 			'/health': { target: backendTarget }
 		}
 	}
-});
+}));
