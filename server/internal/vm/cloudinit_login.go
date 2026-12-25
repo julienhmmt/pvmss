@@ -52,9 +52,10 @@ var cloudInitSSHKeyTypes = map[string]bool{
 }
 
 // SupportsCloudInitLogin reports whether a login can be set on a clone of
-// tmpl. Windows is excluded: Proxmox stores its password unhashed.
+// tmpl. Windows is excluded: Proxmox stores its password unhashed. So
+// is a template with its own user-data, which would ignore the login.
 func SupportsCloudInitLogin(tmpl cluster.TemplateVM) bool {
-	return tmpl.CloudInitCapable && !strings.HasPrefix(tmpl.OSType, "w")
+	return tmpl.CloudInitCapable && !tmpl.CustomUserData && !strings.HasPrefix(tmpl.OSType, "w")
 }
 
 // resolveCloudInitLogin validates the requested login before a VMID is spent.

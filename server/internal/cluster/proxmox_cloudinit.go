@@ -78,9 +78,15 @@ func encodeSSHKeys(keys []string) string {
 //   - no package upgrade on first boot, which can only time out on a
 //     disconnected network.
 //
-// A value already set on the template wins over both.
+// A value already set on the template wins over both. The template's password
+// and SSH keys do not: left in place, they would open the user's own account to
+// everyone who knows them.
 func (p Proxmox) SetCloudInitLogin(ctx context.Context, node string, vmid int, login CloudInitLogin) error {
 	return p.writeCloudInitLogin(ctx, node, vmid, login, func(cfg proxmoxVMConfig, form url.Values) {
+		if inherited := inheritedSecrets(cfg, login); len(inherited) > 0 {
+			form.Set("delete", strings.Join(inherited, ","))
+		}
+
 		for index := range NetworkSlots {
 			key := fmt.Sprintf("ipconfig%d", index)
 			if cfg.str(fmt.Sprintf("net%d", index)) != "" && cfg.str(key) == "" {
@@ -141,6 +147,21 @@ func (p Proxmox) writeCloudInitLogin(ctx context.Context, node string, vmid int,
 // guest (Proxmox stores a Windows password unhashed).
 func loginEditable(cfg proxmoxVMConfig) bool {
 	return hasCloudInitDrive(cfg) && !hasCustomSnippet(cfg, "user") && !strings.HasPrefix(cfg.str("ostype"), "w")
+}
+
+// inheritedSecrets lists the template's login secrets that login does not replace.
+func inheritedSecrets(cfg proxmoxVMConfig, login CloudInitLogin) []string {
+	var keys []string
+
+	if login.Password == "" && cfg.str("cipassword") != "" {
+		keys = append(keys, "cipassword")
+	}
+
+	if len(login.SSHKeys) == 0 && cfg.str("sshkeys") != "" {
+		keys = append(keys, "sshkeys")
+	}
+
+	return keys
 }
 
 // hasCustomSnippet reports whether a cicustom file replaces what Proxmox

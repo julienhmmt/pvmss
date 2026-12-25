@@ -144,8 +144,13 @@ func (s *Store) ReserveIPAddress(ctx context.Context, network IPNetwork, address
 	return n == 1, nil
 }
 
-// BindIPAddress ties a reserved address to its VM.
+// BindIPAddress ties a reserved address to its VM. Other addresses held under
+// this VMID belonged to a VM deleted outside PVMSS, whose id was reused.
 func (s *Store) BindIPAddress(ctx context.Context, network IPNetwork, address string, vmid int) error {
+	if err := s.ReleaseVMIPAddresses(ctx, network.Cluster, vmid); err != nil {
+		return err
+	}
+
 	_, err := s.db.ExecContext(ctx,
 		`UPDATE ip_allocations SET vmid = ? WHERE cluster = ? AND bridge = ? AND vlan = ? AND address = ?`,
 		vmid, network.Cluster, network.Bridge, network.VLAN, address)

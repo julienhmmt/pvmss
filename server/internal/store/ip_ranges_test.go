@@ -53,13 +53,28 @@ func TestIPAllocations(t *testing.T) {
 	if got, err := st.ReserveIPAddress(ctx, store.IPNetwork{Cluster: testStoreCluster, Bridge: "vmbr0"}, "10.0.0.10"); err != nil || !got {
 		t.Fatalf("reserve on another VLAN = %v, %v, want true", got, err)
 	}
+}
 
-	if err := st.BindIPAddress(ctx, network, "10.0.0.10", 100); err != nil {
-		t.Fatal(err)
+func TestBindIPAddress(t *testing.T) {
+	t.Parallel()
+
+	ctx := context.Background()
+	st := openClusterStore(t)
+	network := store.IPNetwork{Cluster: testStoreCluster, Bridge: "vmbr0", VLAN: 20}
+
+	// VMID 100 is reused: the address of its former VM is free again.
+	for _, address := range []string{"10.0.0.11", "10.0.0.10"} {
+		if _, err := st.ReserveIPAddress(ctx, network, address); err != nil {
+			t.Fatal(err)
+		}
+
+		if err := st.BindIPAddress(ctx, network, address, 100); err != nil {
+			t.Fatal(err)
+		}
 	}
 
-	if rows, err := st.ListIPAllocations(ctx, network); err != nil || len(rows) != 1 || rows[0].VMID != 100 {
-		t.Fatalf("allocations = %+v, %v, want VM 100 to keep its address", rows, err)
+	if rows, err := st.ListIPAllocations(ctx, network); err != nil || len(rows) != 1 || rows[0].Address != "10.0.0.10" || rows[0].VMID != 100 {
+		t.Fatalf("allocations = %+v, %v, want only 10.0.0.10 for VM 100", rows, err)
 	}
 
 	if err := st.ReleaseVMIPAddresses(ctx, testStoreCluster, 100); err != nil {

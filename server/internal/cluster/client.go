@@ -397,7 +397,10 @@ type TemplateVM struct {
 	CloudInitCapable bool
 	// CustomNetwork marks a template whose own network snippet replaces the
 	// native address options.
-	CustomNetwork  bool
+	CustomNetwork bool
+	// CustomUserData marks a template whose own user-data snippet replaces the
+	// native login options.
+	CustomUserData bool
 	DiskStorage    string
 	DiskSizeGB     int
 	DiskBus        string

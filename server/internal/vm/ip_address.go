@@ -270,9 +270,9 @@ func leaseTemplateAddress(ctx context.Context, deps CreateDeps, clusterName stri
 }
 
 // SupportsCloudInitAddress reports whether a clone of tmpl can receive a fixed
-// address.
+// address. Its own user-data does not matter: the network part is separate.
 func SupportsCloudInitAddress(tmpl cluster.TemplateVM) bool {
-	return SupportsCloudInitLogin(tmpl) && !tmpl.CustomNetwork
+	return tmpl.CloudInitCapable && !tmpl.CustomNetwork && !strings.HasPrefix(tmpl.OSType, "w")
 }
 
 // leaseCopyAddress reserves an address for a copy of a VM. A source with a

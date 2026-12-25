@@ -14,13 +14,14 @@ const (
 	ipconfig0 = "ipconfig0"
 	ipDHCP    = "ip=dhcp"
 )
+const optionSSHKeys = "sshkeys"
 
 func TestParseCloudInitConfig(t *testing.T) {
 	t.Parallel()
 
 	cfg := proxmoxVMConfig{
 		"ciuser":       FakeCloudInitUser,
-		"sshkeys":      url.QueryEscape("ssh-ed25519 AAAA demo@laptop\nssh-ed25519 BBBB demo2@laptop"),
+		optionSSHKeys:  url.QueryEscape("ssh-ed25519 AAAA demo@laptop\nssh-ed25519 BBBB demo2@laptop"),
 		ipconfig0:      "ip=10.0.0.42/24,gw=10.0.0.1",
 		"nameserver":   FakeCloudInitDNS,
 		"searchdomain": "example.internal",
@@ -197,8 +198,8 @@ func TestProxmox_SetCloudInitLogin(t *testing.T) {
 		t.Fatalf("SetCloudInitLogin: %v", err)
 	}
 
-	encoded := form.Get("sshkeys")
-	form.Del("sshkeys")
+	encoded := form.Get(optionSSHKeys)
+	form.Del(optionSSHKeys)
 
 	want := url.Values{"ciuser": {FakeCloudInitUser}, "cipassword": {"p@ss w+rd"}, ipconfig0: {ipDHCP}, "ciupgrade": {"0"}}
 	if !reflect.DeepEqual(form, want) {
@@ -209,7 +210,7 @@ func TestProxmox_SetCloudInitLogin(t *testing.T) {
 		t.Errorf("sshkeys = %q, want every reserved character percent-encoded", encoded)
 	}
 
-	if got := parseCloudInitConfig(proxmoxVMConfig{"sshkeys": encoded}).SSHKeys; !reflect.DeepEqual(got, keys) {
+	if got := parseCloudInitConfig(proxmoxVMConfig{optionSSHKeys: encoded}).SSHKeys; !reflect.DeepEqual(got, keys) {
 		t.Errorf("round-tripped keys = %q, want %q", got, keys)
 	}
 }
@@ -222,7 +223,7 @@ func TestProxmox_SetCloudInitLogin_KeepsTemplateUpgradeChoice(t *testing.T) {
 		t.Fatalf("SetCloudInitLogin: %v", err)
 	}
 
-	if form.Has("ciupgrade") || form.Has("sshkeys") {
+	if form.Has("ciupgrade") || form.Has(optionSSHKeys) {
 		t.Errorf("form = %v, want neither ciupgrade nor sshkeys", form)
 	}
 }
@@ -248,7 +249,7 @@ func TestProxmox_UpdateCloudInitLogin(t *testing.T) {
 	}{
 		"clears removed keys, keeps the network": {
 			config: `{` + drive + `,"sshkeys":"ssh-rsa%20AAAA","ciupgrade":0}`,
-			want:   url.Values{"delete": {"sshkeys"}},
+			want:   url.Values{"delete": {optionSSHKeys}},
 		},
 		"no key to clear":        {config: `{` + drive + `,"ciupgrade":0}`, want: url.Values{}},
 		"windows":                {config: `{` + drive + `,"ostype":"win11"}`, err: ErrNoCloudInitDrive},
@@ -328,5 +329,32 @@ func TestParseNetworkInterfaces_StaticIP(t *testing.T) {
 
 	if nics := parseNetworkInterfaces(cfg); nics[0].StaticIP != "10.0.0.42/24" || nics[1].StaticIP != "" {
 		t.Errorf("static addresses = %q, %q", nics[0].StaticIP, nics[1].StaticIP)
+	}
+}
+
+// The template's shared secrets must not open the account the user asked for.
+func TestProxmox_SetCloudInitLogin_DropsTemplateSecrets(t *testing.T) {
+	t.Parallel()
+
+	const template = `{"ide2":"local-lvm:vm-101-cloudinit","ciupgrade":0,"cipassword":"**********","sshkeys":"ssh-rsa%20AAAA"}`
+
+	for want, login := range map[string]CloudInitLogin{
+		optionSSHKeys: {User: FakeCloudInitUser, Password: "password"},
+		"cipassword":  {User: FakeCloudInitUser, SSHKeys: []string{"ssh-rsa BBBB"}},
+		"":            {User: FakeCloudInitUser, Password: "password", SSHKeys: []string{"ssh-rsa BBBB"}},
+	} {
+		form, err := setLogin(t, template, login)
+		if err != nil || form.Get("delete") != want {
+			t.Errorf("delete = %q, %v, want %q", form.Get("delete"), err, want)
+		}
+	}
+}
+
+func TestProxmox_SetCloudInitLogin_CustomUserData(t *testing.T) {
+	t.Parallel()
+
+	form, err := setLogin(t, `{"ide2":"local-lvm:vm-101-cloudinit","cicustom":"user=local:snippets/u.yml"}`, CloudInitLogin{User: FakeCloudInitUser})
+	if !errors.Is(err, ErrNoCloudInitDrive) || form != nil {
+		t.Errorf("err = %v, form = %v, want ErrNoCloudInitDrive and no write", err, form)
 	}
 }
