@@ -250,8 +250,16 @@ When a Linux template has a cloud-init drive, users choose their own user name,
 password and SSH public keys when they create a VM. PVMSS writes them through
 the Proxmox API before the first start. Nothing is installed on the nodes.
 
-1. Build the template in Proxmox (for instance from a cloud image: import the
-   disk). `cloud-init` must be installed in the image. Add a **Cloud-Init**
+PVMSS can build the template from a cloud image: **VM templates > Create a
+template**. It approves the result. In Proxmox, first add **Import** to the
+content of a file-based storage such as `local`. Choose an image on that storage,
+or type its address so that the node downloads it, which needs two more
+privileges: see [Proxmox permissions](/docs/proxmox-permissions). Most cloud
+images lack `qemu-guest-agent`, so users install it in their VM.
+
+To prepare a template yourself:
+
+1. Build it in Proxmox. `cloud-init` must be installed in the image. Add a **Cloud-Init**
    drive, on any slot.
 2. Optionally set a user and an SSH public key or a password in the
    **Cloud-Init** tab: they apply when the user leaves the fields empty. Keys

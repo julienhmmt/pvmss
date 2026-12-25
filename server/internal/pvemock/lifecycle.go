@@ -26,6 +26,7 @@ func (s *Server) guestRoutes() {
 	s.handle("GET "+guest+"/rrddata", s.onGuest(s.metrics), "timeframe", "cf")
 	s.handle("GET "+guest+"/agent/network-get-interfaces", s.onGuest(s.guestInterfaces))
 	s.handle("POST "+guest+"/clone", s.onGuest(s.cloneGuest), "newid", keyName, "description", "full", "pool", "storage", "target")
+	s.handle("POST "+guest+"/template", s.onGuest(s.convertGuest), "disk")
 	s.handle("GET "+guest+"/migrate", s.onGuest(s.migrationCheck), "target")
 	s.handle("POST "+guest+"/migrate", s.onGuest(s.migrate), "target", "online", "with-local-disks", "targetstorage")
 	s.handle("GET "+guest+"/snapshot", s.onGuest(s.listSnapshots))
@@ -133,6 +134,23 @@ func (s *Server) power(c call, g *Guest) (any, error) {
 	}
 
 	return s.startTask(c, g.Node, "qm"+action, g.VMID, failure, effect, nil), nil
+}
+
+func (s *Server) convertGuest(c call, g *Guest) (any, error) {
+	if err := g.checkLock(); err != nil {
+		return nil, err
+	}
+
+	switch {
+	case g.Template:
+		return nil, dief("you can't convert a template to a template")
+	case g.Running:
+		return nil, dief("you can't convert a VM to template if VM is running")
+	case len(g.Snapshots) > 0:
+		return nil, dief("unable to create template, because VM contains snapshots")
+	}
+
+	return s.startTask(c, g.Node, "qmtemplate", g.VMID, "", func() { g.Template = true }, nil), nil
 }
 
 func (s *Server) cloneGuest(c call, source *Guest) (any, error) {

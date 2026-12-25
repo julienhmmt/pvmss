@@ -162,13 +162,21 @@ Then, from the Admin area: approve nodes, storages, ISOs, templates and bridges,
 
 ## VM templates and sign-in
 
-When a Linux template has a cloud-init drive, users choose their own user name, password and SSH keys at creation. PVMSS writes them through the Proxmox API: nothing to install on the nodes. Otherwise a clone keeps exactly what its template carries (see [cloud-init](docs/upgrade.md#cloud-init-and-vm-access)). To prepare a template:
+When a Linux template has a cloud-init drive, users choose their own user name, password and SSH keys at creation. PVMSS writes them through the Proxmox API: nothing to install on the nodes. Otherwise a clone keeps exactly what its template carries (see [cloud-init](docs/upgrade.md#cloud-init-and-vm-access)). The quickest way to get such a template is **Admin > VM templates > Create a template**, from a cloud image published by Debian, Ubuntu and others (see [cloud images](#cloud-images)). To prepare one yourself:
 
 1. Install `cloud-init` in the image and add a **Cloud-Init** drive in Proxmox. For Windows, or as a fallback, set the account in the **Cloud-Init** tab or bake it into the image.
 2. Install and enable `qemu-guest-agent`, so VMs report their address.
 3. Convert it (`qm template <vmid>`) and approve it in **Admin > VM templates**.
 
 ISO installs are unaffected: users create their own account during installation, from the browser console.
+
+### Cloud images
+
+In Proxmox, add **Import** to the content of a file-based storage such as `local` (Datacenter > Storage). An image already on that storage needs no other right. To let PVMSS have a node download one, give the service account two more privileges, which allow writing ISO images, container templates and disk images to the storages, and make the nodes fetch any address:
+
+```bash
+pveum role modify PVMSS_Service --append 1 -privs "Datastore.AllocateTemplate Sys.AccessNetwork"
+```
 
 ## Going further
 
