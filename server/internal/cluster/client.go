@@ -383,10 +383,13 @@ type TemplateVM struct {
 	Node             string
 	Name             string
 	CloudInitCapable bool
-	DiskStorage      string
-	DiskSizeGB       int
-	DiskBus          string
-	DiskUnreadable   bool
+	// CustomUserData marks a template whose own user-data snippet replaces the
+	// native login options.
+	CustomUserData bool
+	DiskStorage    string
+	DiskSizeGB     int
+	DiskBus        string
+	DiskUnreadable bool
 	// Hardware and NICs come from the template config so clone validation can enforce capacity and isolation.
 	Sockets     int
 	Cores       int

@@ -85,7 +85,10 @@ func TestResolveCloudInitLogin_Template(t *testing.T) {
 	windows := cloudInitTemplate()
 	windows.OSType = "win11"
 
-	for name, tmpl := range map[string]cluster.TemplateVM{"no drive": noDrive, "windows": windows} {
+	custom := cloudInitTemplate()
+	custom.CustomUserData = true
+
+	for name, tmpl := range map[string]cluster.TemplateVM{"no drive": noDrive, "windows": windows, "custom user-data": custom} {
 		if _, err := resolveCloudInitLogin(req, tmpl); !errors.Is(err, ErrInvalidCloudInit) {
 			t.Errorf("%s: err = %v, want ErrInvalidCloudInit", name, err)
 		}
