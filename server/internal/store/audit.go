@@ -202,10 +202,40 @@ func deriveSeverity(action string) string {
 	}
 }
 
+// selectAuditLog reads the columns scanAuditEntry expects.
+const selectAuditLog = "SELECT id, actor, cluster, vmid, action, timestamp, target_type, target_id, detail, ip_address, severity FROM audit_log "
+
+func scanAuditEntry(row rowScanner) (AuditEntry, error) {
+	var (
+		entry AuditEntry
+		ts    string
+		vmid  sql.NullInt64
+	)
+
+	if err := row.Scan(&entry.ID, &entry.Actor, &entry.Cluster, &vmid, &entry.Action, &ts,
+		&entry.TargetType, &entry.TargetID, &entry.Detail, &entry.IPAddress, &entry.Severity); err != nil {
+		return AuditEntry{}, fmt.Errorf("scan audit log: %w", err)
+	}
+
+	if vmid.Valid {
+		v := int(vmid.Int64)
+		entry.VMID = &v
+	}
+
+	timestamp, err := time.Parse(time.RFC3339Nano, ts)
+	if err != nil {
+		return AuditEntry{}, fmt.Errorf("parse audit timestamp %q: %w", ts, err)
+	}
+
+	entry.Timestamp = timestamp
+
+	return entry, nil
+}
+
 // QueryAudit returns every audit_log row in insertion order for tests.
 func (s *Store) QueryAudit(ctx context.Context) ([]AuditEntry, error) {
 	rows, err := s.db.QueryContext(ctx,
-		`SELECT id, actor, cluster, vmid, action, timestamp, target_type, target_id, detail, ip_address, severity FROM audit_log ORDER BY id`)
+		selectAuditLog+"ORDER BY id")
 	if err != nil {
 		return nil, fmt.Errorf("query audit log: %w", err)
 	}
@@ -214,24 +244,9 @@ func (s *Store) QueryAudit(ctx context.Context) ([]AuditEntry, error) {
 	var entries []AuditEntry
 
 	for rows.Next() {
-		var (
-			entry AuditEntry
-			ts    string
-			vmid  sql.NullInt64
-		)
-		if err := rows.Scan(&entry.ID, &entry.Actor, &entry.Cluster, &vmid, &entry.Action, &ts,
-			&entry.TargetType, &entry.TargetID, &entry.Detail, &entry.IPAddress, &entry.Severity); err != nil {
-			return nil, fmt.Errorf("scan audit log: %w", err)
-		}
-
-		if vmid.Valid {
-			v := int(vmid.Int64)
-			entry.VMID = &v
-		}
-
-		entry.Timestamp, err = time.Parse(time.RFC3339Nano, ts)
+		entry, err := scanAuditEntry(rows)
 		if err != nil {
-			return nil, fmt.Errorf("parse audit timestamp %q: %w", ts, err)
+			return nil, err
 		}
 
 		entries = append(entries, entry)
@@ -286,7 +301,7 @@ func (s *Store) ListAuditLog(ctx context.Context, f AuditFilter) (AuditPage, err
 	offset := (page - 1) * pageSize
 
 	//nolint:gosec // whereClause is built from hardcoded literals, not user input
-	listSQL := "SELECT id, actor, cluster, vmid, action, timestamp, target_type, target_id, detail, ip_address, severity FROM audit_log " +
+	listSQL := selectAuditLog +
 		whereClause + " ORDER BY timestamp DESC, id DESC LIMIT ? OFFSET ?"
 
 	listArgs := make([]any, 0, len(args)+2)
@@ -302,24 +317,9 @@ func (s *Store) ListAuditLog(ctx context.Context, f AuditFilter) (AuditPage, err
 	items := make([]AuditEntry, 0)
 
 	for rows.Next() {
-		var (
-			entry AuditEntry
-			ts    string
-			vmid  sql.NullInt64
-		)
-		if err := rows.Scan(&entry.ID, &entry.Actor, &entry.Cluster, &vmid, &entry.Action, &ts,
-			&entry.TargetType, &entry.TargetID, &entry.Detail, &entry.IPAddress, &entry.Severity); err != nil {
-			return AuditPage{}, fmt.Errorf("scan audit log: %w", err)
-		}
-
-		if vmid.Valid {
-			v := int(vmid.Int64)
-			entry.VMID = &v
-		}
-
-		entry.Timestamp, err = time.Parse(time.RFC3339Nano, ts)
+		entry, err := scanAuditEntry(rows)
 		if err != nil {
-			return AuditPage{}, fmt.Errorf("parse audit timestamp %q: %w", ts, err)
+			return AuditPage{}, err
 		}
 
 		items = append(items, entry)

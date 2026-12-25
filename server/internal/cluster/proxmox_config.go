@@ -45,14 +45,9 @@ func (c proxmoxVMConfig) int(key string) int {
 
 // fetchVMConfig reads a VM's full configuration.
 func fetchVMConfig(ctx context.Context, rest proxmoxRESTClient, node string, vmid int) (proxmoxVMConfig, error) {
-	raw, err := rest.do(ctx, http.MethodGet, fmt.Sprintf("/nodes/%s/qemu/%d/config", url.PathEscape(node), vmid), nil)
-	if err != nil {
-		return nil, err
-	}
-
 	var cfg proxmoxVMConfig
-	if err := decodeData(raw, &cfg); err != nil {
-		return nil, fmt.Errorf("decode vm config: %w", err)
+	if err := rest.read(ctx, http.MethodGet, fmt.Sprintf("/nodes/%s/qemu/%d/config", url.PathEscape(node), vmid), nil, "vm config", &cfg); err != nil {
+		return nil, err
 	}
 
 	return cfg, nil
@@ -389,20 +384,14 @@ func applyConfigSummary(vm *VM, cfg proxmoxVMConfig) {
 
 // VMStatus reads live power state, lock, and uptime in one status/current call (ADR 0001).
 func (p Proxmox) VMStatus(ctx context.Context, node string, vmid int) (VMLiveStatus, error) {
-	raw, err := p.rest().do(ctx, http.MethodGet,
-		fmt.Sprintf("/nodes/%s/qemu/%d/status/current", url.PathEscape(node), vmid), nil)
-	if err != nil {
-		return VMLiveStatus{}, err
-	}
-
 	var status struct {
 		Status    string `json:"status"`
 		QMPStatus string `json:"qmpstatus"`
 		Lock      string `json:"lock"`
 		Uptime    int64  `json:"uptime"`
 	}
-	if err := decodeData(raw, &status); err != nil {
-		return VMLiveStatus{}, fmt.Errorf("decode vm status: %w", err)
+	if err := p.rest().read(ctx, http.MethodGet, fmt.Sprintf("/nodes/%s/qemu/%d/status/current", url.PathEscape(node), vmid), nil, "vm status", &status); err != nil {
+		return VMLiveStatus{}, err
 	}
 
 	return VMLiveStatus{

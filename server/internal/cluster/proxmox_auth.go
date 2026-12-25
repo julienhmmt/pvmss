@@ -162,14 +162,9 @@ func (data ticketResponse) validate(username, challenge string) (string, string,
 //
 // privilege map.
 func proxmoxHasPermission(ctx context.Context, rest proxmoxRESTClient, path, privilege string) (bool, error) {
-	raw, err := rest.do(ctx, http.MethodGet, "/access/permissions", url.Values{"path": {path}})
-	if err != nil {
-		return false, err
-	}
-
 	var perms map[string]map[string]int
-	if err := decodeData(raw, &perms); err != nil {
-		return false, fmt.Errorf("decode permissions: %w", err)
+	if err := rest.read(ctx, http.MethodGet, "/access/permissions", url.Values{"path": {path}}, "permissions", &perms); err != nil {
+		return false, err
 	}
 
 	return perms[path][privilege] == 1, nil
@@ -193,15 +188,20 @@ func proxmoxOwnedPool(ctx context.Context, rest proxmoxRESTClient, username stri
 		return candidate, nil
 	}
 
+	return firstPool(ctx, matches), nil
+}
+
+// firstPool is the first match, "" when there is none. Several matches are logged.
+func firstPool(ctx context.Context, matches []string) string {
 	if len(matches) == 0 {
-		return "", nil
+		return ""
 	}
 
 	if len(matches) > 1 {
 		logctx.From(ctx).WarnContext(ctx, "pool multiple matches", "pools", matches)
 	}
 
-	return matches[0], nil
+	return matches[0]
 }
 
 // proxmoxACLPools lists, sorted, the PVMSS pools the user's own ACL grants, in
@@ -241,15 +241,11 @@ func proxmoxACLPools(ctx context.Context, rest proxmoxRESTClient, username strin
 // proxmoxACLPool is the first pool of proxmoxACLPools, "" when there is none.
 func proxmoxACLPool(ctx context.Context, rest proxmoxRESTClient, username string) (string, error) {
 	matches, err := proxmoxACLPools(ctx, rest, username)
-	if err != nil || len(matches) == 0 {
+	if err != nil {
 		return "", err
 	}
 
-	if len(matches) > 1 {
-		logctx.From(ctx).WarnContext(ctx, "pool multiple matches", "pools", matches)
-	}
-
-	return matches[0], nil
+	return firstPool(ctx, matches), nil
 }
 
 // ChangePassword implements Client by re-authenticating as username with

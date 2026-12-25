@@ -56,16 +56,9 @@ func (p Proxmox) ActionTask(ctx context.Context, node string, vmid int, action s
 		verb = "suspend" // Proxmox has no status/pause
 	}
 
-	raw, err := p.rest().do(ctx, http.MethodPost,
-		fmt.Sprintf("/nodes/%s/qemu/%d/status/%s", url.PathEscape(node), vmid, verb),
-		actionForm(action))
-	if err != nil {
-		return "", err
-	}
-
 	var upid string
-	if err := decodeData(raw, &upid); err != nil {
-		return "", fmt.Errorf("decode action upid: %w", err)
+	if err := p.rest().read(ctx, http.MethodPost, fmt.Sprintf("/nodes/%s/qemu/%d/status/%s", url.PathEscape(node), vmid, verb), actionForm(action), "action upid", &upid); err != nil {
+		return "", err
 	}
 
 	return upid, nil

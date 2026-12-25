@@ -111,12 +111,10 @@ func ensurePoolExists(ctx context.Context, client cluster.Client, name string) e
 	if err != nil {
 		return err
 	}
-	for _, pool := range pools {
-		if pool.Name == name {
-			return nil
-		}
+	if !containsPool(pools, name) {
+		return ErrNotFound
 	}
-	return ErrNotFound
+	return nil
 }
 
 func stopMembers(ctx context.Context, deps CascadeDeps, members []cluster.VM) {
