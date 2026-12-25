@@ -155,6 +155,7 @@ func TestCreate_TemplateClone_AddressFailureKeepsStopped(t *testing.T) {
 
 	want := []string{"the network address could not be applied; the VM was left stopped"}
 	steps := clustertest.Steps(clustertest.For(t).WritesTo(result.VMID))
+
 	if !slices.Equal(result.Warnings, want) || slices.Contains(steps, actionStart) {
 		t.Errorf("warnings = %v, steps = %q", result.Warnings, steps)
 	}

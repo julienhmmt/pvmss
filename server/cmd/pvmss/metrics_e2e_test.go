@@ -94,7 +94,7 @@ func TestRun_MetricsEndpoint(t *testing.T) {
 
 	waitFor(t, "metrics with refresh data", func() bool {
 		_, body = get(t, metricsURL)
-		return strings.Contains(body, "pvmss_inventory_last_success") && strings.Contains(body, "http_server_request_duration")
+		return strings.Contains(body, "pvmss_inventory_last_success") && strings.Contains(body, "pvmss_inventory_refresh_duration") && strings.Contains(body, "http_server_request_duration")
 	})
 
 	for _, want := range []string{
