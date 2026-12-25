@@ -34,7 +34,7 @@ func (handler *AdminClusters) ServeRealmReview(w http.ResponseWriter, r *http.Re
 
 	realm := r.PathValue("realm")
 	if _, known := policy.Realms[realm]; !known || realm == realmPVE {
-		writeAdminError(w, http.StatusConflict, "realm_locked", "this realm cannot be reviewed")
+		writeAPIError(w, http.StatusConflict, "realm_locked", "this realm cannot be reviewed")
 		return
 	}
 
@@ -44,10 +44,10 @@ func (handler *AdminClusters) ServeRealmReview(w http.ResponseWriter, r *http.Re
 		return
 	}
 
-	handler.recordAdminAction(r, "admin.clusters.realm_review", "cluster", name,
+	handler.auth.recordAdminAction(r, handler.store, "admin.clusters.realm_review", "cluster", name,
 		fmt.Sprintf("required revalidation of realm %s on cluster %s", realm, name),
 		[]any{map[string]any{auditKeyCluster: name, keyRealm: realm, keySessionsEnded: ended[realm]}})
-	writeAdminJSON(w, http.StatusOK, map[string]int{keySessionsEnded: ended[realm]})
+	writeJSON(w, http.StatusOK, map[string]int{keySessionsEnded: ended[realm]})
 }
 
 // accounts reads the Proxmox accounts of one cluster.
@@ -135,7 +135,7 @@ func (handler *AdminClusters) ServeRealmGrants(w http.ResponseWriter, r *http.Re
 		})
 	}
 
-	writeAdminJSON(w, http.StatusOK, result)
+	writeJSON(w, http.StatusOK, result)
 }
 
 type grantApprovalRequest struct {
@@ -152,13 +152,13 @@ func (handler *AdminClusters) ServeRealmApprove(w http.ResponseWriter, r *http.R
 
 	var request grantApprovalRequest
 	if err := decodeJSON(w, r, &request); err != nil || !request.ConfirmOwnership {
-		writeAdminError(w, http.StatusBadRequest, "ownership_unconfirmed", "confirm that the account owns this pool")
+		writeAPIError(w, http.StatusBadRequest, "ownership_unconfirmed", "confirm that the account owns this pool")
 		return
 	}
 
 	realm, pool := r.PathValue("realm"), r.PathValue("pool")
 	if !policy.Allows(realm) {
-		writeAdminError(w, http.StatusConflict, "realm_disabled", "enable the realm first")
+		writeAPIError(w, http.StatusConflict, "realm_disabled", "enable the realm first")
 		return
 	}
 
@@ -177,7 +177,7 @@ func (handler *AdminClusters) ServeRealmApprove(w http.ResponseWriter, r *http.R
 	}
 
 	if grant == nil {
-		writeAdminError(w, http.StatusNotFound, "grant_not_found", "no such grant in this realm")
+		writeAPIError(w, http.StatusNotFound, "grant_not_found", "no such grant in this realm")
 		return
 	}
 
@@ -190,16 +190,16 @@ func (handler *AdminClusters) approveGrant(w http.ResponseWriter, r *http.Reques
 	switch status := grantStatus(grant, generation, accounts, lookup); status {
 	case grantUnverifiable:
 		SetErrorMsg(w, "verify grant account failed", lookup)
-		writeAdminError(w, http.StatusServiceUnavailable, "verification_unavailable", "the account cannot be verified right now")
+		writeAPIError(w, http.StatusServiceUnavailable, "verification_unavailable", "the account cannot be verified right now")
 	case grantOrphaned, grantDisabled:
-		writeAdminError(w, http.StatusConflict, status, "the Proxmox account is missing or disabled")
+		writeAPIError(w, http.StatusConflict, status, "the Proxmox account is missing or disabled")
 	default:
 		if err := handler.store.ApproveGrant(r.Context(), name, grant.Name, generation); err != nil {
 			writeRealmError(w, "approve grant", err)
 			return
 		}
 
-		handler.recordAdminAction(r, "admin.clusters.grant_approve", "pool", grant.Name,
+		handler.auth.recordAdminAction(r, handler.store, "admin.clusters.grant_approve", "pool", grant.Name,
 			fmt.Sprintf("approved grant of pool %s to %s on cluster %s", grant.Name, grant.SSOUser, name),
 			[]any{map[string]any{auditKeyCluster: name, keyRealm: realm, "user": grant.SSOUser}})
 		w.WriteHeader(http.StatusNoContent)

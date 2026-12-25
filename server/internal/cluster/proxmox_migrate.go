@@ -11,11 +11,6 @@ import (
 
 // MigrationPrecheck implements Migrator from GET .../migrate.
 func (p Proxmox) MigrationPrecheck(ctx context.Context, node string, vmid int) (MigrationPrecheck, error) {
-	raw, err := p.rest().do(ctx, http.MethodGet, fmt.Sprintf("/nodes/%s/qemu/%d/migrate", url.PathEscape(node), vmid), nil)
-	if err != nil {
-		return MigrationPrecheck{}, err
-	}
-
 	var data struct {
 		AllowedNodes    []string `json:"allowed_nodes"`
 		NotAllowedNodes map[string]struct {
@@ -27,8 +22,8 @@ func (p Proxmox) MigrationPrecheck(ctx context.Context, node string, vmid int) (
 		} `json:"local_disks"`
 		LocalResources []string `json:"local_resources"`
 	}
-	if err := decodeData(raw, &data); err != nil {
-		return MigrationPrecheck{}, fmt.Errorf("decode migration precheck: %w", err)
+	if err := p.rest().read(ctx, http.MethodGet, fmt.Sprintf("/nodes/%s/qemu/%d/migrate", url.PathEscape(node), vmid), nil, "migration precheck", &data); err != nil {
+		return MigrationPrecheck{}, err
 	}
 
 	precheck := MigrationPrecheck{

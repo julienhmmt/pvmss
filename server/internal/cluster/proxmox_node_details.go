@@ -80,14 +80,8 @@ func proxmoxNodeAPIPath(node, resource string) string {
 
 func readProxmoxNodeData[T any](ctx context.Context, proxmox Proxmox, node, resource string) (T, error) {
 	var data T
-	raw, err := proxmox.rest().do(ctx, http.MethodGet, proxmoxNodeAPIPath(node, resource), nil)
-	if err != nil {
-		return data, err
-	}
-	if err := decodeData(raw, &data); err != nil {
-		return data, fmt.Errorf("decode %s: %w", resource, err)
-	}
-	return data, nil
+	err := proxmox.rest().read(ctx, http.MethodGet, proxmoxNodeAPIPath(node, resource), nil, resource, &data)
+	return data, err
 }
 
 func (response proxmoxNodeHealthResponse) nodeHealth() NodeHealth {

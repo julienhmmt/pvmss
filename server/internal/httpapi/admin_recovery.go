@@ -10,7 +10,6 @@ import (
 	"pvmss/server/internal/auth"
 	"pvmss/server/internal/cluster"
 	"pvmss/server/internal/inventory"
-	"pvmss/server/internal/logctx"
 	"pvmss/server/internal/pools"
 	"pvmss/server/internal/store"
 	"strconv"
@@ -33,26 +32,23 @@ type cachedRecoveryReport struct {
 // /admin/recovery page: it surfaces cluster-side leftovers from a previous
 // PVMSS instance and re-registers the ones the administrator selects.
 type AdminRecovery struct {
-	auth             *Auth
-	clients          cluster.ClientProvider
-	source           inventory.LookupSource
-	projection       *inventory.Projection
-	store            *store.Store
-	log              *slog.Logger
-	trustedProxyHops int
-	scanCooldown     time.Duration
-	mu               sync.Mutex
-	cache            map[string]cachedRecoveryReport
+	clusterScope
+
+	auth         *Auth
+	store        *store.Store
+	log          *slog.Logger
+	scanCooldown time.Duration
+	mu           sync.Mutex
+	cache        map[string]cachedRecoveryReport
 }
 
 // AdminRecoveryDeps groups the collaborators NewAdminRecovery needs.
 type AdminRecoveryDeps struct {
-	Auth       *Auth
-	Clients    cluster.ClientProvider
-	Source     inventory.LookupSource
-	Projection *inventory.Projection
-	Store      *store.Store
-	Log        *slog.Logger
+	Auth    *Auth
+	Clients cluster.ClientProvider
+	Source  inventory.LookupSource
+	Store   *store.Store
+	Log     *slog.Logger
 	// ScanCooldown caps automatic rescans; <= 0 uses the 5-minute default.
 	ScanCooldown time.Duration
 }
@@ -64,7 +60,7 @@ func NewAdminRecovery(deps AdminRecoveryDeps) *AdminRecovery {
 	if cooldown <= 0 {
 		cooldown = defaultRecoveryScanCooldown
 	}
-	return &AdminRecovery{auth: deps.Auth, clients: deps.Clients, source: deps.Source, projection: deps.Projection, store: deps.Store, log: deps.Log, scanCooldown: cooldown, cache: map[string]cachedRecoveryReport{}}
+	return &AdminRecovery{clusterScope: newClusterScope(deps.Clients, deps.Source), auth: deps.Auth, store: deps.Store, log: deps.Log, scanCooldown: cooldown, cache: map[string]cachedRecoveryReport{}}
 }
 
 // recoveryVMRefDTO is the stable JSON shape for one VM row in the report.
@@ -165,11 +161,11 @@ func (h *AdminRecovery) ServeReport(w http.ResponseWriter, r *http.Request) {
 	}
 	clusterName, err := h.resolveClusterName(r)
 	if err != nil {
-		writeAdminError(w, http.StatusNotFound, "cluster_not_found", msgClusterNotFound)
+		writeAPIError(w, http.StatusNotFound, "cluster_not_found", msgClusterNotFound)
 		return
 	}
 	if report, ok := h.cachedReport(clusterName); ok {
-		writeAdminJSON(w, http.StatusOK, report)
+		writeJSON(w, http.StatusOK, report)
 		return
 	}
 	report, err := h.scan(w, r, clusterName)
@@ -178,7 +174,7 @@ func (h *AdminRecovery) ServeReport(w http.ResponseWriter, r *http.Request) {
 	}
 	dto := reportDTO(clusterName, report)
 	h.storeCachedReport(clusterName, dto)
-	writeAdminJSON(w, http.StatusOK, dto)
+	writeJSON(w, http.StatusOK, dto)
 }
 
 // ServeScan handles POST /api/v1/admin/recovery/scan: the explicit rescan
@@ -190,13 +186,11 @@ func (h *AdminRecovery) ServeScan(w http.ResponseWriter, r *http.Request) {
 	}
 	var req scanRequest
 	if err := decodeJSON(w, r, &req); err != nil {
-		writeAdminError(w, http.StatusBadRequest, "invalid_request", msgInvalidRequestBody)
+		writeAPIError(w, http.StatusBadRequest, "invalid_request", msgInvalidRequestBody)
 		return
 	}
-	clusterName, clusterErr := ResolveClusterValue(req.Cluster, h.clients)
-	if clusterErr != nil {
-		status, code, message := clusterParamError(clusterErr)
-		writeAdminError(w, status, code, message)
+	clusterName, ok := requireCluster(w, req.Cluster, h.clients)
+	if !ok {
 		return
 	}
 	report, err := h.scan(w, r, clusterName)
@@ -205,7 +199,7 @@ func (h *AdminRecovery) ServeScan(w http.ResponseWriter, r *http.Request) {
 	}
 	dto := reportDTO(clusterName, report)
 	h.storeCachedReport(clusterName, dto)
-	writeAdminJSON(w, http.StatusOK, dto)
+	writeJSON(w, http.StatusOK, dto)
 }
 
 // ServeAdopt handles POST /api/v1/admin/recovery. The body names the orphan
@@ -217,18 +211,16 @@ func (h *AdminRecovery) ServeAdopt(w http.ResponseWriter, r *http.Request) {
 	}
 	var req adoptRequest
 	if err := decodeJSON(w, r, &req); err != nil {
-		writeAdminError(w, http.StatusBadRequest, "invalid_request", msgInvalidRequestBody)
+		writeAPIError(w, http.StatusBadRequest, "invalid_request", msgInvalidRequestBody)
 		return
 	}
-	clusterName, clusterErr := ResolveClusterValue(req.Cluster, h.clients)
-	if clusterErr != nil {
-		status, code, message := clusterParamError(clusterErr)
-		writeAdminError(w, status, code, message)
+	clusterName, ok := requireCluster(w, req.Cluster, h.clients)
+	if !ok {
 		return
 	}
 	client, projection, err := h.adoptionDeps(clusterName)
 	if err != nil {
-		writeAdminError(w, http.StatusNotFound, "cluster_not_found", msgClusterNotFound)
+		writeAPIError(w, http.StatusNotFound, "cluster_not_found", msgClusterNotFound)
 		return
 	}
 	result, err := adoption.Adopt(r.Context(), client, projection, h.store, clusterName, adoption.Selection{Pools: req.Pools, Tags: req.Tags})
@@ -236,11 +228,11 @@ func (h *AdminRecovery) ServeAdopt(w http.ResponseWriter, r *http.Request) {
 		h.writeRecoveryError(w, err)
 		return
 	}
-	h.recordAdminAction(r, "admin.recovery.adopt", "cluster", clusterName,
+	h.auth.recordAdminAction(r, h.store, "admin.recovery.adopt", "cluster", clusterName,
 		fmt.Sprintf("adopted %d pool(s) and %d tag(s) on cluster %s", len(result.Pools), len(result.Tags), clusterName),
 		[]any{map[string]any{auditKeyCluster: clusterName, "pools": result.Pools, "tags": result.Tags}})
 	h.invalidateCache(clusterName)
-	writeAdminJSON(w, http.StatusOK, adoptResultDTO{Pools: result.Pools, Tags: adoptedTagDTOs(result.Tags)})
+	writeJSON(w, http.StatusOK, adoptResultDTO{Pools: result.Pools, Tags: adoptedTagDTOs(result.Tags)})
 }
 
 // ServeHide handles POST /api/v1/admin/recovery/hide: records the named
@@ -264,29 +256,26 @@ func (h *AdminRecovery) serveDismissal(w http.ResponseWriter, r *http.Request, h
 	}
 	var req hideRequest
 	if err := decodeJSON(w, r, &req); err != nil {
-		writeAdminError(w, http.StatusBadRequest, "invalid_request", msgInvalidRequestBody)
+		writeAPIError(w, http.StatusBadRequest, "invalid_request", msgInvalidRequestBody)
 		return
 	}
-	clusterName, clusterErr := ResolveClusterValue(req.Cluster, h.clients)
-	if clusterErr != nil {
-		status, code, message := clusterParamError(clusterErr)
-		writeAdminError(w, status, code, message)
+	clusterName, ok := requireCluster(w, req.Cluster, h.clients)
+	if !ok {
 		return
 	}
 	if err := h.writeDismissals(r, clusterName, req, actor.Username, hide); err != nil {
-		SetErrorMsg(w, "admin recovery dismissal failed", err)
-		writeAdminError(w, http.StatusInternalServerError, "internal_error", msgInternalServerError)
+		writeInternalError(w, "admin recovery dismissal failed", err)
 		return
 	}
 	action, verb := "admin.recovery.unhide", "unhid"
 	if hide {
 		action, verb = "admin.recovery.hide", "hid"
 	}
-	h.recordAdminAction(r, action, "cluster", clusterName,
+	h.auth.recordAdminAction(r, h.store, action, "cluster", clusterName,
 		fmt.Sprintf("%s %d pool(s), %d tag(s) and %d vm(s) on cluster %s", verb, len(req.Pools), len(req.Tags), len(req.VMs), clusterName),
 		[]any{map[string]any{auditKeyCluster: clusterName, "pools": req.Pools, "tags": req.Tags, "vms": req.VMs}})
 	h.invalidateCache(clusterName)
-	writeAdminJSON(w, http.StatusOK, dismissalResultDTO{Pools: len(req.Pools), Tags: len(req.Tags), VMs: len(req.VMs)})
+	writeJSON(w, http.StatusOK, dismissalResultDTO{Pools: len(req.Pools), Tags: len(req.Tags), VMs: len(req.VMs)})
 }
 
 // writeDismissals applies the three per-kind batches of a hide/unhide
@@ -362,7 +351,7 @@ func (h *AdminRecovery) invalidateCache(clusterName string) {
 func (h *AdminRecovery) scan(w http.ResponseWriter, r *http.Request, clusterName string) (adoption.Report, error) {
 	client, projection, err := h.adoptionDeps(clusterName)
 	if err != nil {
-		writeAdminError(w, http.StatusNotFound, "cluster_not_found", msgClusterNotFound)
+		writeAPIError(w, http.StatusNotFound, "cluster_not_found", msgClusterNotFound)
 		return adoption.Report{}, err
 	}
 	report, err := adoption.Scan(r.Context(), client, projection, h.store, clusterName)
@@ -390,13 +379,12 @@ func (h *AdminRecovery) adoptionDeps(clusterName string) (cluster.Client, *inven
 func (h *AdminRecovery) writeRecoveryError(w http.ResponseWriter, err error) {
 	switch {
 	case errors.Is(err, pools.ErrProjectionNotReady):
-		writeAdminError(w, http.StatusServiceUnavailable, "inventory_not_ready", "inventory has not been populated yet")
+		writeAPIError(w, http.StatusServiceUnavailable, "inventory_not_ready", "inventory has not been populated yet")
 	case errors.Is(err, cluster.ErrUnreachable):
 		SetErrorMsg(w, "cluster list pools failed", err)
-		writeAdminError(w, http.StatusBadGateway, "cluster_unreachable", "failed to list pools")
+		writeAPIError(w, http.StatusBadGateway, "cluster_unreachable", "failed to list pools")
 	default:
-		SetErrorMsg(w, "admin recovery failed", err)
-		writeAdminError(w, http.StatusInternalServerError, "internal_error", msgInternalServerError)
+		writeInternalError(w, "admin recovery failed", err)
 	}
 }
 
@@ -469,78 +457,15 @@ func adoptedTagDTOs(tags []adoption.AdoptedTag) []recoveryTagDTO {
 	return out
 }
 
-// clientFor resolves the cluster.Client for clusterName; when empty, the
-// first registered cluster is used (mirrors AdminPools).
-func (h *AdminRecovery) clientFor(clusterName string) (cluster.Client, error) {
-	if h.clients == nil {
-		return nil, cluster.ErrClusterNotFound
-	}
-	if clusterName == "" {
-		names := h.clients.List()
-		if len(names) == 0 {
-			return nil, cluster.ErrClusterNotFound
-		}
-		clusterName = names[0]
-	}
-	return h.clients.Client(clusterName)
-}
-
-// projectionFor resolves the inventory.Projection for clusterName, falling
-// back to the single bound projection when source is not a Registry.
-func (h *AdminRecovery) projectionFor(clusterName string) (*inventory.Projection, error) {
-	registry, ok := h.source.(*inventory.Registry)
-	if !ok {
-		return h.projection, nil
-	}
-	if clusterName == "" {
-		names := h.clients.List()
-		if len(names) == 0 {
-			return nil, cluster.ErrClusterNotFound
-		}
-		clusterName = names[0]
-	}
-	return registry.Projection(clusterName)
-}
-
-// resolveClusterName resolves the ?cluster= query parameter, falling back to
-// the first available cluster (mirrors AdminPools).
-func (h *AdminRecovery) resolveClusterName(r *http.Request) (string, error) {
-	clusterName := queryCluster(r)
-	if clusterName != "" {
-		return clusterName, nil
-	}
-	if h.clients == nil {
-		return "", nil
-	}
-	names := h.clients.List()
-	if len(names) == 0 {
-		return "", cluster.ErrClusterNotFound
-	}
-	return names[0], nil
-}
-
 func (h *AdminRecovery) adminActor(w http.ResponseWriter, r *http.Request) (auth.Identity, bool) {
 	actor, err := h.auth.Principal(r)
 	if err != nil {
-		writeAdminError(w, http.StatusUnauthorized, "unauthenticated", msgAuthRequired)
+		writeAPIError(w, http.StatusUnauthorized, "unauthenticated", msgAuthRequired)
 		return auth.Identity{}, false
 	}
 	if !actor.IsAdmin {
-		writeAdminError(w, http.StatusForbidden, "forbidden", msgAdminOnly)
+		writeAPIError(w, http.StatusForbidden, "forbidden", msgAdminOnly)
 		return auth.Identity{}, false
 	}
 	return actor, true
-}
-
-// SetTrustedProxyHops configures how many X-Forwarded-For hops to trust for
-// client IP extraction used in audit log entries.
-func (h *AdminRecovery) SetTrustedProxyHops(n int) {
-	h.trustedProxyHops = n
-}
-
-func (h *AdminRecovery) recordAdminAction(r *http.Request, action, targetType, targetID, summary string, changes []any) {
-	actor, _ := h.auth.Principal(r)
-	if err := h.store.RecordAdminAction(r.Context(), actor.Username, action, targetType, targetID, detailJSON(summary, changes), clientIP(r, h.trustedProxyHops)); err != nil {
-		logctx.FromOr(r.Context(), h.log).WarnContext(r.Context(), "failed to record admin action", "component", "httpapi", "action", action, "error", err)
-	}
 }

@@ -4,9 +4,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
-	"pvmss/server/internal/auth"
 	"pvmss/server/internal/cluster"
-	"pvmss/server/internal/inventory"
 	"pvmss/server/internal/policy"
 	"slices"
 	"time"
@@ -32,15 +30,10 @@ type HardwarePatch struct {
 
 // HardwareDependencies contains the resolved VM write dependencies for hardware updates.
 type HardwareDependencies struct {
-	Index       *inventory.Index
-	Actor       auth.Identity
-	ClusterName string
-	VMID        int
-	Writer      cluster.Writer
-	Policy      *policy.Policy
-	Gabarit     policy.Gabarit
-	Audit       AuditRecorder
-	Refresher   IndexRefresher
+	WriteTarget
+
+	Policy  *policy.Policy
+	Gabarit policy.Gabarit
 	// AllowedTags is the admin-curated tag allowlist for this cluster.
 	// A tag patch referencing a name outside it is rejected.
 	AllowedTags []string
@@ -49,7 +42,7 @@ type HardwareDependencies struct {
 // UpdateHardware applies a hardware patch, restarting a running VM only when
 // sockets, cores, or memory changes.
 func UpdateHardware(ctx context.Context, deps HardwareDependencies, patch HardwarePatch) error {
-	entity, err := resolveHardwareTarget(deps)
+	entity, err := deps.resolve()
 	if err != nil {
 		return err
 	}
@@ -107,15 +100,9 @@ func restartContext(ctx context.Context, needsRestart bool) (context.Context, co
 // finalizeHardwareWrite records the audit entry and refreshes the inventory
 // projection after a successful hardware mutation.
 func finalizeHardwareWrite(ctx context.Context, deps HardwareDependencies) error {
-	if err := deps.Audit.RecordAction(ctx, deps.Actor.Username, deps.ClusterName, deps.VMID, "hardware_update"); err != nil {
-		return fmt.Errorf("record hardware audit: %w", err)
-	}
+	deps.record(ctx, "hardware_update")
 
-	if _, err := deps.Refresher.Refresh(ctx); err != nil {
-		return fmt.Errorf("refresh inventory after hardware write: %w", err)
-	}
-
-	return nil
+	return deps.refresh(ctx, "hardware write")
 }
 
 // hardwareApply groups the concrete hardware values and restart flag passed to
@@ -201,16 +188,8 @@ func shutdownAndWait(ctx context.Context, writer cluster.Writer, entity Entity) 
 	return ErrShutdownTimeout
 }
 
-func resolveHardwareTarget(deps HardwareDependencies) (Entity, error) {
-	if deps.Index == nil {
-		return Entity{}, ErrNotFound
-	}
-
-	return Resolve(deps.Index, deps.Actor, deps.ClusterName, deps.VMID)
-}
-
 func effectiveHardware(entity Entity, patch HardwarePatch, gabarit policy.Gabarit) (int, int, int, []string, error) {
-	sockets, cores, memoryMB := entity.Sockets, entity.Cores, int(entity.MemoryTotal/(1024*1024))
+	sockets, cores, memoryMB := entity.Sockets, entity.Cores, int(entity.MemoryTotal/cluster.MiB)
 	if patch.Sockets != nil {
 		sockets = *patch.Sockets
 	}
@@ -261,8 +240,8 @@ func patchedTags(current []string, patch *[]string) []string {
 	}
 
 	tags = append([]string(nil), (*patch)...)
-	if !slices.Contains(tags, pvmssTag) {
-		tags = append(tags, pvmssTag)
+	if !slices.Contains(tags, cluster.ManagedTag) {
+		tags = append(tags, cluster.ManagedTag)
 	}
 
 	return tags
@@ -290,5 +269,5 @@ func validateTags(tags, allowed []string) error {
 }
 
 func hardwareChanged(entity Entity, sockets, cores, memoryMB int) bool {
-	return entity.Sockets != sockets || entity.Cores != cores || entity.MemoryTotal != int64(memoryMB)*1024*1024
+	return entity.Sockets != sockets || entity.Cores != cores || entity.MemoryTotal != int64(memoryMB)*cluster.MiB
 }

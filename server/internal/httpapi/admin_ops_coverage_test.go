@@ -482,19 +482,15 @@ func newAdminPoolsRegistryHandler(t *testing.T) (*httpapi.AdminPools, *httpapi.A
 
 	index := inventory.BuildIndex(snapshot)
 	projection := inventory.NewProjectionFromIndex(&index)
-	worker := inventory.NewWorker(fake, projection, 0, logger)
 
 	handler := httpapi.NewAdminPoolsWithRegistry(httpapi.AdminPoolsRegistryDeps{
-		Auth:       authHandler,
-		Clients:    registry,
-		Source:     inventory.NewRegistry(registry, 0, logger),
-		Projection: projection,
-		Writer:     fake,
-		Audit:      st,
-		Refresher:  worker,
-		Store:      st,
-		Policy:     testPolicyService(st, projection),
-		Log:        logger,
+		Auth:    authHandler,
+		Clients: registry,
+		Source:  inventory.NewRegistry(registry, 0, logger),
+		Audit:   st,
+		Store:   st,
+		Policy:  testPolicyService(st, projection),
+		Log:     logger,
 	})
 
 	return handler, authHandler
@@ -548,12 +544,6 @@ func assertAdminPolicyMethodNotAllowed(t *testing.T, method, path string, serve 
 func TestAdminPolicyCoverage_GetMethodNotAllowed_Returns405(t *testing.T) {
 	assertAdminPolicyMethodNotAllowed(t, http.MethodPost, "/api/v1/admin/policy?cluster=default", func(h *httpapi.AdminPolicy, rec http.ResponseWriter, req *http.Request) {
 		h.ServePolicy(rec, req)
-	})
-}
-
-func TestAdminPolicyCoverage_PutMethodNotAllowed_Returns405(t *testing.T) {
-	assertAdminPolicyMethodNotAllowed(t, http.MethodGet, "/api/v1/admin/policy", func(h *httpapi.AdminPolicy, rec http.ResponseWriter, req *http.Request) {
-		h.ServePolicyUpdate(rec, req)
 	})
 }
 

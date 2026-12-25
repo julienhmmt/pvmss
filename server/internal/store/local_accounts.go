@@ -3,7 +3,6 @@ package store
 import (
 	"context"
 	"database/sql"
-	"errors"
 	"fmt"
 	"pvmss/server/internal/auth"
 	"time"
@@ -62,9 +61,12 @@ func (s *Store) CreateLocalAccount(ctx context.Context, account LocalAccount) (i
 	return id, nil
 }
 
+// selectLocalAccounts reads the columns scanLocalAccount expects.
+const selectLocalAccounts = `SELECT id, username, password_hash, disabled, failed_attempts, locked_until, created_at, updated_at, created_by, last_login_at, role FROM local_accounts`
+
 // LocalAccounts lists every local administrator, oldest first.
 func (s *Store) LocalAccounts(ctx context.Context) ([]LocalAccount, error) {
-	rows, err := s.db.QueryContext(ctx, `SELECT id, username, password_hash, disabled, failed_attempts, locked_until, created_at, updated_at, created_by, last_login_at, role FROM local_accounts ORDER BY id`)
+	rows, err := s.db.QueryContext(ctx, selectLocalAccounts+` ORDER BY id`)
 	if err != nil {
 		return nil, fmt.Errorf("list local accounts: %w", err)
 	}
@@ -88,36 +90,15 @@ func (s *Store) LocalAccounts(ctx context.Context) ([]LocalAccount, error) {
 	return accounts, nil
 }
 
-// LocalAccountByUsername looks an account up by its case-insensitive username.
+// LocalAccountByUsername looks an account up by its case-insensitive username
+// or returns sql.ErrNoRows.
 func (s *Store) LocalAccountByUsername(ctx context.Context, username string) (LocalAccount, error) {
-	row := s.db.QueryRowContext(ctx, `SELECT id, username, password_hash, disabled, failed_attempts, locked_until, created_at, updated_at, created_by, last_login_at, role FROM local_accounts WHERE username = ?`, username)
-
-	account, err := scanLocalAccount(row)
-	if err != nil {
-		if errors.Is(err, sql.ErrNoRows) {
-			return LocalAccount{}, sql.ErrNoRows
-		}
-
-		return LocalAccount{}, err
-	}
-
-	return account, nil
+	return scanLocalAccount(s.db.QueryRowContext(ctx, selectLocalAccounts+` WHERE username = ?`, username))
 }
 
-// LocalAccountByID looks an account up by id.
+// LocalAccountByID looks an account up by id or returns sql.ErrNoRows.
 func (s *Store) LocalAccountByID(ctx context.Context, id int64) (LocalAccount, error) {
-	row := s.db.QueryRowContext(ctx, `SELECT id, username, password_hash, disabled, failed_attempts, locked_until, created_at, updated_at, created_by, last_login_at, role FROM local_accounts WHERE id = ?`, id)
-
-	account, err := scanLocalAccount(row)
-	if err != nil {
-		if errors.Is(err, sql.ErrNoRows) {
-			return LocalAccount{}, sql.ErrNoRows
-		}
-
-		return LocalAccount{}, err
-	}
-
-	return account, nil
+	return scanLocalAccount(s.db.QueryRowContext(ctx, selectLocalAccounts+` WHERE id = ?`, id))
 }
 
 // CountLocalAccounts returns how many DB-backed administrators exist. The
@@ -263,11 +244,12 @@ func requireLocalAccount(result sql.Result) error {
 	return nil
 }
 
-type localAccountScanner interface {
+// rowScanner is one row of *sql.Row or *sql.Rows.
+type rowScanner interface {
 	Scan(dest ...any) error
 }
 
-func scanLocalAccount(scanner localAccountScanner) (LocalAccount, error) {
+func scanLocalAccount(scanner rowScanner) (LocalAccount, error) {
 	var (
 		account              LocalAccount
 		disabled             bool

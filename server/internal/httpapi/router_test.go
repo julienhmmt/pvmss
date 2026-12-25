@@ -17,6 +17,8 @@ import (
 	"time"
 )
 
+const unknownAPIPath = "unknown API path"
+
 //nolint:paralleltest // serial: shared router and filesystem fixtures
 func TestRouter_SPAFallback(t *testing.T) {
 	dir := t.TempDir()
@@ -41,7 +43,7 @@ func TestRouter_SPAFallback(t *testing.T) {
 	clusterRefresh := httpapi.NewClusterRefreshWithRegistry(refreshRegistryFor(projection,
 		inventory.NewRefresher(inventory.NewWorker(&stubClusterClient{}, projection, time.Hour, logger), 5*time.Second)), nil, newAuthHandler(t), logger)
 	vms := httpapi.NewVMsWithRegistry(emptyRegistry(), newAuthHandler(t), 100, -1, logger, nil, nil)
-	vmDetail := httpapi.NewVMDetailWithRegistry(httpapi.VMDetailDeps{Source: emptyRegistry(), Projection: inventory.NewProjection(), Auth: newAuthHandler(t), Writer: cluster.Fake{}, Store: nil, Refresher: nil, Log: logger}, nil)
+	vmDetail := httpapi.NewVMDetailWithRegistry(httpapi.VMDetailDeps{Source: emptyRegistry(), Auth: newAuthHandler(t), Clients: singleClientProvider(cluster.Fake{}), Log: logger}, nil)
 	mux := httpapi.NewRouter(httpapi.RouterConfig{
 		Health: health, ClusterNodes: clusterNodes, ClusterRefresh: clusterRefresh,
 		VMs: vms, VMDetail: vmDetail, Auth: newAuthHandler(t), WebBuildDir: dir, Log: logger,
@@ -58,8 +60,11 @@ func TestRouter_SPAFallback(t *testing.T) {
 		{method: http.MethodGet, path: "/file.txt", wantStatus: http.StatusOK, wantBody: "real file"},
 		{method: http.MethodGet, path: "/missing.txt", wantStatus: http.StatusNotFound, wantBody: "asset not found"},
 		{method: http.MethodGet, path: "/a-dir", wantStatus: http.StatusOK, wantBody: "shell"},
-		{method: http.MethodGet, path: "/api/unknown", wantStatus: http.StatusNotFound, wantBody: "unknown API path"},
-		{method: http.MethodPost, path: "/api/unknown", wantStatus: http.StatusNotFound, wantBody: "unknown API path"},
+		{method: http.MethodGet, path: "/api/unknown", wantStatus: http.StatusNotFound, wantBody: unknownAPIPath},
+		// A known path with the wrong method never reaches its handler.
+		{method: http.MethodGet, path: "/api/v1/auth/login", wantStatus: http.StatusNotFound, wantBody: unknownAPIPath},
+		{method: http.MethodDelete, path: "/api/v1/auth/logout", wantStatus: http.StatusNotFound, wantBody: unknownAPIPath},
+		{method: http.MethodPost, path: "/api/unknown", wantStatus: http.StatusNotFound, wantBody: unknownAPIPath},
 	}
 
 	for _, c := range cases {
@@ -92,7 +97,7 @@ func TestRouter_BootCDROMRouteRegistered(t *testing.T) {
 	clusterNodes := httpapi.NewClusterNodesWithRegistry(projectionRegistry(projection), newAuthHandler(t), logger)
 	clusterRefresh := httpapi.NewClusterRefreshWithRegistry(refreshRegistryFor(projection, inventory.NewRefresher(inventory.NewWorker(&stubClusterClient{}, projection, time.Hour, logger), 5*time.Second)), nil, newAuthHandler(t), logger)
 	vms := httpapi.NewVMsWithRegistry(projectionRegistry(projection), authHandler, 100, -1, logger, nil, nil)
-	vmDetail := httpapi.NewVMDetailWithRegistry(httpapi.VMDetailDeps{Source: projectionRegistry(projection), Projection: projection, Auth: authHandler, Writer: cluster.Fake{}, Store: nil, Refresher: nil, Log: logger}, nil)
+	vmDetail := httpapi.NewVMDetailWithRegistry(httpapi.VMDetailDeps{Source: projectionRegistry(projection), Auth: authHandler, Clients: singleClientProvider(cluster.Fake{}), Log: logger}, nil)
 	mux := httpapi.NewRouter(httpapi.RouterConfig{
 		Health: health, ClusterNodes: clusterNodes, ClusterRefresh: clusterRefresh,
 		VMs: vms, VMDetail: vmDetail, Auth: authHandler, Log: logger,
@@ -119,7 +124,7 @@ func newMinimalRouter(t *testing.T) http.Handler {
 	clusterRefresh := httpapi.NewClusterRefreshWithRegistry(refreshRegistryFor(projection,
 		inventory.NewRefresher(inventory.NewWorker(&stubClusterClient{}, projection, time.Hour, logger), 5*time.Second)), nil, newAuthHandler(t), logger)
 	vms := httpapi.NewVMsWithRegistry(emptyRegistry(), newAuthHandler(t), 100, -1, logger, nil, nil)
-	vmDetail := httpapi.NewVMDetailWithRegistry(httpapi.VMDetailDeps{Source: emptyRegistry(), Projection: inventory.NewProjection(), Auth: newAuthHandler(t), Writer: cluster.Fake{}, Store: nil, Refresher: nil, Log: logger}, nil)
+	vmDetail := httpapi.NewVMDetailWithRegistry(httpapi.VMDetailDeps{Source: emptyRegistry(), Auth: newAuthHandler(t), Clients: singleClientProvider(cluster.Fake{}), Log: logger}, nil)
 
 	return httpapi.NewRouter(httpapi.RouterConfig{
 		Health: health, ClusterNodes: clusterNodes, ClusterRefresh: clusterRefresh,
@@ -163,7 +168,7 @@ func TestRouter_DocsRoutesRegistered(t *testing.T) {
 	clusterNodes := httpapi.NewClusterNodesWithRegistry(projectionRegistry(projection), newAuthHandler(t), logger)
 	clusterRefresh := httpapi.NewClusterRefreshWithRegistry(refreshRegistryFor(projection, inventory.NewRefresher(inventory.NewWorker(&stubClusterClient{}, projection, time.Hour, logger), 5*time.Second)), nil, newAuthHandler(t), logger)
 	vms := httpapi.NewVMsWithRegistry(projectionRegistry(projection), authHandler, 100, -1, logger, nil, nil)
-	vmDetail := httpapi.NewVMDetailWithRegistry(httpapi.VMDetailDeps{Source: projectionRegistry(projection), Projection: projection, Auth: authHandler, Writer: cluster.Fake{}, Store: nil, Refresher: nil, Log: logger}, nil)
+	vmDetail := httpapi.NewVMDetailWithRegistry(httpapi.VMDetailDeps{Source: projectionRegistry(projection), Auth: authHandler, Clients: singleClientProvider(cluster.Fake{}), Log: logger}, nil)
 	docs := httpapi.NewDocsAPIHandler(authHandler, st, logger)
 	adminDocs := httpapi.NewAdminDocs(authHandler, st, docs, logger)
 	mux := httpapi.NewRouter(httpapi.RouterConfig{

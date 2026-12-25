@@ -3,7 +3,6 @@ package httpapi
 
 import (
 	"context"
-	"encoding/json"
 	"errors"
 	"fmt"
 	"log/slog"
@@ -71,37 +70,36 @@ type vmListResponse struct {
 func (h *VMs) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	if r.Method != http.MethodGet {
 		w.Header().Set("Allow", "GET")
-		h.writeError(w, http.StatusMethodNotAllowed, "method_not_allowed", "method not allowed")
+		writeAPIError(w, http.StatusMethodNotAllowed, "method_not_allowed", "method not allowed")
 
 		return
 	}
 
 	identity, err := h.auth.Principal(r)
 	if err != nil {
-		h.writeError(w, http.StatusUnauthorized, "unauthenticated", "authentication required")
+		writeAPIError(w, http.StatusUnauthorized, "unauthenticated", "authentication required")
 		return
 	}
 
 	query, queryErr := h.parseQuery(r)
 	if queryErr != nil {
-		h.writeError(w, http.StatusBadRequest, queryErr.code, queryErr.message)
+		writeAPIError(w, http.StatusBadRequest, queryErr.code, queryErr.message)
 		return
 	}
 
 	if !sourceHasReadyIndex(h.source, query.Cluster) {
-		h.writeError(w, http.StatusServiceUnavailable, "inventory_not_ready", "inventory has not been populated yet")
+		writeAPIError(w, http.StatusServiceUnavailable, "inventory_not_ready", "inventory has not been populated yet")
 		return
 	}
 
 	result, err := vm.ListWithContext(r.Context(), h.source, query, identity, h.quota, h.policy)
 	if err != nil {
 		if errors.Is(err, vm.ErrInvalidSortBy) {
-			h.writeError(w, http.StatusBadRequest, "invalid_sort_column", fmt.Sprintf("cannot sort by %q", query.SortBy))
+			writeAPIError(w, http.StatusBadRequest, "invalid_sort_column", fmt.Sprintf("cannot sort by %q", query.SortBy))
 			return
 		}
 
-		SetErrorMsg(w, "vm list failed", err)
-		h.writeError(w, http.StatusInternalServerError, "internal_error", "internal server error")
+		writeInternalError(w, "vm list failed", err)
 
 		return
 	}
@@ -250,17 +248,7 @@ func (h *VMs) writeList(ctx context.Context, w http.ResponseWriter, result vm.Li
 		response.Quota = &quotaDTO{Used: result.Quota.Used, Allowed: result.Quota.Allowed}
 	}
 
-	body, err := json.Marshal(response)
-	if err != nil {
-		SetErrorMsg(w, "failed to marshal vm list response", err)
-		h.writeError(w, http.StatusInternalServerError, "internal_error", "internal server error")
-
-		return
-	}
-
-	if err := writeJSON(w, http.StatusOK, body); err != nil {
-		h.log.WarnContext(ctx, "failed to write vm list response", "component", "httpapi", "error", err)
-	}
+	writeJSON(w, http.StatusOK, response)
 }
 
 // clusterDisplayNames maps each configured cluster's internal name to its
@@ -281,10 +269,4 @@ func (h *VMs) clusterDisplayNames(ctx context.Context) map[string]string {
 		names[row.Name] = row.DisplayName
 	}
 	return names
-}
-
-func (h *VMs) writeError(w http.ResponseWriter, status int, code, message string) {
-	if err := writeClusterError(w, status, code, message); err != nil {
-		h.log.Warn("failed to write error response", "component", "httpapi", "code", code, "error", err)
-	}
 }

@@ -70,14 +70,14 @@ func (h *TracesProxy) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 
 	body, err := io.ReadAll(http.MaxBytesReader(w, r.Body, tracesBodyLimit))
 	if err != nil {
-		writeAuthError(w, http.StatusRequestEntityTooLarge, "payload_too_large", "trace export body too large")
+		writeAPIError(w, http.StatusRequestEntityTooLarge, "payload_too_large", "trace export body too large")
 		return
 	}
 
 	up, err := http.NewRequestWithContext(r.Context(), http.MethodPost, h.endpoint, bytes.NewReader(body))
 	if err != nil {
 		SetErrorMsg(w, "build trace export forward request", err)
-		writeAuthError(w, http.StatusBadGateway, "upstream_error", tracesExportFailedMsg)
+		writeAPIError(w, http.StatusBadGateway, "upstream_error", tracesExportFailedMsg)
 
 		return
 	}
@@ -92,7 +92,7 @@ func (h *TracesProxy) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	resp, err := h.client.Do(up)
 	if err != nil {
 		SetErrorMsg(w, "forward trace export", err)
-		writeAuthError(w, http.StatusBadGateway, "upstream_error", tracesExportFailedMsg)
+		writeAPIError(w, http.StatusBadGateway, "upstream_error", tracesExportFailedMsg)
 
 		return
 	}
@@ -103,7 +103,7 @@ func (h *TracesProxy) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 
 	if resp.StatusCode >= http.StatusMultipleChoices {
 		SetErrorMsg(w, "collector refused trace export", fmt.Errorf("upstream status %d", resp.StatusCode))
-		writeAuthError(w, http.StatusBadGateway, "upstream_error", tracesExportFailedMsg)
+		writeAPIError(w, http.StatusBadGateway, "upstream_error", tracesExportFailedMsg)
 
 		return
 	}

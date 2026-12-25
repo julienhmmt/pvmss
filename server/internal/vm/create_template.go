@@ -88,9 +88,7 @@ func createFromTemplate(ctx context.Context, policyService *policy.Policy, deps 
 	if waitErr := awaitCloneTask(ctx, deps.Creator, upid); waitErr != nil {
 		cleanupFailedClone(ctx, deps, actor, clusterName, finalVMID, tmpl.Node, req.Name, waitErr)
 
-		if err := deps.Audit.RecordAction(ctx, actor.Username, clusterName, finalVMID, "vm_create"); err != nil {
-			deps.Log.ErrorContext(ctx, auditLogMsg, "component", "vm", "cluster", clusterName, "vmid", finalVMID, "error", err)
-		}
+		deps.Audit.RecordAction(ctx, actor.Username, clusterName, finalVMID, "vm_create")
 
 		return CreateResult{}, fmt.Errorf("%w: clone task: %w", ErrClusterCreate, waitErr)
 	}
@@ -103,9 +101,7 @@ func createFromTemplate(ctx context.Context, policyService *policy.Policy, deps 
 		HardwareOverride: hardwareOverride,
 	}, &result)
 
-	if err := deps.Audit.RecordAction(ctx, actor.Username, clusterName, finalVMID, "vm_create"); err != nil {
-		deps.Log.ErrorContext(ctx, auditLogMsg, "component", "vm", "cluster", clusterName, "vmid", finalVMID, "error", err)
-	}
+	deps.Audit.RecordAction(ctx, actor.Username, clusterName, finalVMID, "vm_create")
 
 	return result, nil
 }
@@ -207,7 +203,7 @@ func templateInheritedDiskLayout(tmpl catalog.Template, live cluster.TemplateVM)
 		layout.distributionUnknown = false
 	}
 
-	totalGB := int((live.DiskTotal + bytesPerGB - 1) / bytesPerGB)
+	totalGB := int((live.DiskTotal + cluster.GiB - 1) / cluster.GiB)
 	if totalGB > tmpl.DiskSizeGB {
 		layout.additionalGB = totalGB - tmpl.DiskSizeGB
 	}

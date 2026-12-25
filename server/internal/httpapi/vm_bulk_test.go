@@ -73,7 +73,7 @@ func newVMBulkHandler(t *testing.T) (*httpapi.VMBulk, *httpapi.Auth) {
 	t.Cleanup(func() { _ = st.Close() })
 
 	worker := inventory.NewWorker(cluster.Fake{}, projection, time.Hour, logger)
-	handler := httpapi.NewVMBulkWithRegistry(httpapi.VMBulkRegistryDeps{Registry: projectionRegistry(projection), Projection: projection, Auth: authHandler, Writer: cluster.Fake{}, Store: st, Refresher: worker, Log: logger})
+	handler := httpapi.NewVMBulkWithRegistry(httpapi.VMBulkRegistryDeps{Registry: projectionRegistry(projection), Auth: authHandler, Clients: singleClientProvider(cluster.Fake{}), Store: st, Refreshers: fixedRefresher{worker}, Log: logger})
 
 	return handler, authHandler
 }
@@ -166,7 +166,6 @@ func TestVMBulk_SpansTwoClusters(t *testing.T) {
 	defaultIdx := inventory.BuildIndexForCluster(auditTestCluster, snap)
 	secondaryIdx := inventory.BuildIndexForCluster(crossSecondaryCluster, snap)
 	registry := inventory.NewRegistryFromIndexes(map[string]*inventory.Index{auditTestCluster: &defaultIdx, crossSecondaryCluster: &secondaryIdx})
-	projection := inventory.NewProjectionFromIndex(&defaultIdx)
 	authHandler := newAuthHandler(t)
 	logger := slog.New(slog.NewTextHandler(testWriter{t}, nil))
 
@@ -184,7 +183,7 @@ func TestVMBulk_SpansTwoClusters(t *testing.T) {
 
 	t.Cleanup(func() { _ = st.Close() })
 
-	handler := httpapi.NewVMBulkWithRegistry(httpapi.VMBulkRegistryDeps{Registry: registry, Projection: projection, Auth: authHandler, Writer: cluster.Fake{}, Store: st, Refresher: bulkNoopRefresher{}, Log: logger, Clients: nil})
+	handler := httpapi.NewVMBulkWithRegistry(httpapi.VMBulkRegistryDeps{Registry: registry, Auth: authHandler, Clients: vmCreateClientProvider{clients: map[string]cluster.Client{auditTestCluster: cluster.Fake{}, crossSecondaryCluster: cluster.Fake{}}}, Store: st, Refreshers: fixedRefresher{bulkNoopRefresher{}}, Log: logger})
 	cookie := adminCookie(t, authHandler)
 
 	// VM 101 in default (stopped) and VM 124 in secondary (stopped) - both

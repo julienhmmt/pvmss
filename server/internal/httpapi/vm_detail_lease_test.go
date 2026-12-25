@@ -33,8 +33,12 @@ func newLeaseDetail(t *testing.T) (*httpapi.VMDetail, *httpapi.Auth, *store.Stor
 	worker := inventory.NewWorker(fake, projection, time.Hour, logger)
 
 	return httpapi.NewVMDetailWithRegistry(httpapi.VMDetailDeps{
-		Source: projectionRegistry(projection), Projection: projection, Auth: authHandler,
-		Writer: fake, Store: st, Refresher: worker, Log: logger,
+		Source:     projectionRegistry(projection),
+		Auth:       authHandler,
+		Clients:    singleClientProvider(fake),
+		Store:      st,
+		Refreshers: fixedRefresher{worker},
+		Log:        logger,
 	}, testPolicyService(st, projection)), authHandler, st
 }
 

@@ -18,9 +18,8 @@ type snapshotAudit struct {
 	actions []string
 }
 
-func (audit *snapshotAudit) RecordAction(_ context.Context, _, _ string, _ int, action string) error {
+func (audit *snapshotAudit) RecordAction(_ context.Context, _, _ string, _ int, action string) {
 	audit.actions = append(audit.actions, action)
-	return nil
 }
 
 //nolint:wsl_v5 // snapshot tests keep fixture setup and assertions adjacent

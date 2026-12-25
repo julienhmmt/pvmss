@@ -118,18 +118,15 @@ func TestCheckNodeCapacity_ExcludesVMAndRejectsAdditionalUsage(t *testing.T) {
 }
 
 type recordingAuditor struct {
-	calls   int
-	detail  string
-	lastIP  string
-	lastErr error
+	calls  int
+	detail string
+	lastIP string
 }
 
-func (r *recordingAuditor) RecordAdminAction(_ context.Context, _, _, _, _, detail, ip string) error {
+func (r *recordingAuditor) RecordAdminAction(_ context.Context, _, _, _, _, detail, ip string) {
 	r.calls++
 	r.detail = detail
 	r.lastIP = ip
-
-	return r.lastErr
 }
 
 // A quota denial is audit-logged with the client IP the HTTP layer put on the

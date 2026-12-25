@@ -6,6 +6,7 @@ import (
 	"pvmss/server/internal/inventory"
 	"pvmss/server/internal/policy"
 	"pvmss/server/internal/store"
+	"pvmss/server/internal/vm"
 	"testing"
 )
 
@@ -75,4 +76,11 @@ func refreshRegistryFor(projection *inventory.Projection, refresher *inventory.R
 func nodesTestAuth(t *testing.T) *httpapi.Auth {
 	t.Helper()
 	return newAuthHandler(t)
+}
+
+// fixedRefresher answers every cluster name with the test's own refresher.
+type fixedRefresher struct{ refresher vm.IndexRefresher }
+
+func (f fixedRefresher) RefresherFor(string) (vm.IndexRefresher, error) {
+	return f.refresher, nil
 }

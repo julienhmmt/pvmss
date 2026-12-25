@@ -23,13 +23,8 @@ type Directory interface {
 
 // Realms returns supported realm IDs and backend types.
 func (p Proxmox) Realms(ctx context.Context) (map[string]string, error) {
-	raw, err := p.rest().do(ctx, http.MethodGet, "/access/domains", nil)
-	if err != nil {
-		return nil, err
-	}
-
 	var rows []struct{ Realm, Type string }
-	if err := decodeData(raw, &rows); err != nil {
+	if err := p.rest().read(ctx, http.MethodGet, "/access/domains", nil, "realms", &rows); err != nil {
 		return nil, err
 	}
 
@@ -47,16 +42,11 @@ func (p Proxmox) Realms(ctx context.Context) (map[string]string, error) {
 
 // Accounts maps Proxmox accounts to whether they are enabled.
 func (p Proxmox) Accounts(ctx context.Context) (map[string]bool, error) {
-	raw, err := p.rest().do(ctx, http.MethodGet, proxmoxUsersPath, nil)
-	if err != nil {
-		return nil, err
-	}
-
 	var rows []struct {
 		UserID string
 		Enable int
 	}
-	if err := decodeData(raw, &rows); err != nil {
+	if err := p.rest().read(ctx, http.MethodGet, proxmoxUsersPath, nil, "users", &rows); err != nil {
 		return nil, err
 	}
 
@@ -96,13 +86,8 @@ func (p Proxmox) RegisterAccount(ctx context.Context, id string) error {
 
 // PoolOwners reads direct personal grants for duplicate detection and recovery.
 func (p Proxmox) PoolOwners(ctx context.Context) (map[string][]string, error) {
-	raw, err := p.rest().do(ctx, http.MethodGet, "/access/acl", nil)
-	if err != nil {
-		return nil, err
-	}
-
 	var rows []rootACL
-	if err := decodeData(raw, &rows); err != nil {
+	if err := p.rest().read(ctx, http.MethodGet, "/access/acl", nil, "access list", &rows); err != nil {
 		return nil, err
 	}
 
@@ -117,7 +102,7 @@ func (p Proxmox) PoolOwners(ctx context.Context) (map[string][]string, error) {
 			return nil, errIncompletePrivileges
 		}
 
-		if pool, ok := strings.CutPrefix(r.Path, "/pool/"); ok && strings.HasPrefix(pool, managedPoolPrefix) && r.Type == "user" && r.RoleID == poolRoleName {
+		if pool, ok := strings.CutPrefix(r.Path, "/pool/"); ok && strings.HasPrefix(pool, ManagedPoolPrefix) && r.Type == "user" && r.RoleID == poolRoleName {
 			owners[pool] = append(owners[pool], r.UGID)
 		}
 	}

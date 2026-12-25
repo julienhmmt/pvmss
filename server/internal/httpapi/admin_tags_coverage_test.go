@@ -36,7 +36,7 @@ func newAdminTagsMultiClusterHandler(t *testing.T) (*httpapi.AdminCatalog, *http
 	idx := inventory.BuildIndex(snap)
 	projection := inventory.NewProjectionFromIndex(&idx)
 	registry := fakeClusterListerProvider{names: []string{auditTestCluster, crossSecondaryCluster}}
-	adminCatalog := httpapi.NewAdminCatalogWithRegistry(authHandler, st, registry, projection, testLogger(t))
+	adminCatalog := httpapi.NewAdminCatalogWithRegistry(authHandler, st, registry, projectionRegistry(projection), testLogger(t))
 
 	return adminCatalog, authHandler
 }
@@ -361,13 +361,12 @@ func TestAdminTags_CountsUseSelectedCluster(t *testing.T) {
 		101: {Tags: []string{testMultiClusterTag}},
 	}})
 	registry := fakeClusterListerProvider{names: []string{auditTestCluster, crossSecondaryCluster}}
-	handler := httpapi.NewAdminCatalogWithRegistry(authHandler, st, registry, primary, log)
-	ops := httpapi.NewAdminOps(authHandler, st, primary, "test", log)
-	ops.SetInventorySource(inventory.NewRegistryFromProjections(map[string]*inventory.Projection{
+	indexes := inventory.NewRegistryFromProjections(map[string]*inventory.Projection{
 		auditTestCluster: primary, crossSecondaryCluster: secondary,
-	}), 0)
+	})
+	handler := httpapi.NewAdminCatalogWithRegistry(authHandler, st, registry, indexes, log)
 	router := httpapi.NewRouter(httpapi.RouterConfig{
-		Auth: authHandler, Store: st, AdminCatalog: handler, AdminOps: ops, Health: http.NotFoundHandler(), Log: log,
+		Auth: authHandler, Store: st, AdminCatalog: handler, Health: http.NotFoundHandler(), Log: log,
 	})
 
 	checkCount := func(rec *httptest.ResponseRecorder, status int) {

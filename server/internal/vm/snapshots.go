@@ -4,12 +4,11 @@ import (
 	"context"
 	"errors"
 	"fmt"
-	"pvmss/server/internal/auth"
 	"pvmss/server/internal/cluster"
 	"pvmss/server/internal/inventory"
 	"pvmss/server/internal/policy"
 	"regexp"
-	"time"
+	"slices"
 )
 
 // Snapshot is a live snapshot entry owned by the cluster, not PVMSS.
@@ -63,15 +62,13 @@ var snapshotNamePattern = regexp.MustCompile(`^[A-Za-z][A-Za-z0-9_-]+$`)
 
 // SnapshotDependencies contains the resolved read, write, policy, and audit dependencies.
 type SnapshotDependencies struct {
-	Index       *inventory.Index
-	Actor       auth.Identity
-	ClusterName string
-	VMID        int
-	Reader      cluster.SnapshotReader
-	Writer      cluster.SnapshotWriter
-	Policy      *policy.Policy
-	Gabarit     policy.Gabarit
-	Audit       AuditRecorder
+	Target
+
+	Reader  cluster.SnapshotReader
+	Writer  cluster.SnapshotWriter
+	Policy  *policy.Policy
+	Gabarit policy.Gabarit
+	Audit   AuditRecorder
 }
 
 // ValidateSnapshotName validates the single accepted snapshot-name policy.
@@ -86,7 +83,7 @@ func ValidateSnapshotName(name string) error {
 // ListSnapshots returns live snapshots, the configured per-VM snapshot
 // gabarit, and the VM's current snapshot capability.
 func ListSnapshots(ctx context.Context, deps SnapshotDependencies) ([]Snapshot, int, SnapshotCapability, error) {
-	entity, err := resolveSnapshotTarget(deps)
+	entity, err := deps.resolve()
 	if err != nil {
 		return nil, 0, SnapshotCapability{}, err
 	}
@@ -108,7 +105,7 @@ func ListSnapshots(ctx context.Context, deps SnapshotDependencies) ([]Snapshot, 
 //
 //nolint:wsl_v5 // snapshot guards remain ordered within each domain operation
 func CreateSnapshot(ctx context.Context, deps SnapshotDependencies, name, description string, vmstate bool) (string, error) {
-	entity, err := resolveSnapshotTarget(deps)
+	entity, err := deps.resolve()
 	if err != nil {
 		return "", err
 	}
@@ -130,7 +127,7 @@ func CreateSnapshot(ctx context.Context, deps SnapshotDependencies, name, descri
 	}
 	maxSnapshots := gabarit.MaxSnapshots
 	// A zero gabarit field means no cap.
-	if maxSnapshots != 0 && countRealSnapshots(snapshots) >= maxSnapshots {
+	if maxSnapshots != 0 && len(snapshots) >= maxSnapshots {
 		return "", fmt.Errorf("%w: this VM already holds the maximum of %d snapshots", ErrMaxSnapshotsReached, maxSnapshots)
 	}
 	if err := validateVMState(entity, deps.Index, vmstate); err != nil {
@@ -151,53 +148,35 @@ func CreateSnapshot(ctx context.Context, deps SnapshotDependencies, name, descri
 	if err != nil {
 		return "", err
 	}
-	if err := recordSnapshotAction(ctx, deps, "vm_snapshot_create"); err != nil {
-		return "", err
-	}
+	recordSnapshotAction(ctx, deps, "vm_snapshot_create")
 
 	return upid, nil
 }
 
 // RollbackSnapshot validates existence and dispatches an asynchronous rollback.
-//
-//nolint:wsl_v5 // snapshot guards remain ordered within each domain operation
 func RollbackSnapshot(ctx context.Context, deps SnapshotDependencies, name string) (string, error) {
-	entity, err := findSnapshotTarget(ctx, deps, name)
-	if err != nil {
-		return "", err
-	}
-
-	upid, err := snapshotWithLockRetry(ctx, deps, func() (string, error) {
-		return deps.Writer.RollbackSnapshot(ctx, entity.Node, entity.VMID, name)
-	})
-	if err != nil {
-		return "", err
-	}
-	if err := recordSnapshotAction(ctx, deps, "vm_snapshot_rollback"); err != nil {
-		return "", err
-	}
-
-	return upid, nil
+	return changeSnapshot(ctx, deps, name, "vm_snapshot_rollback", deps.Writer.RollbackSnapshot)
 }
 
 // DeleteSnapshot validates existence and dispatches an asynchronous deletion.
-//
-//nolint:wsl_v5 // snapshot guards remain ordered within each domain operation
 func DeleteSnapshot(ctx context.Context, deps SnapshotDependencies, name string) (string, error) {
+	return changeSnapshot(ctx, deps, name, "vm_snapshot_delete", deps.Writer.DeleteSnapshot)
+}
+
+func changeSnapshot(ctx context.Context, deps SnapshotDependencies, name, action string, change func(ctx context.Context, node string, vmid int, name string) (string, error)) (string, error) {
 	entity, err := findSnapshotTarget(ctx, deps, name)
 	if err != nil {
 		return "", err
 	}
 
 	upid, err := snapshotWithLockRetry(ctx, deps, func() (string, error) {
-		return deps.Writer.DeleteSnapshot(ctx, entity.Node, entity.VMID, name)
+		return change(ctx, entity.Node, entity.VMID, name)
 	})
 	if err != nil {
 		return "", err
 	}
-	if err := recordSnapshotAction(ctx, deps, "vm_snapshot_delete"); err != nil {
-		return "", err
-	}
+
+	recordSnapshotAction(ctx, deps, action)
 
 	return upid, nil
 }
@@ -210,42 +189,15 @@ func DeleteSnapshot(ctx context.Context, deps SnapshotDependencies, name string)
 // itself by waiting: the expiry error then tells the operator to run
 // `qm unlock <vmid>` on the node.
 func snapshotWithLockRetry(ctx context.Context, deps SnapshotDependencies, dispatch func() (string, error)) (string, error) {
-	upid, err := dispatch()
-	if err == nil {
-		return upid, nil
-	}
+	upid, lockName, err := retryWhileLocked(ctx, dispatch)
 
-	lockName, locked := extractLockName(err)
-	if !locked {
-		return "", err
-	}
-
-	deadline := time.NewTimer(MaxLockRetryWait)
-	defer deadline.Stop()
-
-	ticker := time.NewTicker(LockRetryPollInterval)
-	defer ticker.Stop()
-
-	for {
-		select {
-		case <-ticker.C:
-			upid, err = dispatch()
-			if err == nil {
-				return upid, nil
-			}
-
-			if _, stillLocked := extractLockName(err); !stillLocked {
-				return "", err
-			}
-		case <-deadline.C:
-			if lockName == "snapshot-delete" {
-				return "", fmt.Errorf("%w: VM %d is locked by a %s left behind by a failed snapshot delete - run `qm unlock %d` on the node", ErrVMLocked, deps.VMID, lockName, deps.VMID)
-			}
-
-			return "", fmt.Errorf("%w: VM %d is locked by a %s; retry once it completes", ErrVMLocked, deps.VMID, lockName)
-		case <-ctx.Done():
-			return "", ctx.Err()
-		}
+	switch lockName {
+	case "":
+		return upid, err
+	case "snapshot-delete":
+		return "", fmt.Errorf("%w: VM %d is locked by a %s left behind by a failed snapshot delete - run `qm unlock %d` on the node", ErrVMLocked, deps.VMID, lockName, deps.VMID)
+	default:
+		return "", fmt.Errorf("%w: VM %d is locked by a %s; retry once it completes", ErrVMLocked, deps.VMID, lockName)
 	}
 }
 
@@ -259,7 +211,7 @@ func SnapshotConfig(ctx context.Context, deps SnapshotDependencies, name string)
 		err    error
 	)
 	if name == currentSnapshotName {
-		entity, err = resolveSnapshotTarget(deps)
+		entity, err = deps.resolve()
 	} else {
 		entity, err = findSnapshotTarget(ctx, deps, name)
 	}
@@ -281,17 +233,9 @@ func SnapshotConfig(ctx context.Context, deps SnapshotDependencies, name string)
 	return config, nil
 }
 
-func resolveSnapshotTarget(deps SnapshotDependencies) (Entity, error) {
-	if deps.Index == nil {
-		return Entity{}, ErrNotFound
-	}
-
-	return Resolve(deps.Index, deps.Actor, deps.ClusterName, deps.VMID)
-}
-
 //nolint:wsl_v5 // snapshot guards remain ordered within each domain operation
 func findSnapshotTarget(ctx context.Context, deps SnapshotDependencies, name string) (Entity, error) {
-	entity, err := resolveSnapshotTarget(deps)
+	entity, err := deps.resolve()
 	if err != nil {
 		return Entity{}, err
 	}
@@ -401,32 +345,10 @@ func visibleSnapshots(snapshots []Snapshot) []Snapshot {
 	return visible
 }
 
-//nolint:wsl_v5 // snapshot guards remain ordered within each domain operation
-func countRealSnapshots(snapshots []Snapshot) int {
-	count := 0
-	for _, snapshot := range snapshots {
-		if snapshot.Name != currentSnapshotName {
-			count++
-		}
-	}
-
-	return count
-}
-
 func snapshotNameExists(snapshots []Snapshot, name string) bool {
-	for _, snapshot := range snapshots {
-		if snapshot.Name == name {
-			return true
-		}
-	}
-
-	return false
+	return slices.ContainsFunc(snapshots, func(snapshot Snapshot) bool { return snapshot.Name == name })
 }
 
-func recordSnapshotAction(ctx context.Context, deps SnapshotDependencies, action string) error {
-	if err := deps.Audit.RecordAction(ctx, deps.Actor.Username, deps.ClusterName, deps.VMID, action); err != nil {
-		return fmt.Errorf("record snapshot audit: %w", err)
-	}
-
-	return nil
+func recordSnapshotAction(ctx context.Context, deps SnapshotDependencies, action string) {
+	deps.Audit.RecordAction(ctx, deps.Actor.Username, deps.ClusterName, deps.VMID, action)
 }

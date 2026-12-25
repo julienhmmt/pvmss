@@ -8,7 +8,6 @@ import (
 	"net/http/httptest"
 	"pvmss/server/internal/cluster"
 	"pvmss/server/internal/httpapi"
-	"pvmss/server/internal/inventory"
 	"pvmss/server/internal/telemetry"
 	"strings"
 	"testing"
@@ -31,7 +30,7 @@ func tracedRouter(t *testing.T) (http.Handler, *tracetest.InMemoryExporter, *byt
 	logger := slog.New(telemetry.LogHandler(slog.NewJSONHandler(&buf, &slog.HandlerOptions{Level: slog.LevelDebug})))
 	health := httpapi.NewHealth(fakeHealthPinger{}, logger, nil, 60*time.Second)
 	vms := httpapi.NewVMsWithRegistry(emptyRegistry(), newAuthHandler(t), 100, -1, logger, nil, nil)
-	vmDetail := httpapi.NewVMDetailWithRegistry(httpapi.VMDetailDeps{Source: emptyRegistry(), Projection: inventory.NewProjection(), Auth: newAuthHandler(t), Writer: cluster.Fake{}, Store: nil, Refresher: nil, Log: logger}, nil)
+	vmDetail := httpapi.NewVMDetailWithRegistry(httpapi.VMDetailDeps{Source: emptyRegistry(), Auth: newAuthHandler(t), Clients: singleClientProvider(cluster.Fake{}), Log: logger}, nil)
 
 	router := httpapi.NewRouter(httpapi.RouterConfig{
 		Health: health, VMs: vms, VMDetail: vmDetail, Auth: newAuthHandler(t), Log: logger, TracerProvider: tp,
@@ -119,7 +118,7 @@ func gatedTraceparentLog(t *testing.T, withTelemetry bool) string {
 	logger := slog.New(telemetry.LogHandler(slog.NewJSONHandler(&buf, &slog.HandlerOptions{Level: slog.LevelDebug})))
 	health := httpapi.NewHealth(fakeHealthPinger{}, logger, nil, 60*time.Second)
 	vms := httpapi.NewVMsWithRegistry(emptyRegistry(), newAuthHandler(t), 100, -1, logger, nil, nil)
-	vmDetail := httpapi.NewVMDetailWithRegistry(httpapi.VMDetailDeps{Source: emptyRegistry(), Projection: inventory.NewProjection(), Auth: newAuthHandler(t), Writer: cluster.Fake{}, Store: nil, Refresher: nil, Log: logger}, nil)
+	vmDetail := httpapi.NewVMDetailWithRegistry(httpapi.VMDetailDeps{Source: emptyRegistry(), Auth: newAuthHandler(t), Clients: singleClientProvider(cluster.Fake{}), Log: logger}, nil)
 
 	router := httpapi.NewRouter(httpapi.RouterConfig{
 		Health: health, VMs: vms, VMDetail: vmDetail, Auth: newAuthHandler(t), Log: logger, Telemetry: withTelemetry,

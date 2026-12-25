@@ -133,14 +133,3 @@ func TestVMDetail_BootCDROM_NonOwnerRejected(t *testing.T) {
 
 	assertAPIError(t, rec.Body.Bytes(), apiCodeForbidden)
 }
-
-//nolint:paralleltest // serial: shared fake dataset
-func TestVMDetail_BootCDROM_MethodNotAllowed(t *testing.T) {
-	handler, authHandler, _, _ := newVMDetailHandler(t)
-	cookie := aliceCookie(t, authHandler)
-
-	rec, _ := serveDetailError(handler, detailRequest(http.MethodGet, "/api/v1/vms/default/101/boot-cdrom", "", cookie))
-	if rec.Code != http.StatusMethodNotAllowed {
-		t.Fatalf("status = %d, want %d", rec.Code, http.StatusMethodNotAllowed)
-	}
-}

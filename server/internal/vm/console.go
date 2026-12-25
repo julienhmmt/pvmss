@@ -7,8 +7,6 @@ import (
 	"encoding/base64"
 	"errors"
 	"fmt"
-	"pvmss/server/internal/auth"
-	"pvmss/server/internal/inventory"
 	"slices"
 	"strings"
 	"sync"
@@ -194,21 +192,19 @@ type ProxyFetcher func(ctx context.Context, clusterName string, vmid int, node s
 // ConsoleTicketDeps groups the shared dependencies and resolution context
 // for GetConsoleTicket (SonarQube go:S107).
 type ConsoleTicketDeps struct {
-	Index       *inventory.Index
-	Actor       auth.Identity
-	ClusterName string
-	VMID        int
-	Kind        ConsoleKind
-	Fetcher     ProxyFetcher
-	Store       *ConsoleTicketStore
-	Audit       AuditRecorder
+	Target
+
+	Kind    ConsoleKind
+	Fetcher ProxyFetcher
+	Store   *ConsoleTicketStore
+	Audit   AuditRecorder
 	// Origin is the ticket request's Origin header, bound to the ticket.
 	Origin string
 }
 
 // GetConsoleTicket checks ownership before fetching a proxy ticket for the inventory node.
 func GetConsoleTicket(ctx context.Context, deps ConsoleTicketDeps) (ConsoleTicket, error) {
-	entity, err := Resolve(deps.Index, deps.Actor, deps.ClusterName, deps.VMID)
+	entity, err := deps.resolve()
 	if err != nil {
 		return ConsoleTicket{}, err
 	}
@@ -229,9 +225,7 @@ func GetConsoleTicket(ctx context.Context, deps ConsoleTicketDeps) (ConsoleTicke
 		Origin:        deps.Origin,
 	})
 
-	if err := deps.Audit.RecordAction(ctx, deps.Actor.Username, deps.ClusterName, deps.VMID, AuditActionConsoleOpen); err != nil {
-		return ConsoleTicket{}, fmt.Errorf(auditWrapFmt, err)
-	}
+	deps.Audit.RecordAction(ctx, deps.Actor.Username, deps.ClusterName, deps.VMID, AuditActionConsoleOpen)
 
 	return ticket, nil
 }

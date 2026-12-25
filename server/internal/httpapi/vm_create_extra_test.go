@@ -70,7 +70,6 @@ func newVMCreateHandlerWithCreator(t *testing.T, creator cluster.Creator) (*http
 		authHandler,
 		st,
 		provider,
-		creator,
 		logger,
 		testPolicyService(st, nil),
 	), authHandler

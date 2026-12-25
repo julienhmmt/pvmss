@@ -1,10 +1,8 @@
 package httpapi
 
 import (
-	"encoding/json"
 	"errors"
 	"fmt"
-	"log/slog"
 	"net/http"
 	"net/url"
 	"pvmss/server/internal/cluster"
@@ -69,23 +67,14 @@ func clusterRejectionResponse(err error) (clusterErrorEnvelope, bool) {
 	return clusterErrorEnvelope{Code: clusterRejectionCode(rejection.Message), Message: rejection.Message}, true
 }
 
-func writeClusterRejection(w http.ResponseWriter, err error, log *slog.Logger) bool {
+func writeClusterRejection(w http.ResponseWriter, err error) bool {
 	response, ok := clusterRejectionResponse(err)
 	if !ok {
 		return false
 	}
 
 	SetError(w, err)
-
-	body, marshalErr := json.Marshal(response)
-	if marshalErr != nil {
-		SetErrorMsg(w, "failed to marshal cluster rejection", marshalErr)
-		return true
-	}
-
-	if writeErr := writeJSON(w, http.StatusBadGateway, body); writeErr != nil {
-		log.Warn("failed to write cluster rejection", "component", "httpapi", "error", writeErr)
-	}
+	writeJSON(w, http.StatusBadGateway, response)
 
 	return true
 }

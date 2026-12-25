@@ -2,7 +2,6 @@ package cluster
 
 import (
 	"context"
-	"fmt"
 	"net/http"
 	"net/url"
 	"slices"
@@ -23,17 +22,12 @@ func (p Proxmox) ListPools(ctx context.Context) ([]Pool, error) {
 }
 
 func proxmoxListPools(ctx context.Context, rest proxmoxRESTClient) ([]Pool, error) {
-	raw, err := rest.do(ctx, http.MethodGet, proxmoxPoolsPath, nil)
-	if err != nil {
-		return nil, err
-	}
-
 	var rows []struct {
 		PoolID  string `json:"poolid"`
 		Comment string `json:"comment"`
 	}
-	if err := decodeData(raw, &rows); err != nil {
-		return nil, fmt.Errorf("decode pools: %w", err)
+	if err := rest.read(ctx, http.MethodGet, proxmoxPoolsPath, nil, "pools", &rows); err != nil {
+		return nil, err
 	}
 
 	pools := make([]Pool, 0, len(rows))
@@ -51,16 +45,11 @@ func proxmoxListPools(ctx context.Context, rest proxmoxRESTClient) ([]Pool, erro
 func (p Proxmox) EnsurePoolRole(ctx context.Context) error {
 	rest := p.rest()
 
-	raw, err := rest.do(ctx, http.MethodGet, "/access/roles", nil)
-	if err != nil {
-		return err
-	}
-
 	var rows []struct {
 		RoleID string `json:"roleid"`
 	}
-	if err := decodeData(raw, &rows); err != nil {
-		return fmt.Errorf("decode roles: %w", err)
+	if err := rest.read(ctx, http.MethodGet, "/access/roles", nil, "roles", &rows); err != nil {
+		return err
 	}
 
 	for _, row := range rows {
@@ -69,7 +58,7 @@ func (p Proxmox) EnsurePoolRole(ctx context.Context) error {
 		}
 	}
 
-	_, err = rest.do(ctx, http.MethodPost, "/access/roles", url.Values{
+	_, err := rest.do(ctx, http.MethodPost, "/access/roles", url.Values{
 		"roleid": {poolRoleName},
 		"privs":  {strings.Join(rolePrivileges, ",")},
 	})
@@ -84,16 +73,11 @@ func (p Proxmox) EnsurePoolUser(ctx context.Context, pool, password string) (str
 	rest := p.rest()
 	username := pool + "@pve"
 
-	raw, err := rest.do(ctx, http.MethodGet, proxmoxUsersPath, nil)
-	if err != nil {
-		return "", err
-	}
-
 	var rows []struct {
 		UserID string `json:"userid"`
 	}
-	if err := decodeData(raw, &rows); err != nil {
-		return "", fmt.Errorf("decode users: %w", err)
+	if err := rest.read(ctx, http.MethodGet, proxmoxUsersPath, nil, "users", &rows); err != nil {
+		return "", err
 	}
 
 	for _, row := range rows {
@@ -102,7 +86,7 @@ func (p Proxmox) EnsurePoolUser(ctx context.Context, pool, password string) (str
 		}
 	}
 
-	_, err = rest.do(ctx, http.MethodPost, proxmoxUsersPath, url.Values{
+	_, err := rest.do(ctx, http.MethodPost, proxmoxUsersPath, url.Values{
 		"userid":            {username},
 		proxmoxFormPassword: {password},
 		"comment":           {"PVMSS self-service user for pool " + pool},
@@ -191,17 +175,7 @@ func (p Proxmox) DeletePool(ctx context.Context, poolID string) error {
 		return err
 	}
 
-	found := false
-
-	for _, pool := range pools {
-		if pool.Name == poolID {
-			found = true
-
-			break
-		}
-	}
-
-	if !found {
+	if !slices.ContainsFunc(pools, func(pool Pool) bool { return pool.Name == poolID }) {
 		return ErrNotFound
 	}
 

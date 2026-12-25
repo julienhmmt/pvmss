@@ -153,7 +153,7 @@ func (service *Policy) stagePolicy(ctx context.Context, clusterName string, muta
 		row = defaultPolicyRow(clusterName)
 	}
 
-	before := Settings{Gabarit: gabaritFromRow(row), Allowed: row.MaxVMPerUser}
+	before := Settings{Gabarit: row.Gabarit, Allowed: row.MaxVMPerUser}
 	after := mutate(before)
 
 	if err := validateSettings(after); err != nil {
@@ -323,7 +323,7 @@ func checkPhysicalCapacity(node string, requested Capacity, physical cluster.Nod
 		requested, physical int
 	}{
 		{dimensionVCPU, requested.MaxVCPUs, physical.CPUCores},
-		{dimensionRAM, requested.MaxRAMGB, int(physical.MemoryTotal / bytesPerGB)},
+		{dimensionRAM, requested.MaxRAMGB, int(physical.MemoryTotal / cluster.GiB)},
 	}
 	for _, item := range values {
 		if item.requested != 0 && item.requested > item.physical {

@@ -49,7 +49,7 @@ func Scan(ctx context.Context, lister PoolLister, projection *inventory.Projecti
 	report.Pools = orphanPools(poolList, index, managed, knownTags, tagCounts)
 
 	for _, machine := range index.ByVMID {
-		if !slices.Contains(machine.Tags, catalog.ProtectedTagName) || strings.HasPrefix(machine.Pool, pools.PoolPrefix) {
+		if !machine.IsManaged() || strings.HasPrefix(machine.Pool, pools.PoolPrefix) {
 			continue
 		}
 

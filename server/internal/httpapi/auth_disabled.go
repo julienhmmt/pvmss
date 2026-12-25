@@ -23,8 +23,7 @@ func (h *Auth) userDisabled(ctx context.Context, clusterName, username string) (
 func (h *Auth) rejectDisabledUser(w http.ResponseWriter, r *http.Request, clusterName, username string) bool {
 	disabled, err := h.userDisabled(r.Context(), clusterName, username)
 	if err != nil {
-		SetErrorMsg(w, "check disabled user failed", err)
-		writeAuthError(w, http.StatusInternalServerError, "internal_error", msgInternalServerError)
+		writeInternalError(w, "check disabled user failed", err)
 
 		return true
 	}
@@ -34,7 +33,7 @@ func (h *Auth) rejectDisabledUser(w http.ResponseWriter, r *http.Request, cluste
 	}
 
 	SetErrorMsg(w, "login refused", errUserDisabled)
-	writeAuthError(w, http.StatusForbidden, "account_disabled", "this account is disabled")
+	writeAPIError(w, http.StatusForbidden, "account_disabled", "this account is disabled")
 
 	return true
 }

@@ -47,7 +47,6 @@ func newQuotaFixture(t *testing.T) quotaFixture {
 	}
 
 	handler := httpapi.NewQuotaRequests(authHandler, service, st, slog.New(slog.DiscardHandler))
-	handler.SetTrustedProxyHops(0)
 
 	mux := http.NewServeMux()
 	guard := authHandler.RequireAdmin

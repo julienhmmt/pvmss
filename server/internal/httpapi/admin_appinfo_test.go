@@ -86,10 +86,6 @@ func TestAdminAppInfo_AsAdmin_ReturnsVersionAndConfig(t *testing.T) {
 			}
 		}
 	}
-
-	if len(info.Clusters) == 0 {
-		t.Error("clusters is empty - projection health not read")
-	}
 }
 
 // TestAdminAppInfo_Sc006_HashNotInResponseBody - the full

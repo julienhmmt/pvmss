@@ -20,7 +20,7 @@ func requireJSONContentType(next http.Handler) http.Handler {
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		if !isJSONContentType(r.Header.Get("Content-Type")) {
 			SetError(w, errUnsupportedMediaType)
-			_ = writeError(w, http.StatusUnsupportedMediaType, errUnsupportedMediaType.Error())
+			writeDetail(w, http.StatusUnsupportedMediaType, errUnsupportedMediaType.Error())
 
 			return
 		}

@@ -129,7 +129,7 @@ func countPVMSS(vms []cluster.VM) int {
 	n := 0
 
 	for _, vm := range vms {
-		if slices.Contains(vm.Tags, catalog.ProtectedTagName) {
+		if vm.IsManaged() {
 			n++
 		}
 	}
@@ -165,7 +165,7 @@ func pvmssStorage(s dashboardStorageDTO, cat nodeCatalog, idx *inventory.Index) 
 	}
 
 	for _, vm := range idx.ByVMID {
-		if onNode(vm.Node) && slices.Contains(vm.Tags, catalog.ProtectedTagName) &&
+		if onNode(vm.Node) && vm.IsManaged() &&
 			slices.ContainsFunc(vm.Disks, func(d cluster.Disk) bool { return d.Storage == s.Name }) {
 			return true
 		}
@@ -252,7 +252,7 @@ func unadoptedByNode(ctx context.Context, st *store.Store, log *slog.Logger, clu
 	counts := map[string]int{}
 
 	for _, vm := range idx.ByVMID {
-		if _, ok := managed[vm.Pool]; ok || !slices.Contains(vm.Tags, catalog.ProtectedTagName) {
+		if _, ok := managed[vm.Pool]; ok || !vm.IsManaged() {
 			continue
 		}
 

@@ -84,7 +84,7 @@ func (w detailFailingWriter) Patch(ctx context.Context, node string, vmid int, n
 // with a custom cluster.Writer, a real audit store, and a no-op refresher -
 // used by the cluster-write error-mapping tests where the write must fail after
 // Resolve succeeds.
-func newVMDetailHandlerWithWriter(t *testing.T, writer cluster.Writer) (*httpapi.VMDetail, *httpapi.Auth) {
+func newVMDetailHandlerWithWriter(t *testing.T, writer cluster.Client) (*httpapi.VMDetail, *httpapi.Auth) {
 	t.Helper()
 	t.Cleanup(cluster.ResetFake)
 
@@ -110,7 +110,7 @@ func newVMDetailHandlerWithWriter(t *testing.T, writer cluster.Writer) (*httpapi
 
 	t.Cleanup(func() { _ = st.Close() })
 
-	handler := httpapi.NewVMDetailWithRegistry(httpapi.VMDetailDeps{Source: projectionRegistry(projection), Projection: projection, Auth: authHandler, Writer: writer, Store: st, Refresher: bulkNoopRefresher{}, Log: logger}, testPolicyService(st, projection))
+	handler := httpapi.NewVMDetailWithRegistry(httpapi.VMDetailDeps{Source: projectionRegistry(projection), Auth: authHandler, Clients: singleClientProvider(writer), Store: st, Refreshers: fixedRefresher{bulkNoopRefresher{}}, Log: logger}, testPolicyService(st, projection))
 
 	return handler, authHandler
 }
@@ -121,9 +121,8 @@ func TestVMDetail_Get_RegistryClusterNotFound(t *testing.T) {
 		VMs: []cluster.VM{{VMID: 101, Name: "secondary-web", Node: "secondary-node", Pool: cluster.FakePoolAlice, Tags: []string{extraPvmssTag}}},
 	})
 	registry := inventory.NewRegistryFromIndexes(map[string]*inventory.Index{crossSecondaryCluster: &secondaryIdx})
-	projection := inventory.NewProjectionFromIndex(&secondaryIdx)
 	authHandler := newAuthHandler(t)
-	handler := httpapi.NewVMDetailWithRegistry(httpapi.VMDetailDeps{Source: registry, Projection: projection, Auth: authHandler, Writer: cluster.Fake{}, Store: nil, Refresher: nil, Log: slog.Default()}, nil)
+	handler := httpapi.NewVMDetailWithRegistry(httpapi.VMDetailDeps{Source: registry, Auth: authHandler, Clients: singleClientProvider(cluster.Fake{}), Log: slog.Default()}, nil)
 	cookie := aliceCookie(t, authHandler)
 
 	rec, env := serveDetailError(handler, detailRequest(http.MethodGet, "/api/v1/vms/default/101", "", cookie))
@@ -142,7 +141,7 @@ func detailNotReadyFixture(t *testing.T) (*httpapi.VMDetail, *http.Cookie) {
 
 	authHandler := newAuthHandler(t)
 	projection := inventory.NewProjection()
-	handler := httpapi.NewVMDetailWithRegistry(httpapi.VMDetailDeps{Source: projectionRegistry(projection), Projection: projection, Auth: authHandler, Writer: cluster.Fake{}, Store: nil, Refresher: bulkNoopRefresher{}, Log: slog.Default()}, nil)
+	handler := httpapi.NewVMDetailWithRegistry(httpapi.VMDetailDeps{Source: projectionRegistry(projection), Auth: authHandler, Clients: singleClientProvider(cluster.Fake{}), Refreshers: fixedRefresher{bulkNoopRefresher{}}, Log: slog.Default()}, nil)
 
 	return handler, aliceCookie(t, authHandler)
 }

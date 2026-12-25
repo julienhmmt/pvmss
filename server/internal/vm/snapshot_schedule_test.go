@@ -173,10 +173,8 @@ func (s *sweepStore) MarkSnapshotScheduleRun(_ context.Context, _ string, _ int,
 	return nil
 }
 
-func (s *sweepStore) RecordAction(_ context.Context, actor, _ string, _ int, action string) error {
+func (s *sweepStore) RecordAction(_ context.Context, actor, _ string, _ int, action string) {
 	s.actions = append(s.actions, actor+":"+action)
-
-	return nil
 }
 
 // sweepClient embeds the cluster client interface, so only the snapshot and
