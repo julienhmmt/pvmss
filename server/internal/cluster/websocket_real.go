@@ -111,10 +111,27 @@ func proxmoxGetConsoleTicket(ctx context.Context, c proxmoxVNCClient, node strin
 // only authorizes the WebSocket upgrade. It is completed here and the browser gets a
 // no-auth facade, so the ticket never reaches it.
 func proxmoxRelayConsole(ctx context.Context, c proxmoxVNCClient, vmid int, proxy ConsoleProxyTicket, peer io.ReadWriteCloser) error {
+	release, err := vncAuthGate.acquire(ctx, fmt.Sprintf("%s/%d", c.baseURL, vmid))
+	if err != nil {
+		return fmt.Errorf("wait for the VM's other consoles: %w", err)
+	}
+	defer release()
+
 	return relayProxmoxTunnel(ctx, c, vmid, proxy, peer, func(tunnel net.Conn) error {
+		if err := tunnel.SetDeadline(time.Now().Add(vncAuthTimeout)); err != nil {
+			return fmt.Errorf("set vnc auth deadline: %w", err)
+		}
+
 		if err := completeProxmoxVNCAuth(tunnel, proxy.Ticket); err != nil {
 			return fmt.Errorf("proxmox vnc authentication: %w", err)
 		}
+
+		if err := tunnel.SetDeadline(time.Time{}); err != nil {
+			return fmt.Errorf("clear vnc auth deadline: %w", err)
+		}
+
+		// Before the browser's own handshake, which can take as long as it likes.
+		release()
 
 		if err := presentNoAuthToPeer(peer); err != nil {
 			return fmt.Errorf("present no-auth handshake to browser: %w", err)
