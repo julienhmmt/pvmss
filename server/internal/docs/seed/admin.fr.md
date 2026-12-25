@@ -37,6 +37,12 @@ Ajoutez à chaque modèle Linux un lecteur **Cloud-Init** dans Proxmox, avec
 d'utilisateur, leur mot de passe et leurs clés SSH à la création de la VM.
 Étapes : [Guide de l'administrateur](/docs/admin-guide).
 
+Pour donner une adresse IP fixe à ces VM, ajoutez une plage par réseau dans
+**Ponts**, section **Plages d'adresses IP**. PVMSS y prend une adresse libre à
+chaque création et la libère quand la VM est supprimée. Il ne voit pas les
+appareils hors de Proxmox : réservez-lui une plage hors du DHCP. Sans plage, les
+VM utilisent le DHCP.
+
 Sans ce lecteur, sous Windows, ou si l'utilisateur laisse les champs vides, un
 clone garde exactement ce que porte son modèle :
 

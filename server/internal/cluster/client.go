@@ -115,6 +115,15 @@ type CloudInitLogin struct {
 	SSHKeys  []string
 }
 
+// CloudInitAddress is the network configuration of one card. An empty CIDR
+// means DHCP. Gateway and DNS are optional; DNS is a space-separated list.
+type CloudInitAddress struct {
+	NIC     int
+	CIDR    string
+	Gateway string
+	DNS     string
+}
+
 // ActionTasker returns the power-action task UPID so callers can observe success beyond queueing.
 type ActionTasker interface {
 	ActionTask(ctx context.Context, node string, vmid int, action string) (string, error)
@@ -248,6 +257,9 @@ type NetworkInterface struct {
 	Firewall    bool     `json:"firewall"`
 	MTU         int      `json:"mtu"`
 	IPAddresses []string `json:"ipAddresses"`
+	// StaticIP is the fixed IPv4 address cloud-init gives this card, as
+	// address/prefix. Empty means DHCP or no cloud-init.
+	StaticIP string `json:"-"`
 }
 
 // MarshalJSON encodes unset IPAddresses as [] to match the frontend contract.
@@ -375,6 +387,9 @@ type TemplateVM struct {
 	Node             string
 	Name             string
 	CloudInitCapable bool
+	// CustomNetwork marks a template whose own network snippet replaces the
+	// native address options.
+	CustomNetwork bool
 	// CustomUserData marks a template whose own user-data snippet replaces the
 	// native login options.
 	CustomUserData bool

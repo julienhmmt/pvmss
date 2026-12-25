@@ -55,6 +55,8 @@ export interface CatalogTemplate {
 	diskCount: number;
 	/** The clone accepts a login (user, password, SSH keys) on first boot. */
 	cloudInitCapable?: boolean;
+	/** The clone gets an address from the administrator's range. */
+	fixedAddress?: boolean;
 }
 
 export interface CatalogTag {
@@ -231,6 +233,7 @@ const FIXED_SUBMIT_ERRORS: Partial<Record<string, () => string>> = {
 	invalid_source: m['vms.create.errorInvalidSource'],
 	invalid_request: m['vms.create.errorInvalidRequest'],
 	invalid_cloudinit: m['vms.create.login.errorRejected'],
+	no_free_address: m['error.no_free_address'],
 	disk_reduction: m['vms.create.errorDiskReduction'],
 	bus_full: m['vms.create.errorBusFull'],
 	insufficient_disk_space: m['vms.create.errorInsufficientDiskSpace'],

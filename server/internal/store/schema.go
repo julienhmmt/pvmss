@@ -70,7 +70,33 @@ var upgrades = []string{
 	 ALTER TABLE clusters ADD COLUMN realm_policy TEXT DEFAULT '{}';
 	 UPDATE clusters SET realm_policy = NULL WHERE removed_at IS NULL;
 	 ALTER TABLE managed_pools ADD COLUMN approved_generation INTEGER NOT NULL DEFAULT 0;`,
+	ipTables,
 }
+
+// ipTables hold the address ranges given to new VMs (vlan 0 = untagged) and the
+// addresses in use (vmid 0 = the VM is being created).
+const ipTables = `
+CREATE TABLE ip_ranges (
+	cluster  TEXT NOT NULL,
+	bridge   TEXT NOT NULL,
+	vlan     INTEGER NOT NULL DEFAULT 0,
+	first_ip TEXT NOT NULL,
+	last_ip  TEXT NOT NULL,
+	prefix   INTEGER NOT NULL,
+	gateway  TEXT NOT NULL DEFAULT '',
+	dns      TEXT NOT NULL DEFAULT '',
+	PRIMARY KEY (cluster, bridge, vlan)
+);
+CREATE TABLE ip_allocations (
+	cluster      TEXT NOT NULL,
+	bridge       TEXT NOT NULL,
+	vlan         INTEGER NOT NULL,
+	address      TEXT NOT NULL,
+	vmid         INTEGER NOT NULL,
+	allocated_at TEXT NOT NULL,
+	PRIMARY KEY (cluster, bridge, vlan, address)
+);
+`
 
 func upgradeSchema(ctx context.Context, tx *sql.Tx) error {
 	var version int
@@ -83,7 +109,7 @@ func upgradeSchema(ctx context.Context, tx *sql.Tx) error {
 	}
 
 	// A newer database is refused, not run against this build's older schema.
-	// Only dev databases stamped 3 or 4 by the unreleased migrations hit this.
+	// This is a rollback from a later release, or a dev database stamped 4.
 	if version > len(upgrades) {
 		return fmt.Errorf("%w: schema version %d is newer than this build supports (%d)", ErrIncompatibleSchema, version, len(upgrades))
 	}
@@ -103,7 +129,7 @@ func upgradeSchema(ctx context.Context, tx *sql.Tx) error {
 
 const schema = `
 PRAGMA application_id = 0x50564D31;
-PRAGMA user_version = 2;
+PRAGMA user_version = 3;
 
 CREATE TABLE sessions (
 	token_hash BLOB PRIMARY KEY,
@@ -427,4 +453,4 @@ CREATE TABLE cluster_test_results (
 	duration_ms INTEGER
 );
 CREATE INDEX cluster_test_results_cluster ON cluster_test_results (cluster, tested_at DESC, id DESC);
-`
+` + ipTables

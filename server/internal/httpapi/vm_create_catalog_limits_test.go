@@ -121,6 +121,8 @@ func TestVMCreateCatalog_RejectsAnonymousAndUnknownCluster(t *testing.T) {
 
 // Only templates whose clones accept a login are flagged, so the wizard never
 // shows login fields the server would refuse.
+//
+//nolint:paralleltest // serial: shared fake VM and database fixtures
 func TestVMCreateCatalog_FlagsCloudInitTemplates(t *testing.T) {
 	handler, authHandler, st := newVMCreateHandlerWithStore(t)
 
