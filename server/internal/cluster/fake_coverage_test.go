@@ -1492,7 +1492,7 @@ func TestFake_RelaySerial(t *testing.T) {
 	done := make(chan error, 1)
 	go func() { done <- (cluster.Fake{}).RelaySerial(ctx, "", 0, cluster.TermProxyTicket{}, local) }()
 
-	if _, err := remote.Write([]byte("x")); err != nil {
+	if _, err := remote.Write([]byte("0:1:x")); err != nil {
 		t.Fatalf("remote write: %v", err)
 	}
 

@@ -5,6 +5,8 @@ import { ApiRequestError } from '#lib/shared/api/client.js';
 import { m } from '#lib/paraglide/messages.js';
 import { buildSerialWebSocketURL, consoleTicketErrorMessage, fetchSerialTicket } from './console';
 
+const encoder = new TextEncoder();
+
 /** Connection states the serial console UI reflects. Mirrors ConsoleState. */
 export type SerialState = 'idle' | 'connecting' | 'connected' | 'disconnected' | 'error';
 
@@ -16,9 +18,9 @@ export type SerialState = 'idle' | 'connecting' | 'connected' | 'disconnected' |
  * The store is deliberately thin - it wraps xterm.js's API in $state fields the
  * template can bind to, and handles the Proxmox serial framing:
  *   - outgoing keystrokes: encoded as "0:len:data"
- *   - incoming output: parsed from "0:len:data"
  *   - resize: sent as "1:cols:rows:"
- *   - keepalive: responds to type "2" with "2"
+ *   - keepalive: "2", sent every 30s
+ *   - incoming output: raw terminal bytes, never framed
  * PVMSS's server is a dumb byte pipe; the framing lives here in the browser.
  */
 export class SerialConsoleStore {
@@ -159,38 +161,11 @@ export class SerialConsoleStore {
 		this.#startKeepalive();
 	}
 
+	/** Writes raw terminal output. xterm.js decodes the bytes itself, so a
+	 *  character split across two messages survives. */
 	#onMessage(event: MessageEvent): void {
 		const data: unknown = event.data;
-		if (typeof data === 'string') {
-			this.#handleFrame(data);
-		} else if (data instanceof ArrayBuffer) {
-			this.#handleFrame(new TextDecoder().decode(data));
-		}
-	}
-
-	/**
-	 * Parses a Proxmox serial frame and writes output to the terminal.
-	 * Framing: "type:payload" where type is 0 (data), 1 (resize), 2 (keepalive).
-	 * Data frames: "0:len:chars" - write chars to the terminal.
-	 * Keepalive frames: "2" - respond with "2".
-	 */
-	#handleFrame(frame: string): void {
-		const sep = frame.indexOf(':');
-		if (sep < 0) return;
-
-		const type = frame.slice(0, sep);
-		const rest = frame.slice(sep + 1);
-
-		if (type === '0') {
-			// "0:len:data" - extract data after the second colon.
-			const lenSep = rest.indexOf(':');
-			if (lenSep < 0) return;
-			const payload = rest.slice(lenSep + 1);
-			this.#term?.write(payload);
-		} else if (type === '2') {
-			// Keepalive ping from server - respond with "2".
-			this.#ws?.send('2');
-		}
+		if (data instanceof ArrayBuffer) this.#term?.write(new Uint8Array(data));
 	}
 
 	#onClose(): void {
@@ -215,27 +190,25 @@ export class SerialConsoleStore {
 		this.error = m['vms.console.connectionFailed']();
 	}
 
-	/** Encodes keystrokes as "0:len:data" and sends to the server. */
+	/** Encodes keystrokes as "0:len:data" (len in bytes) and sends to the server. */
 	#sendInput(data: string): void {
-		if (this.#ws === null || this.#ws.readyState !== WebSocket.OPEN) return;
-		const encoded = new TextEncoder().encode(data);
-		const frame = `0:${encoded.length}:${data}`;
-		this.#ws.send(frame);
+		this.#send(`0:${encoder.encode(data).length}:${data}`);
 	}
 
 	/** Sends a resize frame "1:cols:rows:" to the server. */
 	#sendResize(cols: number, rows: number): void {
+		this.#send(`1:${cols}:${rows}:`);
+	}
+
+	/** The relay only accepts binary frames. */
+	#send(frame: string): void {
 		if (this.#ws === null || this.#ws.readyState !== WebSocket.OPEN) return;
-		this.#ws.send(`1:${cols}:${rows}:`);
+		this.#ws.send(encoder.encode(frame));
 	}
 
 	#startKeepalive(): void {
 		this.#stopKeepalive();
-		this.#keepaliveTimer = setInterval(() => {
-			if (this.#ws !== null && this.#ws.readyState === WebSocket.OPEN) {
-				this.#ws.send('2');
-			}
-		}, 30_000);
+		this.#keepaliveTimer = setInterval(() => this.#send('2'), 30_000);
 	}
 
 	#stopKeepalive(): void {

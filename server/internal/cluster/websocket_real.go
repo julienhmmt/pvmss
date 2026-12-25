@@ -7,8 +7,10 @@ import (
 	"crypto/tls"
 	"encoding/binary"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"io"
+	"net"
 	"net/http"
 	"net/url"
 	"pvmss/server/internal/store"
@@ -70,7 +72,7 @@ func (p Proxmox) GetTermProxy(ctx context.Context, _ string, vmid int, node stri
 }
 
 // RelaySerial relays browser serial bytes through Proxmox's vncwebsocket endpoint.
-// Serial has no RFB handshake or DES authentication; Proxmox owns the terminal framing.
+// Serial has no RFB handshake or DES authentication, only termproxy's one-line ticket exchange.
 func (p Proxmox) RelaySerial(ctx context.Context, _ string, vmid int, proxy TermProxyTicket, peer io.ReadWriteCloser) error {
 	c := p.vncClient()
 	return proxmoxRelaySerial(ctx, c, proxy.Node, vmid, proxy, peer)
@@ -197,7 +199,7 @@ func proxmoxGetTermProxy(ctx context.Context, c proxmoxVNCClient, node string, v
 }
 
 // proxmoxRelaySerial copies serial bytes both ways through the vncwebsocket endpoint.
-// There is no RFB handshake; the browser-side xterm.js layer owns the framing.
+// The browser frames its input ("0:len:data"); terminal output comes back raw.
 func proxmoxRelaySerial(ctx context.Context, c proxmoxVNCClient, node string, vmid int, proxy TermProxyTicket, peer io.ReadWriteCloser) error {
 	wsURL := buildProxmoxVNCWebSocketURL(c.baseURL, node, vmid, proxy.Port, proxy.Ticket)
 
@@ -218,17 +220,15 @@ func proxmoxRelaySerial(ctx context.Context, c proxmoxVNCClient, node string, vm
 	}
 	defer func() { _ = proxmoxConn.CloseNow() }()
 
-	// Serial tunnels speak text frames, unlike binary RFB; using MessageBinary makes the first read fail.
-	proxmoxNetConn := websocket.NetConn(ctx, proxmoxConn, websocket.MessageText)
+	// Proxmox's websocket proxy always sends binary frames, whatever the tunnel carries.
+	proxmoxNetConn := websocket.NetConn(ctx, proxmoxConn, websocket.MessageBinary)
 	defer func() { _ = proxmoxNetConn.Close() }()
 
-	// termproxy requires "<user>:<ticket>\n" as the first frame and closes the tunnel otherwise.
-	// Send it server-side so the ticket never reaches the browser.
-	if _, err := io.WriteString(proxmoxNetConn, c.apiTokenName+":"+proxy.Ticket+"\n"); err != nil {
+	if err := authenticateTermProxy(proxmoxNetConn, c.apiTokenName, proxy.Ticket); err != nil {
 		return fmt.Errorf("authenticate serial tunnel: %w", err)
 	}
 
-	// After authentication the tunnel is a plain byte pipe; PVMSS never inspects the framing.
+	// After authentication the tunnel is a plain byte pipe; PVMSS never inspects it.
 	errCh := make(chan error, 2)
 
 	go func() { _, err := io.Copy(proxmoxNetConn, peer); errCh <- err }()
@@ -239,6 +239,33 @@ func proxmoxRelaySerial(ctx context.Context, c proxmoxVNCClient, node string, vm
 	_ = peer.Close()
 
 	return err
+}
+
+// termProxyAuthTimeout bounds the wait for termproxy's reply to the ticket.
+const termProxyAuthTimeout = 15 * time.Second
+
+// authenticateTermProxy sends "<user>:<ticket>\n", which termproxy requires first, and
+// consumes its "OK" reply. Doing it server-side keeps the ticket out of the browser and
+// the "OK" out of the terminal.
+func authenticateTermProxy(conn net.Conn, user, ticket string) error {
+	if _, err := io.WriteString(conn, user+":"+ticket+"\n"); err != nil {
+		return fmt.Errorf("send ticket: %w", err)
+	}
+
+	if err := conn.SetReadDeadline(time.Now().Add(termProxyAuthTimeout)); err != nil {
+		return fmt.Errorf("set auth deadline: %w", err)
+	}
+
+	var reply [2]byte
+	if _, err := io.ReadFull(conn, reply[:]); err != nil {
+		return fmt.Errorf("read reply: %w", err)
+	}
+
+	if string(reply[:]) != "OK" {
+		return errors.New("ticket rejected")
+	}
+
+	return conn.SetReadDeadline(time.Time{})
 }
 
 // completeProxmoxVNCAuth finishes the RFB handshake, leaving the connection ready for byte relay.
