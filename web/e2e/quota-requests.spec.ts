@@ -60,7 +60,7 @@ test.describe('Quota requests', () => {
 				MOBILE_WIDTH
 			);
 		} finally {
-			// Leave the shared fake server clean: deny pending requests and
+			// Leave the shared mock server clean: deny pending requests and
 			// restore the unlimited quota.
 			const list = (await (await request.get('/api/v1/admin/quota-requests?status=pending')).json()) as {
 				requests?: { id: number }[];

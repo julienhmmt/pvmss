@@ -25,7 +25,7 @@ test.describe('T04 VM list', () => {
 		await signInAlice(page.request);
 		await page.goto('/vms?cluster=default');
 
-		// alice owns 7 VMs in the fake dataset (pool-alice: 100, 101, 102, 114, 115, 123, 124).
+		// alice owns 7 VMs in the mock dataset (pvmss-alice: 100, 101, 102, 114, 115, 123, 124).
 		await expect(vmRows(page)).toHaveCount(7);
 		await expect(page.getByText('web-01')).toBeVisible();
 		await expect(page.locator('[data-testid="vm-quota"]')).toContainText('7 machines, no limit set');
@@ -142,7 +142,7 @@ test.describe('T04 VM list', () => {
 		await signIn(page.request, 'bob', 'pvmss-bob');
 		await page.goto('/vms?cluster=default');
 
-		// bob owns pool-bob (103, 104, 105, 106, 116, 117, 118) - 7 VMs, none alice's.
+		// bob owns pvmss-bob (103, 104, 105, 106, 116, 117, 118) - 7 VMs, none alice's.
 		await expect(vmRows(page)).toHaveCount(7);
 		expect(await rowNames(page)).not.toContain('web-01');
 		await expect(page.getByText('cache-01')).toBeVisible();

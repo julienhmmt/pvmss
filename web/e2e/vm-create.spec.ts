@@ -8,7 +8,7 @@ async function signInAlice(request: APIRequestContext): Promise<void> {
 	expect(response.status()).toBe(200);
 }
 
-// The Playwright server process holds the fake dataset in memory across test
+// The Playwright server process holds the mock dataset in memory across test
 // files, so VMs created here must be deleted again - T04's list specs assert
 // exact row counts. The registry is per worker and per test: a blanket
 // prefix sweep raced under fullyParallel, where a finished test's afterEach
@@ -281,7 +281,7 @@ test.describe('T06 VM creation', () => {
 				cluster: 'default',
 				name: 'web-e2e-04',
 				profileId: 'small',
-				pool: 'pool-bob'
+				pool: 'pvmss-bob'
 			}
 		});
 		expect([202, 400]).toContain(response.status());
@@ -294,7 +294,7 @@ test.describe('T06 VM creation', () => {
 			// check happens in the Go suite - here it suffices that creation did
 			// not adopt the forged value when observable.
 			if (createdVm !== undefined) {
-				expect(createdVm.pool).toBe('pool-alice');
+				expect(createdVm.pool).toBe('pvmss-alice');
 			}
 		}
 	});

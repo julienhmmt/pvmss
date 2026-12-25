@@ -2,7 +2,7 @@ import { test, expect } from '@playwright/test';
 
 // T19 - Chrome UI e2e. Four user stories: language switching (US1), theme
 // toggle (US2), status banner (US3), homepage CTA by identity (US4). Runs
-// against the fake cluster client (no Proxmox needed).
+// against the mock clusters (no Proxmox needed).
 //
 // With no stored choice the locale follows the browser (fr-FR here); the
 // language switcher is a native select and the theme control a
@@ -123,12 +123,17 @@ test.describe('T19 chrome UI', () => {
 	});
 
 	test.describe('US3 - status banner', () => {
-		test('status banner is visible (demo mode or cluster degradation)', async ({ page }) => {
+		test('status banner is visible to an administrator only', async ({ page }) => {
+			// One of the clusters is unreachable, which is admin-only detail.
+			const health = page.waitForResponse((response) => response.url().endsWith('/health'));
 			await page.goto('/');
-			// The fake cluster client has demoMode=true and one cluster
-			// unreachable. Cluster reachability is admin-only detail, so an
-			// anonymous visitor falls back to the demo-mode "info" banner.
-			await expect(page.locator('[role="status"]')).toBeVisible();
+			await health;
+			await expect(page.locator('[role="status"]')).toHaveCount(0);
+
+			const login = await page.request.post('/api/v1/auth/admin-login', { data: { password: 'pvmss-e2e-admin' } });
+			expect(login.status()).toBe(200);
+			await page.goto('/docs');
+			await expect(page.locator('[role="status"]').first()).toBeVisible();
 		});
 	});
 

@@ -106,6 +106,7 @@ func Demo() Dataset {
 
 	seedGuests(&data, demoGuests)
 	seedTemplates(&data)
+	delete(data.Guests[102].Config, "net0") // a running guest with no address to report
 
 	return data
 }
@@ -126,6 +127,12 @@ func Secondary() Dataset {
 	data.Storages = sharedStorages(Node01, Node02)
 
 	seedGuests(&data, demoGuests[:18])
+
+	for _, guest := range data.Guests {
+		if guest.Node == Node03 { // this cluster has two nodes
+			guest.Node = Node02
+		}
+	}
 
 	moved := data.Guests[101]
 	moved.Node = Node02
@@ -160,13 +167,17 @@ func base(name string) Dataset {
 }
 
 func sharedStorages(nodes ...string) []Storage {
-	isos := map[string]int64{"debian-12-generic-amd64.iso": 691945472, "ubuntu-24.04-server-amd64.iso": 1258291200, "rocky-9-generic-x86_64.iso": 1476395008}
+	// local is not shared: each node has its own images.
+	isos := map[string]map[string]int64{
+		Node01: {"debian-12-generic-amd64.iso": 691945472, "ubuntu-24.04-server-amd64.iso": 1258291200},
+		Node02: {"rocky-9-generic-x86_64.iso": 1476395008},
+	}
 
 	var storages []Storage
 
 	for _, node := range nodes {
 		storages = append(storages,
-			Storage{Name: StorageLocal, Node: node, Type: "dir", Content: "images,iso,vztmpl,backup,snippets", Total: 2048 * bytesPerGB, Used: 820 * bytesPerGB, ISOs: maps.Clone(isos)},
+			Storage{Name: StorageLocal, Node: node, Type: "dir", Content: "images,iso,vztmpl,backup,snippets", Total: 2048 * bytesPerGB, Used: 820 * bytesPerGB, ISOs: isos[node]},
 			Storage{Name: StorageLocalLVM, Node: node, Type: "lvmthin", Content: "images,rootdir", Total: 512 * bytesPerGB, Used: 205 * bytesPerGB},
 			Storage{Name: StorageCeph, Node: node, Type: "rbd", Content: "images,rootdir", Shared: true, Total: 1024 * bytesPerGB, Used: 307 * bytesPerGB},
 		)
@@ -265,7 +276,7 @@ func (seed guestSeed) guest() *Guest {
 		keyName: seed.name, keySockets: "1", keyCores: strconv.Itoa(seed.cores), keyMemory: strconv.Itoa(seed.memoryMB),
 		"ostype": ostype, "scsihw": "virtio-scsi-single", "cpu": "x86-64-v2-AES", "serial0": "socket",
 		"scsi0": fmt.Sprintf("%s,discard=on,iothread=1,size=%dG", volume, seed.diskGB),
-		"net0":  fmt.Sprintf("virtio=BC:24:11:00:00:%02X,bridge=vmbr0,firewall=1", seed.vmid),
+		"net0":  fmt.Sprintf("virtio=BC:24:11:00:%02X:%02X,bridge=vmbr0,firewall=1", seed.vmid>>8, seed.vmid&0xFF),
 		"boot":  "order=scsi0", keyAgent: "1",
 	}
 	if seed.tags != "" {

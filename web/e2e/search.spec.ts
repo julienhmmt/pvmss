@@ -17,7 +17,7 @@ test.describe('Global search', () => {
 		await signInAlice(page.request);
 		await page.goto('/vms?cluster=default');
 
-		// web-01 is a running VM in the fake dataset.
+		// web-01 is a running VM in the mock dataset.
 		const listRow = page.locator('[data-testid="vm-row"]').filter({ hasText: 'web-01' });
 		await expect(listRow).toBeVisible();
 		const listWord = (await statusPill(listRow).textContent())?.trim();
