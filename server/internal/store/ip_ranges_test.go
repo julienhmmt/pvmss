@@ -13,7 +13,7 @@ func TestIPRanges(t *testing.T) {
 
 	ctx := context.Background()
 	st := openClusterStore(t)
-	network := store.IPNetwork{Cluster: testStoreCluster, Bridge: "vmbr0", VLAN: 20}
+	network := store.IPNetwork{Cluster: testStoreCluster, Bridge: catalogTestBridgeName, VLAN: 20}
 	row := store.IPRange{IPNetwork: network, FirstIP: "10.0.0.10", LastIP: "10.0.0.20", Prefix: 24, Gateway: "10.0.0.1"}
 
 	for _, last := range []string{"10.0.0.20", "10.0.0.30"} {
@@ -41,7 +41,7 @@ func TestIPAllocations(t *testing.T) {
 
 	ctx := context.Background()
 	st := openClusterStore(t)
-	network := store.IPNetwork{Cluster: testStoreCluster, Bridge: "vmbr0", VLAN: 20}
+	network := store.IPNetwork{Cluster: testStoreCluster, Bridge: catalogTestBridgeName, VLAN: 20}
 
 	for _, want := range []bool{true, false} {
 		if got, err := st.ReserveIPAddress(ctx, network, "10.0.0.10"); err != nil || got != want {
@@ -50,7 +50,7 @@ func TestIPAllocations(t *testing.T) {
 	}
 
 	// The same address on another VLAN is another machine.
-	if got, err := st.ReserveIPAddress(ctx, store.IPNetwork{Cluster: testStoreCluster, Bridge: "vmbr0"}, "10.0.0.10"); err != nil || !got {
+	if got, err := st.ReserveIPAddress(ctx, store.IPNetwork{Cluster: testStoreCluster, Bridge: catalogTestBridgeName}, "10.0.0.10"); err != nil || !got {
 		t.Fatalf("reserve on another VLAN = %v, %v, want true", got, err)
 	}
 }
@@ -60,7 +60,7 @@ func TestBindIPAddress(t *testing.T) {
 
 	ctx := context.Background()
 	st := openClusterStore(t)
-	network := store.IPNetwork{Cluster: testStoreCluster, Bridge: "vmbr0", VLAN: 20}
+	network := store.IPNetwork{Cluster: testStoreCluster, Bridge: catalogTestBridgeName, VLAN: 20}
 
 	// VMID 100 is reused: the address of its former VM is free again.
 	for _, address := range []string{"10.0.0.11", "10.0.0.10"} {
