@@ -19,9 +19,9 @@ const (
 )
 
 type policyImportRequest struct {
-	Clusters []string            `json:"clusters"`
-	Gabarit  *policyGabaritPatch `json:"gabarit"`
-	Quota    *policyQuotaPatch   `json:"quota"`
+	Clusters []string             `json:"clusters"`
+	Gabarit  *gabaritFields[*int] `json:"gabarit"`
+	Quota    *policyQuotaPatch    `json:"quota"`
 }
 
 type policyImportOutcomeDTO struct {
@@ -172,35 +172,24 @@ func importedSettings(request policyImportRequest) (policy.Settings, bool) {
 	return policy.Settings{Gabarit: gabarit, Allowed: *request.Quota.MaxVMPerUser}, true
 }
 
-func completeGabarit(patch *policyGabaritPatch) (policy.Gabarit, bool) {
+func completeGabarit(patch *gabaritFields[*int]) (policy.Gabarit, bool) {
 	if patch == nil {
 		return policy.Gabarit{}, false
 	}
 
-	fields := []*int{
-		patch.MaxSockets, patch.MaxCores, patch.MaxMemoryMB, patch.MaxDiskPerVMGB,
-		patch.MaxNetworkCards, patch.MaxSnapshots, patch.IsolationVLANTag,
-		patch.VMIDMin, patch.VMIDMax, patch.LeaseDays,
-	}
-	for _, field := range fields {
-		if field == nil {
+	// maxDisksPerVm postdates older exports; missing means 0, which is
+	// already its "no cap" default, so accepting it uncaps nothing new.
+	for _, field := range patch.values() {
+		if *field == nil && field != &patch.MaxDisksPerVM {
 			return policy.Gabarit{}, false
 		}
 	}
 
-	// maxDisksPerVm postdates older exports; missing means 0, which is
-	// already its "no cap" default, so accepting it uncaps nothing new.
-	maxDisks := 0
-	if patch.MaxDisksPerVM != nil {
-		maxDisks = *patch.MaxDisksPerVM
-	}
+	var gabarit policy.Gabarit
 
-	return policy.Gabarit{
-		MaxSockets: *patch.MaxSockets, MaxCores: *patch.MaxCores, MaxMemoryMB: *patch.MaxMemoryMB,
-		MaxDiskPerVMGB: *patch.MaxDiskPerVMGB, MaxDisksPerVM: maxDisks, MaxNetworkCards: *patch.MaxNetworkCards,
-		MaxSnapshots: *patch.MaxSnapshots, IsolationVLANTag: *patch.IsolationVLANTag,
-		VMIDMin: *patch.VMIDMin, VMIDMax: *patch.VMIDMax, LeaseDays: *patch.LeaseDays,
-	}, true
+	applyGabaritPatch(&gabarit, patch)
+
+	return gabarit, true
 }
 
 // importedCapacities turns import rows into capacities. Every cap is required

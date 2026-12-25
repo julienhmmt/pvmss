@@ -3,7 +3,6 @@ package httpapi
 import (
 	"context"
 	"encoding/json"
-	"errors"
 	"fmt"
 	"log/slog"
 	"net/http"
@@ -105,7 +104,7 @@ func (h *VMMetrics) handleHistory(w http.ResponseWriter, r *http.Request) {
 
 	samples, err := vm.GetMetricsHistory(r.Context(), vm.MetricsDependencies{Index: index, Actor: identity, ClusterName: clusterName, VMID: vmid, Reader: reader}, timeframe)
 	if err != nil {
-		h.writeMetricsError(w, err)
+		writeMetricsError(w, err)
 		return
 	}
 
@@ -134,7 +133,7 @@ func (h *VMMetrics) handleStream(w http.ResponseWriter, r *http.Request) {
 	// first tick against calling a Proxmox status endpoint on a stopped guest.
 	entity, err := vm.Resolve(index, identity, clusterName, vmid)
 	if err != nil {
-		h.writeMetricsError(w, err)
+		writeMetricsError(w, err)
 		return
 	}
 
@@ -247,15 +246,8 @@ func (h *VMMetrics) requestTarget(w http.ResponseWriter, r *http.Request) (auth.
 	return parseVMRequestTarget(w, h.auth, r)
 }
 
-func (h *VMMetrics) writeMetricsError(w http.ResponseWriter, err error) {
-	switch {
-	case errors.Is(err, vm.ErrForbidden):
-		writeAPIError(w, http.StatusForbidden, "forbidden", msgNotYourVM)
-	case errors.Is(err, vm.ErrNotFound):
-		writeAPIError(w, http.StatusNotFound, "not_found", msgVMNotFound)
-	case errors.Is(err, cluster.ErrNotFound):
-		writeAPIError(w, http.StatusBadGateway, "cluster_error", msgClusterRejected)
-	default:
+func writeMetricsError(w http.ResponseWriter, err error) {
+	if !vmAccessErrors.write(w, err) && !(errorTable{clusterVMMissing}).write(w, err) {
 		writeInternalError(w, "vm metrics failed", err)
 	}
 }

@@ -31,7 +31,7 @@ func (h *VMDetail) handleGet(w http.ResponseWriter, r *http.Request) {
 
 	entity, err := vm.Resolve(index, identity, clusterName, vmid, h.store)
 	if err != nil {
-		h.writeResolveError(w, err)
+		writeResolveError(w, err)
 		return
 	}
 
@@ -69,7 +69,7 @@ func (h *VMDetail) handleStatus(w http.ResponseWriter, r *http.Request) {
 
 	entity, err := vm.Resolve(index, identity, clusterName, vmid, h.store)
 	if err != nil {
-		h.writeResolveError(w, err)
+		writeResolveError(w, err)
 		return
 	}
 
@@ -135,7 +135,7 @@ func (h *VMDetail) handleAction(w http.ResponseWriter, r *http.Request) {
 	var guard *vm.ISOGuard
 	if req.Action == "start" {
 		if guard, err = isoGuardFor(r.Context(), h.store, h.clients, clusterName); err != nil {
-			h.writeActionError(w, err)
+			writeVMError(w, err, actionErrors, "vm action failed")
 			return
 		}
 	}
@@ -150,7 +150,7 @@ func (h *VMDetail) handleAction(w http.ResponseWriter, r *http.Request) {
 		ISOGuard:     guard,
 	}, index, clusterName, vmid, req.Action)
 	if err != nil {
-		h.writeActionError(w, err)
+		writeVMError(w, err, actionErrors, "vm action failed")
 		return
 	}
 
@@ -200,7 +200,7 @@ func (h *VMDetail) handleDelete(w http.ResponseWriter, r *http.Request) {
 	}
 
 	if err := vm.Delete(r.Context(), vm.WriteDeps{Index: index, Actor: identity, ClusterName: clusterName, VMID: vmid, Writer: writer, Audit: h.store, Refresher: h.refresherFor(clusterName), Store: h.store, Log: h.log, Force: r.URL.Query().Get("force") == "true", Policy: h.policy}); err != nil {
-		h.writeActionError(w, err)
+		writeVMError(w, err, actionErrors, "vm action failed")
 		return
 	}
 
@@ -246,7 +246,7 @@ func (h *VMDetail) handlePatch(w http.ResponseWriter, r *http.Request) {
 	}
 
 	if err := patchVM(r.Context(), vm.WriteDeps{Index: index, Actor: identity, ClusterName: clusterName, VMID: vmid, Writer: writer, Audit: h.store, Refresher: h.refresherFor(clusterName), Store: h.store, Log: h.log, Policy: h.policy}, req); err != nil {
-		h.writePatchError(w, err)
+		writeVMError(w, err, patchErrors, "vm patch failed")
 		return
 	}
 	// Re-resolve from the refreshed projection to return the updated Entity

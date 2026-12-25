@@ -2,7 +2,6 @@ package httpapi
 
 import (
 	"context"
-	"errors"
 	"fmt"
 	"net/http"
 	"pvmss/server/internal/cluster"
@@ -167,7 +166,7 @@ func (h *VMDetail) handleAudit(w http.ResponseWriter, r *http.Request) {
 	}
 
 	if _, err := vm.Resolve(index, identity, clusterName, vmid, h.store); err != nil {
-		h.writeResolveError(w, err)
+		writeResolveError(w, err)
 		return
 	}
 
@@ -235,63 +234,27 @@ func (h *VMDetail) parseAuditPage(r *http.Request) (int, bool) {
 
 // writeResolveError maps vm.Resolve errors to HTTP statuses. 403 and 404 are
 // byte-identical in shape across all four endpoints.
-func (h *VMDetail) writeResolveError(w http.ResponseWriter, err error) {
-	switch {
-	case errors.Is(err, vm.ErrForbidden):
-		writeAPIError(w, http.StatusForbidden, "forbidden", msgNotYourVM)
-	case errors.Is(err, vm.ErrNotFound):
-		writeAPIError(w, http.StatusNotFound, "not_found", msgVMNotFound)
-	default:
+func writeResolveError(w http.ResponseWriter, err error) {
+	if !vmAccessErrors.write(w, err) {
 		writeInternalError(w, "unexpected resolve error", err)
 	}
 }
 
-func (h *VMDetail) writeActionError(w http.ResponseWriter, err error) {
-	switch {
-	case errors.Is(err, vm.ErrForbidden):
-		writeAPIError(w, http.StatusForbidden, "forbidden", msgNotYourVM)
-	case errors.Is(err, vm.ErrNotFound):
-		writeAPIError(w, http.StatusNotFound, "not_found", msgVMNotFound)
-	case errors.Is(err, vm.ErrISOEjectFailed):
-		writeAPIError(w, http.StatusConflict, "iso_eject_failed", "the mounted ISO is unavailable and could not be disconnected")
-	case errors.Is(err, vm.ErrActionRejected):
-		writeAPIError(w, http.StatusBadRequest, "invalid_action", err.Error())
-	case errors.Is(err, cluster.ErrNotFound):
-		SetErrorMsg(w, "cluster writer: VM not found after Resolve", err)
-		writeAPIError(w, http.StatusBadGateway, "cluster_error", msgClusterRejected)
-	case errors.Is(err, cluster.ErrUnreachable):
-		writeAPIError(w, http.StatusBadGateway, "cluster_unreachable", "cluster is not reachable")
-	case errors.Is(err, cluster.ErrInvalidStateTransition):
-		writeAPIError(w, http.StatusConflict, "invalid_state_transition", err.Error())
-	case errors.Is(err, cluster.ErrVMRunning):
-		writeAPIError(w, http.StatusConflict, "vm_running", msgVMRunning)
-	case errors.Is(err, cluster.ErrClusterRejected):
-		writeClusterRejection(w, err)
-	default:
-		writeInternalError(w, "vm action failed", err)
-	}
+// actionErrors are the refusals of a power action or a deletion.
+var actionErrors = errorTable{
+	{err: vm.ErrISOEjectFailed, status: http.StatusConflict, code: "iso_eject_failed", message: "the mounted ISO is unavailable and could not be disconnected"},
+	{err: vm.ErrActionRejected, status: http.StatusBadRequest, code: "invalid_action"},
+	clusterVMMissingLogged,
+	{err: cluster.ErrUnreachable, status: http.StatusBadGateway, code: "cluster_unreachable", message: "cluster is not reachable"},
+	{err: cluster.ErrInvalidStateTransition, status: http.StatusConflict, code: "invalid_state_transition"},
+	vmRunning,
 }
 
-func (h *VMDetail) writePatchError(w http.ResponseWriter, err error) {
-	switch {
-	case errors.Is(err, vm.ErrForbidden):
-		writeAPIError(w, http.StatusForbidden, "forbidden", msgNotYourVM)
-	case errors.Is(err, vm.ErrNotFound):
-		writeAPIError(w, http.StatusNotFound, "not_found", msgVMNotFound)
-	case errors.Is(err, vm.ErrInvalidName):
-		writeAPIError(w, http.StatusBadRequest, "invalid_name", "name must be a valid hostname (lowercase alphanumeric and hyphen, no leading/trailing hyphen, max 63 chars)")
-	case errors.Is(err, vm.ErrNameTaken):
-		writeAPIError(w, http.StatusBadRequest, "name_taken", err.Error())
-	case errors.Is(err, vm.ErrEmptyPatch):
-		writeAPIError(w, http.StatusBadRequest, "invalid_request", "at least one of name or description is required")
-	case errors.Is(err, vm.ErrDescriptionTooLong):
-		writeAPIError(w, http.StatusBadRequest, "invalid_request", fmt.Sprintf("description exceeds %d characters", vm.MaxDescriptionLength))
-	case errors.Is(err, cluster.ErrNotFound):
-		SetErrorMsg(w, "cluster writer: VM not found after Resolve", err)
-		writeAPIError(w, http.StatusBadGateway, "cluster_error", msgClusterRejected)
-	case errors.Is(err, cluster.ErrClusterRejected):
-		writeClusterRejection(w, err)
-	default:
-		writeInternalError(w, "vm patch failed", err)
-	}
+// patchErrors are the refusals of a rename or a new description.
+var patchErrors = errorTable{
+	{err: vm.ErrInvalidName, status: http.StatusBadRequest, code: "invalid_name", message: msgInvalidVMName},
+	{err: vm.ErrNameTaken, status: http.StatusBadRequest, code: "name_taken"},
+	{err: vm.ErrEmptyPatch, status: http.StatusBadRequest, code: codeInvalidRequest, message: "at least one of name or description is required"},
+	{err: vm.ErrDescriptionTooLong, status: http.StatusBadRequest, code: codeInvalidRequest, message: fmt.Sprintf("description exceeds %d characters", vm.MaxDescriptionLength)},
+	clusterVMMissingLogged,
 }

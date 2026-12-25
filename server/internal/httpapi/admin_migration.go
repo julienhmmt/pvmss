@@ -1,7 +1,6 @@
 package httpapi
 
 import (
-	"errors"
 	"log/slog"
 	"net/http"
 	"pvmss/server/internal/auth"
@@ -10,6 +9,7 @@ import (
 	"pvmss/server/internal/logctx"
 	"pvmss/server/internal/store"
 	"pvmss/server/internal/vm"
+	"slices"
 	"strings"
 )
 
@@ -176,33 +176,19 @@ func preflightDTO(deps vm.MigrationDependencies, preflight vm.MigrationPreflight
 	return result
 }
 
+// migrationRefusals are the migrations PVMSS itself turns down.
+var migrationRefusals = errorTable{
+	{err: vm.ErrInvalidMigrationTarget, status: http.StatusBadRequest, code: "invalid_target"},
+	{err: vm.ErrVMLocked, status: http.StatusConflict, code: "vm_locked"},
+	{err: vm.ErrMigrationBlocked, status: http.StatusConflict, code: "migration_blocked"},
+}
+
 func (h *AdminMigration) writeMigrationError(w http.ResponseWriter, r *http.Request, deps vm.MigrationDependencies, err error) {
-	switch {
-	case errors.Is(err, vm.ErrForbidden):
-		writeAPIError(w, http.StatusForbidden, "forbidden", msgNotYourVM)
-	case errors.Is(err, vm.ErrNotFound):
-		writeAPIError(w, http.StatusNotFound, "not_found", msgVMNotFound)
-	case errors.Is(err, vm.ErrInvalidMigrationTarget):
-		h.warnRefusal(r, deps, "invalid_target")
-		writeAPIError(w, http.StatusBadRequest, "invalid_target", err.Error())
-	case errors.Is(err, vm.ErrVMLocked):
-		h.warnRefusal(r, deps, "vm_locked")
-		writeAPIError(w, http.StatusConflict, "vm_locked", err.Error())
-	case errors.Is(err, vm.ErrMigrationBlocked):
-		h.warnRefusal(r, deps, "migration_blocked")
-		writeAPIError(w, http.StatusConflict, "migration_blocked", err.Error())
-	default:
-		if writeClusterRejection(w, err) {
-			return
-		}
-
-		if errors.Is(err, cluster.ErrNotFound) {
-			writeAPIError(w, http.StatusBadGateway, "cluster_error", msgClusterRejected)
-			return
-		}
-
-		writeInternalError(w, "vm migration failed", err)
+	if refusal, ok := migrationRefusals.find(err); ok {
+		h.warnRefusal(r, deps, refusal.code)
 	}
+
+	writeVMError(w, err, slices.Concat(migrationRefusals, errorTable{clusterVMMissing}), "vm migration failed")
 }
 
 func (h *AdminMigration) warnRefusal(r *http.Request, deps vm.MigrationDependencies, reason string) {

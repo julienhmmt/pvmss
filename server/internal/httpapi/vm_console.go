@@ -208,14 +208,8 @@ func isNormalClose(err error) bool {
 // not available for this VM") and serial ("serial terminal is not available
 // for this VM"); every other status/code is byte-identical.
 func writeConsoleTicketError(w http.ResponseWriter, err error, unavailableMsg string) {
-	switch {
-	case errors.Is(err, vm.ErrForbidden):
-		writeAPIError(w, http.StatusForbidden, "forbidden", "not your VM")
-	case errors.Is(err, vm.ErrNotFound):
-		writeAPIError(w, http.StatusNotFound, "not_found", "VM not found")
-	case errors.Is(err, vm.ErrClusterConsoleUnavailable):
-		writeAPIError(w, http.StatusBadGateway, "console_unavailable", unavailableMsg)
-	default:
+	unavailable := errorTable{{err: vm.ErrClusterConsoleUnavailable, status: http.StatusBadGateway, code: "console_unavailable", message: unavailableMsg}}
+	if !vmAccessErrors.write(w, err) && !unavailable.write(w, err) {
 		writeInternalError(w, "console ticket issuance failed", err)
 	}
 }

@@ -323,3 +323,37 @@ func TestUpsertNodePolicyRow_InsertThenUpdate(t *testing.T) {
 		t.Errorf("MaxDiskGB = %d, want 8192", got.MaxDiskGB)
 	}
 }
+
+// Each limit must land in its own column: the queries pair a column list with
+// a field list, and swapping two of the same type would not fail to compile.
+func TestUpsertPolicyRow_ColumnPerField(t *testing.T) {
+	t.Parallel()
+
+	ctx := context.Background()
+	st := openClusterStore(t)
+
+	if err := st.UpsertPolicyRow(ctx, store.PolicyRow{
+		Cluster: testStoreCluster, MaxSockets: 1, MaxCores: 2, MaxMemoryMB: 3, MaxDiskPerVMGB: 4, MaxDisksPerVM: 5, MaxNetworkCards: 6,
+		MaxSnapshots: 7, MaxVMPerUser: 8, IsolationVLANTag: 9, VMIDMin: 10, VMIDMax: 11, LeaseDays: 12,
+	}); err != nil {
+		t.Fatalf("UpsertPolicyRow: %v", err)
+	}
+
+	for want, column := range []string{
+		1: "max_sockets", 2: "max_cores", 3: "max_memory_mb", 4: "max_disk_per_vm_gb", 5: "max_disks_per_vm", 6: "max_network_cards",
+		7: "max_snapshots", 8: "max_vm_per_user", 9: "isolation_vlan_tag", 10: "vmid_min", 11: "vmid_max", 12: "lease_days",
+	} {
+		if column == "" {
+			continue
+		}
+
+		var matches int
+		if err := st.DB().QueryRowContext(ctx, "SELECT COUNT(*) FROM vm_limits WHERE cluster = ? AND "+column+" = ?", testStoreCluster, want).Scan(&matches); err != nil {
+			t.Fatalf("read %s: %v", column, err)
+		}
+
+		if matches != 1 {
+			t.Errorf("column %s does not hold %d", column, want)
+		}
+	}
+}

@@ -1,7 +1,6 @@
 package httpapi
 
 import (
-	"errors"
 	"net/http"
 	"pvmss/server/internal/inventory"
 	"pvmss/server/internal/policy"
@@ -88,12 +87,7 @@ func (h *VMCreate) ServeClone(w http.ResponseWriter, r *http.Request) {
 // writeCloneFailure maps the source-resolution errors (which create never
 // meets) and defers everything else to the create error table.
 func (h *VMCreate) writeCloneFailure(w http.ResponseWriter, err error) {
-	switch {
-	case errors.Is(err, vm.ErrNotFound):
-		writeAPIError(w, http.StatusNotFound, "not_found", msgVMNotFound)
-	case errors.Is(err, vm.ErrForbidden):
-		writeAPIError(w, http.StatusForbidden, "forbidden", msgNotYourVM)
-	default:
+	if !vmAccessErrors.write(w, err) {
 		h.writeCreateFailure(w, err)
 	}
 }

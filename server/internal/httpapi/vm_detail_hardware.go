@@ -53,7 +53,7 @@ func (h *VMDetail) handleHardware(w http.ResponseWriter, r *http.Request) {
 		Policy: h.policy, Audit: h.store, Refresher: h.refresherFor(wctx.clusterName), AllowedTags: allowedTags,
 	}, vm.HardwarePatch{Sockets: request.Sockets, Cores: request.Cores, MemoryMB: request.MemoryMB, Tags: request.Tags})
 	if err != nil {
-		h.writeHardwareError(w, err)
+		writeVMError(w, err, hardwareErrors, "vm hardware operation failed")
 		return
 	}
 
@@ -81,7 +81,7 @@ func (h *VMDetail) handleEnableSerial(w http.ResponseWriter, r *http.Request) {
 		Refresher:   h.refresherFor(wctx.clusterName),
 	})
 	if err != nil {
-		if h.writeCommonVMError(w, err) {
+		if vmAccessErrors.write(w, err) {
 			return
 		}
 
@@ -139,7 +139,7 @@ func (h *VMDetail) handleRetrofitSeaBIOS(w http.ResponseWriter, r *http.Request)
 		Confirm:      request.Confirm,
 	})
 	if err != nil {
-		h.writeRetrofitError(w, err)
+		writeRetrofitError(w, err)
 		return
 	}
 
