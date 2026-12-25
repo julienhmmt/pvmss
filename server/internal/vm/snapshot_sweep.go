@@ -9,7 +9,6 @@ import (
 	"pvmss/server/internal/inventory"
 	"pvmss/server/internal/policy"
 	"pvmss/server/internal/store"
-	"slices"
 	"time"
 )
 
@@ -137,7 +136,7 @@ func checkOwnership(ctx context.Context, deps SweepDependencies, schedule store.
 		return cluster.VM{}, ownershipDrop
 	}
 
-	if !slices.Contains(machine.Tags, pvmssTag) {
+	if !machine.IsManaged() {
 		log.WarnContext(ctx, "snapshot sweep: vm not managed by pvmss, skipping", "event", "snapshot_sweep_skipped")
 
 		return cluster.VM{}, ownershipSkip

@@ -27,7 +27,7 @@ var (
 )
 
 // PoolPrefix is prepended to every PVMSS-managed pool name and user.
-const PoolPrefix = "pvmss-"
+const PoolPrefix = cluster.ManagedPoolPrefix
 
 // GeneratedCredentials holds the server-generated credentials returned once
 // after pool creation. The password is never stored or recoverable.

@@ -204,9 +204,6 @@ func proxmoxOwnedPool(ctx context.Context, rest proxmoxRESTClient, username stri
 	return matches[0], nil
 }
 
-// managedPoolPrefix mirrors pools.PoolPrefix (importing pools here would cycle).
-const managedPoolPrefix = "pvmss-"
-
 // proxmoxACLPools lists, sorted, the PVMSS pools the user's own ACL grants, in
 // the exact shape SetPoolACL writes: type user, poolRoleName, path
 // /pool/pvmss-*. Inherited and group grants are ignored on purpose, so a broad
@@ -231,7 +228,7 @@ func proxmoxACLPools(ctx context.Context, rest proxmoxRESTClient, username strin
 
 	for _, row := range rows {
 		pool, ok := strings.CutPrefix(row.Path, "/pool/")
-		if ok && row.Type == "user" && row.UGID == username && row.RoleID == poolRoleName && strings.HasPrefix(pool, managedPoolPrefix) {
+		if ok && row.Type == "user" && row.UGID == username && row.RoleID == poolRoleName && strings.HasPrefix(pool, ManagedPoolPrefix) {
 			matches = append(matches, pool)
 		}
 	}

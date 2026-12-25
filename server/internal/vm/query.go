@@ -4,6 +4,7 @@
 package vm
 
 import (
+	"cmp"
 	"context"
 	"errors"
 	"fmt"
@@ -94,7 +95,6 @@ const (
 const (
 	defaultPage     = 1
 	defaultPageSize = 10
-	poolPrefix      = "pvmss-"
 )
 
 // ListQuery carries requested filters and pagination. List enforces the caller's scope.
@@ -297,14 +297,14 @@ func scopedVMCount(index *inventory.Index, pool string, adminAll bool) int {
 func appendScopedVMs(result []cluster.VM, index *inventory.Index, pool string, adminAll bool) []cluster.VM {
 	if adminAll {
 		for _, machine := range index.ByVMID {
-			if slices.Contains(machine.Tags, pvmssTag) {
+			if machine.IsManaged() {
 				result = append(result, machine)
 			}
 		}
 		return result
 	}
 	for _, machine := range index.ByPool[pool] {
-		if slices.Contains(machine.Tags, pvmssTag) {
+		if machine.IsManaged() {
 			result = append(result, machine)
 		}
 	}
@@ -347,41 +347,32 @@ func hasMatchingTag(tags []string, loweredSearch string) bool {
 // nodeFacet lists the nodes present before the node filter is applied, so
 // the filter's own dropdown never shrinks to hide its selection.
 func nodeFacet(vms []cluster.VM) []string {
-	seen := make(map[string]struct{}, len(vms))
-
 	nodes := make([]string, 0, len(vms))
 	for _, machine := range vms {
-		if _, ok := seen[machine.Node]; !ok {
-			seen[machine.Node] = struct{}{}
-			nodes = append(nodes, machine.Node)
-		}
+		nodes = append(nodes, machine.Node)
 	}
 
-	slices.Sort(nodes)
-
-	return nodes
+	return sortedUnique(nodes)
 }
 
 // poolFacet lists the PVMSS-managed pools ("pvmss-" prefix) present before the
 // pool filter is applied, so the admin filter's own dropdown never shrinks to
 // hide its selection. Unmanaged Proxmox pools and unpooled VMs are left out.
 func poolFacet(vms []cluster.VM) []string {
-	seen := make(map[string]struct{}, len(vms))
-
 	poolList := make([]string, 0, len(vms))
 	for _, machine := range vms {
-		if !strings.HasPrefix(machine.Pool, poolPrefix) {
-			continue
-		}
-		if _, ok := seen[machine.Pool]; !ok {
-			seen[machine.Pool] = struct{}{}
+		if strings.HasPrefix(machine.Pool, cluster.ManagedPoolPrefix) {
 			poolList = append(poolList, machine.Pool)
 		}
 	}
 
-	slices.Sort(poolList)
+	return sortedUnique(poolList)
+}
 
-	return poolList
+func sortedUnique(names []string) []string {
+	slices.Sort(names)
+
+	return slices.Compact(names)
 }
 
 func filterVMs(vms []cluster.VM, query ListQuery) []cluster.VM {
@@ -413,7 +404,7 @@ func sortVMs(vms []cluster.VM, sortBy SortBy, sortDir SortDir) {
 	slices.SortStableFunc(vms, func(a, b cluster.VM) int {
 		order := compareVMs(a, b, sortBy)
 		if order == 0 {
-			order = a.VMID - b.VMID
+			order = cmp.Compare(a.VMID, b.VMID)
 		}
 
 		if sortDir == SortDesc {
@@ -427,7 +418,7 @@ func sortVMs(vms []cluster.VM, sortBy SortBy, sortDir SortDir) {
 func compareVMs(a, b cluster.VM, sortBy SortBy) int {
 	switch sortBy {
 	case SortByVMID:
-		return a.VMID - b.VMID
+		return cmp.Compare(a.VMID, b.VMID)
 	case SortByName:
 		return strings.Compare(strings.ToLower(a.Name), strings.ToLower(b.Name))
 	case SortByNode:
@@ -435,20 +426,9 @@ func compareVMs(a, b cluster.VM, sortBy SortBy) int {
 	case SortByStatus:
 		return strings.Compare(string(a.Status), string(b.Status))
 	case SortByCPU:
-		return a.CPUCores - b.CPUCores
+		return cmp.Compare(a.CPUCores, b.CPUCores)
 	case SortByMemory:
-		return compareInt64(a.MemoryTotal, b.MemoryTotal)
-	}
-
-	return 0
-}
-
-func compareInt64(a, b int64) int {
-	switch {
-	case a < b:
-		return -1
-	case a > b:
-		return 1
+		return cmp.Compare(a.MemoryTotal, b.MemoryTotal)
 	}
 
 	return 0

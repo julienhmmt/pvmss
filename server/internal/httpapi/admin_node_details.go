@@ -7,7 +7,6 @@ import (
 	"net/http"
 	"pvmss/server/internal/cluster"
 	"pvmss/server/internal/inventory"
-	"slices"
 	"time"
 )
 
@@ -236,7 +235,7 @@ func nodeInventory(index *inventory.Index, node string) nodeInventoryDTO {
 	for _, vm := range vms {
 		vmDTOs = append(vmDTOs, nodeVMDTO{
 			VMID: vm.VMID, Name: vm.Name, Status: string(vm.Status), CPUCores: vm.CPUCores,
-			MemoryTotalBytes: vm.MemoryTotal, Managed: slices.Contains(vm.Tags, "pvmss"),
+			MemoryTotalBytes: vm.MemoryTotal, Managed: vm.IsManaged(),
 		})
 	}
 	storages := index.StoragesByNode[node]

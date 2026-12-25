@@ -319,7 +319,7 @@ func templateFromConfig(vmid int, node, name string, cfg proxmoxVMConfig) Templa
 		DiskBus:           diskBus,
 		Sockets:           max(cfg.int("sockets"), 1),
 		Cores:             max(cfg.int("cores"), 1),
-		MemoryTotal:       int64(cfg.int("memory")) * bytesPerMiBConfig,
+		MemoryTotal:       int64(cfg.int("memory")) * MiB,
 		DiskTotal:         diskTotal,
 		DiskCount:         len(disks),
 		Disks:             disks,

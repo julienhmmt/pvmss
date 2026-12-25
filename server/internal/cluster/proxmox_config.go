@@ -122,7 +122,7 @@ func parseDisks(cfg proxmoxVMConfig) ([]Disk, int64) {
 			}
 
 			disks = append(disks, Disk{Key: key, Bus: bus, BusIndex: index, Storage: storage, SizeGB: sizeGB, Format: format})
-			total += int64(sizeGB) * 1024 * 1024 * 1024
+			total += int64(sizeGB) * GiB
 		}
 	}
 
@@ -370,9 +370,6 @@ func hydrateVM(ctx context.Context, rest proxmoxRESTClient, vm *VM) error {
 	return nil
 }
 
-// bytesPerMiBConfig converts the MiB unit of the config "memory" key to bytes.
-const bytesPerMiBConfig int64 = 1024 * 1024
-
 // applyConfigSummary makes config authoritative for fields whose resource-row values lag writes.
 // Name and memory keep the summary value when config omits them.
 // ponytail: tags always follow config because Proxmox omits the key when no tag is set.
@@ -384,7 +381,7 @@ func applyConfigSummary(vm *VM, cfg proxmoxVMConfig) {
 	vm.CPUCores = vm.Sockets * vm.Cores
 
 	if mb := cfg.int("memory"); mb > 0 {
-		vm.MemoryTotal = int64(mb) * bytesPerMiBConfig
+		vm.MemoryTotal = int64(mb) * MiB
 	}
 
 	vm.Tags = splitProxmoxTags(cfg.str("tags"))

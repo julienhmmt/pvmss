@@ -439,7 +439,7 @@ func TestProxmox_TemplateByVMID(t *testing.T) {
 func assertTemplateHardware(t *testing.T, tmpl TemplateVM) {
 	t.Helper()
 
-	if tmpl.Sockets != 2 || tmpl.Cores != 4 || tmpl.MemoryTotal != 4096*bytesPerMiBConfig {
+	if tmpl.Sockets != 2 || tmpl.Cores != 4 || tmpl.MemoryTotal != 4096*MiB {
 		t.Errorf("hardware = sockets:%d cores:%d memory:%d, want 2/4/4096 MiB", tmpl.Sockets, tmpl.Cores, tmpl.MemoryTotal)
 	}
 

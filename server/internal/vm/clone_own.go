@@ -16,13 +16,6 @@ import (
 // auditVMClone is the audit action recorded for a successful own-VM clone.
 const auditVMClone = "vm_clone"
 
-// bytesPerMiB and bytesPerGiB convert the inventory's byte counts into the
-// MB and GB units the gabarit and capacity checks speak.
-const (
-	bytesPerMiB = 1 << 20
-	bytesPerGiB = 1 << 30
-)
-
 // CloneOwn duplicates a VM the actor owns as a full clone with a new name.
 // It rides the create path: the same name/quota reservation, VMID allocation,
 // retry and task wait. The source's config is held to the same rules a new
@@ -146,7 +139,7 @@ func checkCloneVLAN(isolationTag int, source Entity) error {
 // template's for a template clone, so a multi-disk source cannot bypass the cap.
 func checkCloneGabarit(ctx context.Context, policyService *policy.Policy, clusterName string, source Entity, diskCount int) error {
 	return policyService.CheckGabarit(ctx, clusterName, source.Sockets, source.Cores,
-		int(source.MemoryTotal/bytesPerMiB), int(source.DiskTotal/bytesPerGiB), diskCount, len(source.NetworkInterfaces))
+		int(source.MemoryTotal/cluster.MiB), int(source.DiskTotal/cluster.GiB), diskCount, len(source.NetworkInterfaces))
 }
 
 // checkCloneDiskSpace checks each target storage has room for the full copy of
@@ -186,8 +179,8 @@ func checkCloneCapacity(ctx context.Context, policyService *policy.Policy, clust
 	return policyService.CheckNodeCapacity(ctx, clusterName, source.Node, policy.CapacityDelta{
 		Sockets:  source.Sockets,
 		Cores:    source.Cores,
-		MemoryMB: int(source.MemoryTotal / bytesPerMiB),
-		DiskGB:   int(source.DiskTotal / bytesPerGiB),
+		MemoryMB: int(source.MemoryTotal / cluster.MiB),
+		DiskGB:   int(source.DiskTotal / cluster.GiB),
 	})
 }
 

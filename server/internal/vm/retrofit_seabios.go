@@ -4,9 +4,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
-	"pvmss/server/internal/auth"
 	"pvmss/server/internal/cluster"
-	"pvmss/server/internal/inventory"
 )
 
 // Sentinel errors for the SeaBIOS retrofit.
@@ -25,14 +23,9 @@ var (
 // RetrofitDependencies contains the resolved VM write dependencies for the
 // SeaBIOS retrofit. Mirrors EnableSerialDependencies.
 type RetrofitDependencies struct {
-	Index        *inventory.Index
-	Actor        auth.Identity
-	ClusterName  string
-	VMID         int
-	Writer       cluster.Writer
+	WriteTarget
+
 	StatusReader cluster.VMStatusReader
-	Audit        AuditRecorder
-	Refresher    IndexRefresher
 	// Confirm, when true, authorizes the stop/start cycle for a running VM.
 	// A running VM without Confirm returns ErrRetrofitRequiresConfirmation.
 	Confirm bool
@@ -54,7 +47,7 @@ type RetrofitDependencies struct {
 // cannot be retrofitted - only the firmware. This is the only retrofittable
 // half of the effort.
 func RetrofitToSeaBIOS(ctx context.Context, deps RetrofitDependencies) error {
-	entity, err := Resolve(deps.Index, deps.Actor, deps.ClusterName, deps.VMID)
+	entity, err := deps.resolve()
 	if err != nil {
 		return err
 	}
@@ -96,13 +89,9 @@ func RetrofitToSeaBIOS(ctx context.Context, deps RetrofitDependencies) error {
 		return err
 	}
 
-	deps.Audit.RecordAction(ctx, deps.Actor.Username, deps.ClusterName, deps.VMID, "retrofit_seabios")
+	deps.record(ctx, "retrofit_seabios")
 
-	if _, err := deps.Refresher.Refresh(ctx); err != nil {
-		return fmt.Errorf("refresh inventory after retrofit: %w", err)
-	}
-
-	return nil
+	return deps.refresh(ctx, "retrofit")
 }
 
 // applyRetrofit performs the stop → firmware switch → start sequence. The

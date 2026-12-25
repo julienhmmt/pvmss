@@ -10,7 +10,6 @@ import (
 	"pvmss/server/internal/cluster"
 	"pvmss/server/internal/inventory"
 	"pvmss/server/internal/store"
-	"slices"
 	"sync"
 )
 
@@ -348,8 +347,8 @@ func (service *Policy) NodeCapacity(ctx context.Context, clusterName, node strin
 	capacity.TotalVMs = len(index.ByNode[node])
 	capacity.UsedVMs = usage.vms
 	capacity.UsedVCPUs = usage.vcpus
-	capacity.UsedRAMGB = int(usage.ramBytes / bytesPerGB)
-	capacity.UsedDiskGB = int(usage.diskBytes / bytesPerGB)
+	capacity.UsedRAMGB = int(usage.ramBytes / cluster.GiB)
+	capacity.UsedDiskGB = int(usage.diskBytes / cluster.GiB)
 
 	for _, machine := range index.Nodes {
 		if machine.Name != node {
@@ -357,20 +356,18 @@ func (service *Policy) NodeCapacity(ctx context.Context, clusterName, node strin
 		}
 
 		capacity.PhysicalVCPUs = machine.CPUCores
-		capacity.PhysicalRAMGB = int(machine.MemoryTotal / bytesPerGB)
+		capacity.PhysicalRAMGB = int(machine.MemoryTotal / cluster.GiB)
 		capacity.Status = machine.Status
 		capacity.CPUUsage = machine.CPUUsage
-		capacity.MemoryUsedGB = int(machine.MemoryUsed / bytesPerGB)
-		capacity.StorageUsedGB = int(machine.StorageUsed / bytesPerGB)
-		capacity.StorageTotalGB = int(machine.StorageTotal / bytesPerGB)
+		capacity.MemoryUsedGB = int(machine.MemoryUsed / cluster.GiB)
+		capacity.StorageUsedGB = int(machine.StorageUsed / cluster.GiB)
+		capacity.StorageTotalGB = int(machine.StorageTotal / cluster.GiB)
 
 		break
 	}
 
 	return capacity, nil
 }
-
-const bytesPerGB int64 = 1024 * 1024 * 1024
 
 type nodeUsage struct {
 	vms, vcpus          int
@@ -380,14 +377,14 @@ type nodeUsage struct {
 // NodePVMSSRAMGB is the RAM, in GB, allocated to the pvmss-tagged VMs on node:
 // the same figure node capacity limits are checked against.
 func NodePVMSSRAMGB(index *inventory.Index, node string) int {
-	return int(pvmssUsage(index, node).ramBytes / bytesPerGB)
+	return int(pvmssUsage(index, node).ramBytes / cluster.GiB)
 }
 
 func pvmssUsage(index *inventory.Index, node string) nodeUsage {
 	var usage nodeUsage
 
 	for _, machine := range index.ByNode[node] {
-		if !slices.Contains(machine.Tags, "pvmss") {
+		if !machine.IsManaged() {
 			continue
 		}
 
@@ -414,11 +411,11 @@ func NodeOverflow(index *inventory.Index, caps store.NodePolicyRow, node string,
 		overflow = append(overflow, dimensionVCPUs)
 	}
 
-	if caps.MaxRAMGB > 0 && int((usage.ramBytes+machine.MemoryTotal)/bytesPerGB) > caps.MaxRAMGB {
+	if caps.MaxRAMGB > 0 && int((usage.ramBytes+machine.MemoryTotal)/cluster.GiB) > caps.MaxRAMGB {
 		overflow = append(overflow, dimensionRAM)
 	}
 
-	if caps.MaxDiskGB > 0 && int((usage.diskBytes+machine.DiskTotal)/bytesPerGB) > caps.MaxDiskGB {
+	if caps.MaxDiskGB > 0 && int((usage.diskBytes+machine.DiskTotal)/cluster.GiB) > caps.MaxDiskGB {
 		overflow = append(overflow, dimensionDisk)
 	}
 
@@ -436,7 +433,7 @@ func ManagedPoolVMCount(index *inventory.Index, pool string) int {
 	count := 0
 
 	for _, machine := range index.ByPool[pool] {
-		if slices.Contains(machine.Tags, "pvmss") {
+		if machine.IsManaged() {
 			count++
 		}
 	}
