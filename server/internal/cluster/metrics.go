@@ -32,37 +32,6 @@ func ParseMetricsTimeframe(raw string) (MetricsTimeframe, error) {
 	}
 }
 
-// metricsTimeframeSampleCount is how many points GetMetricsHistory returns
-// for a given timeframe - used by the fake to synthesize a series of
-// plausible size. The real Proxmox rrddata endpoint decides its own count;
-// this only bounds the fake's fixture.
-func metricsTimeframeSampleCount(timeframe MetricsTimeframe) int {
-	switch timeframe {
-	case MetricsTimeframeHour:
-		return 60
-	case MetricsTimeframeDay:
-		return 96
-	case MetricsTimeframeWeek:
-		return 168
-	default:
-		return 0
-	}
-}
-
-// metricsTimeframeStep is the spacing between consecutive fake samples.
-func metricsTimeframeStep(timeframe MetricsTimeframe) time.Duration {
-	switch timeframe {
-	case MetricsTimeframeHour:
-		return time.Minute
-	case MetricsTimeframeDay:
-		return 15 * time.Minute
-	case MetricsTimeframeWeek:
-		return time.Hour
-	default:
-		return time.Minute
-	}
-}
-
 // MetricsSample is one point in a VM's metrics history (or its current
 // status, treated as a one-sample history by callers that need it).
 type MetricsSample struct {

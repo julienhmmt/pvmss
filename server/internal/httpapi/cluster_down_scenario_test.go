@@ -7,12 +7,12 @@ import (
 	"net/http"
 	"net/http/httptest"
 	"pvmss/server/internal/auth"
-	"pvmss/server/internal/cluster"
 	"pvmss/server/internal/clustertest"
 	"pvmss/server/internal/config"
 	"pvmss/server/internal/httpapi"
 	"pvmss/server/internal/inventory"
 	"pvmss/server/internal/store"
+	"pvmss/server/internal/testfixture"
 	"strings"
 	"testing"
 	"time"
@@ -52,7 +52,6 @@ func TestClusterDownScenario(t *testing.T) {
 	cfg := config.Configuration{
 		DBPath:        t.TempDir() + "/test.db",
 		SessionSecret: testSessionSecret,
-		ClusterSource: cluster.SourceFake,
 	}
 
 	st, err := store.Open(cfg)
@@ -61,6 +60,7 @@ func TestClusterDownScenario(t *testing.T) {
 	}
 
 	t.Cleanup(func() { _ = st.Close() })
+	testfixture.SeedDemoClusters(t, st)
 
 	sessions, err := auth.NewSessionManager(st, cfg.SessionSecret, false)
 	if err != nil {
@@ -74,7 +74,7 @@ func TestClusterDownScenario(t *testing.T) {
 
 	authHandler := httpapi.NewAuthWithRegistry(clusterRegistry, st, sessions, string(hashBytes), logger)
 
-	freshness := testInventoryFreshness{registry: inventoryRegistry, demoMode: false}
+	freshness := testInventoryFreshness{registry: inventoryRegistry}
 	authHandler.SetClusterFreshnessChecker(freshness, 60*time.Second)
 
 	// --- POST /api/v1/auth/login (user login must be unavailable when the cluster is down) ---
@@ -173,7 +173,6 @@ func TestClusterDownScenario(t *testing.T) {
 
 type testInventoryFreshness struct {
 	registry *inventory.Registry
-	demoMode bool
 }
 
 func (f testInventoryFreshness) Clusters() []httpapi.ClusterFreshness {
@@ -192,8 +191,4 @@ func (f testInventoryFreshness) Clusters() []httpapi.ClusterFreshness {
 	}
 
 	return result
-}
-
-func (f testInventoryFreshness) DemoMode() bool {
-	return f.demoMode
 }

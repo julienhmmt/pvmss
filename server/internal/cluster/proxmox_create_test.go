@@ -70,11 +70,11 @@ func TestProxmox_CreateVM(t *testing.T) {
 	p := Proxmox{BaseURL: srv.URL, APITokenName: testTokenName, APITokenValue: testTokenVal}
 
 	spec := VMSpec{
-		VMID: 105, Node: testNodeName, Name: "web-1", Pool: FakePoolAliceShort, Tags: []string{FakeTagPvmss},
+		VMID: 105, Node: testNodeName, Name: "web-1", Pool: fixturePoolAliceShort, Tags: []string{fixtureTagPvmss},
 		Sockets: 1, CPUCores: 4, MemoryMB: 4096,
-		Disks:            []DiskSpec{{Storage: FakeStorageLocalLVM, SizeGB: 32, Bus: string(DiskBusSCSI)}},
-		Network:          NetworkSpec{{Bridge: FakeBridgeVMbr0, Model: string(DiskBusVirtio)}},
-		ISO:              &ISOSpec{Storage: FakeStorageLocal, File: "debian-12.iso"},
+		Disks:            []DiskSpec{{Storage: fixtureStorageLocalLVM, SizeGB: 32, Bus: string(DiskBusSCSI)}},
+		Network:          NetworkSpec{{Bridge: fixtureBridgeVMbr0, Model: string(DiskBusVirtio)}},
+		ISO:              &ISOSpec{Storage: fixtureStorageLocal, File: "debian-12.iso"},
 		StartAfterCreate: true,
 	}
 
@@ -99,7 +99,7 @@ func assertCreateVMForm(t *testing.T, form url.Values) {
 
 	assertCPUForm(t, form)
 
-	if form.Get("pool") != FakePoolAliceShort || form.Get("tags") != FakeTagPvmss {
+	if form.Get("pool") != fixturePoolAliceShort || form.Get("tags") != fixtureTagPvmss {
 		t.Errorf("pool/tags = %q/%q", form.Get("pool"), form.Get("tags"))
 	}
 
@@ -246,12 +246,12 @@ func TestProxmox_CreateVM_SocketsAndMultiNIC(t *testing.T) {
 	p := Proxmox{BaseURL: srv.URL, APITokenName: testTokenName, APITokenValue: testTokenVal}
 
 	spec := VMSpec{
-		VMID: 106, Node: testNodeName, Name: "web-2", Pool: FakePoolAliceShort, Tags: []string{FakeTagPvmss},
+		VMID: 106, Node: testNodeName, Name: "web-2", Pool: fixturePoolAliceShort, Tags: []string{fixtureTagPvmss},
 		Sockets: 2, CPUCores: 4, MemoryMB: 8192,
-		Disks: []DiskSpec{{Storage: FakeStorageLocalLVM, SizeGB: 32, Bus: string(DiskBusSCSI)}},
+		Disks: []DiskSpec{{Storage: fixtureStorageLocalLVM, SizeGB: 32, Bus: string(DiskBusSCSI)}},
 		Network: NetworkSpec{
-			{Bridge: FakeBridgeVMbr0, Model: string(DiskBusVirtio)},
-			{Bridge: FakeBridgeVMbr1, Model: "e1000"},
+			{Bridge: fixtureBridgeVMbr0, Model: string(DiskBusVirtio)},
+			{Bridge: fixtureBridgeVMbr1, Model: "e1000"},
 		},
 	}
 
@@ -323,10 +323,10 @@ func captureDiskDefaultsForm(t *testing.T, bus string) url.Values {
 	p := Proxmox{BaseURL: srv.URL, APITokenName: testTokenName, APITokenValue: testTokenVal}
 
 	spec := VMSpec{
-		VMID: 107, Node: testNodeName, Name: "disk-test", Pool: FakePoolAliceShort,
+		VMID: 107, Node: testNodeName, Name: "disk-test", Pool: fixturePoolAliceShort,
 		Sockets: 1, CPUCores: 2, MemoryMB: 2048,
-		Disks:   []DiskSpec{{Storage: FakeStorageLocalLVM, SizeGB: 20, Bus: bus}},
-		Network: NetworkSpec{{Bridge: FakeBridgeVMbr0, Model: string(DiskBusVirtio)}},
+		Disks:   []DiskSpec{{Storage: fixtureStorageLocalLVM, SizeGB: 20, Bus: bus}},
+		Network: NetworkSpec{{Bridge: fixtureBridgeVMbr0, Model: string(DiskBusVirtio)}},
 	}
 
 	if _, err := p.CreateVM(context.Background(), spec); err != nil {
@@ -433,10 +433,10 @@ func captureUEFIForm(t *testing.T, bios, machine string, tpm bool) url.Values {
 	p := Proxmox{BaseURL: srv.URL, APITokenName: testTokenName, APITokenValue: testTokenVal}
 
 	spec := VMSpec{
-		VMID: 108, Node: testNodeName, Name: "uefi-test", Pool: FakePoolAliceShort,
+		VMID: 108, Node: testNodeName, Name: "uefi-test", Pool: fixturePoolAliceShort,
 		Sockets: 1, CPUCores: 2, MemoryMB: 4096,
-		Disks:   []DiskSpec{{Storage: FakeStorageLocalLVM, SizeGB: 32, Bus: string(DiskBusSCSI)}},
-		Network: NetworkSpec{{Bridge: FakeBridgeVMbr0, Model: string(DiskBusVirtio)}},
+		Disks:   []DiskSpec{{Storage: fixtureStorageLocalLVM, SizeGB: 32, Bus: string(DiskBusSCSI)}},
+		Network: NetworkSpec{{Bridge: fixtureBridgeVMbr0, Model: string(DiskBusVirtio)}},
 		BIOS:    bios, Machine: machine, TPM: tpm,
 	}
 
@@ -489,10 +489,10 @@ func TestProxmox_CreateVM_NoUEFI(t *testing.T) {
 	p := Proxmox{BaseURL: srv.URL, APITokenName: testTokenName, APITokenValue: testTokenVal}
 
 	spec := VMSpec{
-		VMID: 109, Node: testNodeName, Name: "seabios-test", Pool: FakePoolAliceShort,
+		VMID: 109, Node: testNodeName, Name: "seabios-test", Pool: fixturePoolAliceShort,
 		Sockets: 1, CPUCores: 2, MemoryMB: 4096,
-		Disks:   []DiskSpec{{Storage: FakeStorageLocalLVM, SizeGB: 32, Bus: string(DiskBusSCSI)}},
-		Network: NetworkSpec{{Bridge: FakeBridgeVMbr0, Model: string(DiskBusVirtio)}},
+		Disks:   []DiskSpec{{Storage: fixtureStorageLocalLVM, SizeGB: 32, Bus: string(DiskBusSCSI)}},
+		Network: NetworkSpec{{Bridge: fixtureBridgeVMbr0, Model: string(DiskBusVirtio)}},
 	}
 
 	if _, err := p.CreateVM(context.Background(), spec); err != nil {
@@ -521,19 +521,19 @@ func TestProxmox_CreateVM_AgentOSTypeBoot(t *testing.T) {
 	}{
 		{
 			name:     "disk and ISO (disk first, an empty disk falls through to the installer)",
-			disk:     DiskSpec{Storage: FakeStorageLocalLVM, SizeGB: 32, Bus: string(DiskBusSCSI)},
-			iso:      &ISOSpec{Storage: FakeStorageLocal, File: "debian-12.iso"},
+			disk:     DiskSpec{Storage: fixtureStorageLocalLVM, SizeGB: 32, Bus: string(DiskBusSCSI)},
+			iso:      &ISOSpec{Storage: fixtureStorageLocal, File: "debian-12.iso"},
 			wantBoot: "order=scsi0;ide2",
 		},
 		{
 			name:     "disk alone",
-			disk:     DiskSpec{Storage: FakeStorageLocalLVM, SizeGB: 32, Bus: string(DiskBusSCSI)},
+			disk:     DiskSpec{Storage: fixtureStorageLocalLVM, SizeGB: 32, Bus: string(DiskBusSCSI)},
 			iso:      nil,
 			wantBoot: "order=scsi0",
 		},
 		{
 			name:     "virtio bus disk",
-			disk:     DiskSpec{Storage: FakeStorageLocalLVM, SizeGB: 32, Bus: string(DiskBusVirtio)},
+			disk:     DiskSpec{Storage: fixtureStorageLocalLVM, SizeGB: 32, Bus: string(DiskBusVirtio)},
 			iso:      nil,
 			wantBoot: "order=virtio0",
 		},
@@ -611,10 +611,10 @@ func TestProxmox_CreateVM_OSTypeReachesForm(t *testing.T) {
 			p := Proxmox{BaseURL: srv.URL, APITokenName: testTokenName, APITokenValue: testTokenVal}
 
 			spec := VMSpec{
-				VMID: 111, Node: testNodeName, Name: "os-test", Pool: FakePoolAliceShort,
+				VMID: 111, Node: testNodeName, Name: "os-test", Pool: fixturePoolAliceShort,
 				Sockets: 1, CPUCores: 2, MemoryMB: 2048, OSType: tc.ostype,
-				Disks:   []DiskSpec{{Storage: FakeStorageLocalLVM, SizeGB: 32, Bus: string(DiskBusSCSI)}},
-				Network: NetworkSpec{{Bridge: FakeBridgeVMbr0, Model: string(DiskBusVirtio)}},
+				Disks:   []DiskSpec{{Storage: fixtureStorageLocalLVM, SizeGB: 32, Bus: string(DiskBusSCSI)}},
+				Network: NetworkSpec{{Bridge: fixtureBridgeVMbr0, Model: string(DiskBusVirtio)}},
 			}
 
 			if _, err := p.CreateVM(context.Background(), spec); err != nil {
@@ -650,10 +650,10 @@ func captureCreateVMForm(t *testing.T, disk DiskSpec, iso *ISOSpec) url.Values {
 	p := Proxmox{BaseURL: srv.URL, APITokenName: testTokenName, APITokenValue: testTokenVal}
 
 	spec := VMSpec{
-		VMID: 110, Node: testNodeName, Name: "boot-test", Pool: FakePoolAliceShort,
+		VMID: 110, Node: testNodeName, Name: "boot-test", Pool: fixturePoolAliceShort,
 		Sockets: 1, CPUCores: 2, MemoryMB: 2048,
 		Disks:   []DiskSpec{disk},
-		Network: NetworkSpec{{Bridge: FakeBridgeVMbr0, Model: string(DiskBusVirtio)}},
+		Network: NetworkSpec{{Bridge: fixtureBridgeVMbr0, Model: string(DiskBusVirtio)}},
 		ISO:     iso,
 	}
 

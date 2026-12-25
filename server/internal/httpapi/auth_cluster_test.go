@@ -9,7 +9,6 @@ import (
 	"net/http/httptest"
 	"path/filepath"
 	"pvmss/server/internal/auth"
-	"pvmss/server/internal/cluster"
 	"pvmss/server/internal/clustertest"
 	"pvmss/server/internal/config"
 	"pvmss/server/internal/httpapi"
@@ -26,11 +25,12 @@ import (
 func newClusterAuthFixture(t *testing.T) (*httpapi.Auth, *store.Store) {
 	t.Helper()
 	secret := "auth-cluster-test-secret-with-32-bytes" //nolint:gosec // deterministic test secret
-	st, err := store.Open(config.Configuration{DBPath: filepath.Join(t.TempDir(), "auth-cluster.db"), ClusterSource: cluster.SourceFake, SessionSecret: secret})
+	st, err := store.Open(config.Configuration{DBPath: filepath.Join(t.TempDir(), "auth-cluster.db"), SessionSecret: secret})
 	if err != nil {
 		t.Fatalf("store.Open: %v", err)
 	}
 	t.Cleanup(func() { _ = st.Close() })
+	testfixture.SeedDemoClusters(t, st)
 	testfixture.SeedDemoAssignments(t, st)
 
 	registry := clustertest.Registry(t, auditTestCluster, crossSecondaryCluster, "offline-demo")

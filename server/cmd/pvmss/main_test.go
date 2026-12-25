@@ -15,6 +15,7 @@ import (
 	"pvmss/server/internal/cluster"
 	"pvmss/server/internal/clustertest"
 	"pvmss/server/internal/config"
+	"pvmss/server/internal/pvemock"
 	"pvmss/server/internal/store"
 	"strconv"
 	"strings"
@@ -23,9 +24,7 @@ import (
 	"time"
 )
 
-// displayNameFake embeds *clustertest.Cluster but overrides DisplayName, so it is not
-// a cluster.Fake: the concrete type assertion in
-// discoverClusterDisplayNames sees a non-fake client and attempts discovery.
+// displayNameFake is a mock-backed client with a chosen display name.
 type displayNameFake struct {
 	*clustertest.Cluster
 	displayName string
@@ -198,7 +197,6 @@ func TestRun_InvalidConfig_Returns1(t *testing.T) {
 	t.Setenv("LOG_FORMAT", "json")
 	t.Setenv("LOG_OUTPUT", "stdout")
 	t.Setenv("SESSION_SECRET", strings.Repeat("s", 32))
-	t.Setenv("PVMSS_CLUSTER_SOURCE", "fake")
 
 	if code := run(); code != 1 {
 		t.Fatalf("run() returned %d, want 1", code)
@@ -214,7 +212,6 @@ func TestRun_WebDirNotFound_Returns1(t *testing.T) {
 	t.Setenv("LOG_FORMAT", "json")
 	t.Setenv("LOG_OUTPUT", "stdout")
 	t.Setenv("SESSION_SECRET", strings.Repeat("s", 32))
-	t.Setenv("PVMSS_CLUSTER_SOURCE", "fake")
 
 	if code := run(); code != 1 {
 		t.Fatalf("run() returned %d, want 1", code)
@@ -249,11 +246,19 @@ func TestRun_DatabaseOpenFails_Returns1(t *testing.T) {
 	t.Setenv("LOG_FORMAT", "json")
 	t.Setenv("LOG_OUTPUT", "stdout")
 	t.Setenv("SESSION_SECRET", strings.Repeat("s", 32))
-	t.Setenv("PVMSS_CLUSTER_SOURCE", "fake")
 
 	if code := run(); code != 1 {
 		t.Fatalf("run() returned %d, want 1", code)
 	}
+}
+
+// useMockCluster makes the server seed its first cluster from a mock Proxmox.
+func useMockCluster(t *testing.T) {
+	t.Helper()
+
+	t.Setenv("PROXMOX_URL", clustertest.For(t).URL)
+	t.Setenv("PROXMOX_API_TOKEN_NAME", pvemock.TokenID)
+	t.Setenv("PROXMOX_API_TOKEN_VALUE", pvemock.TokenSecret)
 }
 
 func webFixture(t *testing.T, dir string) string {
@@ -302,7 +307,7 @@ func TestRun(t *testing.T) {
 	t.Setenv("LOG_FORMAT", "json")
 	t.Setenv("LOG_OUTPUT", "stdout")
 	t.Setenv("SESSION_SECRET", strings.Repeat("s", 32))
-	t.Setenv("PVMSS_CLUSTER_SOURCE", "fake")
+	useMockCluster(t)
 
 	done := make(chan int, 1)
 	go func() { done <- run() }()
@@ -461,8 +466,8 @@ func awaitRouterSwap(t *testing.T, base, sessionCookies string) {
 	t.Fatalf("full router never came up after first cluster creation")
 }
 
-// TestRun_SetupMode boots the server on an empty database with the proxmox
-// source and no PROXMOX_* credentials: it must listen instead of crash-looping,
+// TestRun_SetupMode boots the server on an empty database with no
+// PROXMOX_* credentials: it must listen instead of crash-looping,
 // answer the setup endpoints, and swap to the full router once the wizard's
 // first cluster lands.
 func TestRun_SetupMode(t *testing.T) {
@@ -478,7 +483,6 @@ func TestRun_SetupMode(t *testing.T) {
 	t.Setenv("LOG_FORMAT", "json")
 	t.Setenv("LOG_OUTPUT", "stdout")
 	t.Setenv("SESSION_SECRET", strings.Repeat("s", 32))
-	t.Setenv("PVMSS_CLUSTER_SOURCE", "proxmox")
 
 	done := make(chan int, 1)
 	go func() { done <- run() }()
@@ -499,7 +503,6 @@ func openTestStore(t *testing.T) *store.Store {
 	cfg := config.Configuration{
 		DBPath:        filepath.Join(dir, "pvmss.db"),
 		SessionSecret: strings.Repeat("s", 32),
-		ClusterSource: "fake",
 	}
 
 	st, err := store.Open(cfg)
@@ -512,9 +515,8 @@ func openTestStore(t *testing.T) *store.Store {
 	return st
 }
 
-// TestDiscoverClusterDisplayNames_PopulatesEmptyRows - a non-fake cluster
-// client that returns a display name has it persisted at startup. Fake
-// clusters are skipped: their DisplayName() would just echo the internal name.
+// TestDiscoverClusterDisplayNames_PopulatesEmptyRows - the display name a
+// cluster reports is persisted at startup when its row has none.
 //
 //nolint:paralleltest // serial: shared database state
 func TestDiscoverClusterDisplayNames_PopulatesEmptyRows(t *testing.T) {
@@ -546,13 +548,6 @@ func TestDiscoverClusterDisplayNames_PopulatesEmptyRows(t *testing.T) {
 		}
 	}
 
-	clearedRows, err := st.ListClusters(ctx)
-	if err != nil {
-		t.Fatalf("ListClusters after clear: %v", err)
-	}
-
-	_ = clearedRows
-
 	discoverClusterDisplayNames(ctx, registry, st, slog.Default())
 
 	row, err := st.GetCluster(ctx, "proxmox")
@@ -562,51 +557,6 @@ func TestDiscoverClusterDisplayNames_PopulatesEmptyRows(t *testing.T) {
 
 	if row.DisplayName != "Production PVE" {
 		t.Fatalf("DisplayName = %q, want %q", row.DisplayName, "Production PVE")
-	}
-}
-
-// TestDiscoverClusterDisplayNames_SkipsFake - fake clusters are never
-// discovered: their DisplayName() just returns the logical cluster name, which
-// would re-introduce the "default" label. Fake display names come from the
-// seed instead.
-//
-//nolint:paralleltest // serial: shared fake cluster registry state
-func TestDiscoverClusterDisplayNames_SkipsFake(t *testing.T) {
-	st := openTestStore(t)
-	ctx := context.Background()
-
-	rows, err := st.ListClusters(ctx)
-	if err != nil {
-		t.Fatalf("ListClusters: %v", err)
-	}
-
-	for _, row := range rows {
-		if err := st.SetClusterDisplayName(ctx, row.Name, ""); err != nil {
-			t.Fatalf("clear DisplayName %q: %v", row.Name, err)
-		}
-	}
-
-	clearedRows, err := st.ListClusters(ctx)
-	if err != nil {
-		t.Fatalf("ListClusters after clear: %v", err)
-	}
-
-	registry, err := cluster.NewRegistry("fake", clearedRows)
-	if err != nil {
-		t.Fatalf("NewRegistry: %v", err)
-	}
-
-	discoverClusterDisplayNames(ctx, registry, st, slog.Default())
-
-	refreshed, err := st.ListClusters(ctx)
-	if err != nil {
-		t.Fatalf("ListClusters after discovery: %v", err)
-	}
-
-	for _, row := range refreshed {
-		if row.DisplayName != "" {
-			t.Errorf("fake cluster %q got DisplayName %q, want empty", row.Name, row.DisplayName)
-		}
 	}
 }
 

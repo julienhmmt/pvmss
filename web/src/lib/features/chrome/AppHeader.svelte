@@ -31,7 +31,7 @@
 	const status = getStatusContext();
 	const clusterName = $derived(session.principal?.clusterDisplayName || session.principal?.cluster || '');
 	// The severity the banner shows, so the pill never disagrees with it.
-	const severity = $derived(bannerSeverity({ severity: status.severity, isAdmin: session.isAdmin, demoMode: status.raw?.demoMode ?? false }));
+	const severity = $derived(bannerSeverity({ severity: status.severity, isAdmin: session.isAdmin }));
 
 	const clusterTip = $derived(
 		session.principal

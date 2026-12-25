@@ -384,11 +384,12 @@ func newMultiClusterAdminCatalogHandler(t *testing.T) (*httpapi.AdminCatalog, *h
 	t.Helper()
 
 	const secret = "admin-catalog-cross-cluster-secret-32b" // deterministic test secret
-	st, err := store.Open(config.Configuration{DBPath: filepath.Join(t.TempDir(), "catalog-cross-cluster.db"), ClusterSource: cluster.SourceFake, SessionSecret: secret})
+	st, err := store.Open(config.Configuration{DBPath: filepath.Join(t.TempDir(), "catalog-cross-cluster.db"), SessionSecret: secret})
 	if err != nil {
 		t.Fatalf("store.Open: %v", err)
 	}
 	t.Cleanup(func() { _ = st.Close() })
+	testfixture.SeedDemoClusters(t, st)
 
 	testfixture.SeedDemoFixtures(t, st)
 

@@ -51,7 +51,7 @@ metadata:
     app.kubernetes.io/name: pvmss
     app.kubernetes.io/instance: pvmss
 data:
-  # "fake" serves demo data with demo credentials: never use it in production.
+  # Read by PVMSS 1.1.0 and older. Later versions ignore it.
   PVMSS_CLUSTER_SOURCE: "proxmox"
   # Seeds the "default" cluster on first boot only; the admin UI owns clusters afterwards.
   PROXMOX_URL: "https://changeme:8006/api2/json"

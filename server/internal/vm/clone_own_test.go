@@ -71,7 +71,7 @@ func (f cloneFixture) aliceSource(t *testing.T) cluster.VM {
 }
 
 // cloneMutatedSource replaces the indexed source with a copy changed by mutate,
-// then clones it. Refusals are checked before dispatch, so FakeCalls stays empty.
+// then clones it. Refusals are checked before dispatch, so the cluster receives no write.
 func (f cloneFixture) cloneMutatedSource(t *testing.T, mutate func(*cluster.VM), deps vm.CreateDeps) error {
 	t.Helper()
 

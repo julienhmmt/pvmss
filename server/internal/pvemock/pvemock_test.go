@@ -36,7 +36,7 @@ func connect(t *testing.T) (*pvemock.Server, cluster.Proxmox) {
 func proxmoxClient(t *testing.T, address string) cluster.Proxmox {
 	t.Helper()
 
-	registry, err := cluster.NewRegistry(cluster.SourceProxmox, []store.ClusterRow{
+	registry, err := cluster.NewRegistry([]store.ClusterRow{
 		{Name: "default", URL: address, TokenID: pvemock.TokenID, TokenSecret: pvemock.TokenSecret},
 	})
 	must(t, err)

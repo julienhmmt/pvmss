@@ -11,16 +11,16 @@ func TestParseCloudInitConfig(t *testing.T) {
 	t.Parallel()
 
 	cfg := proxmoxVMConfig{
-		"ciuser":       FakeCloudInitUser,
+		"ciuser":       fixtureCloudInitUser,
 		"sshkeys":      url.QueryEscape("ssh-ed25519 AAAA demo@laptop\nssh-ed25519 BBBB demo2@laptop"),
 		"ipconfig0":    "ip=10.0.0.42/24,gw=10.0.0.1",
-		"nameserver":   FakeCloudInitDNS,
+		"nameserver":   fixtureCloudInitDNS,
 		"searchdomain": "example.internal",
 	}
 
 	got := parseCloudInitConfig(cfg)
 
-	if got.User != FakeCloudInitUser || got.Password != "" {
+	if got.User != fixtureCloudInitUser || got.Password != "" {
 		t.Errorf("user/password = %q/%q", got.User, got.Password)
 	}
 
@@ -28,11 +28,11 @@ func TestParseCloudInitConfig(t *testing.T) {
 		t.Fatalf("sshkeys = %v", got.SSHKeys)
 	}
 
-	if got.IPMode != CloudInitIPModeStatic || got.IPAddress != "10.0.0.42/24" || got.Gateway != FakeCloudInitDNS {
+	if got.IPMode != CloudInitIPModeStatic || got.IPAddress != "10.0.0.42/24" || got.Gateway != fixtureCloudInitDNS {
 		t.Errorf("ip = %+v", got)
 	}
 
-	if got.DNSServer != FakeCloudInitDNS || got.SearchDomain != "example.internal" {
+	if got.DNSServer != fixtureCloudInitDNS || got.SearchDomain != "example.internal" {
 		t.Errorf("dns/search = %q/%q", got.DNSServer, got.SearchDomain)
 	}
 }
@@ -62,7 +62,7 @@ func TestProxmox_GetCloudInitConfig(t *testing.T) {
 		t.Fatalf("GetCloudInitConfig: %v", err)
 	}
 
-	if got.User != FakeCloudInitUser || got.IPMode != CloudInitIPModeDHCP {
+	if got.User != fixtureCloudInitUser || got.IPMode != CloudInitIPModeDHCP {
 		t.Errorf("got = %+v", got)
 	}
 }

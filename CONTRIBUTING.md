@@ -51,9 +51,9 @@ a second caller needs it. Explain exceptions in the pull request.
 - Use the inventory projection for lists and live status for transitions.
   Refresh the affected cluster after writes. Keep persistent state in SQLite
   with WAL enabled and avoid mutable global state.
-- Implement cluster operations through `cluster.Client` for both real and fake
-  clusters. Select the client at startup. Keep offline branches out of
-  handlers, services and components.
+- Implement cluster operations through `cluster.Client`, and answer the same
+  Proxmox requests in `server/internal/pvemock` so that tests and the demo
+  cover them.
 - Wrap Go errors with context and use sentinel errors for expected cases.
   Show actionable errors to users and keep sensitive details out of responses.
 
@@ -107,7 +107,7 @@ Dev stacks, scratch space and local artefacts live under [`.dev/`](.dev/README.m
   Sign in as `alice` / `pvmss-alice`, `bob` / `pvmss-bob` or `admin` /
   `pvmss-admin`. The local administrator password is `pvmss-e2e-admin`.
 - `make mock` runs `server/cmd/pvemock`, two mock Proxmox clusters that answer
-  over HTTP. Point PVMSS at them with `PVMSS_CLUSTER_SOURCE=proxmox`,
+  over HTTP. Point PVMSS at them with
   `PROXMOX_URL=http://127.0.0.1:18006` and the API token it prints. Requests go
   through the real Proxmox client. The mock is a development tool and is not in
   the released binary or image. Its code is in `server/internal/pvemock`; its `-seed`

@@ -30,15 +30,12 @@ type ClusterFreshness struct {
 }
 
 // ClusterFreshnessChecker supplies the health handler with per-cluster
-// freshness data and the demonstration-mode flag. The health handler never
+// freshness data. The health handler never
 // calls cluster.Client - it reads state the inventory refresh goroutines
 // already maintain.
 type ClusterFreshnessChecker interface {
 	// Clusters returns the freshness snapshot for every configured cluster.
 	Clusters() []ClusterFreshness
-	// DemoMode reports whether the instance is wired to the fake cluster
-	// client (Configuration.ClusterSource == "fake").
-	DemoMode() bool
 }
 
 // CheckResult is a single health check entry.
@@ -55,7 +52,6 @@ type CheckResult struct {
 type HealthResponse struct {
 	Status    string                 `json:"status"`
 	Checks    map[string]CheckResult `json:"checks"`
-	DemoMode  bool                   `json:"demoMode"`
 	Timestamp string                 `json:"timestamp"`
 }
 
@@ -72,8 +68,7 @@ type Health struct {
 // source. staleThreshold is the duration beyond which a cluster's
 // RefreshedAt is declared stale - typically 2 * InventoryRefreshInterval
 // (clusterStaleMultiplier). A nil freshness checker produces a healthy
-// clusters check and demoMode=false (useful for original tests that predate the clusters
-// aggregate).
+// clusters check.
 func NewHealth(store Pinger, log *slog.Logger, freshness ClusterFreshnessChecker, staleThreshold time.Duration) *Health {
 	return &Health{store: store, freshness: freshness, staleThreshold: staleThreshold, log: log}
 }
@@ -99,7 +94,6 @@ func (h *Health) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	resp := HealthResponse{
 		Status:    healthStatusHealthy,
 		Checks:    checks,
-		DemoMode:  h.demoMode(),
 		Timestamp: timestamp,
 	}
 	status := http.StatusOK
@@ -179,12 +173,4 @@ func (h *Health) ownClusterCheck(r *http.Request) *CheckResult {
 	}
 
 	return nil
-}
-
-func (h *Health) demoMode() bool {
-	if h.freshness == nil {
-		return false
-	}
-
-	return h.freshness.DemoMode()
 }

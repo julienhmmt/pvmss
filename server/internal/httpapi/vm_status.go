@@ -141,7 +141,4 @@ func (h *VMStatusBatch) readTargets(ctx context.Context, identity auth.Identity,
 	return results
 }
 
-var (
-	_ cluster.VMStatusReader = cluster.Fake{}
-	_ cluster.VMStatusReader = cluster.Proxmox{}
-)
+var _ cluster.VMStatusReader = cluster.Proxmox{}

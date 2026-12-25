@@ -17,17 +17,18 @@ before switching an existing deployment.
 | `LOG_LEVEL`            | `debug` \| `info` \| `warn` \| `error` - **lowercase only** |
 | `LOG_FORMAT`           | `json` \| `console`                                         |
 | `LOG_OUTPUT`           | `stdout` \| `stderr` \| a file path                         |
-| `PVMSS_CLUSTER_SOURCE` | `fake` \| `proxmox` - no default on purpose                 |
 
-`PVMSS_CLUSTER_SOURCE` has no default because `fake` ships hardcoded demo
-credentials (`admin@pve` / `pvmss-admin`).
-
-**Optional when `PVMSS_CLUSTER_SOURCE=proxmox`:** `PROXMOX_URL`,
+**Optional:** `PROXMOX_URL`,
 `PROXMOX_API_TOKEN_NAME`, `PROXMOX_API_TOKEN_VALUE` are all-or-nothing. All
 three set: they seed the `default` cluster on first boot only; afterwards the
 admin UI owns clusters (add, edit, remove, and rename the id - the rename
 rewrites every cluster-keyed row, audit history included, and old
-`?cluster=` links stop working).
+`?cluster=` links stop working). Without them, the server starts in setup
+mode and `/setup` registers the first cluster.
+
+`PVMSS_CLUSTER_SOURCE` is required by 1.1.0 and older only. Later versions
+accept `proxmox` and refuse any other value: the built-in demo cluster is gone.
+To try PVMSS without Proxmox, run `make demo` from a clone of the repository.
 All three empty: the server boots with zero clusters
 and serves the first-run setup (`/setup`) until an administrator registers the
 first cluster there. A partial set still fails startup.

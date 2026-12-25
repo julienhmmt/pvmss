@@ -40,11 +40,12 @@ type adminClusterFixture struct {
 
 func newAdminClusterFixture(t *testing.T) adminClusterFixture {
 	t.Helper()
-	st, err := store.Open(config.Configuration{DBPath: filepath.Join(t.TempDir(), "clusters-http.db"), ClusterSource: cluster.SourceFake, SessionSecret: adminClusterTestSecret})
+	st, err := store.Open(config.Configuration{DBPath: filepath.Join(t.TempDir(), "clusters-http.db"), SessionSecret: adminClusterTestSecret})
 	if err != nil {
 		t.Fatalf("store.Open: %v", err)
 	}
 	t.Cleanup(func() { _ = st.Close() })
+	testfixture.SeedDemoClusters(t, st)
 	testfixture.SeedDemoAssignments(t, st)
 
 	registry := clustertest.Registry(t, auditTestCluster, crossSecondaryCluster, "offline-demo")

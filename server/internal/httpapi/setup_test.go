@@ -30,7 +30,7 @@ const (
 func newSetupStore(t *testing.T) *store.Store {
 	t.Helper()
 
-	st, err := store.Open(config.Configuration{DBPath: filepath.Join(t.TempDir(), "setup.db"), ClusterSource: "proxmox", SessionSecret: setupTestSecret})
+	st, err := store.Open(config.Configuration{DBPath: filepath.Join(t.TempDir(), "setup.db"), SessionSecret: setupTestSecret})
 	if err != nil {
 		t.Fatalf("store.Open: %v", err)
 	}
@@ -195,7 +195,7 @@ func newSetupAuth(t *testing.T, st *store.Store, adminHash string) (*httpapi.Aut
 		t.Fatalf("NewSessionManager: %v", err)
 	}
 
-	registry, err := cluster.NewRegistry("proxmox", nil)
+	registry, err := cluster.NewRegistry(nil)
 	if err != nil {
 		t.Fatalf("NewRegistry: %v", err)
 	}

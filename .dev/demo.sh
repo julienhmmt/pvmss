@@ -17,7 +17,6 @@ go build -C server -o "$bin/" ./cmd/pvmss ./cmd/pvemock
 unset PROXMOX_URL PROXMOX_API_TOKEN_NAME PROXMOX_API_TOKEN_VALUE
 export PVMSS_PORT="$port"
 export PVMSS_HOST=127.0.0.1
-export PVMSS_CLUSTER_SOURCE=proxmox
 export PVMSS_DB_PATH="$db"
 export PVMSS_WEB_DIR="$PWD/web/build"
 export PVMSS_COOKIE_SECURE=false

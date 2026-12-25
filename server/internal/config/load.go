@@ -234,26 +234,19 @@ func loadLocalAdminSettings(cfg *Configuration) error {
 	return nil
 }
 
-// loadClusterSettings reads the cluster source selection and Proxmox credentials.
-// PVMSS_CLUSTER_SOURCE is required - there is no default. The "fake" source
-// ships hardcoded demo credentials (admin@pve / pvmss-admin) and must never be
-// selected implicitly by an operator who forgot to set the variable.
+// loadClusterSettings reads the optional Proxmox credentials that seed the first cluster.
 func loadClusterSettings(cfg *Configuration) error {
-	clusterSource := strings.TrimSpace(os.Getenv("PVMSS_CLUSTER_SOURCE"))
-	if clusterSource == "" {
-		return errors.New("PVMSS_CLUSTER_SOURCE is required (set to \"fake\" for demo mode or \"proxmox\" for production)")
+	// PVMSS_CLUSTER_SOURCE once chose between Proxmox and a built-in demo
+	// cluster. "proxmox" stays accepted so existing deployments still start.
+	if source := strings.TrimSpace(os.Getenv("PVMSS_CLUSTER_SOURCE")); source != "" && source != "proxmox" {
+		return fmt.Errorf("PVMSS_CLUSTER_SOURCE=%q is no longer supported: the built-in demo cluster was removed. Unset the variable, or run \"make demo\" from the source repository to try PVMSS", source)
 	}
 
-	if !isValidClusterSource(clusterSource) {
-		return fmt.Errorf("PVMSS_CLUSTER_SOURCE must be one of fake, proxmox, got %q", clusterSource)
-	}
-
-	cfg.ClusterSource = clusterSource
 	cfg.ProxmoxURL = strings.TrimSpace(os.Getenv("PROXMOX_URL"))
 	cfg.ProxmoxAPITokenName = strings.TrimSpace(os.Getenv("PROXMOX_API_TOKEN_NAME"))
 	cfg.ProxmoxAPITokenValue = strings.TrimSpace(os.Getenv("PROXMOX_API_TOKEN_VALUE"))
 
-	if cfg.ClusterSource == "proxmox" && (cfg.ProxmoxURL != "" || cfg.ProxmoxAPITokenName != "" || cfg.ProxmoxAPITokenValue != "") {
+	if cfg.ProxmoxURL != "" || cfg.ProxmoxAPITokenName != "" || cfg.ProxmoxAPITokenValue != "" {
 		if cfg.ProxmoxURL == "" {
 			return errors.New("PROXMOX_URL is required when PROXMOX_API_TOKEN_NAME or PROXMOX_API_TOKEN_VALUE is set")
 		}
@@ -436,15 +429,6 @@ func isValidLogLevel(level string) bool {
 func isValidLogFormat(format string) bool {
 	switch format {
 	case "json", "console":
-		return true
-	}
-
-	return false
-}
-
-func isValidClusterSource(source string) bool {
-	switch source {
-	case "fake", "proxmox":
 		return true
 	}
 

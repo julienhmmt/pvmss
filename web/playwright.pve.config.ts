@@ -45,7 +45,6 @@ export default defineConfig({
 			'test -n "$PROXMOX_API_TOKEN_VALUE"',
 			'unset PVMSS_TLS_CERT_FILE PVMSS_TLS_KEY_FILE PVMSS_TLS_CLIENT_CA_FILE',
 			'PVMSS_PORT=50102',
-			'PVMSS_CLUSTER_SOURCE=proxmox',
 			'PVMSS_DB_PATH=../.dev/tmp/e2e-pve.db',
 			'PVMSS_WEB_DIR=../web/build',
 			'PVMSS_COOKIE_SECURE=false',

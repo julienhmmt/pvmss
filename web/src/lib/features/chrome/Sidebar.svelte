@@ -205,7 +205,7 @@
 	// Phones only: the header pill needs 480px, so the cluster and its status live here below that.
 	const status = getStatusContext();
 	const clusterName = $derived(session.principal?.clusterDisplayName || session.principal?.cluster || '');
-	const clusterSeverity = $derived(bannerSeverity({ severity: status.severity, isAdmin: session.isAdmin, demoMode: status.raw?.demoMode ?? false }));
+	const clusterSeverity = $derived(bannerSeverity({ severity: status.severity, isAdmin: session.isAdmin }));
 
 	function closeDrawer(): void {
 		chrome.closeSidebar();

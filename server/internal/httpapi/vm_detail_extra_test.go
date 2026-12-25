@@ -29,21 +29,20 @@ var errUnexpected = errors.New("unexpected cluster failure")
 // them keeps the goconst linter quiet (the literal forms otherwise cross the
 // package-wide 4-occurrence threshold alongside pre-existing test files).
 const (
-	apiCodeInvalidRequest         = "invalid_request"
-	apiCodeUnauthenticated        = "unauthenticated"
-	apiCodeMethodNotAllowed       = "method_not_allowed"
-	apiCodeInventoryNotReady      = "inventory_not_ready"
-	apiCodeClusterNotFound        = "cluster_not_found"
-	apiCodeClusterError           = "cluster_error"
-	apiCodeClusterUnreachable     = "cluster_unreachable"
-	apiCodeInvalidStateTransition = "invalid_state_transition"
-	apiCodeInternalError          = "internal_error"
-	apiCodeClusterRequired        = "cluster_required"
-	apiCodeInvalidUpload          = "invalid_upload"
-	apiCodeInvalidPoolName        = "invalid_pool_name"
-	apiCodeInvalidRange           = "invalid_range"
-	apiCodePageSizeTooLarge       = "page_size_too_large"
-	extraPvmssTag                 = "pvmss"
+	apiCodeInvalidRequest     = "invalid_request"
+	apiCodeUnauthenticated    = "unauthenticated"
+	apiCodeMethodNotAllowed   = "method_not_allowed"
+	apiCodeInventoryNotReady  = "inventory_not_ready"
+	apiCodeClusterNotFound    = "cluster_not_found"
+	apiCodeClusterError       = "cluster_error"
+	apiCodeClusterUnreachable = "cluster_unreachable"
+	apiCodeInternalError      = "internal_error"
+	apiCodeClusterRequired    = "cluster_required"
+	apiCodeInvalidUpload      = "invalid_upload"
+	apiCodeInvalidPoolName    = "invalid_pool_name"
+	apiCodeInvalidRange       = "invalid_range"
+	apiCodePageSizeTooLarge   = "page_size_too_large"
+	extraPvmssTag             = "pvmss"
 )
 
 // detailFailingWriter embeds *clustertest.Cluster (which already satisfies

@@ -138,7 +138,6 @@ func TestAdminAppInfo_Reveal_ReturnsSecretValues(t *testing.T) {
 	t.Setenv("LOG_LEVEL", "info")
 	t.Setenv("LOG_FORMAT", "json")
 	t.Setenv("LOG_OUTPUT", "stdout")
-	t.Setenv("PVMSS_CLUSTER_SOURCE", "fake")
 	t.Setenv("ADMIN_PASSWORD_HASH", hash)
 	t.Setenv("SESSION_SECRET", strings.Repeat("s", 32))
 

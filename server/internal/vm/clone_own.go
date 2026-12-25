@@ -195,13 +195,12 @@ func dispatchClone(ctx context.Context, deps CreateDeps, clusterName string, act
 	}
 
 	spec := cluster.CloneSpec{
-		SourceVMID:  source.VMID,
-		SourceNode:  source.Node,
-		NewVMID:     newVMID,
-		Name:        name,
-		Full:        true,
-		Pool:        actor.Pool,
-		SourceDisks: slices.Clone(source.Disks),
+		SourceVMID: source.VMID,
+		SourceNode: source.Node,
+		NewVMID:    newVMID,
+		Name:       name,
+		Full:       true,
+		Pool:       actor.Pool,
 	}
 
 	finalVMID, upid, err := dispatchCloneWithRetry(ctx, deps, spec)

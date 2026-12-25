@@ -144,14 +144,13 @@ func buildCloneSpec(tmpl catalog.Template, live cluster.TemplateVM, plan createP
 	full := (templateLiveKnown(live) && live.CloudInitCapable) || (plan.storage != "" && plan.storage != tmpl.DiskStorage)
 
 	spec := cluster.CloneSpec{
-		SourceVMID:  tmpl.VMID,
-		SourceNode:  tmpl.Node,
-		NewVMID:     vmid,
-		Name:        req.Name,
-		Full:        full,
-		Pool:        pool,
-		DiskBus:     tmpl.DiskBus,
-		SourceDisks: slices.Clone(live.Disks),
+		SourceVMID: tmpl.VMID,
+		SourceNode: tmpl.Node,
+		NewVMID:    vmid,
+		Name:       req.Name,
+		Full:       full,
+		Pool:       pool,
+		DiskBus:    tmpl.DiskBus,
 	}
 
 	if full && plan.storage != "" && plan.storage != tmpl.DiskStorage {

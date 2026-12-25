@@ -64,10 +64,9 @@
         "extraVolumeMounts": {"type": "array"},
         "env": {
           "type": "object",
-          "required": ["PVMSS_CLUSTER_SOURCE"],
           "additionalProperties": {"type": ["string", "number", "boolean"]},
           "properties": {
-            "PVMSS_CLUSTER_SOURCE": {"enum": ["proxmox", "fake"]},
+            "PVMSS_CLUSTER_SOURCE": {"enum": ["proxmox"]},
             "LOG_LEVEL": {"enum": ["debug", "info", "warn", "error"]},
             "LOG_FORMAT": {"enum": ["json", "console"]},
             "PVMSS_COOKIE_SECURE": {"enum": ["true", "false", true, false]}

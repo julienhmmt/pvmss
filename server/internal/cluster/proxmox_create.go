@@ -72,7 +72,7 @@ func (p Proxmox) CreateVM(ctx context.Context, spec VMSpec) (string, error) {
 	// ostype tunes Proxmox's clock and driver defaults; empty means Linux.
 	ostype := spec.OSType
 	if ostype == "" {
-		ostype = linuxOSType
+		ostype = "l26"
 	}
 
 	form.Set("ostype", ostype)
