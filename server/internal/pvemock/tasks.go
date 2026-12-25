@@ -3,6 +3,7 @@ package pvemock
 import (
 	"fmt"
 	"net/http"
+	"slices"
 	"strconv"
 	"time"
 )
@@ -29,7 +30,7 @@ func (s *Server) startTask(c call, node, kind string, vmid int, failure string, 
 	}
 	t.upid = fmt.Sprintf("UPID:%s:%08X:%08X:%08X:%s:%s:%s:", node, 0x1000+len(s.tasks), len(s.tasks), now.Unix(), kind, t.id, t.user)
 	s.tasks[t.upid] = t
-	s.taskOrder = append(s.taskOrder, t)
+	s.running = append(s.running, t)
 
 	return t.upid
 }
@@ -38,9 +39,9 @@ func (s *Server) startTask(c call, node, kind string, vmid int, failure string, 
 func (s *Server) settleTasks() {
 	now := time.Now()
 
-	for _, t := range s.taskOrder {
-		if t.exit != "" || t.due.After(now) {
-			continue
+	s.running = slices.DeleteFunc(s.running, func(t *task) bool {
+		if t.due.After(now) {
+			return false
 		}
 
 		t.exit = "OK"
@@ -53,13 +54,15 @@ func (s *Server) settleTasks() {
 		if effect != nil {
 			effect()
 		}
-	}
+
+		return true
+	})
 }
 
 func (s *Server) task(c call) (*task, error) {
 	t := s.tasks[c.PathValue("upid")]
 	if t == nil || t.node != c.PathValue("node") {
-		return nil, badParam("upid", "unable to parse worker upid '"+c.PathValue("upid")+"'")
+		return nil, badParam("upid", "no such task")
 	}
 
 	return t, nil

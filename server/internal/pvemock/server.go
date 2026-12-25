@@ -29,6 +29,8 @@ const (
 	// TokenSecret is the secret of TokenID.
 	TokenSecret = "pvemock-token-secret" //nolint:gosec // public credential of a test server
 
+	maxRequests = 20_000 // calls kept for Requests
+
 	statusNodeOffline = 595 // Proxmox's "no route to host" for an offline node
 )
 
@@ -56,7 +58,7 @@ type Server struct {
 	mu         sync.Mutex
 	data       Dataset
 	tasks      map[string]*task
-	taskOrder  []*task
+	running    []*task // oldest first
 	taskFault  string
 	sessions   map[string]string // ticket -> user
 	challenges map[string]string // pending TFA ticket -> user
@@ -245,6 +247,11 @@ func (s *Server) route(pattern string, private bool, fn handler, params []string
 
 func (s *Server) dispatch(r *http.Request, private bool, fn handler, params []string) (any, error) {
 	path := strings.TrimPrefix(r.URL.Path, apiPrefix)
+
+	// `make demo` can run for days under PVMSS's polling.
+	if len(s.requests) >= maxRequests {
+		s.requests = slices.Delete(s.requests, 0, maxRequests/2)
+	}
 
 	s.requests = append(s.requests, Request{Method: r.Method, Path: path, Form: r.Form})
 	s.settleTasks()
