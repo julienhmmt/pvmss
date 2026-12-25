@@ -48,8 +48,8 @@ func TestProxmoxRelaySerial_AuthenticatesFirst(t *testing.T) {
 	defer cancel()
 
 	go func() {
-		_ = proxmoxRelaySerial(ctx, c, testNodeName, testVMID,
-			TermProxyTicket{Ticket: "PVEVNC:abc", Port: 5900}, relaySide)
+		_ = proxmoxRelaySerial(ctx, c, testVMID,
+			ConsoleProxyTicket{Ticket: "PVEVNC:abc", Port: 5900, Node: testNodeName}, relaySide)
 	}()
 
 	select {
@@ -93,7 +93,7 @@ func TestProxmoxRelaySerial_RejectedTicket(t *testing.T) {
 	ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
 	defer cancel()
 
-	err := proxmoxRelaySerial(ctx, c, testNodeName, testVMID, TermProxyTicket{Ticket: "PVEVNC:abc", Port: 5900}, relaySide)
+	err := proxmoxRelaySerial(ctx, c, testVMID, ConsoleProxyTicket{Ticket: "PVEVNC:abc", Port: 5900, Node: testNodeName}, relaySide)
 	if err == nil || !strings.Contains(err.Error(), "authenticate serial tunnel") {
 		t.Fatalf("err = %v, want an authentication error", err)
 	}
