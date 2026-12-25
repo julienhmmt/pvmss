@@ -86,7 +86,7 @@ func buildRouter(deps routerDeps) (http.Handler, error) {
 	vmDetail := httpapi.NewVMDetailWithRegistry(httpapi.VMDetailDeps{Source: inventoryRegistry, Projection: projection, Auth: authHandler, Writer: clients.writer, Clients: clusterRegistry, Store: st, Refresher: worker, StatusReader: clients.statusReader, Creator: clients.creator, GuestNetReader: clients.guestNetReader, Log: logger}, policyService)
 	vmBulk := httpapi.NewVMBulkWithRegistry(httpapi.VMBulkRegistryDeps{Registry: inventoryRegistry, Projection: projection, Auth: authHandler, Writer: clients.writer, Store: st, Refresher: worker, Log: logger, Clients: clusterRegistry})
 	vmStatusBatch := httpapi.NewVMStatusBatch(httpapi.VMStatusBatchDeps{Source: inventoryRegistry, Auth: authHandler, StatusReader: clients.statusReader, Clients: clusterRegistry, Log: logger})
-	vmCloudInit := httpapi.NewVMCloudInit(httpapi.VMCloudInitDeps{Source: inventoryRegistry, Projection: projection, Auth: authHandler, Reader: clients.cloudInitReader, Clients: clusterRegistry, Log: logger})
+	vmCloudInit := httpapi.NewVMCloudInit(httpapi.VMCloudInitDeps{Source: inventoryRegistry, Projection: projection, Auth: authHandler, Client: clients.cloudInit, Audit: st, Clients: clusterRegistry, Log: logger})
 	vmCreate := httpapi.NewVMCreateWithRegistry(
 		authHandler,
 		st,
@@ -299,7 +299,7 @@ func (r registryClusterRefresh) Refresh(ctx context.Context) (time.Time, error) 
 type clusterClientInterfaces struct {
 	writer               cluster.Writer
 	creator              cluster.Creator
-	cloudInitReader      cluster.CloudInitReader
+	cloudInit            vm.CloudInitReadWriter
 	snapshotReader       cluster.SnapshotReader
 	snapshotWriter       cluster.SnapshotWriter
 	migrator             cluster.Migrator
@@ -337,7 +337,7 @@ func resolveClusterClientInterfaces(clusterClient cluster.Client) (clusterClient
 	if c.creator, err = must[cluster.Creator](clusterClient, "Creator"); err != nil {
 		return c, err
 	}
-	if c.cloudInitReader, err = must[cluster.CloudInitReader](clusterClient, "CloudInitReader"); err != nil {
+	if c.cloudInit, err = must[vm.CloudInitReadWriter](clusterClient, "CloudInitReadWriter"); err != nil {
 		return c, err
 	}
 	if c.snapshotReader, err = must[cluster.SnapshotReader](clusterClient, "SnapshotReader"); err != nil {

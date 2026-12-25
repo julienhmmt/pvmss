@@ -311,6 +311,7 @@ var resolveExemptRoutes = map[string]string{
 	// cloud-init: handler delegates to vm.GetCloudInitConfig, which resolves
 	// the VM and enforces ownership.
 	"GET /api/v1/vms/{cluster}/{vmid}/cloudinit": "delegates to vm.GetCloudInitConfig which resolves",
+	"PUT /api/v1/vms/{cluster}/{vmid}/cloudinit": "delegates to vm.UpdateCloudInitLogin which resolves",
 	// clone: handler delegates to vm.CloneOwn, which resolves the source via vm.Resolve before any write.
 	"POST /api/v1/vms/{cluster}/{vmid}/clone": "delegates to vm.CloneOwn which resolves the source",
 	// console: ticket endpoints call vm.GetConsoleTicket (Resolve -> GetVNCTicket -> Issue -> audit).
@@ -397,6 +398,7 @@ var vmRequestBodies = map[string]string{
 	"PUT /api/v1/vms/{cluster}/{vmid}/disks/{diskKey}/resize": `{"sizeGb":20}`,
 	"PATCH /api/v1/vms/{cluster}/{vmid}/cdrom":                `{"action":"eject"}`,
 	"PUT /api/v1/vms/{cluster}/{vmid}/network":                `{"interfaces":[]}`,
+	"PUT /api/v1/vms/{cluster}/{vmid}/cloudinit":              `{"user":"demo","sshKeys":[]}`,
 	"PUT /api/v1/vms/{cluster}/{vmid}/hardware":               `{"sockets":2}`,
 	"POST /api/v1/vms/{cluster}/{vmid}/serial":                `{"enabled":true}`,
 	"POST /api/v1/vms/{cluster}/{vmid}/snapshots":             `{"name":"x"}`,
@@ -520,7 +522,7 @@ func newAuthzContractRouter(t *testing.T) (http.Handler, *httpapi.Auth) {
 	vms := httpapi.NewVMsWithRegistry(projectionRegistry(projection), authHandler, 100, -1, logger, nil, nil)
 	vmDetail := httpapi.NewVMDetailWithRegistry(httpapi.VMDetailDeps{Source: projectionRegistry(projection), Projection: projection, Auth: authHandler, Writer: cluster.Fake{}, Store: st, Refresher: worker, Log: logger}, policyService)
 	vmCloudInit := httpapi.NewVMCloudInit(httpapi.VMCloudInitDeps{
-		Source: projectionRegistry(projection), Projection: projection, Auth: authHandler, Reader: cluster.Fake{}, Log: logger,
+		Source: projectionRegistry(projection), Projection: projection, Auth: authHandler, Client: cluster.Fake{}, Audit: st, Log: logger,
 	})
 	vmBulk := httpapi.NewVMBulkWithRegistry(httpapi.VMBulkRegistryDeps{Registry: projectionRegistry(projection), Projection: projection, Auth: authHandler, Writer: cluster.Fake{}, Store: st, Refresher: worker, Log: logger})
 	vmStatusBatch := httpapi.NewVMStatusBatch(httpapi.VMStatusBatchDeps{Source: projectionRegistry(projection), Auth: authHandler, StatusReader: cluster.Fake{}, Log: logger})

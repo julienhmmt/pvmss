@@ -13,6 +13,7 @@
 
 	import VmSnapshotsTab from './VmSnapshotsTab.svelte';
 	import VmActivityTab from './VmActivityTab.svelte';
+	import VmLoginCard from './VmLoginCard.svelte';
 	import VmMetricsRow from './VmMetricsRow.svelte';
 	import VmConnectTab from './VmConnectTab.svelte';
 	import VmStateBanners from './VmStateBanners.svelte';
@@ -420,6 +421,7 @@
 		<div class="grid content-start gap-5 lg:grid-cols-[minmax(0,1fr)_300px]">
 			<div class="grid content-start gap-5">
 				<VmConnectTab {status} onStart={readOnly ? undefined : () => void power('start')} />
+				{#if !readOnly && !session.restricted}<VmLoginCard />{/if}
 				<VmMetricsRow />
 			</div>
 

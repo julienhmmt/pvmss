@@ -147,6 +147,12 @@ func TestParseDisks_SkipsCloudInitDriveOnAnyBus(t *testing.T) {
 func setLogin(t *testing.T, config string, login CloudInitLogin) (url.Values, error) {
 	t.Helper()
 
+	return writeLogin(t, config, login, Proxmox.SetCloudInitLogin)
+}
+
+func writeLogin(t *testing.T, config string, login CloudInitLogin, write func(Proxmox, context.Context, string, int, CloudInitLogin) error) (url.Values, error) {
+	t.Helper()
+
 	var form url.Values
 
 	srv := newProxmoxTestServer(t, func(mux *http.ServeMux) {
@@ -165,7 +171,7 @@ func setLogin(t *testing.T, config string, login CloudInitLogin) (url.Values, er
 	})
 
 	p := Proxmox{BaseURL: srv.URL, APITokenName: testTokenName, APITokenValue: testTokenVal}
-	err := p.SetCloudInitLogin(context.Background(), testNodeName, testVMID, login)
+	err := write(p, context.Background(), testNodeName, testVMID, login)
 
 	return form, err
 }
@@ -222,5 +228,41 @@ func TestProxmox_SetCloudInitLogin_NoDrive(t *testing.T) {
 	form, err := setLogin(t, `{"ide2":"none,media=cdrom"}`, CloudInitLogin{User: FakeCloudInitUser})
 	if !errors.Is(err, ErrNoCloudInitDrive) || form != nil {
 		t.Errorf("err = %v, form = %v, want ErrNoCloudInitDrive and no write", err, form)
+	}
+}
+
+func TestProxmox_UpdateCloudInitLogin(t *testing.T) {
+	t.Parallel()
+
+	const drive = `"ide2":"local-lvm:vm-101-cloudinit","net0":"virtio=AA:BB:CC:DD:EE:01,bridge=vmbr0"`
+
+	for name, testCase := range map[string]struct {
+		config string
+		want   url.Values
+		err    error
+	}{
+		"clears removed keys, keeps the network": {
+			config: `{` + drive + `,"sshkeys":"ssh-rsa%20AAAA","ciupgrade":0}`,
+			want:   url.Values{"delete": {"sshkeys"}},
+		},
+		"no key to clear":        {config: `{` + drive + `,"ciupgrade":0}`, want: url.Values{}},
+		"windows":                {config: `{` + drive + `,"ostype":"win11"}`, err: ErrNoCloudInitDrive},
+		"custom user-data":       {config: `{` + drive + `,"cicustom":"meta=local:snippets/m.yml,user=local:snippets/u.yml"}`, err: ErrNoCloudInitDrive},
+		"custom vendor-data set": {config: `{` + drive + `,"cicustom":"vendor=local:snippets/v.yml","ciupgrade":0}`, want: url.Values{}},
+	} {
+		t.Run(name, func(t *testing.T) {
+			t.Parallel()
+
+			form, err := writeLogin(t, testCase.config, CloudInitLogin{User: FakeCloudInitUser}, Proxmox.UpdateCloudInitLogin)
+			if err == nil && form.Get("ciuser") != FakeCloudInitUser {
+				t.Errorf("ciuser = %q", form.Get("ciuser"))
+			}
+
+			form.Del("ciuser")
+
+			if !errors.Is(err, testCase.err) || !reflect.DeepEqual(form, testCase.want) {
+				t.Errorf("form = %v, err = %v, want %v, %v", form, err, testCase.want, testCase.err)
+			}
+		})
 	}
 }

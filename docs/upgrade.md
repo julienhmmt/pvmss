@@ -73,8 +73,11 @@ Proxmox options for this, never snippets or SSH access to the nodes. Other
 clones inherit template credentials. For ISO installs, create an account during
 installation.
 
-The Overview tab can still display the SSH username from the VM's live
-configuration via the read-only `GET /api/v1/vms/{cluster}/{vmid}/cloudinit`.
+The Overview tab displays the SSH username from the VM's live configuration
+(`GET /api/v1/vms/{cluster}/{vmid}/cloudinit`) and can change the login (`PUT`
+on the same path). Proxmox applies the change the next time it starts the VM,
+and cloud-init then runs again as on a new machine: the SSH host keys usually
+change. It never removes an old account or a key already installed in the guest.
 
 Check each node for legacy `pvmss-*.yml` snippets. PVMSS no longer tracks
 these files or warns about them when deleting a VM. **Before removing a file

@@ -73,6 +73,7 @@ const ACTION_LABELS: Record<string, () => string> = {
 	vm_snapshot_rollback: () => m['activity.action.vm_snapshot_rollback'](),
 	vm_snapshot_delete: () => m['activity.action.vm_snapshot_delete'](),
 	set_console_password: () => m['activity.action.set_console_password'](),
+	cloudinit_login_update: () => m['activity.action.cloudinit_login_update'](),
 	serial_enable: () => m['activity.action.serial_enable'](),
 	vm_create_rollback: () => m['activity.action.vm_create_rollback'](),
 	retrofit_seabios: () => m['activity.action.retrofit_seabios'](),

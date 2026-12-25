@@ -54,6 +54,8 @@ Les accès dépendent de la source :
   vides, le système embarque les accès que votre équipe a intégrés au
   template : demandez-les à votre administrateur si vous ne les avez pas. L'onglet **Vue d'ensemble**
   de la VM affiche la commande SSH dès que la machine signale son adresse.
+  Pour changer ce compte plus tard, choisissez **Modifier la connexion** dans
+  cet onglet, puis redémarrez la VM depuis PVMSS.
 - **ISO** - vous installez le système vous-même depuis la console du
   navigateur et choisissez votre compte pendant l'installation.
 

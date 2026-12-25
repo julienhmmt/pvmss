@@ -40,7 +40,7 @@ func newVMCloudInitHandler(t *testing.T) (*httpapi.VMCloudInit, *httpapi.Auth, *
 
 	t.Cleanup(func() { _ = st.Close() })
 	logger := slog.New(slog.NewTextHandler(testWriter{t}, nil))
-	handler := httpapi.NewVMCloudInit(httpapi.VMCloudInitDeps{Source: projectionRegistry(projection), Projection: projection, Auth: authHandler, Reader: cluster.Fake{}, Log: logger})
+	handler := httpapi.NewVMCloudInit(httpapi.VMCloudInitDeps{Source: projectionRegistry(projection), Projection: projection, Auth: authHandler, Client: cluster.Fake{}, Audit: st, Log: logger})
 
 	return handler, authHandler, st
 }
@@ -103,5 +103,46 @@ func TestVMCloudInit_ConfigAuthorizationAndValidation(t *testing.T) {
 
 			assertAPIError(t, recorder.Body.Bytes(), tt.code)
 		})
+	}
+}
+
+//nolint:paralleltest // serial: shared fake VM and SQLite fixtures
+func TestVMCloudInit_PutLogin(t *testing.T) {
+	const key = "ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIAECAwQFBgcICQoLDA0ODxAREhMUFRYXGBkaGxwdHh8g"
+
+	handler, authHandler, _ := newVMCloudInitHandler(t)
+
+	for _, tt := range []struct {
+		name   string
+		cookie *http.Cookie
+		path   string
+		body   string
+		status int
+		code   string
+	}{
+		{"non owner", bobCookie(t, authHandler), cloudInitConfigPath, `{"user":"bob","password":"longenough"}`, http.StatusForbidden, apiCodeForbidden},
+		{"reserved user", aliceCookie(t, authHandler), cloudInitConfigPath, `{"user":"root","password":"longenough"}`, http.StatusBadRequest, "invalid_cloudinit"},
+		{"no secret left", aliceCookie(t, authHandler), cloudInitConfigPath, `{"user":"alice","sshKeys":[]}`, http.StatusBadRequest, "invalid_cloudinit"},
+		{"no cloud-init drive", adminCookie(t, authHandler), "/api/v1/vms/default/103/cloudinit", `{"user":"alice","password":"longenough"}`, http.StatusConflict, "cloudinit_unsupported"},
+		{"saved", aliceCookie(t, authHandler), cloudInitConfigPath, `{"user":"alice","password":"longenough","sshKeys":["` + key + `"]}`, http.StatusNoContent, ""},
+		{"stored password kept", aliceCookie(t, authHandler), cloudInitConfigPath, `{"user":"alice","sshKeys":[]}`, http.StatusNoContent, ""},
+	} {
+		t.Run(tt.name, func(t *testing.T) {
+			recorder := httptest.NewRecorder()
+			handler.ServeHTTP(recorder, cloudInitRequest(http.MethodPut, tt.path, tt.body, tt.cookie))
+
+			if recorder.Code != tt.status {
+				t.Fatalf("status = %d, want %d: %s", recorder.Code, tt.status, recorder.Body.String())
+			}
+
+			if tt.code != "" {
+				assertAPIError(t, recorder.Body.Bytes(), tt.code)
+			}
+		})
+	}
+
+	config, err := cluster.Fake{}.GetCloudInitConfig(context.Background(), cluster.FakeNode01, 101)
+	if err != nil || config.User != "alice" || len(config.SSHKeys) != 0 || !config.PasswordSet {
+		t.Errorf("config = %+v, err = %v, want user alice, no key, password kept", config, err)
 	}
 }
