@@ -137,19 +137,6 @@ func TestVMDetail_Audit_ActorActionFilters(t *testing.T) {
 }
 
 //nolint:paralleltest // serial: shared fake VM and database fixtures
-func TestVMDetail_Network_MethodNotAllowed(t *testing.T) {
-	handler, authHandler, _, _ := newVMDetailHandler(t)
-	cookie := adminCookie(t, authHandler)
-
-	rec := httptest.NewRecorder()
-	handler.ServeHTTP(rec, detailRequest(http.MethodPost, "/api/v1/vms/default/100/network", "", cookie))
-
-	if rec.Code != http.StatusMethodNotAllowed {
-		t.Fatalf("status = %d, want 405", rec.Code)
-	}
-}
-
-//nolint:paralleltest // serial: shared fake VM and database fixtures
 func TestVMDetail_Network_Unauthenticated(t *testing.T) {
 	handler, _, _, _ := newVMDetailHandler(t)
 
@@ -184,19 +171,6 @@ func TestVMDetail_Network_InvalidBody(t *testing.T) {
 
 	if rec.Code != http.StatusBadRequest {
 		t.Fatalf("status = %d, want 400", rec.Code)
-	}
-}
-
-//nolint:paralleltest // serial: shared fake VM and database fixtures
-func TestVMDetail_Hardware_MethodNotAllowed(t *testing.T) {
-	handler, authHandler, _, _ := newVMDetailHandler(t)
-	cookie := adminCookie(t, authHandler)
-
-	rec := httptest.NewRecorder()
-	handler.ServeHTTP(rec, detailRequest(http.MethodPost, "/api/v1/vms/default/100/hardware", "", cookie))
-
-	if rec.Code != http.StatusMethodNotAllowed {
-		t.Fatalf("status = %d, want 405", rec.Code)
 	}
 }
 
@@ -252,19 +226,6 @@ func TestVMDetail_Hardware_NonOwnerForbidden(t *testing.T) {
 }
 
 //nolint:paralleltest // serial: shared fake VM and database fixtures
-func TestVMDetail_EnableSerial_MethodNotAllowed(t *testing.T) {
-	handler, authHandler, _, _ := newVMDetailHandler(t)
-	cookie := adminCookie(t, authHandler)
-
-	rec := httptest.NewRecorder()
-	handler.ServeHTTP(rec, detailRequest(http.MethodGet, "/api/v1/vms/default/100/serial", "", cookie))
-
-	if rec.Code != http.StatusMethodNotAllowed {
-		t.Fatalf("status = %d, want 405", rec.Code)
-	}
-}
-
-//nolint:paralleltest // serial: shared fake VM and database fixtures
 func TestVMDetail_EnableSerial_Unauthenticated(t *testing.T) {
 	handler, _, _, _ := newVMDetailHandler(t)
 
@@ -299,19 +260,6 @@ func TestVMDetail_EnableSerial_OwnerSuccess(t *testing.T) {
 
 	if rec.Code != http.StatusOK {
 		t.Fatalf("status = %d, want 200: %s", rec.Code, rec.Body.String())
-	}
-}
-
-//nolint:paralleltest // serial: shared fake VM and database fixtures
-func TestVMDetail_CDROM_MethodNotAllowed(t *testing.T) {
-	handler, authHandler, _, _ := newVMDetailHandler(t)
-	cookie := adminCookie(t, authHandler)
-
-	rec := httptest.NewRecorder()
-	handler.ServeHTTP(rec, detailRequest(http.MethodGet, "/api/v1/vms/default/100/cdrom", "", cookie))
-
-	if rec.Code != http.StatusMethodNotAllowed {
-		t.Fatalf("status = %d, want 405", rec.Code)
 	}
 }
 

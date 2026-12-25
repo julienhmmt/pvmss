@@ -1,4 +1,3 @@
-//nolint:goconst // table rows repeat request paths
 package httpapi_test
 
 import (
@@ -21,7 +20,6 @@ func TestVMDetail_RetrofitSeaBIOS_Guards(t *testing.T) {
 		cookie *http.Cookie
 		want   int
 	}{
-		{"wrong method", http.MethodGet, "/api/v1/vms/default/101/retrofit-seabios", "", admin, http.StatusMethodNotAllowed},
 		{"anonymous", http.MethodPost, "/api/v1/vms/default/101/retrofit-seabios", "", nil, http.StatusUnauthorized},
 		{"tenant is refused", http.MethodPost, "/api/v1/vms/default/101/retrofit-seabios", "", alice, http.StatusForbidden},
 		{"bad vmid", http.MethodPost, "/api/v1/vms/default/abc/retrofit-seabios", "", admin, http.StatusBadRequest},

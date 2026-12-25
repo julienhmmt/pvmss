@@ -3,7 +3,6 @@ package httpapi
 
 import (
 	"context"
-	"encoding/json"
 	"log/slog"
 	"net/http"
 	"pvmss/server/internal/auth"
@@ -65,20 +64,14 @@ type statusTargetResponse struct {
 
 // ServeHTTP handles POST /api/v1/vms/status.
 func (h *VMStatusBatch) ServeHTTP(w http.ResponseWriter, r *http.Request) {
-	if r.Method != http.MethodPost {
-		w.Header().Set("Allow", "POST")
-		h.writeError(w, http.StatusMethodNotAllowed, "method_not_allowed", "method not allowed")
-		return
-	}
-
 	identity, err := h.auth.Principal(r)
 	if err != nil {
-		h.writeError(w, http.StatusUnauthorized, "unauthenticated", "authentication required")
+		writeAPIError(w, http.StatusUnauthorized, "unauthenticated", "authentication required")
 		return
 	}
 
 	if h.statusReader == nil {
-		h.writeError(w, http.StatusServiceUnavailable, "no_status_reader", "live status reader not configured")
+		writeAPIError(w, http.StatusServiceUnavailable, "no_status_reader", "live status reader not configured")
 		return
 	}
 
@@ -88,7 +81,7 @@ func (h *VMStatusBatch) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	}
 
 	results := h.readTargets(r.Context(), identity, targets)
-	h.writeJSONStatus(w, http.StatusOK, results)
+	writeJSON(w, http.StatusOK, results)
 }
 
 // decodeTargets parses and validates the request body. Returns the targets and
@@ -96,17 +89,17 @@ func (h *VMStatusBatch) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 func (h *VMStatusBatch) decodeTargets(w http.ResponseWriter, r *http.Request) ([]statusTargetRequest, bool) {
 	var targets []statusTargetRequest
 	if err := decodeJSONLimit(w, r, &targets, 1<<20); err != nil {
-		h.writeError(w, http.StatusBadRequest, "invalid_request", "invalid request body")
+		writeAPIError(w, http.StatusBadRequest, "invalid_request", "invalid request body")
 		return nil, false
 	}
 
 	if len(targets) == 0 {
-		h.writeError(w, http.StatusBadRequest, "empty_targets", "targets must contain at least one VM")
+		writeAPIError(w, http.StatusBadRequest, "empty_targets", "targets must contain at least one VM")
 		return nil, false
 	}
 
 	if len(targets) > vm.MaxBulkTargets {
-		h.writeError(w, http.StatusBadRequest, "too_many_targets", "targets exceeds the maximum")
+		writeAPIError(w, http.StatusBadRequest, "too_many_targets", "targets exceeds the maximum")
 		return nil, false
 	}
 
@@ -170,24 +163,6 @@ func (h *VMStatusBatch) readerFor(clusterName string) cluster.VMStatusReader {
 		return h.fallback
 	}
 	return reader
-}
-
-func (h *VMStatusBatch) writeError(w http.ResponseWriter, status int, code, message string) {
-	if err := writeClusterError(w, status, code, message); err != nil {
-		h.log.Warn("failed to write error response", "component", "httpapi", "code", code, "error", err)
-	}
-}
-
-func (h *VMStatusBatch) writeJSONStatus(w http.ResponseWriter, status int, value any) {
-	body, err := json.Marshal(value)
-	if err != nil {
-		SetErrorMsg(w, "failed to marshal response", err)
-		h.writeError(w, http.StatusInternalServerError, "internal_error", "internal server error")
-		return
-	}
-	if err := writeJSON(w, status, body); err != nil {
-		h.log.Warn("failed to write response", "component", "httpapi", "error", err)
-	}
 }
 
 var (

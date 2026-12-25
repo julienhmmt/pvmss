@@ -2,7 +2,6 @@
 package httpapi
 
 import (
-	"encoding/json"
 	"errors"
 	"net/http"
 	"pvmss/server/internal/cluster"
@@ -44,16 +43,6 @@ func queryCluster(r *http.Request) string {
 	return c
 }
 
-func writeAdminJSON(w http.ResponseWriter, status int, value any) {
-	body, err := json.Marshal(value)
-	if err != nil {
-		writeAdminError(w, http.StatusInternalServerError, "internal_error", msgInternalServerError)
-		return
-	}
-
-	_ = writeJSON(w, status, body)
-}
-
 // writeAdminFailure answers an admin catalog failure: an unreachable or
 // TLS-failing cluster is 503 cluster_unavailable (the admin can act on it),
 // anything else 500. The cause goes to the access log either way.
@@ -61,15 +50,11 @@ func writeAdminFailure(w http.ResponseWriter, message string, err error) {
 	SetErrorMsg(w, message, err)
 
 	if errors.Is(err, cluster.ErrUnreachable) || errors.Is(err, cluster.ErrTLSVerify) {
-		writeAdminError(w, http.StatusServiceUnavailable, "cluster_unavailable", msgClusterUnavailable)
+		writeAPIError(w, http.StatusServiceUnavailable, "cluster_unavailable", msgClusterUnavailable)
 		return
 	}
 
-	writeAdminError(w, http.StatusInternalServerError, "internal_error", msgInternalServerError)
-}
-
-func writeAdminError(w http.ResponseWriter, status int, code, message string) {
-	_ = writeClusterError(w, status, code, message)
+	writeAPIError(w, http.StatusInternalServerError, "internal_error", msgInternalServerError)
 }
 
 func nodeNotFoundMsg(name string) string {

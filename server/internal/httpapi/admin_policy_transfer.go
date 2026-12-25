@@ -56,20 +56,20 @@ func (handler *AdminPolicy) ServePolicyImport(w http.ResponseWriter, r *http.Req
 	var request policyImportRequest
 	if err := decodeJSONLimit(w, r, &request, maxPolicyImportBytes); err != nil ||
 		len(request.Clusters) == 0 || len(request.Clusters) > maxPolicyImportClusters {
-		writeAdminError(w, http.StatusBadRequest, codeInvalidRequest, msgInvalidRequestBody)
+		writeAPIError(w, http.StatusBadRequest, codeInvalidRequest, msgInvalidRequestBody)
 		return
 	}
 
 	settings, ok := importedSettings(request)
 	if !ok {
-		writeAdminError(w, http.StatusBadRequest, codeInvalidRequest, "gabarit and quota must list every field")
+		writeAPIError(w, http.StatusBadRequest, codeInvalidRequest, "gabarit and quota must list every field")
 		return
 	}
 
 	clusters, err := handler.resolveClusters(request.Clusters)
 	if err != nil {
 		status, code, message := clusterParamError(err)
-		writeAdminError(w, status, code, message)
+		writeAPIError(w, status, code, message)
 		return
 	}
 
@@ -97,7 +97,7 @@ func (handler *AdminPolicy) ServePolicyImport(w http.ResponseWriter, r *http.Req
 		return
 	}
 
-	writeAdminJSON(w, http.StatusOK, dto)
+	writeJSON(w, http.StatusOK, dto)
 }
 
 // ServePolicyNodesImport handles POST /api/v1/admin/policy/nodes/import -
@@ -106,20 +106,20 @@ func (handler *AdminPolicy) ServePolicyNodesImport(w http.ResponseWriter, r *htt
 	var request nodeImportRequest
 	if err := decodeJSONLimit(w, r, &request, maxNodeImportBytes); err != nil ||
 		len(request.Nodes) == 0 || len(request.Nodes) > maxNodeImportItems {
-		writeAdminError(w, http.StatusBadRequest, codeInvalidRequest, msgInvalidRequestBody)
+		writeAPIError(w, http.StatusBadRequest, codeInvalidRequest, msgInvalidRequestBody)
 		return
 	}
 
 	clusterName, clusterErr := ResolveClusterValue(request.Cluster, handler.clusters)
 	if clusterErr != nil {
 		status, code, message := clusterParamError(clusterErr)
-		writeAdminError(w, status, code, message)
+		writeAPIError(w, status, code, message)
 		return
 	}
 
 	items, ok := importedCapacities(request.Nodes)
 	if !ok {
-		writeAdminError(w, http.StatusBadRequest, codeInvalidRequest, "every node needs node, maxVms, maxVcpus, maxRamGb and maxDiskGb")
+		writeAPIError(w, http.StatusBadRequest, codeInvalidRequest, "every node needs node, maxVms, maxVcpus, maxRamGb and maxDiskGb")
 		return
 	}
 
@@ -146,7 +146,7 @@ func (handler *AdminPolicy) ServePolicyNodesImport(w http.ResponseWriter, r *htt
 		return
 	}
 
-	writeAdminJSON(w, http.StatusOK, dto)
+	writeJSON(w, http.StatusOK, dto)
 }
 
 func (handler *AdminPolicy) resolveClusters(names []string) ([]string, error) {

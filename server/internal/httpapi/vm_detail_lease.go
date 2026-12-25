@@ -28,7 +28,7 @@ func (h *VMDetail) handleLease(w http.ResponseWriter, r *http.Request) {
 		h.handleLeaseRemove(w, r)
 	default:
 		w.Header().Set("Allow", "PUT, DELETE")
-		h.writeDetailError(w, http.StatusMethodNotAllowed, "method_not_allowed", msgMethodNotAllowed)
+		writeAPIError(w, http.StatusMethodNotAllowed, "method_not_allowed", msgMethodNotAllowed)
 	}
 }
 
@@ -37,13 +37,13 @@ func (h *VMDetail) handleLease(w http.ResponseWriter, r *http.Request) {
 func (h *VMDetail) handleLeaseExtend(w http.ResponseWriter, r *http.Request) {
 	identity, err := h.auth.Principal(r)
 	if err != nil {
-		h.writeDetailError(w, http.StatusUnauthorized, "unauthenticated", msgAuthRequired)
+		writeAPIError(w, http.StatusUnauthorized, "unauthenticated", msgAuthRequired)
 		return
 	}
 
 	clusterName, vmid, ok := h.parsePath(r)
 	if !ok {
-		h.writeDetailError(w, http.StatusBadRequest, "invalid_request", msgInvalidVMPath)
+		writeAPIError(w, http.StatusBadRequest, "invalid_request", msgInvalidVMPath)
 		return
 	}
 
@@ -61,7 +61,7 @@ func (h *VMDetail) handleLeaseExtend(w http.ResponseWriter, r *http.Request) {
 
 	var req leaseExtendRequest
 	if err := decodeJSON(w, r, &req); err != nil {
-		h.writeDetailError(w, http.StatusBadRequest, "invalid_request", msgInvalidRequestBody)
+		writeAPIError(w, http.StatusBadRequest, "invalid_request", msgInvalidRequestBody)
 		return
 	}
 
@@ -80,7 +80,7 @@ func (h *VMDetail) handleLeaseExtend(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	h.writeJSONStatus(w, http.StatusOK, leaseResponse{ExpiresAt: lease.ExpiresAt.UTC().Format(time.RFC3339)})
+	writeJSON(w, http.StatusOK, leaseResponse{ExpiresAt: lease.ExpiresAt.UTC().Format(time.RFC3339)})
 }
 
 // handleLeaseRemove serves DELETE /vms/:cluster/:vmid/lease. Administrators
@@ -88,18 +88,18 @@ func (h *VMDetail) handleLeaseExtend(w http.ResponseWriter, r *http.Request) {
 func (h *VMDetail) handleLeaseRemove(w http.ResponseWriter, r *http.Request) {
 	identity, err := h.auth.Principal(r)
 	if err != nil {
-		h.writeDetailError(w, http.StatusUnauthorized, "unauthenticated", msgAuthRequired)
+		writeAPIError(w, http.StatusUnauthorized, "unauthenticated", msgAuthRequired)
 		return
 	}
 
 	if !identity.IsAdmin {
-		h.writeDetailError(w, http.StatusForbidden, "forbidden", "administrator role required")
+		writeAPIError(w, http.StatusForbidden, "forbidden", "administrator role required")
 		return
 	}
 
 	clusterName, vmid, ok := h.parsePath(r)
 	if !ok {
-		h.writeDetailError(w, http.StatusBadRequest, "invalid_request", msgInvalidVMPath)
+		writeAPIError(w, http.StatusBadRequest, "invalid_request", msgInvalidVMPath)
 		return
 	}
 
@@ -108,7 +108,7 @@ func (h *VMDetail) handleLeaseRemove(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	h.writeJSONStatus(w, http.StatusOK, deleteResponse{Status: "removed"})
+	writeJSON(w, http.StatusOK, deleteResponse{Status: "removed"})
 }
 
 // writeLeaseError maps lease errors to HTTP statuses, deferring VM scope
@@ -116,16 +116,15 @@ func (h *VMDetail) handleLeaseRemove(w http.ResponseWriter, r *http.Request) {
 func (h *VMDetail) writeLeaseError(w http.ResponseWriter, err error) {
 	switch {
 	case errors.Is(err, store.ErrLeaseNotFound):
-		h.writeDetailError(w, http.StatusNotFound, "lease_not_found", "this vm has no lease")
+		writeAPIError(w, http.StatusNotFound, "lease_not_found", "this vm has no lease")
 	case errors.Is(err, vm.ErrLeaseDisabled):
-		h.writeDetailError(w, http.StatusConflict, "lease_disabled", "leases are disabled for this cluster")
+		writeAPIError(w, http.StatusConflict, "lease_disabled", "leases are disabled for this cluster")
 	case errors.Is(err, vm.ErrLeaseDays):
-		h.writeDetailError(w, http.StatusBadRequest, "invalid_request", "days must be at least 1")
+		writeAPIError(w, http.StatusBadRequest, "invalid_request", "days must be at least 1")
 	case errors.Is(err, vm.ErrNotFound), errors.Is(err, vm.ErrForbidden):
 		h.writeResolveError(w, err)
 	default:
-		SetErrorMsg(w, "vm lease failed", err)
-		h.writeDetailError(w, http.StatusInternalServerError, "internal_error", msgInternalServerError)
+		writeInternalError(w, "vm lease failed", err)
 	}
 }
 

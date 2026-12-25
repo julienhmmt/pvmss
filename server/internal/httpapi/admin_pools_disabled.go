@@ -25,7 +25,7 @@ func (h *AdminPools) ServeSetDisabled(w http.ResponseWriter, r *http.Request) {
 
 	var request poolDisabledRequest
 	if err := decodeJSON(w, r, &request); err != nil || name == "" {
-		writeAdminError(w, http.StatusBadRequest, "invalid_request", msgInvalidRequestBody)
+		writeAPIError(w, http.StatusBadRequest, "invalid_request", msgInvalidRequestBody)
 		return
 	}
 
@@ -35,13 +35,12 @@ func (h *AdminPools) ServeSetDisabled(w http.ResponseWriter, r *http.Request) {
 	}
 
 	if request.Disabled && username == actor.Username {
-		writeAdminError(w, http.StatusConflict, "self_disable", "you cannot disable your own account")
+		writeAPIError(w, http.StatusConflict, "self_disable", "you cannot disable your own account")
 		return
 	}
 
 	if err := h.store.SetUserDisabled(r.Context(), clusterName, username, request.Disabled, actor.Username); err != nil {
-		SetErrorMsg(w, "admin pool user disable failed for "+name, err)
-		writeAdminError(w, http.StatusInternalServerError, "internal_error", msgInternalServerError)
+		writeInternalError(w, "admin pool user disable failed for "+name, err)
 
 		return
 	}
@@ -51,7 +50,7 @@ func (h *AdminPools) ServeSetDisabled(w http.ResponseWriter, r *http.Request) {
 		// so the admin must see the failure and retry (the call is idempotent).
 		if err := h.store.DeleteAccountSessions(r.Context(), clusterName, username); err != nil {
 			SetErrorMsg(w, "disabled user session revocation failed", err)
-			writeAdminError(w, http.StatusInternalServerError, "session_revocation_failed", "user disabled but open sessions could not be ended, retry")
+			writeAPIError(w, http.StatusInternalServerError, "session_revocation_failed", "user disabled but open sessions could not be ended, retry")
 
 			return
 		}
@@ -65,7 +64,7 @@ func (h *AdminPools) ServeSetDisabled(w http.ResponseWriter, r *http.Request) {
 	h.recordAdminAction(r, action, "pool", name, summary,
 		[]any{auditChange("disabled", strconv.FormatBool(!request.Disabled), strconv.FormatBool(request.Disabled))})
 
-	writeAdminJSON(w, http.StatusOK, poolDisabledRequest{Disabled: request.Disabled})
+	writeJSON(w, http.StatusOK, poolDisabledRequest{Disabled: request.Disabled})
 }
 
 // poolUsername resolves the cluster and the sign-in user of the named pool,
@@ -73,31 +72,31 @@ func (h *AdminPools) ServeSetDisabled(w http.ResponseWriter, r *http.Request) {
 func (h *AdminPools) poolUsername(w http.ResponseWriter, r *http.Request, name string) (clusterName, username string, ok bool) {
 	clusterName, err := h.resolveClusterName(r)
 	if err != nil {
-		writeAdminError(w, http.StatusNotFound, "cluster_not_found", msgClusterNotFound)
+		writeAPIError(w, http.StatusNotFound, "cluster_not_found", msgClusterNotFound)
 		return "", "", false
 	}
 
 	client, err := h.clientFor(clusterName)
 	if err != nil {
-		writeAdminError(w, http.StatusNotFound, "cluster_not_found", msgClusterNotFound)
+		writeAPIError(w, http.StatusNotFound, "cluster_not_found", msgClusterNotFound)
 		return "", "", false
 	}
 
 	projection, err := h.projectionFor(clusterName)
 	if err != nil {
-		writeAdminError(w, http.StatusNotFound, "cluster_not_found", msgClusterNotFound)
+		writeAPIError(w, http.StatusNotFound, "cluster_not_found", msgClusterNotFound)
 		return "", "", false
 	}
 
 	detail, err := pools.Detail(r.Context(), client, projection, h.store, clusterName, name)
 	if errors.Is(err, pools.ErrNotFound) || (err == nil && detail.Username == "") {
-		writeAdminError(w, http.StatusNotFound, "not_found", fmt.Sprintf(msgPoolNotFound, name))
+		writeAPIError(w, http.StatusNotFound, "not_found", fmt.Sprintf(msgPoolNotFound, name))
 		return "", "", false
 	}
 
 	if err != nil {
 		SetErrorMsg(w, "admin pool detail failed for "+name, err)
-		writeAdminError(w, http.StatusBadGateway, "cluster_unreachable", "failed to load pool")
+		writeAPIError(w, http.StatusBadGateway, "cluster_unreachable", "failed to load pool")
 
 		return "", "", false
 	}

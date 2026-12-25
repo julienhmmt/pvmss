@@ -89,15 +89,15 @@ func NewRegistryRefresherResolver(registry *inventory.Registry) ClusterRefresher
 // failure: an unknown cluster name (404 cluster_not_found) or a known
 // cluster whose inventory has not been populated yet (503
 // inventory_not_ready).
-func loadClusterIndex(resolver vm.ClusterIndexResolver, clusterName string, writeErr func(status int, code, message string)) (*inventory.Index, bool) {
+func loadClusterIndex(w http.ResponseWriter, resolver vm.ClusterIndexResolver, clusterName string) (*inventory.Index, bool) {
 	index, err := resolver.IndexFor(clusterName)
 	if err != nil {
-		writeErr(http.StatusNotFound, "cluster_not_found", msgClusterNotFound)
+		writeAPIError(w, http.StatusNotFound, "cluster_not_found", msgClusterNotFound)
 		return nil, false
 	}
 
 	if index == nil {
-		writeErr(http.StatusServiceUnavailable, "inventory_not_ready", msgInventoryNotReady)
+		writeAPIError(w, http.StatusServiceUnavailable, "inventory_not_ready", msgInventoryNotReady)
 		return nil, false
 	}
 

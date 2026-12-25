@@ -40,17 +40,3 @@ func TestVMDetail_RetrofitSeaBIOS_Unauthenticated(t *testing.T) {
 		t.Fatalf("status = %d, want %d; body=%s", recorder.Code, http.StatusUnauthorized, recorder.Body.String())
 	}
 }
-
-//nolint:paralleltest // serial: shared fake cluster dataset
-func TestVMDetail_RetrofitSeaBIOS_MethodNotAllowed(t *testing.T) {
-	cluster.ResetFake()
-
-	handler, authHandler, _, _ := newVMDetailHandler(t)
-	request := detailRequest(http.MethodGet, "/api/v1/vms/default/100/retrofit-seabios", "", adminCookie(t, authHandler))
-	recorder := httptest.NewRecorder()
-	handler.ServeHTTP(recorder, request)
-
-	if recorder.Code != http.StatusMethodNotAllowed {
-		t.Fatalf("status = %d, want %d; body=%s", recorder.Code, http.StatusMethodNotAllowed, recorder.Body.String())
-	}
-}

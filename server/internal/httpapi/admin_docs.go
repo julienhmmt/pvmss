@@ -113,7 +113,7 @@ func (h *AdminDocs) ServeDocsList(w http.ResponseWriter, r *http.Request) {
 	pages, err := catalog.ListDocumentationPages(r.Context(), h.store)
 	if err != nil {
 		SetErrorMsg(w, "admin list docs failed", err)
-		writeAdminError(w, http.StatusInternalServerError, codeInternalError, msgInternalServerError)
+		writeAPIError(w, http.StatusInternalServerError, codeInternalError, msgInternalServerError)
 		return
 	}
 
@@ -122,42 +122,42 @@ func (h *AdminDocs) ServeDocsList(w http.ResponseWriter, r *http.Request) {
 		dto[i] = toAdminDocDTO(p)
 	}
 
-	writeAdminJSON(w, http.StatusOK, dto)
+	writeJSON(w, http.StatusOK, dto)
 }
 
 // ServeDocCreate handles POST /api/v1/admin/docs.
 func (h *AdminDocs) ServeDocCreate(w http.ResponseWriter, r *http.Request) {
 	var req docCreateRequest
 	if err := decodeJSONLimit(w, r, &req, docRequestBodyLimit); err != nil {
-		writeAdminError(w, http.StatusBadRequest, codeInvalidRequest, msgDocInvalidRequestBody)
+		writeAPIError(w, http.StatusBadRequest, codeInvalidRequest, msgDocInvalidRequestBody)
 		return
 	}
 
 	if len(req.BodyMD) > maxDocBody {
-		writeAdminError(w, http.StatusBadRequest, codeInvalidRequest, msgDocBodyTooLong)
+		writeAPIError(w, http.StatusBadRequest, codeInvalidRequest, msgDocBodyTooLong)
 		return
 	}
 
 	page, err := catalog.CreateDocumentationPage(r.Context(), h.store, req.Title, req.Lang, req.Category, req.BodyMD, req.Audience)
 	if errors.Is(err, catalog.ErrDuplicateDocumentationPage) {
-		writeAdminError(w, http.StatusConflict, codeDocDuplicatePage, msgDocDuplicatePage)
+		writeAPIError(w, http.StatusConflict, codeDocDuplicatePage, msgDocDuplicatePage)
 		return
 	}
 
 	if errors.Is(err, catalog.ErrInvalidDocumentationPage) {
-		writeAdminError(w, http.StatusBadRequest, codeDocInvalidPage, err.Error())
+		writeAPIError(w, http.StatusBadRequest, codeDocInvalidPage, err.Error())
 		return
 	}
 
 	if err != nil {
 		SetErrorMsg(w, "admin create doc failed", err)
-		writeAdminError(w, http.StatusInternalServerError, codeInternalError, msgInternalServerError)
+		writeAPIError(w, http.StatusInternalServerError, codeInternalError, msgInternalServerError)
 		return
 	}
 
 	h.recordDocAction(r, "docs.create", page.ID, "created documentation page", map[string]any{auditKeyLang: page.Lang, "audience": page.Audience})
 	h.docs.InvalidateDocCache()
-	writeAdminJSON(w, http.StatusCreated, toAdminDocDTO(page))
+	writeJSON(w, http.StatusCreated, toAdminDocDTO(page))
 }
 
 // ServeDocUpdate handles PUT /api/v1/admin/docs/{id}/{lang}.
@@ -165,18 +165,18 @@ func (h *AdminDocs) ServeDocUpdate(w http.ResponseWriter, r *http.Request) {
 	id := r.PathValue("id")
 	lang := r.PathValue("lang")
 	if id == "" || lang == "" {
-		writeAdminError(w, http.StatusBadRequest, codeInvalidRequest, msgDocIDLangRequired)
+		writeAPIError(w, http.StatusBadRequest, codeInvalidRequest, msgDocIDLangRequired)
 		return
 	}
 
 	var req docUpdateRequest
 	if err := decodeJSONLimit(w, r, &req, docRequestBodyLimit); err != nil {
-		writeAdminError(w, http.StatusBadRequest, codeInvalidRequest, msgDocInvalidRequestBody)
+		writeAPIError(w, http.StatusBadRequest, codeInvalidRequest, msgDocInvalidRequestBody)
 		return
 	}
 
 	if len(req.BodyMD) > maxDocBody {
-		writeAdminError(w, http.StatusBadRequest, codeInvalidRequest, msgDocBodyTooLong)
+		writeAPIError(w, http.StatusBadRequest, codeInvalidRequest, msgDocBodyTooLong)
 		return
 	}
 
@@ -185,24 +185,24 @@ func (h *AdminDocs) ServeDocUpdate(w http.ResponseWriter, r *http.Request) {
 		Audience: req.Audience, Enabled: req.Enabled, SortOrder: req.SortOrder,
 	})
 	if errors.Is(err, catalog.ErrDocumentationPageNotFound) {
-		writeAdminError(w, http.StatusNotFound, codeDocNotFound, docNotFoundMsg(id))
+		writeAPIError(w, http.StatusNotFound, codeDocNotFound, docNotFoundMsg(id))
 		return
 	}
 
 	if errors.Is(err, catalog.ErrInvalidDocumentationPage) {
-		writeAdminError(w, http.StatusBadRequest, codeDocInvalidPage, err.Error())
+		writeAPIError(w, http.StatusBadRequest, codeDocInvalidPage, err.Error())
 		return
 	}
 
 	if err != nil {
 		SetErrorMsg(w, "admin update doc failed", err)
-		writeAdminError(w, http.StatusInternalServerError, codeInternalError, msgInternalServerError)
+		writeAPIError(w, http.StatusInternalServerError, codeInternalError, msgInternalServerError)
 		return
 	}
 
 	h.recordDocAction(r, "docs.update", id, "updated documentation page", map[string]any{auditKeyLang: lang, "audience": page.Audience, auditKeyEnabled: page.Enabled})
 	h.docs.InvalidateDocCache()
-	writeAdminJSON(w, http.StatusOK, toAdminDocDTO(page))
+	writeJSON(w, http.StatusOK, toAdminDocDTO(page))
 }
 
 // ServeDocDelete handles DELETE /api/v1/admin/docs/{id}/{lang}. Refuses
@@ -211,30 +211,30 @@ func (h *AdminDocs) ServeDocDelete(w http.ResponseWriter, r *http.Request) {
 	id := r.PathValue("id")
 	lang := r.PathValue("lang")
 	if id == "" || lang == "" {
-		writeAdminError(w, http.StatusBadRequest, codeInvalidRequest, msgDocIDLangRequired)
+		writeAPIError(w, http.StatusBadRequest, codeInvalidRequest, msgDocIDLangRequired)
 		return
 	}
 
 	err := catalog.DeleteDocumentationPage(r.Context(), h.store, id, lang)
 	if errors.Is(err, catalog.ErrSystemDocumentationPage) {
-		writeAdminError(w, http.StatusForbidden, codeDocSystemProtected, msgDocSystemProtected)
+		writeAPIError(w, http.StatusForbidden, codeDocSystemProtected, msgDocSystemProtected)
 		return
 	}
 
 	if errors.Is(err, catalog.ErrDocumentationPageNotFound) {
-		writeAdminError(w, http.StatusNotFound, codeDocNotFound, docNotFoundMsg(id))
+		writeAPIError(w, http.StatusNotFound, codeDocNotFound, docNotFoundMsg(id))
 		return
 	}
 
 	if err != nil {
 		SetErrorMsg(w, "admin delete doc failed", err)
-		writeAdminError(w, http.StatusInternalServerError, codeInternalError, msgInternalServerError)
+		writeAPIError(w, http.StatusInternalServerError, codeInternalError, msgInternalServerError)
 		return
 	}
 
 	h.recordDocAction(r, "docs.delete", id, "deleted documentation page", map[string]any{auditKeyLang: lang})
 	h.docs.InvalidateDocCache()
-	writeAdminJSON(w, http.StatusOK, statusResponse{Status: statusDeleted})
+	writeJSON(w, http.StatusOK, statusResponse{Status: statusDeleted})
 }
 
 // ServeDocToggle handles POST /api/v1/admin/docs/{id}/{lang}/toggle.
@@ -242,31 +242,31 @@ func (h *AdminDocs) ServeDocToggle(w http.ResponseWriter, r *http.Request) {
 	id := r.PathValue("id")
 	lang := r.PathValue("lang")
 	if id == "" || lang == "" {
-		writeAdminError(w, http.StatusBadRequest, codeInvalidRequest, msgDocIDLangRequired)
+		writeAPIError(w, http.StatusBadRequest, codeInvalidRequest, msgDocIDLangRequired)
 		return
 	}
 
 	var req docToggleRequest
 	if err := decodeJSON(w, r, &req); err != nil {
-		writeAdminError(w, http.StatusBadRequest, codeInvalidRequest, msgDocInvalidRequestBody)
+		writeAPIError(w, http.StatusBadRequest, codeInvalidRequest, msgDocInvalidRequestBody)
 		return
 	}
 
 	err := catalog.SetDocumentationPageEnabled(r.Context(), h.store, id, lang, req.Enabled)
 	if errors.Is(err, catalog.ErrDocumentationPageNotFound) {
-		writeAdminError(w, http.StatusNotFound, codeDocNotFound, docNotFoundMsg(id))
+		writeAPIError(w, http.StatusNotFound, codeDocNotFound, docNotFoundMsg(id))
 		return
 	}
 
 	if err != nil {
 		SetErrorMsg(w, "admin toggle doc failed", err)
-		writeAdminError(w, http.StatusInternalServerError, codeInternalError, msgInternalServerError)
+		writeAPIError(w, http.StatusInternalServerError, codeInternalError, msgInternalServerError)
 		return
 	}
 
 	h.recordDocAction(r, "docs.toggle", id, "changed documentation page visibility", map[string]any{auditKeyLang: lang, auditKeyEnabled: req.Enabled})
 	h.docs.InvalidateDocCache()
-	writeAdminJSON(w, http.StatusOK, docToggleResponse{ID: id, Lang: lang, Enabled: req.Enabled})
+	writeJSON(w, http.StatusOK, docToggleResponse{ID: id, Lang: lang, Enabled: req.Enabled})
 }
 
 type docOrderRequest struct {
@@ -278,26 +278,26 @@ type docOrderRequest struct {
 func (h *AdminDocs) ServeDocOrder(w http.ResponseWriter, r *http.Request) {
 	var req docOrderRequest
 	if err := decodeJSON(w, r, &req); err != nil {
-		writeAdminError(w, http.StatusBadRequest, codeInvalidRequest, msgDocInvalidRequestBody)
+		writeAPIError(w, http.StatusBadRequest, codeInvalidRequest, msgDocInvalidRequestBody)
 		return
 	}
 
 	stamp := time.Now().UTC().Format(time.RFC3339Nano)
 	err := h.store.ReorderDocumentationPages(r.Context(), req.IDs, stamp)
 	if errors.Is(err, store.ErrDocumentationOrderMismatch) {
-		writeAdminError(w, http.StatusBadRequest, codeDocInvalidOrder, msgDocInvalidOrder)
+		writeAPIError(w, http.StatusBadRequest, codeDocInvalidOrder, msgDocInvalidOrder)
 		return
 	}
 
 	if err != nil {
 		SetErrorMsg(w, "admin reorder docs failed", err)
-		writeAdminError(w, http.StatusInternalServerError, codeInternalError, msgInternalServerError)
+		writeAPIError(w, http.StatusInternalServerError, codeInternalError, msgInternalServerError)
 		return
 	}
 
 	h.recordDocAction(r, "docs.reorder", "order", "reordered documentation pages", map[string]any{"ids": req.IDs})
 	h.docs.InvalidateDocCache()
-	writeAdminJSON(w, http.StatusOK, statusResponse{Status: "ok"})
+	writeJSON(w, http.StatusOK, statusResponse{Status: "ok"})
 }
 
 const auditKeyLang = "lang"

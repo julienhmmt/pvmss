@@ -431,19 +431,6 @@ func TestSetupCreateAdmin_RejectsBadInput(t *testing.T) {
 	}
 }
 
-func TestSetupCreateAdmin_RejectsNonPost(t *testing.T) {
-	t.Parallel()
-
-	handler := httpapi.NewSetup(newSetupStore(t), false, slog.Default())
-	request := httptest.NewRequestWithContext(context.Background(), http.MethodGet, "/api/v1/setup/admin", nil)
-	response := httptest.NewRecorder()
-	handler.ServeCreateAdmin(response, request)
-
-	if response.Code != http.StatusMethodNotAllowed {
-		t.Fatalf("GET status = %d, want 405", response.Code)
-	}
-}
-
 func TestSetupCreateAdmin_BodyValidation(t *testing.T) {
 	t.Parallel()
 

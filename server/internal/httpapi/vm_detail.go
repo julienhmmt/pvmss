@@ -91,7 +91,7 @@ func (h *VMDetail) dispatchByMethod(w http.ResponseWriter, r *http.Request) {
 		h.handlePatch(w, r)
 	default:
 		w.Header().Set("Allow", "GET, POST, DELETE, PATCH")
-		h.writeDetailError(w, http.StatusMethodNotAllowed, "method_not_allowed", msgMethodNotAllowed)
+		writeAPIError(w, http.StatusMethodNotAllowed, "method_not_allowed", msgMethodNotAllowed)
 	}
 }
 
@@ -153,7 +153,7 @@ func NewVMDetailWithRegistry(deps VMDetailDeps, service *policy.Policy) *VMDetai
 // index resolves the current Index for clusterName, writing the appropriate
 // error response on failure.
 func (h *VMDetail) index(w http.ResponseWriter, clusterName string) (*inventory.Index, bool) {
-	return loadClusterIndex(h.resolver, clusterName, func(status int, code, message string) { h.writeDetailError(w, status, code, message) })
+	return loadClusterIndex(w, h.resolver, clusterName)
 }
 
 // writerFor resolves the cluster.Writer for clusterName, writing a 404 on an
@@ -161,7 +161,7 @@ func (h *VMDetail) index(w http.ResponseWriter, clusterName string) (*inventory.
 func (h *VMDetail) writerFor(w http.ResponseWriter, clusterName string) (cluster.Writer, bool) {
 	writer, err := resolveCapability(h.clients, h.writer, clusterName, "Writer")
 	if err != nil {
-		h.writeDetailError(w, http.StatusNotFound, "cluster_not_found", msgClusterNotFound)
+		writeAPIError(w, http.StatusNotFound, "cluster_not_found", msgClusterNotFound)
 		return nil, false
 	}
 
@@ -179,13 +179,13 @@ type vmWriteContext struct {
 func (h *VMDetail) resolveWriteContext(w http.ResponseWriter, r *http.Request) (vmWriteContext, bool) {
 	identity, err := h.auth.Principal(r)
 	if err != nil {
-		h.writeDetailError(w, http.StatusUnauthorized, "unauthenticated", msgAuthRequired)
+		writeAPIError(w, http.StatusUnauthorized, "unauthenticated", msgAuthRequired)
 		return vmWriteContext{}, false
 	}
 
 	clusterName, vmid, ok := h.parsePath(r)
 	if !ok {
-		h.writeDetailError(w, http.StatusBadRequest, "invalid_request", msgInvalidVMPath)
+		writeAPIError(w, http.StatusBadRequest, "invalid_request", msgInvalidVMPath)
 		return vmWriteContext{}, false
 	}
 

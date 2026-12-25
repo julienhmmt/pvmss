@@ -1,10 +1,8 @@
-//nolint:noctx // test scaffolding does not need real context
 package httpapi_test
 
 import (
 	"log/slog"
 	"net/http"
-	"net/http/httptest"
 	"path/filepath"
 	"pvmss/server/internal/cluster"
 	"pvmss/server/internal/config"
@@ -14,23 +12,6 @@ import (
 	"strings"
 	"testing"
 )
-
-//nolint:paralleltest // serial: shared fake VM and database fixtures
-func TestVMBulk_MethodNotAllowed(t *testing.T) {
-	handler, _ := newVMBulkHandler(t)
-
-	req := httptest.NewRequest(http.MethodGet, "/api/v1/vms/bulk-action", nil)
-	rec := httptest.NewRecorder()
-	handler.ServeHTTP(rec, req)
-
-	if rec.Code != http.StatusMethodNotAllowed {
-		t.Fatalf("status = %d, want %d", rec.Code, http.StatusMethodNotAllowed)
-	}
-
-	if allow := rec.Header().Get("Allow"); !strings.Contains(allow, "POST") {
-		t.Errorf("Allow header = %q, want it to contain POST", allow)
-	}
-}
 
 //nolint:paralleltest // serial: shared fake VM and database fixtures
 func TestVMBulk_InvalidBody(t *testing.T) {

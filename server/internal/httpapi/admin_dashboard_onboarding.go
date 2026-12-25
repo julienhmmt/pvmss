@@ -202,20 +202,19 @@ type onboardingResponseDTO struct {
 func (h *AdminOps) ServeOnboardingDone(w http.ResponseWriter, r *http.Request) {
 	var req onboardingDoneRequest
 	if err := decodeJSON(w, r, &req); err != nil {
-		writeAdminError(w, http.StatusBadRequest, "invalid_request", msgInvalidRequestBody)
+		writeAPIError(w, http.StatusBadRequest, "invalid_request", msgInvalidRequestBody)
 		return
 	}
 
 	if !validOnboardingKeys(req.Steps) {
-		writeAdminError(w, http.StatusBadRequest, "invalid_request", "steps must name known onboarding steps")
+		writeAPIError(w, http.StatusBadRequest, "invalid_request", "steps must name known onboarding steps")
 		return
 	}
 
 	actor, ip := h.actorAndIP(r)
 
 	if err := h.store.MarkOnboardingDone(r.Context(), actor.Username, req.Steps); err != nil {
-		SetErrorMsg(w, "admin onboarding mark done failed", err)
-		writeAdminError(w, http.StatusInternalServerError, "internal_error", msgInternalServerError)
+		writeInternalError(w, "admin onboarding mark done failed", err)
 
 		return
 	}
@@ -223,7 +222,7 @@ func (h *AdminOps) ServeOnboardingDone(w http.ResponseWriter, r *http.Request) {
 	summary := "onboarding steps marked done: " + strings.Join(req.Steps, ", ")
 	_ = h.store.RecordAdminAction(r.Context(), actor.Username, "admin.onboarding.complete", "onboarding", "", detailJSON(summary, nil), ip)
 
-	writeAdminJSON(w, http.StatusOK, onboardingResponseDTO{Onboarding: onboardingSummary(r.Context(), h.store, h.log)})
+	writeJSON(w, http.StatusOK, onboardingResponseDTO{Onboarding: onboardingSummary(r.Context(), h.store, h.log)})
 }
 
 // validOnboardingKeys rejects an empty list and any key outside the defined

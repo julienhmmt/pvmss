@@ -2,7 +2,6 @@ package httpapi
 
 import (
 	"context"
-	"encoding/json"
 	"errors"
 	"log/slog"
 	"net/http"
@@ -115,20 +114,20 @@ func (h *Tasks) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 
 	identity, err := h.auth.Principal(r)
 	if err != nil {
-		h.writeTaskError(w, http.StatusUnauthorized, "unauthenticated", "authentication required")
+		writeAPIError(w, http.StatusUnauthorized, "unauthenticated", "authentication required")
 		return
 	}
 
 	upid := r.PathValue("upid")
 	if upid == "" {
-		h.writeTaskError(w, http.StatusBadRequest, "invalid_request", "missing task upid")
+		writeAPIError(w, http.StatusBadRequest, "invalid_request", "missing task upid")
 		return
 	}
 
 	clusterName, err := ResolveClusterParam(r, h.clients)
 	if err != nil {
 		status, code, message := clusterParamError(err)
-		h.writeTaskError(w, status, code, message)
+		writeAPIError(w, status, code, message)
 
 		return
 	}
@@ -137,20 +136,20 @@ func (h *Tasks) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	// cluster so the response does not reveal that the other one exists.
 	clusterName, allowed := vm.TargetCluster(identity, clusterName)
 	if !allowed {
-		h.writeTaskError(w, http.StatusNotFound, "cluster_not_found", msgClusterNotFound)
+		writeAPIError(w, http.StatusNotFound, "cluster_not_found", msgClusterNotFound)
 		return
 	}
 
 	creator, err := resolveCapability(h.clients, h.creator, clusterName, "Creator")
 	if err != nil {
-		h.writeTaskError(w, http.StatusNotFound, "cluster_not_found", msgClusterNotFound)
+		writeAPIError(w, http.StatusNotFound, "cluster_not_found", msgClusterNotFound)
 
 		return
 	}
 
 	status, err := creator.TaskStatus(r.Context(), upid)
 	if errors.Is(err, cluster.ErrNotFound) {
-		h.writeTaskError(w, http.StatusNotFound, "not_found", "unknown task")
+		writeAPIError(w, http.StatusNotFound, "not_found", "unknown task")
 		return
 	}
 
@@ -158,8 +157,8 @@ func (h *Tasks) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		SetErrorMsg(w, "task status read failed", err)
 		// Surface Proxmox's own rejection message when there is one (ADR
 		// 0002); transport errors stay generic.
-		if !writeClusterRejection(w, err, h.log) {
-			h.writeTaskError(w, http.StatusBadGateway, "cluster_error", "cluster rejected the request")
+		if !writeClusterRejection(w, err) {
+			writeAPIError(w, http.StatusBadGateway, "cluster_error", "cluster rejected the request")
 		}
 
 		return
@@ -186,7 +185,7 @@ func (h *Tasks) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		}
 	}
 
-	h.writeTaskJSON(w, http.StatusOK, taskStatusDTO{
+	writeJSON(w, http.StatusOK, taskStatusDTO{
 		UPID:        status.UPID,
 		State:       string(status.State),
 		Log:         status.Log,
@@ -214,24 +213,4 @@ func (h *Tasks) refresherFor(clusterName string) TaskInvalidator {
 	}
 
 	return refresher
-}
-
-func (h *Tasks) writeTaskJSON(w http.ResponseWriter, status int, value any) {
-	body, err := json.Marshal(value)
-	if err != nil {
-		SetErrorMsg(w, "failed to marshal response", err)
-		h.writeTaskError(w, http.StatusInternalServerError, "internal_error", "internal server error")
-
-		return
-	}
-
-	if err := writeJSON(w, status, body); err != nil {
-		h.log.Warn("failed to write response", "component", "httpapi", "error", err)
-	}
-}
-
-func (h *Tasks) writeTaskError(w http.ResponseWriter, status int, code, message string) {
-	if err := writeClusterError(w, status, code, message); err != nil {
-		h.log.Warn("failed to write error response", "component", "httpapi", "code", code, "error", err)
-	}
 }

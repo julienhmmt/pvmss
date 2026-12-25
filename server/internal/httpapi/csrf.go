@@ -48,7 +48,7 @@ func (m *csrfMiddleware) enforce(next http.Handler, w http.ResponseWriter, r *ht
 	serverToken, err := m.auth.CSRFToken(r)
 	if err != nil {
 		m.recordCSRFRejected(r.Context(), r, "missing or invalid CSRF token")
-		writeAuthError(w, http.StatusForbidden, "invalid_csrf_token", "invalid or missing csrf token")
+		writeAPIError(w, http.StatusForbidden, "invalid_csrf_token", "invalid or missing csrf token")
 
 		return
 	}
@@ -58,7 +58,7 @@ func (m *csrfMiddleware) enforce(next http.Handler, w http.ResponseWriter, r *ht
 	cookie, err := r.Cookie(auth.CSRFCookieName)
 	if err != nil || !constantTimeEqual(serverToken, header) || !constantTimeEqual(serverToken, cookie.Value) {
 		m.recordCSRFRejected(r.Context(), r, "CSRF token mismatch")
-		writeAuthError(w, http.StatusForbidden, "invalid_csrf_token", "invalid or missing csrf token")
+		writeAPIError(w, http.StatusForbidden, "invalid_csrf_token", "invalid or missing csrf token")
 
 		return
 	}

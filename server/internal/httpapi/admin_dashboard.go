@@ -188,7 +188,7 @@ func (h *AdminOps) ServeDashboard(w http.ResponseWriter, r *http.Request) {
 	}
 
 	if !anyIndex(indexes) {
-		writeAdminError(w, http.StatusServiceUnavailable, "inventory_not_ready", "inventory has not been populated yet")
+		writeAPIError(w, http.StatusServiceUnavailable, "inventory_not_ready", "inventory has not been populated yet")
 		return
 	}
 
@@ -196,7 +196,7 @@ func (h *AdminOps) ServeDashboard(w http.ResponseWriter, r *http.Request) {
 	dash.TopCPU, dash.TopMemory = rankBusyVMs(dash.TopCPU, byCPU), rankBusyVMs(dash.TopMemory, byMemory)
 	dash.RefreshedAt = newest.UTC().Format(time.RFC3339)
 	slices.SortStableFunc(dash.Alerts, compareAlerts)
-	writeAdminJSON(w, http.StatusOK, dash)
+	writeJSON(w, http.StatusOK, dash)
 }
 
 // clusterLabels maps cluster names to the display names administrators set.

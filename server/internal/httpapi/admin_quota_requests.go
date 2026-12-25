@@ -2,7 +2,6 @@ package httpapi
 
 import (
 	"database/sql"
-	"encoding/json"
 	"errors"
 	"io"
 	"net/http"
@@ -15,9 +14,9 @@ import (
 )
 
 func registerAdminQuotaRequestRoutes(mux routeRegistrar, adminProtect adminRouteProtect, h *QuotaRequests) {
-	mux.Handle("GET /api/v1/admin/quota-requests", adminProtect(http.MethodGet, http.HandlerFunc(h.ServeAdminList)))
-	mux.Handle("POST /api/v1/admin/quota-requests/{id}/approve", adminProtect(http.MethodPost, http.HandlerFunc(h.ServeApprove)))
-	mux.Handle("POST /api/v1/admin/quota-requests/{id}/deny", adminProtect(http.MethodPost, http.HandlerFunc(h.ServeDeny)))
+	mux.Handle("GET /api/v1/admin/quota-requests", adminProtect(http.HandlerFunc(h.ServeAdminList)))
+	mux.Handle("POST /api/v1/admin/quota-requests/{id}/approve", adminProtect(http.HandlerFunc(h.ServeApprove)))
+	mux.Handle("POST /api/v1/admin/quota-requests/{id}/deny", adminProtect(http.HandlerFunc(h.ServeDeny)))
 }
 
 type quotaDecisionRequest struct {
@@ -29,13 +28,13 @@ type quotaDecisionRequest struct {
 func decisionBody(w http.ResponseWriter, r *http.Request) (quotaDecisionRequest, bool) {
 	var body quotaDecisionRequest
 	if err := decodeJSON(w, r, &body); err != nil && !errors.Is(err, io.EOF) {
-		writeAdminError(w, http.StatusBadRequest, "invalid_request", "invalid request body")
+		writeAPIError(w, http.StatusBadRequest, "invalid_request", "invalid request body")
 		return body, false
 	}
 
 	body.Comment = strings.TrimSpace(body.Comment)
 	if utf8.RuneCountInString(body.Comment) > maxQuotaReasonRunes {
-		writeAdminError(w, http.StatusBadRequest, "invalid_request", "comment is too long (500 characters maximum)")
+		writeAPIError(w, http.StatusBadRequest, "invalid_request", "comment is too long (500 characters maximum)")
 		return body, false
 	}
 
@@ -56,7 +55,7 @@ func (handler *QuotaRequests) ServeAdminList(w http.ResponseWriter, r *http.Requ
 	case "all":
 		filter = ""
 	default:
-		writeAdminError(w, http.StatusBadRequest, "invalid_status", "status must be pending, approved, denied or all")
+		writeAPIError(w, http.StatusBadRequest, "invalid_status", "status must be pending, approved, denied or all")
 		return
 	}
 
@@ -71,7 +70,7 @@ func (handler *QuotaRequests) ServeAdminList(w http.ResponseWriter, r *http.Requ
 		items = append(items, quotaRequestDTOFrom(row))
 	}
 
-	writeAdminJSON(w, http.StatusOK, map[string]any{"requests": items})
+	writeJSON(w, http.StatusOK, map[string]any{"requests": items})
 }
 
 // ServeApprove handles POST /api/v1/admin/quota-requests/{id}/approve. The
@@ -148,13 +147,13 @@ func (handler *QuotaRequests) ServeDeny(w http.ResponseWriter, r *http.Request) 
 func (handler *QuotaRequests) pendingRequest(w http.ResponseWriter, r *http.Request) (int64, store.QuotaRequest, bool) {
 	id, err := strconv.ParseInt(r.PathValue("id"), 10, 64)
 	if err != nil || id <= 0 {
-		writeAdminError(w, http.StatusBadRequest, "invalid_id", "invalid quota request id")
+		writeAPIError(w, http.StatusBadRequest, "invalid_id", "invalid quota request id")
 		return 0, store.QuotaRequest{}, false
 	}
 
 	row, err := handler.store.QuotaRequestByID(r.Context(), id)
 	if errors.Is(err, sql.ErrNoRows) {
-		writeAdminError(w, http.StatusNotFound, "not_found", "quota request not found")
+		writeAPIError(w, http.StatusNotFound, "not_found", "quota request not found")
 		return 0, store.QuotaRequest{}, false
 	}
 
@@ -164,7 +163,7 @@ func (handler *QuotaRequests) pendingRequest(w http.ResponseWriter, r *http.Requ
 	}
 
 	if row.Status != store.QuotaRequestPending {
-		writeAdminError(w, http.StatusConflict, "quota_request_decided", "quota request already decided")
+		writeAPIError(w, http.StatusConflict, "quota_request_decided", "quota request already decided")
 		return 0, store.QuotaRequest{}, false
 	}
 
@@ -173,17 +172,17 @@ func (handler *QuotaRequests) pendingRequest(w http.ResponseWriter, r *http.Requ
 
 func (handler *QuotaRequests) writeApproveError(w http.ResponseWriter, err error) {
 	if errors.Is(err, policy.ErrQuotaNotIncreased) {
-		writeAdminError(w, http.StatusBadRequest, "quota_not_increased", err.Error())
+		writeAPIError(w, http.StatusBadRequest, "quota_not_increased", err.Error())
 		return
 	}
 
 	if errors.Is(err, policy.ErrInvalidPolicy) {
-		writeAdminError(w, http.StatusBadRequest, "invalid_policy", err.Error())
+		writeAPIError(w, http.StatusBadRequest, "invalid_policy", err.Error())
 		return
 	}
 
 	if errors.Is(err, policy.ErrConcurrentUpdate) {
-		writeAdminError(w, http.StatusConflict, "policy_conflict", "the policy was modified concurrently; reload and retry")
+		writeAPIError(w, http.StatusConflict, "policy_conflict", "the policy was modified concurrently; reload and retry")
 		return
 	}
 
@@ -196,7 +195,7 @@ func (handler *QuotaRequests) writeDecidedConflict(w http.ResponseWriter, r *htt
 	if errors.Is(err, sql.ErrNoRows) {
 		logctx.FromOr(r.Context(), handler.log).WarnContext(r.Context(), "quota request decided concurrently",
 			"component", "httpapi", "event", "quota.request_race", "id", id)
-		writeAdminError(w, http.StatusConflict, "quota_request_decided", "quota request already decided")
+		writeAPIError(w, http.StatusConflict, "quota_request_decided", "quota request already decided")
 
 		return
 	}
@@ -211,13 +210,7 @@ func (handler *QuotaRequests) writeDecided(w http.ResponseWriter, r *http.Reques
 		return
 	}
 
-	body, err := json.Marshal(quotaRequestDTOFrom(row))
-	if err != nil {
-		handler.writeFailure(w, "encode quota request", err)
-		return
-	}
-
-	_ = writeJSON(w, http.StatusOK, body)
+	writeJSON(w, http.StatusOK, quotaRequestDTOFrom(row))
 }
 
 func (handler *QuotaRequests) actorName(r *http.Request) string {

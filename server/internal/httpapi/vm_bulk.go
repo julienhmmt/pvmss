@@ -3,7 +3,6 @@ package httpapi
 
 import (
 	"context"
-	"encoding/json"
 	"fmt"
 	"log/slog"
 	"net/http"
@@ -123,37 +122,31 @@ type bulkActionResponseDTO struct {
 
 // ServeHTTP handles POST /api/v1/vms/bulk-action.
 func (h *VMBulk) ServeHTTP(w http.ResponseWriter, r *http.Request) {
-	if r.Method != http.MethodPost {
-		w.Header().Set("Allow", "POST")
-		h.writeError(w, http.StatusMethodNotAllowed, "method_not_allowed", "method not allowed")
-		return
-	}
-
 	identity, err := h.auth.Principal(r)
 	if err != nil {
-		h.writeError(w, http.StatusUnauthorized, "unauthenticated", "authentication required")
+		writeAPIError(w, http.StatusUnauthorized, "unauthenticated", "authentication required")
 		return
 	}
 
 	var req bulkActionRequestDTO
 	if err := decodeJSONLimit(w, r, &req, 1<<20); err != nil {
-		h.writeError(w, http.StatusBadRequest, "invalid_request", "invalid request body")
+		writeAPIError(w, http.StatusBadRequest, "invalid_request", "invalid request body")
 		return
 	}
 
 	req.Action = strings.TrimSpace(req.Action)
 	if !vm.IsValidAction(req.Action) {
-		h.writeError(w, http.StatusBadRequest, "invalid_action", fmt.Sprintf("unknown action %q", req.Action))
+		writeAPIError(w, http.StatusBadRequest, "invalid_action", fmt.Sprintf("unknown action %q", req.Action))
 		return
 	}
 
 	targetCount := len(req.Targets)
 	if targetCount == 0 {
-		h.writeError(w, http.StatusBadRequest, "empty_targets", "targets must contain at least one VM")
+		writeAPIError(w, http.StatusBadRequest, "empty_targets", "targets must contain at least one VM")
 		return
 	}
 	if targetCount > vm.MaxBulkTargets {
-		h.writeError(w, http.StatusBadRequest, "too_many_targets", fmt.Sprintf("targets exceeds the maximum of %d", vm.MaxBulkTargets))
+		writeAPIError(w, http.StatusBadRequest, "too_many_targets", fmt.Sprintf("targets exceeds the maximum of %d", vm.MaxBulkTargets))
 		return
 	}
 
@@ -179,25 +172,7 @@ func (h *VMBulk) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 			return isoGuardFor(ctx, h.store, h.clients, clusterName)
 		},
 	}, req.Targets, req.Action)
-	h.writeJSONStatus(w, http.StatusOK, bulkActionResponseDTO{Results: results})
-}
-
-func (h *VMBulk) writeError(w http.ResponseWriter, status int, code, message string) {
-	if err := writeClusterError(w, status, code, message); err != nil {
-		h.log.Warn("failed to write error response", "component", "httpapi", "code", code, "error", err)
-	}
-}
-
-func (h *VMBulk) writeJSONStatus(w http.ResponseWriter, status int, value any) {
-	body, err := json.Marshal(value)
-	if err != nil {
-		SetErrorMsg(w, "failed to marshal response", err)
-		h.writeError(w, http.StatusInternalServerError, "internal_error", "internal server error")
-		return
-	}
-	if err := writeJSON(w, status, body); err != nil {
-		h.log.Warn("failed to write response", "component", "httpapi", "error", err)
-	}
+	writeJSON(w, http.StatusOK, bulkActionResponseDTO{Results: results})
 }
 
 // Keep registryResolver compatible with bulk VM lookup.

@@ -551,12 +551,6 @@ func TestAdminPolicyCoverage_GetMethodNotAllowed_Returns405(t *testing.T) {
 	})
 }
 
-func TestAdminPolicyCoverage_PutMethodNotAllowed_Returns405(t *testing.T) {
-	assertAdminPolicyMethodNotAllowed(t, http.MethodGet, "/api/v1/admin/policy", func(h *httpapi.AdminPolicy, rec http.ResponseWriter, req *http.Request) {
-		h.ServePolicyUpdate(rec, req)
-	})
-}
-
 func TestAdminPolicyCoverage_PutInvalidJSON_Returns400(t *testing.T) {
 	policyHandler, authHandler := newPolicyHandler(t)
 	mux := policyMux(policyHandler, authHandler)

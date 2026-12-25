@@ -2,7 +2,6 @@ package httpapi
 
 import (
 	"database/sql"
-	"encoding/json"
 	"errors"
 	"log/slog"
 	"net/http"
@@ -92,7 +91,7 @@ func (handler *QuotaRequests) ServeMine(w http.ResponseWriter, r *http.Request) 
 
 	row, err := handler.store.LatestQuotaRequest(r.Context(), identity.Username, identity.Cluster, identity.Pool)
 	if errors.Is(err, sql.ErrNoRows) {
-		writeAdminJSON(w, http.StatusOK, map[string]any{"request": nil})
+		writeJSON(w, http.StatusOK, map[string]any{"request": nil})
 		return
 	}
 
@@ -101,7 +100,7 @@ func (handler *QuotaRequests) ServeMine(w http.ResponseWriter, r *http.Request) 
 		return
 	}
 
-	writeAdminJSON(w, http.StatusOK, map[string]any{"request": quotaRequestDTOFrom(row)})
+	writeJSON(w, http.StatusOK, map[string]any{"request": quotaRequestDTOFrom(row)})
 }
 
 // ServeCreate handles POST /api/v1/quota-requests. The cluster and pool come
@@ -114,18 +113,18 @@ func (handler *QuotaRequests) ServeCreate(w http.ResponseWriter, r *http.Request
 
 	var request quotaRequestCreate
 	if err := decodeJSON(w, r, &request); err != nil {
-		writeAdminError(w, http.StatusBadRequest, "invalid_request", "invalid request body")
+		writeAPIError(w, http.StatusBadRequest, "invalid_request", "invalid request body")
 		return
 	}
 
 	reason := strings.TrimSpace(request.Reason)
 	if reason == "" || utf8.RuneCountInString(reason) > maxQuotaReasonRunes {
-		writeAdminError(w, http.StatusBadRequest, "invalid_request", "reason is required (500 characters maximum)")
+		writeAPIError(w, http.StatusBadRequest, "invalid_request", "reason is required (500 characters maximum)")
 		return
 	}
 
 	if request.RequestedQuota == nil {
-		writeAdminError(w, http.StatusBadRequest, "invalid_request", "requestedQuota is required")
+		writeAPIError(w, http.StatusBadRequest, "invalid_request", "requestedQuota is required")
 		return
 	}
 
@@ -136,7 +135,7 @@ func (handler *QuotaRequests) ServeCreate(w http.ResponseWriter, r *http.Request
 	}
 
 	if message := quotaRangeError(*request.RequestedQuota, quota.Allowed); message != "" {
-		writeAdminError(w, http.StatusBadRequest, "invalid_quota", message)
+		writeAPIError(w, http.StatusBadRequest, "invalid_quota", message)
 		return
 	}
 
@@ -162,7 +161,7 @@ func (handler *QuotaRequests) ServeCreate(w http.ResponseWriter, r *http.Request
 		return
 	}
 
-	writeAdminJSON(w, http.StatusCreated, quotaRequestDTOFrom(row))
+	writeJSON(w, http.StatusCreated, quotaRequestDTOFrom(row))
 }
 
 // requesterPool resolves the session and refuses callers without a quota pool
@@ -170,12 +169,12 @@ func (handler *QuotaRequests) ServeCreate(w http.ResponseWriter, r *http.Request
 func (handler *QuotaRequests) requesterPool(w http.ResponseWriter, r *http.Request) (auth.Identity, bool) {
 	identity, err := handler.auth.Principal(r)
 	if err != nil {
-		writeAdminError(w, http.StatusUnauthorized, "unauthenticated", msgAuthRequired)
+		writeAPIError(w, http.StatusUnauthorized, "unauthenticated", msgAuthRequired)
 		return auth.Identity{}, false
 	}
 
 	if identity.IsAdmin || identity.Pool == "" {
-		writeAdminError(w, http.StatusBadRequest, "no_pool", "your account has no quota pool")
+		writeAPIError(w, http.StatusBadRequest, "no_pool", "your account has no quota pool")
 		return auth.Identity{}, false
 	}
 
@@ -190,15 +189,9 @@ func (handler *QuotaRequests) writePending(w http.ResponseWriter, r *http.Reques
 		return
 	}
 
-	body, err := json.Marshal(map[string]any{
+	writeJSON(w, http.StatusConflict, map[string]any{
 		"code": "quota_request_pending", "message": "a quota request is already pending", "id": row.ID,
 	})
-	if err != nil {
-		handler.writeFailure(w, "encode quota conflict", err)
-		return
-	}
-
-	_ = writeJSON(w, http.StatusConflict, body)
 }
 
 // quotaRangeError validates a requested allowance against the current one.
@@ -219,8 +212,7 @@ func quotaRangeError(requested, current int) string {
 }
 
 func (handler *QuotaRequests) writeFailure(w http.ResponseWriter, operation string, err error) {
-	SetErrorMsg(w, operation+" failed", err)
-	writeAdminError(w, http.StatusInternalServerError, "internal_error", "internal server error")
+	writeInternalError(w, operation+" failed", err)
 }
 
 // recordAudit writes an admin decision to the audit log. A failed audit write

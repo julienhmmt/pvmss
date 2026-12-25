@@ -33,14 +33,13 @@ func (h *AdminCatalog) ServeTags(w http.ResponseWriter, r *http.Request) {
 	clusterName, clusterErr := ResolveClusterParam(r, h.clusters)
 	if clusterErr != nil {
 		status, code, message := clusterParamError(clusterErr)
-		writeAdminError(w, status, code, message)
+		writeAPIError(w, status, code, message)
 		return
 	}
 
 	tags, err := catalog.ListTags(r.Context(), h.store, h.tagProjection(clusterName), clusterName)
 	if err != nil {
-		SetErrorMsg(w, "admin list tags failed", err)
-		writeAdminError(w, http.StatusInternalServerError, "internal_error", msgInternalServerError)
+		writeInternalError(w, "admin list tags failed", err)
 
 		return
 	}
@@ -52,38 +51,37 @@ func (h *AdminCatalog) ServeTags(w http.ResponseWriter, r *http.Request) {
 		}
 	}
 
-	writeAdminJSON(w, http.StatusOK, dto)
+	writeJSON(w, http.StatusOK, dto)
 }
 
 // ServeTagCreate handles POST /api/v1/admin/tags.
 func (h *AdminCatalog) ServeTagCreate(w http.ResponseWriter, r *http.Request) {
 	var req tagCreateRequest
 	if err := decodeJSON(w, r, &req); err != nil {
-		writeAdminError(w, http.StatusBadRequest, "invalid_request", msgInvalidRequestBody)
+		writeAPIError(w, http.StatusBadRequest, "invalid_request", msgInvalidRequestBody)
 		return
 	}
 
 	clusterName, clusterErr := ResolveClusterValue(req.Cluster, h.clusters)
 	if clusterErr != nil {
 		status, code, message := clusterParamError(clusterErr)
-		writeAdminError(w, status, code, message)
+		writeAPIError(w, status, code, message)
 		return
 	}
 
 	tag, err := catalog.CreateTag(r.Context(), h.store, clusterName, req.Name, req.Color)
 	if errors.Is(err, catalog.ErrDuplicateTag) {
-		writeAdminError(w, http.StatusConflict, "duplicate_tag", tagAlreadyExistsMsg(req.Name))
+		writeAPIError(w, http.StatusConflict, "duplicate_tag", tagAlreadyExistsMsg(req.Name))
 		return
 	}
 
 	if errors.Is(err, catalog.ErrInvalidTagName) {
-		writeAdminError(w, http.StatusBadRequest, "invalid_tag_name", err.Error())
+		writeAPIError(w, http.StatusBadRequest, "invalid_tag_name", err.Error())
 		return
 	}
 
 	if err != nil {
-		SetErrorMsg(w, "admin create tag failed", err)
-		writeAdminError(w, http.StatusInternalServerError, "internal_error", msgInternalServerError)
+		writeInternalError(w, "admin create tag failed", err)
 
 		return
 	}
@@ -91,7 +89,7 @@ func (h *AdminCatalog) ServeTagCreate(w http.ResponseWriter, r *http.Request) {
 	h.recordAdminAction(r, "admin.tags.create", "tag", tag.Name,
 		fmt.Sprintf("created tag %s on cluster %s", tag.Name, clusterName),
 		[]any{map[string]any{auditKeyCluster: clusterName, auditKeyName: tag.Name, "color": tag.Color, "protected": tag.Protected}})
-	writeAdminJSON(w, http.StatusCreated, adminTagDTO{
+	writeJSON(w, http.StatusCreated, adminTagDTO{
 		Name: tag.Name, Color: tag.Color, VMCount: h.tagVMCount(clusterName, tag.Name), Protected: tag.Protected,
 	})
 }
@@ -100,42 +98,41 @@ func (h *AdminCatalog) ServeTagCreate(w http.ResponseWriter, r *http.Request) {
 func (h *AdminCatalog) ServeTagColor(w http.ResponseWriter, r *http.Request) {
 	name := r.PathValue("name")
 	if name == "" {
-		writeAdminError(w, http.StatusBadRequest, "invalid_request", "tag name is required")
+		writeAPIError(w, http.StatusBadRequest, "invalid_request", "tag name is required")
 		return
 	}
 
 	var req tagColorRequest
 	if err := decodeJSON(w, r, &req); err != nil {
-		writeAdminError(w, http.StatusBadRequest, "invalid_request", msgInvalidRequestBody)
+		writeAPIError(w, http.StatusBadRequest, "invalid_request", msgInvalidRequestBody)
 		return
 	}
 
 	clusterName, clusterErr := ResolveClusterValue(req.Cluster, h.clusters)
 	if clusterErr != nil {
 		status, code, message := clusterParamError(clusterErr)
-		writeAdminError(w, status, code, message)
+		writeAPIError(w, status, code, message)
 		return
 	}
 
 	tag, err := catalog.SetTagColor(r.Context(), h.store, clusterName, name, req.Color)
 	if errors.Is(err, catalog.ErrTagNotFound) {
-		writeAdminError(w, http.StatusNotFound, "not_found", tagNotFoundMsg(name))
+		writeAPIError(w, http.StatusNotFound, "not_found", tagNotFoundMsg(name))
 		return
 	}
 
 	if errors.Is(err, catalog.ErrInvalidTagColor) {
-		writeAdminError(w, http.StatusBadRequest, "invalid_tag_color", err.Error())
+		writeAPIError(w, http.StatusBadRequest, "invalid_tag_color", err.Error())
 		return
 	}
 
 	if errors.Is(err, catalog.ErrInvalidTagName) {
-		writeAdminError(w, http.StatusBadRequest, "invalid_tag_name", err.Error())
+		writeAPIError(w, http.StatusBadRequest, "invalid_tag_name", err.Error())
 		return
 	}
 
 	if err != nil {
-		SetErrorMsg(w, "admin update tag color failed", err)
-		writeAdminError(w, http.StatusInternalServerError, "internal_error", msgInternalServerError)
+		writeInternalError(w, "admin update tag color failed", err)
 
 		return
 	}
@@ -143,7 +140,7 @@ func (h *AdminCatalog) ServeTagColor(w http.ResponseWriter, r *http.Request) {
 	h.recordAdminAction(r, "admin.tags.color", "tag", name,
 		fmt.Sprintf("updated tag %s color to %s on cluster %s", name, tag.Color, clusterName),
 		[]any{map[string]any{auditKeyCluster: clusterName, auditKeyName: tag.Name, "color": tag.Color, "protected": tag.Protected}})
-	writeAdminJSON(w, http.StatusOK, adminTagDTO{
+	writeJSON(w, http.StatusOK, adminTagDTO{
 		Name: tag.Name, Color: tag.Color, VMCount: h.tagVMCount(clusterName, tag.Name), Protected: tag.Protected,
 	})
 }
@@ -154,31 +151,30 @@ func (h *AdminCatalog) ServeTagColor(w http.ResponseWriter, r *http.Request) {
 func (h *AdminCatalog) ServeTagDelete(w http.ResponseWriter, r *http.Request) {
 	name := r.PathValue("name")
 	if name == "" {
-		writeAdminError(w, http.StatusBadRequest, "invalid_request", "tag name is required")
+		writeAPIError(w, http.StatusBadRequest, "invalid_request", "tag name is required")
 		return
 	}
 
 	clusterName, clusterErr := ResolveClusterParam(r, h.clusters)
 	if clusterErr != nil {
 		status, code, message := clusterParamError(clusterErr)
-		writeAdminError(w, status, code, message)
+		writeAPIError(w, status, code, message)
 		return
 	}
 
 	err := catalog.DeleteTag(r.Context(), h.store, clusterName, name)
 	if errors.Is(err, catalog.ErrProtectedTag) {
-		writeAdminError(w, http.StatusForbidden, "protected_tag", "the pvmss tag cannot be deleted")
+		writeAPIError(w, http.StatusForbidden, "protected_tag", "the pvmss tag cannot be deleted")
 		return
 	}
 
 	if errors.Is(err, catalog.ErrTagNotFound) {
-		writeAdminError(w, http.StatusNotFound, "not_found", tagNotFoundMsg(name))
+		writeAPIError(w, http.StatusNotFound, "not_found", tagNotFoundMsg(name))
 		return
 	}
 
 	if err != nil {
-		SetErrorMsg(w, "admin delete tag failed", err)
-		writeAdminError(w, http.StatusInternalServerError, "internal_error", msgInternalServerError)
+		writeInternalError(w, "admin delete tag failed", err)
 
 		return
 	}
@@ -186,7 +182,7 @@ func (h *AdminCatalog) ServeTagDelete(w http.ResponseWriter, r *http.Request) {
 	h.recordAdminAction(r, "admin.tags.delete", "tag", name,
 		fmt.Sprintf("deleted tag %s on cluster %s", name, clusterName),
 		[]any{map[string]any{auditKeyCluster: clusterName, auditKeyName: name}})
-	writeAdminJSON(w, http.StatusOK, statusResponse{Status: statusDeleted})
+	writeJSON(w, http.StatusOK, statusResponse{Status: statusDeleted})
 }
 
 // A missing registry entry has no counts. Never substitute another cluster's projection.

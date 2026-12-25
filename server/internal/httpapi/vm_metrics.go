@@ -88,18 +88,18 @@ func (h *VMMetrics) handleHistory(w http.ResponseWriter, r *http.Request) {
 
 	timeframe, err := cluster.ParseMetricsTimeframe(r.URL.Query().Get("range"))
 	if err != nil {
-		h.writeError(w, http.StatusBadRequest, "invalid_range", "range must be hour, day, or week")
+		writeAPIError(w, http.StatusBadRequest, "invalid_range", "range must be hour, day, or week")
 		return
 	}
 
-	index, ok := loadClusterIndex(h.resolver, clusterName, func(status int, code, message string) { h.writeError(w, status, code, message) })
+	index, ok := loadClusterIndex(w, h.resolver, clusterName)
 	if !ok {
 		return
 	}
 
 	reader, err := resolveCapability(h.clients, h.reader, clusterName, "MetricsHistoryReader")
 	if err != nil {
-		h.writeError(w, http.StatusNotFound, "cluster_not_found", msgClusterNotFound)
+		writeAPIError(w, http.StatusNotFound, "cluster_not_found", msgClusterNotFound)
 		return
 	}
 
@@ -109,7 +109,7 @@ func (h *VMMetrics) handleHistory(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	h.writePayload(w, http.StatusOK, metricsHistoryDTO{Range: string(timeframe), Samples: sampleDTOsFromModel(samples)})
+	writeJSON(w, http.StatusOK, metricsHistoryDTO{Range: string(timeframe), Samples: sampleDTOsFromModel(samples)})
 }
 
 func (h *VMMetrics) handleStream(w http.ResponseWriter, r *http.Request) {
@@ -118,14 +118,14 @@ func (h *VMMetrics) handleStream(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	index, ok := loadClusterIndex(h.resolver, clusterName, func(status int, code, message string) { h.writeError(w, status, code, message) })
+	index, ok := loadClusterIndex(w, h.resolver, clusterName)
 	if !ok {
 		return
 	}
 
 	currentReader, err := resolveCapability(h.clients, h.currentReader, clusterName, "MetricsCurrentReader")
 	if err != nil {
-		h.writeError(w, http.StatusNotFound, "cluster_not_found", msgClusterNotFound)
+		writeAPIError(w, http.StatusNotFound, "cluster_not_found", msgClusterNotFound)
 		return
 	}
 
@@ -139,7 +139,7 @@ func (h *VMMetrics) handleStream(w http.ResponseWriter, r *http.Request) {
 	}
 
 	if entity.Status != cluster.VMRunning {
-		h.writeError(w, http.StatusConflict, "vm_not_running", "metrics stream is only available while the VM is running")
+		writeAPIError(w, http.StatusConflict, "vm_not_running", "metrics stream is only available while the VM is running")
 		return
 	}
 
@@ -244,37 +244,18 @@ func sampleDTOsFromModel(samples []vm.MetricsSample) []metricsSampleDTO {
 }
 
 func (h *VMMetrics) requestTarget(w http.ResponseWriter, r *http.Request) (auth.Identity, string, int, bool) {
-	return parseVMRequestTarget(h.auth, r, func(status int, code, message string) { h.writeError(w, status, code, message) })
+	return parseVMRequestTarget(w, h.auth, r)
 }
 
 func (h *VMMetrics) writeMetricsError(w http.ResponseWriter, err error) {
 	switch {
 	case errors.Is(err, vm.ErrForbidden):
-		h.writeError(w, http.StatusForbidden, "forbidden", msgNotYourVM)
+		writeAPIError(w, http.StatusForbidden, "forbidden", msgNotYourVM)
 	case errors.Is(err, vm.ErrNotFound):
-		h.writeError(w, http.StatusNotFound, "not_found", msgVMNotFound)
+		writeAPIError(w, http.StatusNotFound, "not_found", msgVMNotFound)
 	case errors.Is(err, cluster.ErrNotFound):
-		h.writeError(w, http.StatusBadGateway, "cluster_error", msgClusterRejected)
+		writeAPIError(w, http.StatusBadGateway, "cluster_error", msgClusterRejected)
 	default:
-		SetErrorMsg(w, "vm metrics failed", err)
-		h.writeError(w, http.StatusInternalServerError, "internal_error", msgInternalServerError)
-	}
-}
-
-func (h *VMMetrics) writePayload(w http.ResponseWriter, status int, value any) {
-	body, err := json.Marshal(value)
-	if err != nil {
-		h.writeError(w, http.StatusInternalServerError, "internal_error", msgInternalServerError)
-		return
-	}
-
-	if err := writeJSON(w, status, body); err != nil {
-		h.log.Warn("failed to write metrics response", "component", "httpapi", "error", err)
-	}
-}
-
-func (h *VMMetrics) writeError(w http.ResponseWriter, status int, code, message string) {
-	if err := writeClusterError(w, status, code, message); err != nil {
-		h.log.Warn("failed to write metrics error", "component", "httpapi", "code", code, "error", err)
+		writeInternalError(w, "vm metrics failed", err)
 	}
 }

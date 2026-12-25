@@ -89,14 +89,14 @@ type policyQuotaPatch struct {
 // ServePolicy handles GET /api/v1/admin/policy.
 func (handler *AdminPolicy) ServePolicy(w http.ResponseWriter, r *http.Request) {
 	if r.Method != http.MethodGet {
-		writeAdminError(w, http.StatusMethodNotAllowed, "method_not_allowed", "method not allowed")
+		writeAPIError(w, http.StatusMethodNotAllowed, "method_not_allowed", "method not allowed")
 		return
 	}
 
 	clusterName, clusterErr := ResolveClusterParam(r, handler.clusters)
 	if clusterErr != nil {
 		status, code, message := clusterParamError(clusterErr)
-		writeAdminError(w, status, code, message)
+		writeAPIError(w, status, code, message)
 		return
 	}
 
@@ -106,26 +106,21 @@ func (handler *AdminPolicy) ServePolicy(w http.ResponseWriter, r *http.Request) 
 		return
 	}
 
-	writeAdminJSON(w, http.StatusOK, response)
+	writeJSON(w, http.StatusOK, response)
 }
 
 // ServePolicyUpdate handles PUT /api/v1/admin/policy.
 func (handler *AdminPolicy) ServePolicyUpdate(w http.ResponseWriter, r *http.Request) {
-	if r.Method != http.MethodPut {
-		writeAdminError(w, http.StatusMethodNotAllowed, "method_not_allowed", "method not allowed")
-		return
-	}
-
 	var request policyUpdateRequest
 	if err := decodeJSON(w, r, &request); err != nil {
-		writeAdminError(w, http.StatusBadRequest, "invalid_request", "invalid request body")
+		writeAPIError(w, http.StatusBadRequest, "invalid_request", "invalid request body")
 		return
 	}
 
 	clusterName, clusterErr := ResolveClusterValue(request.Cluster, handler.clusters)
 	if clusterErr != nil {
 		status, code, message := clusterParamError(clusterErr)
-		writeAdminError(w, status, code, message)
+		writeAPIError(w, status, code, message)
 		return
 	}
 
@@ -147,7 +142,7 @@ func (handler *AdminPolicy) ServePolicyUpdate(w http.ResponseWriter, r *http.Req
 			"updated policy for cluster "+clusterName, changes)
 	}
 
-	writeAdminJSON(w, http.StatusOK, policyResponse{
+	writeJSON(w, http.StatusOK, policyResponse{
 		Cluster: clusterName,
 		Gabarit: policyGabaritDTOFromModel(update.After.Gabarit),
 		Quota:   policyQuotaDTO{MaxVMPerUser: update.After.Allowed},
@@ -268,12 +263,12 @@ func applyQuotaPatch(quota *int, patch *policyQuotaPatch) {
 
 func (handler *AdminPolicy) writePolicyValidation(w http.ResponseWriter, err error) {
 	if errors.Is(err, policy.ErrInvalidPolicy) {
-		writeAdminError(w, http.StatusBadRequest, "invalid_policy", err.Error())
+		writeAPIError(w, http.StatusBadRequest, "invalid_policy", err.Error())
 		return
 	}
 
 	if errors.Is(err, policy.ErrConcurrentUpdate) {
-		writeAdminError(w, http.StatusConflict, "policy_conflict", "the policy was modified concurrently; reload and retry")
+		writeAPIError(w, http.StatusConflict, "policy_conflict", "the policy was modified concurrently; reload and retry")
 		return
 	}
 
@@ -281,8 +276,7 @@ func (handler *AdminPolicy) writePolicyValidation(w http.ResponseWriter, err err
 }
 
 func (handler *AdminPolicy) writeFailure(w http.ResponseWriter, operation string, err error) {
-	SetErrorMsg(w, operation+" failed", err)
-	writeAdminError(w, http.StatusInternalServerError, "internal_error", "internal server error")
+	writeInternalError(w, operation+" failed", err)
 }
 
 func (handler *AdminPolicy) recordAdminAction(r *http.Request, action, targetType, targetID, summary string, changes []any) {

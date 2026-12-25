@@ -269,7 +269,7 @@ type catalogDTO struct {
 func (h *VMCreate) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	identity, err := h.auth.Principal(r)
 	if err != nil {
-		h.writeCreateError(w, http.StatusUnauthorized, "unauthenticated", msgAuthRequired)
+		writeAPIError(w, http.StatusUnauthorized, "unauthenticated", msgAuthRequired)
 		return
 	}
 
@@ -286,13 +286,13 @@ func (h *VMCreate) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 
 	var req vm.CreateRequest
 	if err := decodeJSON(w, r, &req); err != nil {
-		h.writeCreateError(w, http.StatusBadRequest, codeInvalidRequest, msgInvalidRequestBody)
+		writeAPIError(w, http.StatusBadRequest, codeInvalidRequest, msgInvalidRequestBody)
 		return
 	}
 
 	clusterName, allowed := vm.TargetCluster(identity, req.Cluster)
 	if !allowed {
-		h.writeCreateError(w, http.StatusNotFound, "not_found", msgClusterNotFound)
+		writeAPIError(w, http.StatusNotFound, "not_found", msgClusterNotFound)
 		return
 	}
 
@@ -325,7 +325,7 @@ func (h *VMCreate) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	h.refreshAfterCreate(r.Context(), target.creator, target.clusterName, result.UPID)
 	h.bindLeaseAfterCreate(r.Context(), target, result)
 
-	h.writeCreateJSON(w, http.StatusAccepted, createResultDTO{
+	writeJSON(w, http.StatusAccepted, createResultDTO{
 		Cluster:  result.Cluster,
 		VMID:     result.VMID,
 		Name:     result.Name,
