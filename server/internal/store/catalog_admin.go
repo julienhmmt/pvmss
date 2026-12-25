@@ -369,16 +369,8 @@ func (s *Store) DeleteProfile(ctx context.Context, cluster, id string) error {
 
 // ProfileExists checks whether a profile with the given id exists for the cluster.
 func (s *Store) ProfileExists(ctx context.Context, cluster, id string) (bool, error) {
-	var count int
-
-	err := s.db.QueryRowContext(ctx,
-		`SELECT COUNT(*) FROM catalog_profiles WHERE cluster = ? AND id = ?`,
-		cluster, id).Scan(&count)
-	if err != nil {
-		return false, fmt.Errorf("query profile exists: %w", err)
-	}
-
-	return count > 0, nil
+	return rowExists(ctx, s.db, "profile exists",
+		`SELECT COUNT(*) FROM catalog_profiles WHERE cluster = ? AND id = ?`, cluster, id)
 }
 
 // CatalogTags returns all tag rows for a cluster, ordered by name.
@@ -420,13 +412,15 @@ func (s *Store) DeleteTag(ctx context.Context, cluster, name string) error {
 
 // TagExists checks whether a tag with the given name exists for the cluster.
 func (s *Store) TagExists(ctx context.Context, cluster, name string) (bool, error) {
-	var count int
+	return rowExists(ctx, s.db, "tag exists",
+		`SELECT COUNT(*) FROM catalog_tags WHERE cluster = ? AND name = ?`, cluster, name)
+}
 
-	err := s.db.QueryRowContext(ctx,
-		`SELECT COUNT(*) FROM catalog_tags WHERE cluster = ? AND name = ?`,
-		cluster, name).Scan(&count)
-	if err != nil {
-		return false, fmt.Errorf("query tag exists: %w", err)
+// rowExists runs a COUNT query and reports whether it matched a row.
+func rowExists(ctx context.Context, db *sql.DB, label, query string, args ...any) (bool, error) {
+	var count int
+	if err := db.QueryRowContext(ctx, query, args...).Scan(&count); err != nil {
+		return false, fmt.Errorf("query %s: %w", label, err)
 	}
 
 	return count > 0, nil

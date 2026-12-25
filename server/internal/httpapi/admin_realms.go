@@ -42,12 +42,12 @@ type realmListDTO struct {
 func (handler *AdminClusters) localAdmin(w http.ResponseWriter, r *http.Request) bool {
 	actor, err := handler.auth.Principal(r)
 	if err != nil {
-		writeAdminError(w, http.StatusUnauthorized, "unauthenticated", msgAuthRequired)
+		writeAPIError(w, http.StatusUnauthorized, "unauthenticated", msgAuthRequired)
 		return false
 	}
 
 	if !actor.IsAdmin || (actor.Provider != auth.ProviderLocal && actor.Provider != auth.ProviderBootstrap) {
-		writeAdminError(w, http.StatusForbidden, "forbidden", "only local PVMSS administrators manage realms")
+		writeAPIError(w, http.StatusForbidden, "forbidden", "only local PVMSS administrators manage realms")
 		return false
 	}
 
@@ -73,12 +73,11 @@ func (handler *AdminClusters) realmScope(w http.ResponseWriter, r *http.Request)
 
 func writeRealmError(w http.ResponseWriter, action string, err error) {
 	if errors.Is(err, sql.ErrNoRows) {
-		writeAdminError(w, http.StatusNotFound, "cluster_not_found", msgClusterNotFound)
+		writeAPIError(w, http.StatusNotFound, "cluster_not_found", msgClusterNotFound)
 		return
 	}
 
-	SetErrorMsg(w, action+" failed", err)
-	writeAdminError(w, http.StatusInternalServerError, "internal_error", msgInternalServerError)
+	writeInternalError(w, action+" failed", err)
 }
 
 // ServeRealmList refreshes the realms from Proxmox and returns the policy. A
@@ -96,7 +95,7 @@ func (handler *AdminClusters) ServeRealmList(w http.ResponseWriter, r *http.Requ
 		ended, err = discoverRealms(r.Context(), handler.store, client, name)
 
 		actor, _ := handler.auth.Principal(r)
-		auditDiscovery(r.Context(), handler.store, handler.log, actor.Username, clientIP(r, handler.trustedProxyHops), name, ended)
+		auditDiscovery(r.Context(), handler.store, actor.Username, handler.auth.clientIP(r), name, ended)
 	}
 
 	failed := err != nil
@@ -139,7 +138,7 @@ func (handler *AdminClusters) writeRealmList(w http.ResponseWriter, r *http.Requ
 		})
 	}
 
-	writeAdminJSON(w, http.StatusOK, result)
+	writeJSON(w, http.StatusOK, result)
 }
 
 // realmImpact counts granted users and their VMs per realm. The VM map is nil
@@ -190,7 +189,7 @@ func (handler *AdminClusters) ServeRealmSwitch(w http.ResponseWriter, r *http.Re
 
 	var request realmSwitchRequest
 	if err := decodeJSON(w, r, &request); err != nil {
-		writeAdminError(w, http.StatusBadRequest, "invalid_request", "invalid realm request")
+		writeAPIError(w, http.StatusBadRequest, "invalid_request", "invalid realm request")
 		return
 	}
 
@@ -198,7 +197,7 @@ func (handler *AdminClusters) ServeRealmSwitch(w http.ResponseWriter, r *http.Re
 
 	state, known := policy.Realms[realm]
 	if !known || state.Unavailable || realm == realmPVE {
-		writeAdminError(w, http.StatusConflict, "realm_locked", "this realm cannot be switched")
+		writeAPIError(w, http.StatusConflict, "realm_locked", "this realm cannot be switched")
 		return
 	}
 
@@ -208,8 +207,8 @@ func (handler *AdminClusters) ServeRealmSwitch(w http.ResponseWriter, r *http.Re
 		return
 	}
 
-	handler.recordAdminAction(r, "admin.clusters.realm_switch", "cluster", name,
+	handler.auth.recordAdminAction(r, handler.store, "admin.clusters.realm_switch", "cluster", name,
 		fmt.Sprintf("set realm %s on cluster %s to enabled=%t", realm, name, request.Enabled),
 		[]any{map[string]any{auditKeyCluster: name, keyRealm: realm, "from": state.Enabled, "to": request.Enabled, keySessionsEnded: ended[realm]}})
-	writeAdminJSON(w, http.StatusOK, map[string]int{keySessionsEnded: ended[realm]})
+	writeJSON(w, http.StatusOK, map[string]int{keySessionsEnded: ended[realm]})
 }

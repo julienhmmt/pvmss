@@ -9,9 +9,11 @@ import (
 	"net/http/httptest"
 	"path/filepath"
 	"pvmss/server/internal/cluster"
+	"pvmss/server/internal/clustertest"
 	"pvmss/server/internal/config"
 	"pvmss/server/internal/httpapi"
 	"pvmss/server/internal/inventory"
+	"pvmss/server/internal/pvemock"
 	"pvmss/server/internal/store"
 	"strings"
 	"testing"
@@ -45,10 +47,9 @@ type snapshotErrorResponse struct {
 
 func newVMSnapshotsHandler(t *testing.T) (*httpapi.VMSnapshots, *httpapi.Auth) {
 	t.Helper()
-	cluster.ResetFake()
-	t.Cleanup(cluster.ResetFake)
+	clustertest.New(t)
 
-	snapshot, err := (cluster.Fake{}).Snapshot(context.Background())
+	snapshot, err := clustertest.For(t).Snapshot(context.Background())
 	if err != nil {
 		t.Fatalf("Snapshot: %v", err)
 	}
@@ -66,7 +67,7 @@ func newVMSnapshotsHandler(t *testing.T) (*httpapi.VMSnapshots, *httpapi.Auth) {
 	t.Cleanup(func() { _ = st.Close() })
 	logger := slog.New(slog.NewTextHandler(testWriter{t}, nil))
 
-	return httpapi.NewVMSnapshotsWithRegistry(httpapi.VMSnapshotsRegistryDeps{Source: projectionRegistry(projection), Projection: projection, Auth: authHandler, Reader: cluster.Fake{}, Writer: cluster.Fake{}, Store: st, Policy: testPolicyService(st, projection), Log: logger}), authHandler
+	return httpapi.NewVMSnapshotsWithRegistry(httpapi.VMSnapshotsRegistryDeps{Source: projectionRegistry(projection), Auth: authHandler, Clients: singleClientProvider(clustertest.For(t)), Store: st, Policy: testPolicyService(st, projection), Log: logger}), authHandler
 }
 
 // snapshotRoutePatterns mirrors the snapshot routes registered in router.go.
@@ -197,18 +198,18 @@ func TestVMSnapshots_ConfigEndpoint(t *testing.T) {
 	}
 }
 
-// seedSnapshotRequest creates a snapshot on fake VM 101 through the fake's
+// seedSnapshotRequest creates a snapshot on mock VM 101 through the mock's
 // own async task path and returns its name.
 func seedSnapshotRequest(t *testing.T, name string) string {
 	t.Helper()
 
-	upid, err := (cluster.Fake{}).CreateSnapshot(context.Background(), cluster.FakeNode01, 101, name, "", false)
+	upid, err := clustertest.For(t).CreateSnapshot(context.Background(), pvemock.Node01, 101, name, "", false)
 	if err != nil {
 		t.Fatalf("CreateSnapshot seed: %v", err)
 	}
 
 	for range 3 {
-		if _, err := (cluster.Fake{}).TaskStatus(context.Background(), upid); err != nil {
+		if _, err := clustertest.For(t).TaskStatus(context.Background(), upid); err != nil {
 			t.Fatalf("TaskStatus seed: %v", err)
 		}
 	}
@@ -296,8 +297,7 @@ func TestVMSnapshots_ClusterRejection_SurfacesProxmoxMessage(t *testing.T) {
 
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {
-			cluster.SetFakeSnapshotWriteError(tc.rejection)
-			defer cluster.SetFakeSnapshotWriteError(nil)
+			clustertest.For(t).Mock.Fail(http.MethodPost, "/nodes/"+pvemock.Node01+"/qemu/101/snapshot", tc.rejection.Status, tc.rejection.Message, 1)
 
 			recorder := httptest.NewRecorder()
 			handler.ServeHTTP(recorder, snapshotRequest(http.MethodPost, "/api/v1/vms/default/101/snapshots", `{"name":"snap1"}`, cookie))

@@ -217,6 +217,7 @@
 					{const state = $derived(stepState(step.id, i))}
 					<li class="flex items-center gap-1">
 						<button
+							type="button"
 							role="tab"
 							aria-selected={current === step.id}
 							aria-current={current === step.id ? 'step' : undefined}

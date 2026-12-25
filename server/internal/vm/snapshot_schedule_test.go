@@ -173,10 +173,8 @@ func (s *sweepStore) MarkSnapshotScheduleRun(_ context.Context, _ string, _ int,
 	return nil
 }
 
-func (s *sweepStore) RecordAction(_ context.Context, actor, _ string, _ int, action string) error {
+func (s *sweepStore) RecordAction(_ context.Context, actor, _ string, _ int, action string) {
 	s.actions = append(s.actions, actor+":"+action)
-
-	return nil
 }
 
 // sweepClient embeds the cluster client interface, so only the snapshot and
@@ -212,7 +210,7 @@ func (c *sweepClient) ListSnapshots(context.Context, string, int) ([]cluster.VMS
 	return append([]cluster.VMSnapshot(nil), c.snapshots...), c.listErr
 }
 
-// TaskStatus reports a task's outcome from the upid the fake handed out.
+// TaskStatus reports a task's outcome from the upid the mock handed out.
 func (c *sweepClient) TaskStatus(_ context.Context, upid string) (cluster.TaskStatus, error) {
 	if upid == "upid-create" && c.createTaskFails {
 		return cluster.TaskStatus{State: cluster.TaskError, ExitMessage: "create failed"}, nil

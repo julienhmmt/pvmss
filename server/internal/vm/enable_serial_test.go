@@ -4,22 +4,23 @@ import (
 	"context"
 	"errors"
 	"pvmss/server/internal/auth"
-	"pvmss/server/internal/cluster"
+	"pvmss/server/internal/clustertest"
+	"pvmss/server/internal/pvemock"
 	"pvmss/server/internal/vm"
 	"testing"
 )
 
-// fakeSerialWriter embeds cluster.Fake so EnableSerialConsole's refresh of the
+// fakeSerialWriter embeds *clustertest.Cluster so EnableSerialConsole's refresh of the
 // inventory is exercised against a real dataset, and records whether
 // EnableSerial was called.
 type fakeSerialWriter struct {
-	cluster.Fake
+	*clustertest.Cluster
 	called bool
 }
 
 func (w *fakeSerialWriter) EnableSerial(_ context.Context, node string, vmid int) error {
 	w.called = true
-	return w.Fake.EnableSerial(context.Background(), node, vmid)
+	return w.Cluster.EnableSerial(context.Background(), node, vmid)
 }
 
 // TestEnableSerialConsole_ResolveThenWriterThenAudit - the happy path calls
@@ -29,8 +30,8 @@ func (w *fakeSerialWriter) EnableSerial(_ context.Context, node string, vmid int
 //nolint:paralleltest // serial: shared fake VM fixture
 func TestEnableSerialConsole_ResolveThenWriterThenAudit(t *testing.T) {
 	idx := buildResolveIndex(t)
-	alice := auth.Identity{Username: cluster.FakeUserAlice, Pool: cluster.FakePoolAlice}
-	writer := &fakeSerialWriter{}
+	alice := auth.Identity{Username: pvemock.UserAlice, Pool: pvemock.PoolAlice}
+	writer := &fakeSerialWriter{Cluster: clustertest.For(t)}
 	audit := &fakeAuditRecorder{}
 
 	err := vm.EnableSerialConsole(context.Background(), vm.EnableSerialDependencies{
@@ -56,10 +57,10 @@ func TestEnableSerialConsole_ResolveThenWriterThenAudit(t *testing.T) {
 
 	// The writer-level call is the unit contract here; the refreshed entity's
 	// HasSerial flip is covered end-to-end by the httpapi integration test
-	// (which drives a real inventory worker that rebuilds from the fake).
-	calls := cluster.FakeCallsFor(101)
-	if len(calls) != 1 || calls[0].Action != "enable_serial" {
-		t.Fatalf("fake calls = %+v, want one enable_serial call", calls)
+	// (which drives a real inventory worker that rebuilds from the mock).
+	calls := clustertest.For(t).WritesTo(101)
+	if len(calls) != 1 || clustertest.Steps(calls)[0] != "config serial0" {
+		t.Fatalf("fake calls = %+v, want one serial0 write", calls)
 	}
 }
 
@@ -69,15 +70,15 @@ func TestEnableSerialConsole_ResolveThenWriterThenAudit(t *testing.T) {
 //nolint:paralleltest // serial: shared fake VM fixture
 func TestEnableSerialConsole_NonOwnerForbidden(t *testing.T) {
 	idx := buildResolveIndex(t)
-	bob := auth.Identity{Username: cluster.FakeUserBob, Pool: cluster.FakePoolBob}
-	writer := &fakeSerialWriter{}
+	bob := auth.Identity{Username: pvemock.UserBob, Pool: pvemock.PoolBob}
+	writer := &fakeSerialWriter{Cluster: clustertest.For(t)}
 	audit := &fakeAuditRecorder{}
 
 	err := vm.EnableSerialConsole(context.Background(), vm.EnableSerialDependencies{
 		Index:       idx,
 		Actor:       bob,
 		ClusterName: testClusterName,
-		VMID:        100, // in pool-alice, not bob's
+		VMID:        100, // in pvmss-alice, not bob's
 		Writer:      writer,
 		Audit:       audit,
 		Refresher:   noopRefresher{},

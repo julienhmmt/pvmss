@@ -58,10 +58,10 @@ func captureCPUTypeForm(t *testing.T, cpuType string) url.Values {
 	p := Proxmox{BaseURL: srv.URL, APITokenName: testTokenName, APITokenValue: testTokenVal}
 
 	spec := VMSpec{
-		VMID: 120, Node: testNodeName, Name: "cpu-test", Pool: FakePoolAliceShort,
+		VMID: 120, Node: testNodeName, Name: "cpu-test", Pool: fixturePoolAliceShort,
 		Sockets: 1, CPUCores: 2, MemoryMB: 2048,
-		Disks:   []DiskSpec{{Storage: FakeStorageLocalLVM, SizeGB: 16, Bus: string(DiskBusSCSI)}},
-		Network: NetworkSpec{{Bridge: FakeBridgeVMbr0, Model: string(DiskBusVirtio)}},
+		Disks:   []DiskSpec{{Storage: fixtureStorageLocalLVM, SizeGB: 16, Bus: string(DiskBusSCSI)}},
+		Network: NetworkSpec{{Bridge: fixtureBridgeVMbr0, Model: string(DiskBusVirtio)}},
 		CPUType: cpuType,
 	}
 

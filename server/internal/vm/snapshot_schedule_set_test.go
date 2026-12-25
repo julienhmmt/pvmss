@@ -7,6 +7,7 @@ import (
 	"pvmss/server/internal/cluster"
 	"pvmss/server/internal/inventory"
 	"pvmss/server/internal/policy"
+	"pvmss/server/internal/pvemock"
 	"pvmss/server/internal/vm"
 	"testing"
 )
@@ -15,7 +16,7 @@ import (
 // alice owns VM 100 through her pool, everyone else is refused by Resolve.
 func scheduleIndex() *inventory.Index {
 	return &inventory.Index{ByVMID: map[int]cluster.VM{
-		100: {VMID: 100, Name: "web-sched", Node: cluster.FakeNode01, Cluster: testClusterName, Pool: cluster.FakePoolAlice, Tags: []string{testPvmssTag}},
+		100: {VMID: 100, Name: "web-sched", Node: pvemock.Node01, Cluster: testClusterName, Pool: pvemock.PoolAlice, Tags: []string{testPvmssTag}},
 	}}
 }
 
@@ -58,8 +59,8 @@ func TestSetSnapshotSchedule_WritesRowAndAudit(t *testing.T) {
 	if err != nil || !found {
 		t.Fatalf("GetSnapshotSchedule = %+v found=%v err=%v", schedule, found, err)
 	}
-	if schedule.Frequency != vm.ScheduleDaily || schedule.Retain != 3 || schedule.Pool != cluster.FakePoolAlice {
-		t.Fatalf("schedule = %+v, want daily retain 3 pool %s", schedule, cluster.FakePoolAlice)
+	if schedule.Frequency != vm.ScheduleDaily || schedule.Retain != 3 || schedule.Pool != pvemock.PoolAlice {
+		t.Fatalf("schedule = %+v, want daily retain 3 pool %s", schedule, pvemock.PoolAlice)
 	}
 	if actions := scheduleAuditActions(t, fixture); len(actions) != 1 || actions[0] != vm.AuditActionScheduleSet {
 		t.Fatalf("audit = %v, want [%s]", actions, vm.AuditActionScheduleSet)

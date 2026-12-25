@@ -99,7 +99,7 @@ answers a generic 401 on purpose; the reason is only in the node's log:
 `http://<LAN IP>:8080` (console `/ui/console`, admin
 `zitadel-admin@zitadel.localhost` / `Password1!`). Use the nginx dev proxy
 (`https://localhost:50001`): the haproxy one rewrites `Host`. With
-`PVMSS_CLUSTER_SOURCE=fake` the realm is simulated and needs no IdP.
+`make demo` the `zitadel` realm is simulated and needs no IdP.
 
 ## Realm policy and grant review
 

@@ -524,7 +524,7 @@ func TestAdminAccounts_ListPopulatedAndEdgeErrors(t *testing.T) {
 	t.Parallel()
 
 	authHandler, accounts, _ := newAccountsFixture(t, 5)
-	accounts.SetTrustedProxyHops(1)
+	authHandler.SetTrustedProxyHops(1)
 
 	owner := ownerCookie(t, authHandler)
 	accountID := mustCreateLocalAccount(t, accounts, owner, `{"username":"albert","password":"s3cret-passphrase"}`)

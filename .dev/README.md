@@ -9,6 +9,7 @@ the repository only shows production code, build and release files, and docs.
 |------|---------|------------|
 | `docker-compose.dev.yml` | yes | Dev stack: `pvmss-dev`, test IdP (Zitadel), SIEM receiver, Jaeger, five reverse proxies |
 | `docker-compose.e2e.yml` | yes | Docker end-to-end suite (`make e2e`) |
+| `demo.sh` | yes | PVMSS on the mock Proxmox clusters (`make demo`), also the server of the Playwright suite |
 | `proxies/` | yes | Reverse proxy configs, `gen-cert.sh`, `npm-setup.sh`, and `proxies/certs/` (generated PKI, ignored) |
 | `victorialogs/` | yes | `gen-cert.sh` for the SIEM receiver, and `victorialogs/tls/` (generated PKI, ignored) |
 | `scratch/`, `tmp/`, `bin/` | no | Scratch notes, temporary files, local binaries |
@@ -28,6 +29,7 @@ directory, so `.env`, the build context and the volume names stay the same.
 3. `make up-siem` or `make up-perf`: adds the SIEM receiver or Jaeger
 4. `make down` stops everything; `make logs` follows the containers
 5. `make e2e` runs the Docker e2e suite; `make e2e-proxies` checks each proxy
+6. `make demo` starts PVMSS on two mock clusters at http://127.0.0.1:50101, without Docker
 
 ## One-time migration for an existing checkout
 

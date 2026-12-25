@@ -8,6 +8,7 @@ import (
 	"path/filepath"
 	"pvmss/server/internal/catalog"
 	"pvmss/server/internal/cluster"
+	"pvmss/server/internal/clustertest"
 	"pvmss/server/internal/config"
 	"pvmss/server/internal/httpapi"
 	"pvmss/server/internal/inventory"
@@ -98,7 +99,7 @@ func TestAdminDashboard_AsAdmin_ReturnsPvmssNodesAndVmCounts(t *testing.T) {
 		t.Fatalf("decode: %v", err)
 	}
 
-	fake := cluster.Fake{}
+	fake := clustertest.For(t)
 	snap, _ := fake.Snapshot(context.Background())
 	idx := inventory.BuildIndex(snap)
 
@@ -133,7 +134,7 @@ func TestAdminDashboard_NodeSummariesIncludeClusterKey(t *testing.T) {
 	t.Parallel()
 	authHandler := newAuthHandler(t)
 	st := auditAdminStore(t)
-	fake := cluster.NewFake(nodeSummaryTestCluster)
+	fake := clustertest.New(t)
 	snapshot, _ := fake.Snapshot(context.Background())
 	index := inventory.BuildIndexForCluster(nodeSummaryTestCluster, snapshot)
 	projection := inventory.NewProjectionFromIndex(&index)
@@ -268,17 +269,17 @@ func TestAdminDashboard_AsNonAdmin_Returns403(t *testing.T) {
 // TestAdminDashboard_Sc003_NoClusterClientCallForVMCount - a
 // dashboard read makes zero cluster.Client calls - VM count comes from
 // len(Index.ByVMID) and storage occupancy from Index.StoragesByNode, both
-// in-memory. Uses a call-counting fake cluster.Client.
+// in-memory. Uses a call-counting mock cluster.Client.
 //
 //nolint:paralleltest // serial: shared fake dataset
 func TestAdminDashboard_Sc003_NoClusterClientCallForVMCount(t *testing.T) {
 	authHandler := newAuthHandler(t)
 	st := auditAdminStore(t)
 
-	// Use a call-counting fake client. The dashboard should never call it.
-	countingClient := &callCountingClient{}
+	// Use a call-counting mock client. The dashboard should never call it.
+	countingClient := &callCountingClient{Cluster: clustertest.For(t)}
 
-	fake := cluster.Fake{}
+	fake := clustertest.For(t)
 	snap, _ := fake.Snapshot(context.Background())
 	idx := inventory.BuildIndex(snap)
 	projection := inventory.NewProjectionFromIndex(&idx)
@@ -308,14 +309,14 @@ func TestAdminDashboard_Sc003_NoClusterClientCallForVMCount(t *testing.T) {
 	}
 }
 
-// callCountingClient wraps a cluster.Fake and counts Snapshot calls. All
-// other interface methods are delegated to the embedded Fake.
+// callCountingClient wraps a *clustertest.Cluster and counts Snapshot calls. All
+// other interface methods are delegated to the embedded client.
 type callCountingClient struct {
-	cluster.Fake
+	*clustertest.Cluster
 	snapshotCalls int
 }
 
 func (c *callCountingClient) Snapshot(ctx context.Context) (cluster.Snapshot, error) {
 	c.snapshotCalls++
-	return c.Fake.Snapshot(ctx)
+	return c.Cluster.Snapshot(ctx)
 }

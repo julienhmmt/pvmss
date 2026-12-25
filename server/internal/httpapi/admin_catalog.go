@@ -14,21 +14,19 @@ import (
 
 // AdminCatalog serves admin catalog and node-detail endpoints. Every route is wrapped by Auth.RequireAdmin.
 type AdminCatalog struct {
-	auth             *Auth
-	store            *store.Store
-	client           cluster.Client
-	projection       *inventory.Projection
-	inventory        dashboardInventory
-	clusters         ClusterLister
-	clients          cluster.ClientProvider
-	log              *slog.Logger
-	trustedProxyHops int
+	auth     *Auth
+	store    *store.Store
+	registry *inventory.Registry
+	clusters ClusterLister
+	clients  cluster.ClientProvider
+	log      *slog.Logger
 }
 
 // NewAdminCatalogWithRegistry creates the handler for all admin catalog
-// endpoints with mandatory cluster selection; the projection feeds tag counts.
-func NewAdminCatalogWithRegistry(authHandler *Auth, st *store.Store, registry cluster.ClientProvider, projection *inventory.Projection, log *slog.Logger) *AdminCatalog {
-	return &AdminCatalog{auth: authHandler, store: st, projection: projection, inventory: projection, clusters: registry, clients: registry, log: log}
+// endpoints with mandatory cluster selection; the indexes feed
+// tag counts and node details.
+func NewAdminCatalogWithRegistry(authHandler *Auth, st *store.Store, registry cluster.ClientProvider, indexes *inventory.Registry, log *slog.Logger) *AdminCatalog {
+	return &AdminCatalog{auth: authHandler, store: st, registry: indexes, clusters: registry, clients: registry, log: log}
 }
 
 type adminNodeDTO struct {
@@ -47,16 +45,14 @@ type adminNodeDTO struct {
 
 // ServeNodes handles GET /api/v1/admin/nodes.
 func (h *AdminCatalog) ServeNodes(w http.ResponseWriter, r *http.Request) {
-	clusterName, clusterErr := ResolveClusterParam(r, h.clusters)
-	if clusterErr != nil {
-		status, code, message := clusterParamError(clusterErr)
-		writeAdminError(w, status, code, message)
+	clusterName, ok := requireCluster(w, queryCluster(r), h.clusters)
+	if !ok {
 		return
 	}
 
 	client, err := h.clientFor(clusterName)
 	if err != nil {
-		writeAdminError(w, http.StatusNotFound, "not_found", msgClusterNotFound)
+		writeAPIError(w, http.StatusNotFound, "not_found", msgClusterNotFound)
 		return
 	}
 	nodes, err := catalog.AdminListNodes(r.Context(), h.store, client, clusterName)
@@ -76,7 +72,7 @@ func (h *AdminCatalog) ServeNodes(w http.ResponseWriter, r *http.Request) {
 		}
 	}
 
-	writeAdminJSON(w, http.StatusOK, dto)
+	writeJSON(w, http.StatusOK, dto)
 }
 
 type nodeToggleRequest struct {
@@ -94,25 +90,23 @@ type toggleResponse struct {
 func (h *AdminCatalog) ServeNodeToggle(w http.ResponseWriter, r *http.Request) {
 	var req nodeToggleRequest
 	if err := decodeJSON(w, r, &req); err != nil {
-		writeAdminError(w, http.StatusBadRequest, "invalid_request", msgInvalidRequestBody)
+		writeAPIError(w, http.StatusBadRequest, "invalid_request", msgInvalidRequestBody)
 		return
 	}
 
-	clusterName, clusterErr := ResolveClusterValue(req.Cluster, h.clusters)
-	if clusterErr != nil {
-		status, code, message := clusterParamError(clusterErr)
-		writeAdminError(w, status, code, message)
+	clusterName, ok := requireCluster(w, req.Cluster, h.clusters)
+	if !ok {
 		return
 	}
 
 	client, err := h.clientFor(clusterName)
 	if err != nil {
-		writeAdminError(w, http.StatusNotFound, "not_found", msgClusterNotFound)
+		writeAPIError(w, http.StatusNotFound, "not_found", msgClusterNotFound)
 		return
 	}
 	err = catalog.SetNodeEnabled(r.Context(), h.store, client, clusterName, req.Name, req.Enabled)
 	if errors.Is(err, cluster.ErrNotFound) {
-		writeAdminError(w, http.StatusNotFound, "not_found", nodeNotFoundMsg(req.Name))
+		writeAPIError(w, http.StatusNotFound, "not_found", nodeNotFoundMsg(req.Name))
 		return
 	}
 
@@ -122,8 +116,8 @@ func (h *AdminCatalog) ServeNodeToggle(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	h.recordAdminAction(r, "admin.nodes.toggle", "node", req.Name,
+	h.auth.recordAdminAction(r, h.store, "admin.nodes.toggle", "node", req.Name,
 		fmt.Sprintf("node %s on cluster %s set enabled=%v", req.Name, clusterName, req.Enabled),
 		[]any{map[string]any{auditKeyCluster: clusterName, auditKeyName: req.Name, auditKeyEnabled: req.Enabled}})
-	writeAdminJSON(w, http.StatusOK, toggleResponse{Name: req.Name, Enabled: req.Enabled})
+	writeJSON(w, http.StatusOK, toggleResponse{Name: req.Name, Enabled: req.Enabled})
 }

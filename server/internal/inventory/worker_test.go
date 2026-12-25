@@ -7,6 +7,7 @@ import (
 	"os"
 	"pvmss/server/internal/cluster"
 	"pvmss/server/internal/inventory"
+	"pvmss/server/internal/pvemock"
 	"sync"
 	"sync/atomic"
 	"testing"
@@ -338,7 +339,7 @@ func TestWorker_ShrinkingDataset(t *testing.T) {
 	}
 
 	client.snapshot = cluster.Snapshot{
-		Nodes:    []cluster.Node{{Name: cluster.FakeNode01, Status: cluster.NodeOnline}},
+		Nodes:    []cluster.Node{{Name: pvemock.Node01, Status: cluster.NodeOnline}},
 		VMs:      nil,
 		Storages: nil,
 	}

@@ -7,7 +7,7 @@ import (
 	"log/slog"
 	"net/http"
 	"net/http/httptest"
-	"pvmss/server/internal/cluster"
+	"pvmss/server/internal/clustertest"
 	"pvmss/server/internal/httpapi"
 	"pvmss/server/internal/inventory"
 	"strings"
@@ -107,7 +107,7 @@ func TestAdminPolicy_PutPartialUpdateAndRejectsInvalid(t *testing.T) {
 func TestAdminPolicy_PutNoChangeSkipsWriteAndAudit(t *testing.T) {
 	st := newAdminStore(t)
 	authHandler := newAuthHandler(t)
-	fake := cluster.Fake{}
+	fake := clustertest.For(t)
 
 	snapshot, err := fake.Snapshot(context.Background())
 	if err != nil {
@@ -116,7 +116,7 @@ func TestAdminPolicy_PutNoChangeSkipsWriteAndAudit(t *testing.T) {
 
 	index := inventory.BuildIndex(snapshot)
 	service := policyWithStaticProjection(st, inventory.NewProjectionFromIndex(&index), fake)
-	handler := httpapi.NewAdminPolicyWithRegistry(authHandler, service, singleClientProvider(cluster.Fake{}), slog.New(slog.DiscardHandler))
+	handler := httpapi.NewAdminPolicyWithRegistry(authHandler, service, singleClientProvider(clustertest.For(t)), slog.New(slog.DiscardHandler))
 	handler.SetStore(st)
 	mux := policyMux(handler, authHandler)
 	cookie := adminCookie(t, authHandler)
@@ -267,7 +267,7 @@ func newPolicyHandler(t *testing.T) (*httpapi.AdminPolicy, *httpapi.Auth) {
 	t.Helper()
 	st := newAdminStore(t)
 	authHandler := newAuthHandler(t)
-	fake := cluster.Fake{}
+	fake := clustertest.For(t)
 
 	snapshot, err := fake.Snapshot(context.Background())
 	if err != nil {
@@ -277,7 +277,7 @@ func newPolicyHandler(t *testing.T) (*httpapi.AdminPolicy, *httpapi.Auth) {
 	index := inventory.BuildIndex(snapshot)
 	service := policyWithStaticProjection(st, inventory.NewProjectionFromIndex(&index), fake)
 
-	return httpapi.NewAdminPolicyWithRegistry(authHandler, service, singleClientProvider(cluster.Fake{}), slog.New(slog.DiscardHandler)), authHandler
+	return httpapi.NewAdminPolicyWithRegistry(authHandler, service, singleClientProvider(clustertest.For(t)), slog.New(slog.DiscardHandler)), authHandler
 }
 
 func policyMux(handler *httpapi.AdminPolicy, authHandler *httpapi.Auth) *http.ServeMux {

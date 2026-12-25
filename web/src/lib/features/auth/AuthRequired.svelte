@@ -1,6 +1,6 @@
 <script lang="ts">
 	import { goto } from '$app/navigation';
-	import { page } from '$app/state';
+	import { currentUrl } from '#lib/shared/shallow-url.js';
 	import { loginHref } from '#lib/features/auth/public-routes.js';
 	import { m } from '#lib/paraglide/messages.js';
 	import BrandPanel from '#lib/shared/ui/BrandPanel.svelte';
@@ -32,7 +32,7 @@
 							<p class="mt-2 text-sm text-muted-foreground">{m['auth.requiredDescription']()}</p>
 						</div>
 					</div>
-					<Button focusOnMount onclick={() => void goto(loginHref(page.url.pathname + page.url.search))}>
+					<Button focusOnMount onclick={() => void goto(loginHref(currentUrl().pathname + currentUrl().search))}>
 						{m['login.signIn']()}
 					</Button>
 				</Card>

@@ -3,9 +3,7 @@ package vm
 import (
 	"context"
 	"fmt"
-	"pvmss/server/internal/auth"
 	"pvmss/server/internal/cluster"
-	"pvmss/server/internal/inventory"
 )
 
 // MetricsSample exposes a cluster history point to VM API callers.
@@ -13,17 +11,15 @@ type MetricsSample = cluster.MetricsSample
 
 // MetricsDependencies supplies read-only access to VM metrics history.
 type MetricsDependencies struct {
-	Index       *inventory.Index
-	Actor       auth.Identity
-	ClusterName string
-	VMID        int
-	Reader      cluster.MetricsHistoryReader
+	Target
+
+	Reader cluster.MetricsHistoryReader
 }
 
 // GetMetricsHistory resolves ownership then reads the VM's metrics history
 // for the given timeframe.
 func GetMetricsHistory(ctx context.Context, deps MetricsDependencies, timeframe cluster.MetricsTimeframe) ([]MetricsSample, error) {
-	entity, err := resolveMetricsEntity(deps.Index, deps.Actor, deps.ClusterName, deps.VMID)
+	entity, err := deps.resolve()
 	if err != nil {
 		return nil, err
 	}
@@ -39,11 +35,9 @@ func GetMetricsHistory(ctx context.Context, deps MetricsDependencies, timeframe 
 // MetricsCurrentDependencies contains the resolved read dependency for a
 // current metrics request. Like MetricsDependencies, no Writer or Audit.
 type MetricsCurrentDependencies struct {
-	Index       *inventory.Index
-	Actor       auth.Identity
-	ClusterName string
-	VMID        int
-	Reader      cluster.MetricsCurrentReader
+	Target
+
+	Reader cluster.MetricsCurrentReader
 }
 
 // MetricsRates turns two current readings, whose disk and network fields are
@@ -71,7 +65,7 @@ func MetricsRates(previous, current MetricsSample) MetricsSample {
 // GetMetricsCurrent resolves ownership then reads one current metrics sample
 // for the resolved VM.
 func GetMetricsCurrent(ctx context.Context, deps MetricsCurrentDependencies) (MetricsSample, error) {
-	entity, err := resolveMetricsEntity(deps.Index, deps.Actor, deps.ClusterName, deps.VMID)
+	entity, err := deps.resolve()
 	if err != nil {
 		return MetricsSample{}, err
 	}
@@ -82,12 +76,4 @@ func GetMetricsCurrent(ctx context.Context, deps MetricsCurrentDependencies) (Me
 	}
 
 	return sample, nil
-}
-
-func resolveMetricsEntity(index *inventory.Index, actor auth.Identity, clusterName string, vmid int) (Entity, error) {
-	if index == nil {
-		return Entity{}, ErrNotFound
-	}
-
-	return Resolve(index, actor, clusterName, vmid)
 }

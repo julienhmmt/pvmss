@@ -5,6 +5,7 @@ import (
 	"errors"
 	"log/slog"
 	"pvmss/server/internal/cluster"
+	"pvmss/server/internal/clustertest"
 	"pvmss/server/internal/inventory"
 	"pvmss/server/internal/store"
 	"sync"
@@ -22,19 +23,7 @@ func newTestRegistry(t *testing.T, names ...string) *inventory.Registry {
 func newTestClusterRegistry(t *testing.T, names ...string) *cluster.Registry {
 	t.Helper()
 
-	rows := make([]store.ClusterRow, 0, len(names))
-	for _, name := range names {
-		rows = append(rows, store.ClusterRow{
-			Name: name, URL: "https://" + name + ".invalid", TokenID: "id", TokenSecret: "secret",
-		})
-	}
-
-	clusters, err := cluster.NewRegistry("fake", rows)
-	if err != nil {
-		t.Fatalf("NewRegistry: %v", err)
-	}
-
-	return clusters
+	return clustertest.Registry(t, names...)
 }
 
 //nolint:paralleltest // registry tests share fake client fixture state
@@ -245,7 +234,7 @@ func TestRegistry_AddAndRemove(t *testing.T) {
 func TestRegistry_StoreSnapshot(t *testing.T) {
 	registry := newTestRegistry(t, inventoryTestCluster)
 
-	snap, err := cluster.NewFake(inventoryTestCluster).Snapshot(context.Background())
+	snap, err := clustertest.New(t).Snapshot(context.Background())
 	if err != nil {
 		t.Fatalf("Snapshot: %v", err)
 	}

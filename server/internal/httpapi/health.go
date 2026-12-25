@@ -2,7 +2,6 @@ package httpapi
 
 import (
 	"context"
-	"encoding/json"
 	"fmt"
 	"log/slog"
 	"net/http"
@@ -31,15 +30,12 @@ type ClusterFreshness struct {
 }
 
 // ClusterFreshnessChecker supplies the health handler with per-cluster
-// freshness data and the demonstration-mode flag. The health handler never
+// freshness data. The health handler never
 // calls cluster.Client - it reads state the inventory refresh goroutines
 // already maintain.
 type ClusterFreshnessChecker interface {
 	// Clusters returns the freshness snapshot for every configured cluster.
 	Clusters() []ClusterFreshness
-	// DemoMode reports whether the instance is wired to the fake cluster
-	// client (Configuration.ClusterSource == "fake").
-	DemoMode() bool
 }
 
 // CheckResult is a single health check entry.
@@ -56,7 +52,6 @@ type CheckResult struct {
 type HealthResponse struct {
 	Status    string                 `json:"status"`
 	Checks    map[string]CheckResult `json:"checks"`
-	DemoMode  bool                   `json:"demoMode"`
 	Timestamp string                 `json:"timestamp"`
 }
 
@@ -73,8 +68,7 @@ type Health struct {
 // source. staleThreshold is the duration beyond which a cluster's
 // RefreshedAt is declared stale - typically 2 * InventoryRefreshInterval
 // (clusterStaleMultiplier). A nil freshness checker produces a healthy
-// clusters check and demoMode=false (useful for original tests that predate the clusters
-// aggregate).
+// clusters check.
 func NewHealth(store Pinger, log *slog.Logger, freshness ClusterFreshnessChecker, staleThreshold time.Duration) *Health {
 	return &Health{store: store, freshness: freshness, staleThreshold: staleThreshold, log: log}
 }
@@ -88,16 +82,6 @@ func (h *Health) SetAuthHandler(auth *Auth) {
 
 // ServeHTTP implements http.Handler.
 func (h *Health) ServeHTTP(w http.ResponseWriter, r *http.Request) {
-	if r.Method != http.MethodGet && r.Method != http.MethodHead {
-		w.Header().Set("Allow", "GET, HEAD")
-
-		if err := writeError(w, http.StatusMethodNotAllowed, "method not allowed"); err != nil {
-			logctx.FromOr(r.Context(), h.log).WarnContext(r.Context(), "failed to write method not allowed", "component", "httpapi", "error", err)
-		}
-
-		return
-	}
-
 	timestamp := time.Now().UTC().Format(time.RFC3339)
 	checks := make(map[string]CheckResult, 2)
 	checks["database"] = CheckResult{Status: healthStatusHealthy}
@@ -110,7 +94,6 @@ func (h *Health) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	resp := HealthResponse{
 		Status:    healthStatusHealthy,
 		Checks:    checks,
-		DemoMode:  h.demoMode(),
 		Timestamp: timestamp,
 	}
 	status := http.StatusOK
@@ -125,20 +108,7 @@ func (h *Health) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		status = http.StatusServiceUnavailable
 	}
 
-	body, err := json.Marshal(resp)
-	if err != nil {
-		logctx.FromOr(r.Context(), h.log).ErrorContext(r.Context(), "failed to marshal health response", "component", "httpapi", "error", err)
-
-		if writeErr := writeError(w, http.StatusInternalServerError, "internal server error"); writeErr != nil {
-			logctx.FromOr(r.Context(), h.log).WarnContext(r.Context(), "failed to write health error response", "component", "httpapi", "error", writeErr)
-		}
-
-		return
-	}
-
-	if err := writeJSON(w, status, body); err != nil {
-		logctx.FromOr(r.Context(), h.log).WarnContext(r.Context(), "failed to write health response", "component", "httpapi", "error", err)
-	}
+	writeJSON(w, status, resp)
 }
 
 // clustersCheck derives the aggregate clusters check from each configured
@@ -203,12 +173,4 @@ func (h *Health) ownClusterCheck(r *http.Request) *CheckResult {
 	}
 
 	return nil
-}
-
-func (h *Health) demoMode() bool {
-	if h.freshness == nil {
-		return false
-	}
-
-	return h.freshness.DemoMode()
 }

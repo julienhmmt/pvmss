@@ -2,12 +2,14 @@ import { test, expect } from '@playwright/test';
 import { csrfHeaders } from './support/csrf';
 
 test.describe('T02 authentication', () => {
-	test('signs in with the fake PVE account and ends the browser session', async ({ page }) => {
+	test('signs in with a Proxmox account and ends the browser session', async ({ page }) => {
 		await page.goto('/login');
 		// US3: the sign-in route has no signed-in sidebar landmark.
 		await expect(page.getByRole('complementary')).toHaveCount(0);
 		await expect(page.getByTestId('app-sidebar')).toHaveCount(0);
-		// Only pve is open on a fresh cluster, so there is nothing to choose.
+		// Only pve is open on this cluster, so there is nothing to choose. Earlier
+		// specs open a directory on the default one.
+		await page.locator('#login-cluster').selectOption('secondary');
 		await expect(page.getByRole('group', { name: 'How do you sign in?' })).toHaveCount(0);
 
 		await page.locator('input[autocomplete="username"]').fill('alice');
@@ -21,7 +23,7 @@ test.describe('T02 authentication', () => {
 		expect(me.status()).toBe(200);
 		// toMatchObject, not toEqual: /auth/me also carries the display name and
 		// cluster display name, which this test does not assert on.
-		expect(await me.json()).toMatchObject({ username: 'alice@pve', pool: 'pool-alice', isAdmin: false, cluster: 'default' });
+		expect(await me.json()).toMatchObject({ username: 'alice@pve', pool: 'pvmss-alice', isAdmin: false, cluster: 'default' });
 
 		const logout = await page.request.post('/api/v1/auth/logout', {
 			headers: await csrfHeaders(page.request)

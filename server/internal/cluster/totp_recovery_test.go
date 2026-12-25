@@ -83,27 +83,6 @@ func TestProxmox_GenerateRecoveryKeys_ReplacesTheOldSet(t *testing.T) {
 	}
 }
 
-func TestFake_RecoveryKeyWorksOnce(t *testing.T) {
-	t.Parallel()
-
-	fake := NewFake("")
-	ctx := t.Context()
-
-	keys, err := fake.EnrollTOTP(ctx, "alice@pve", "pvmss-alice", "", "123456")
-	if err != nil || len(keys) != 10 {
-		t.Fatalf("enroll: %d keys, %v", len(keys), err)
-	}
-
-	challenge := &TOTPChallengeError{Username: "alice@pve"}
-	if _, err := fake.VerifyTOTP(ctx, challenge, keys[0]); err != nil {
-		t.Fatal(err)
-	}
-
-	if _, err := fake.VerifyTOTP(ctx, challenge, keys[0]); !errors.Is(err, ErrNotFound) {
-		t.Fatalf("reused key: %v", err)
-	}
-}
-
 func TestProxmox_GenerateRecoveryKeys_NeedsAFactor(t *testing.T) {
 	t.Parallel()
 

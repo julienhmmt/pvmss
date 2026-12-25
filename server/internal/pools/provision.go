@@ -12,6 +12,7 @@ import (
 	"pvmss/server/internal/cluster"
 	"pvmss/server/internal/store"
 	"regexp"
+	"slices"
 )
 
 // Provisioning errors are stable for HTTP mapping and tests.
@@ -27,7 +28,7 @@ var (
 )
 
 // PoolPrefix is prepended to every PVMSS-managed pool name and user.
-const PoolPrefix = "pvmss-"
+const PoolPrefix = cluster.ManagedPoolPrefix
 
 // GeneratedCredentials holds the server-generated credentials returned once
 // after pool creation. The password is never stored or recoverable.
@@ -109,17 +110,9 @@ func create(ctx context.Context, client cluster.Client, name, password, comment 
 	if containsPool(existing, name) {
 		return cluster.Pool{}, fmt.Errorf("%w: %q", ErrAlreadyExists, name)
 	}
-	if err := client.EnsurePoolRole(ctx); err != nil {
-		return cluster.Pool{}, &ProvisionError{Step: "role", Err: err}
-	}
-	username, err := client.EnsurePoolUser(ctx, name, password)
+	username, err := ensureCredentials(ctx, client, name, password)
 	if err != nil {
-		return cluster.Pool{}, &ProvisionError{Step: "user", Err: err}
-	}
-	// EnsurePoolUser only creates: a surviving user keeps its old password.
-	// The set runs before the ACL because on Proxmox it drops the ACL.
-	if err := client.SetUserPassword(ctx, username, password); err != nil {
-		return cluster.Pool{}, &ProvisionError{Step: "password", Err: err}
+		return cluster.Pool{}, err
 	}
 	if err := client.CreatePool(ctx, name, comment); err != nil {
 		return cluster.Pool{}, &ProvisionError{Step: "pool", Err: err}
@@ -130,11 +123,24 @@ func create(ctx context.Context, client cluster.Client, name, password, comment 
 	return cluster.Pool{Name: name, Comment: comment}, nil
 }
 
-func containsPool(pools []cluster.Pool, name string) bool {
-	for _, pool := range pools {
-		if pool.Name == name {
-			return true
-		}
+// ensureCredentials makes sure the shared role and the pool's user exist, then
+// sets the user's password. EnsurePoolUser only creates: an existing user still
+// carries the old password, so the set must always run. On Proxmox the set
+// recreates the user, which drops its ACL: callers grant the ACL afterwards.
+func ensureCredentials(ctx context.Context, client cluster.Client, name, password string) (string, error) {
+	if err := client.EnsurePoolRole(ctx); err != nil {
+		return "", &ProvisionError{Step: "role", Err: err}
 	}
-	return false
+	username, err := client.EnsurePoolUser(ctx, name, password)
+	if err != nil {
+		return "", &ProvisionError{Step: "user", Err: err}
+	}
+	if err := client.SetUserPassword(ctx, username, password); err != nil {
+		return "", &ProvisionError{Step: "password", Err: err}
+	}
+	return username, nil
+}
+
+func containsPool(pools []cluster.Pool, name string) bool {
+	return slices.ContainsFunc(pools, func(pool cluster.Pool) bool { return pool.Name == name })
 }

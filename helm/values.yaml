@@ -97,8 +97,7 @@ deployment:
   # Every variable is validated at boot by server/internal/config/load.go;
   # the pod crash-loops if a required one is missing or malformed.
   env:
-    # Required. "proxmox" for a real cluster; "fake" serves demo data with demo
-    # credentials and must never be selected by accident (no default).
+    # Read by PVMSS 1.1.0 and older. Later versions ignore it.
     PVMSS_CLUSTER_SOURCE: "proxmox"
     PVMSS_PORT: "50000"
     PVMSS_DB_PATH: "/data/pvmss.db"

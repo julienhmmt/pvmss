@@ -2,7 +2,6 @@ package httpapi
 
 import (
 	"cmp"
-	"pvmss/server/internal/catalog"
 	"pvmss/server/internal/cluster"
 	"slices"
 )
@@ -26,7 +25,7 @@ type busyVMDTO struct {
 // addBusyVM appends a running PVMSS VM to both candidate lists. VMs without
 // allocated memory are left out of the memory list (no meaningful percent).
 func addBusyVM(cpu, mem []busyVMDTO, clusterKey, label string, vm cluster.VM) ([]busyVMDTO, []busyVMDTO) {
-	if vm.Status != cluster.VMRunning || !slices.Contains(vm.Tags, catalog.ProtectedTagName) {
+	if vm.Status != cluster.VMRunning || !vm.IsManaged() {
 		return cpu, mem
 	}
 

@@ -68,7 +68,7 @@
 	async function handleEnableSerial(): Promise<void> {
 		const ok = await vmStore.enableSerialConsole();
 		if (ok) {
-			serialStore.reconnect();
+			void serialStore.reconnect();
 		}
 	}
 

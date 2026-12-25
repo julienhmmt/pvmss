@@ -71,7 +71,7 @@ func TestRun_MetricsEndpoint(t *testing.T) {
 	t.Setenv("LOG_FORMAT", "json")
 	t.Setenv("LOG_OUTPUT", "stdout")
 	t.Setenv("SESSION_SECRET", strings.Repeat("s", 32))
-	t.Setenv("PVMSS_CLUSTER_SOURCE", "fake")
+	useMockCluster(t)
 
 	done := make(chan int, 1)
 
@@ -94,7 +94,7 @@ func TestRun_MetricsEndpoint(t *testing.T) {
 
 	waitFor(t, "metrics with refresh data", func() bool {
 		_, body = get(t, metricsURL)
-		return strings.Contains(body, "pvmss_inventory_last_success") && strings.Contains(body, "http_server_request_duration")
+		return strings.Contains(body, "pvmss_inventory_last_success") && strings.Contains(body, "pvmss_inventory_refresh_duration") && strings.Contains(body, "http_server_request_duration")
 	})
 
 	for _, want := range []string{

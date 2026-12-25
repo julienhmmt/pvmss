@@ -396,6 +396,25 @@ func decodeData[T any](raw json.RawMessage, out *T) error {
 	return json.Unmarshal(raw, out)
 }
 
+// read sends one request and unmarshals its "data" payload into out. what names
+// the payload in a decode error.
+func (c proxmoxRESTClient) read(ctx context.Context, method, path string, form url.Values, what string, out any) error {
+	raw, err := c.do(ctx, method, path, form)
+	if err != nil {
+		return err
+	}
+
+	if len(raw) == 0 {
+		return nil
+	}
+
+	if err := json.Unmarshal(raw, out); err != nil {
+		return fmt.Errorf("decode %s: %w", what, err)
+	}
+
+	return nil
+}
+
 // decodeJSONBody decodes an HTTP response body directly into out - used only
 // by proxmoxTicketAuth, which builds its own request outside of
 // proxmoxRESTClient.do (see that function's doc comment for why).

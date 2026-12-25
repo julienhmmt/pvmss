@@ -25,13 +25,8 @@ func (p Proxmox) SelfServiceBlocked(ctx context.Context, username string) (bool,
 
 	rest := p.rest()
 
-	raw, err := rest.do(ctx, http.MethodGet, "/access/permissions", url.Values{permissionPath: {"/"}, permissionUser: {username}})
-	if err != nil {
-		return false, err
-	}
-
 	var perms map[string]map[string]*int
-	if err := decodeData(raw, &perms); err != nil {
+	if err := rest.read(ctx, http.MethodGet, "/access/permissions", url.Values{permissionPath: {"/"}, permissionUser: {username}}, "permissions", &perms); err != nil {
 		return false, err
 	}
 
@@ -62,13 +57,8 @@ func (r rootACL) admin() bool {
 }
 
 func rootAdminRole(ctx context.Context, rest proxmoxRESTClient, username string) (bool, error) {
-	raw, err := rest.do(ctx, http.MethodGet, "/access/acl", nil)
-	if err != nil {
-		return false, err
-	}
-
 	var rows []rootACL
-	if err := decodeData(raw, &rows); err != nil {
+	if err := rest.read(ctx, http.MethodGet, "/access/acl", nil, "access list", &rows); err != nil {
 		return false, err
 	}
 
@@ -109,13 +99,8 @@ func rootAdminRole(ctx context.Context, rest proxmoxRESTClient, username string)
 }
 
 func inAdminGroup(ctx context.Context, rest proxmoxRESTClient, username string, groups []string) (bool, error) {
-	raw, err := rest.do(ctx, http.MethodGet, "/access/users/"+url.PathEscape(username), nil)
-	if err != nil {
-		return false, err
-	}
-
 	var user struct{ Groups []string }
-	if err := decodeData(raw, &user); err != nil {
+	if err := rest.read(ctx, http.MethodGet, "/access/users/"+url.PathEscape(username), nil, "user", &user); err != nil {
 		return false, err
 	}
 

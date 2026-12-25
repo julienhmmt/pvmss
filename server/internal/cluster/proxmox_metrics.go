@@ -34,14 +34,9 @@ type proxmoxRRDRow struct {
 func (p Proxmox) GetMetricsHistory(ctx context.Context, node string, vmid int, timeframe MetricsTimeframe) ([]MetricsSample, error) {
 	form := url.Values{"timeframe": {string(timeframe)}, "cf": {"AVERAGE"}}
 
-	raw, err := p.rest().do(ctx, http.MethodGet, fmt.Sprintf("/nodes/%s/qemu/%d/rrddata", url.PathEscape(node), vmid), form)
-	if err != nil {
-		return nil, err
-	}
-
 	var rows []proxmoxRRDRow
-	if err := decodeData(raw, &rows); err != nil {
-		return nil, fmt.Errorf("decode metrics history: %w", err)
+	if err := p.rest().read(ctx, http.MethodGet, fmt.Sprintf("/nodes/%s/qemu/%d/rrddata", url.PathEscape(node), vmid), form, "metrics history", &rows); err != nil {
+		return nil, err
 	}
 
 	samples := make([]MetricsSample, 0, len(rows))
@@ -78,14 +73,9 @@ type proxmoxCurrentStatusRow struct {
 // are cumulative byte counters since the VM started (see MetricsCurrentReader);
 // cpu is a 0..1 fraction, converted to a percentage.
 func (p Proxmox) GetMetricsCurrent(ctx context.Context, node string, vmid int) (MetricsSample, error) {
-	raw, err := p.rest().do(ctx, http.MethodGet, fmt.Sprintf("/nodes/%s/qemu/%d/status/current", url.PathEscape(node), vmid), nil)
-	if err != nil {
-		return MetricsSample{}, err
-	}
-
 	var row proxmoxCurrentStatusRow
-	if err := decodeData(raw, &row); err != nil {
-		return MetricsSample{}, fmt.Errorf("decode current status: %w", err)
+	if err := p.rest().read(ctx, http.MethodGet, fmt.Sprintf("/nodes/%s/qemu/%d/status/current", url.PathEscape(node), vmid), nil, "current status", &row); err != nil {
+		return MetricsSample{}, err
 	}
 
 	return MetricsSample{

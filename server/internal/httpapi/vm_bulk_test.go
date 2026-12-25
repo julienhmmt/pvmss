@@ -9,6 +9,7 @@ import (
 	"net/http/httptest"
 	"path/filepath"
 	"pvmss/server/internal/cluster"
+	"pvmss/server/internal/clustertest"
 	"pvmss/server/internal/config"
 	"pvmss/server/internal/httpapi"
 	"pvmss/server/internal/inventory"
@@ -40,15 +41,14 @@ type bulkActionResponseDTO struct {
 	Results []bulkTargetResultDTO `json:"results"`
 }
 
-// newVMBulkHandler builds the bulk handler over the fake dataset with a real
+// newVMBulkHandler builds the bulk handler over the mock dataset with a real
 // audit store and a real worker (so post-write refresh rebuilds the
-// projection from the fake's mutated state). Every test that triggers a write
-// MUST defer cluster.ResetFake() so later tests see the full 25-VM dataset.
+// projection from the mock's mutated state). Each test has
+// its own mock cluster.
 func newVMBulkHandler(t *testing.T) (*httpapi.VMBulk, *httpapi.Auth) {
 	t.Helper()
-	t.Cleanup(cluster.ResetFake)
 
-	snap, err := (cluster.Fake{}).Snapshot(context.Background())
+	snap, err := clustertest.For(t).Snapshot(context.Background())
 	if err != nil {
 		t.Fatalf("Snapshot: %v", err)
 	}
@@ -72,8 +72,8 @@ func newVMBulkHandler(t *testing.T) (*httpapi.VMBulk, *httpapi.Auth) {
 
 	t.Cleanup(func() { _ = st.Close() })
 
-	worker := inventory.NewWorker(cluster.Fake{}, projection, time.Hour, logger)
-	handler := httpapi.NewVMBulkWithRegistry(httpapi.VMBulkRegistryDeps{Registry: projectionRegistry(projection), Projection: projection, Auth: authHandler, Writer: cluster.Fake{}, Store: st, Refresher: worker, Log: logger})
+	worker := inventory.NewWorker(clustertest.For(t), projection, time.Hour, logger)
+	handler := httpapi.NewVMBulkWithRegistry(httpapi.VMBulkRegistryDeps{Registry: projectionRegistry(projection), Auth: authHandler, Clients: singleClientProvider(clustertest.For(t)), Store: st, Refreshers: fixedRefresher{worker}, Log: logger})
 
 	return handler, authHandler
 }
@@ -156,9 +156,7 @@ func TestVMBulk_AllOwnedStatusCompatible(t *testing.T) {
 
 //nolint:paralleltest // serial: shared fake VM and database fixtures
 func TestVMBulk_SpansTwoClusters(t *testing.T) {
-	t.Cleanup(cluster.ResetFake)
-
-	snap, err := (cluster.Fake{}).Snapshot(context.Background())
+	snap, err := clustertest.For(t).Snapshot(context.Background())
 	if err != nil {
 		t.Fatalf("Snapshot: %v", err)
 	}
@@ -166,7 +164,6 @@ func TestVMBulk_SpansTwoClusters(t *testing.T) {
 	defaultIdx := inventory.BuildIndexForCluster(auditTestCluster, snap)
 	secondaryIdx := inventory.BuildIndexForCluster(crossSecondaryCluster, snap)
 	registry := inventory.NewRegistryFromIndexes(map[string]*inventory.Index{auditTestCluster: &defaultIdx, crossSecondaryCluster: &secondaryIdx})
-	projection := inventory.NewProjectionFromIndex(&defaultIdx)
 	authHandler := newAuthHandler(t)
 	logger := slog.New(slog.NewTextHandler(testWriter{t}, nil))
 
@@ -184,7 +181,7 @@ func TestVMBulk_SpansTwoClusters(t *testing.T) {
 
 	t.Cleanup(func() { _ = st.Close() })
 
-	handler := httpapi.NewVMBulkWithRegistry(httpapi.VMBulkRegistryDeps{Registry: registry, Projection: projection, Auth: authHandler, Writer: cluster.Fake{}, Store: st, Refresher: bulkNoopRefresher{}, Log: logger, Clients: nil})
+	handler := httpapi.NewVMBulkWithRegistry(httpapi.VMBulkRegistryDeps{Registry: registry, Auth: authHandler, Clients: vmCreateClientProvider{clients: map[string]cluster.Client{auditTestCluster: clustertest.For(t), crossSecondaryCluster: clustertest.For(t)}}, Store: st, Refreshers: fixedRefresher{bulkNoopRefresher{}}, Log: logger})
 	cookie := adminCookie(t, authHandler)
 
 	// VM 101 in default (stopped) and VM 124 in secondary (stopped) - both
@@ -227,7 +224,7 @@ func TestVMBulk_InvalidAction(t *testing.T) {
 		t.Errorf("message = %q, want it to mention the unknown action", env.Message)
 	}
 
-	if calls := cluster.FakeCalls(); len(calls) != 0 {
+	if calls := clustertest.For(t).Writes(); len(calls) != 0 {
 		t.Errorf("fake calls = %d, want 0 (no target processed)", len(calls))
 	}
 }
@@ -266,7 +263,7 @@ func TestVMBulk_TooManyTargets(t *testing.T) {
 		t.Errorf("code = %q, want too_many_targets", env.Code)
 	}
 
-	if calls := cluster.FakeCalls(); len(calls) != 0 {
+	if calls := clustertest.For(t).Writes(); len(calls) != 0 {
 		t.Errorf("fake calls = %d, want 0 (ceiling rejected before any target runs)", len(calls))
 	}
 }
@@ -288,7 +285,7 @@ func TestVMBulk_MixedOwnedAndNonOwned(t *testing.T) {
 
 	// 101: alice's, stopped → start → ok.
 	// 124: alice's, stopped → start → ok.
-	// 103: bob's (pool-bob), running → alice tries start → error (forbidden).
+	// 103: bob's (pvmss-bob), running → alice tries start → error (forbidden).
 	body := `{"action":"start","targets":[{"cluster":"default","vmid":101},{"cluster":"default","vmid":124},{"cluster":"default","vmid":103}]}`
 
 	rec, resp := serveBulk(handler, bulkRequest(body, cookie))
@@ -325,12 +322,12 @@ func TestVMBulk_NonOwnedTargetZeroClientCalls(t *testing.T) {
 		t.Fatalf("status = %d, want %d", rec.Code, http.StatusOK)
 	}
 
-	if calls := cluster.FakeCallsFor(103); len(calls) != 0 {
+	if calls := clustertest.For(t).WritesTo(103); len(calls) != 0 {
 		t.Errorf("fake calls for 103 (non-owned) = %d, want 0", len(calls))
 	}
 	// VM 101 is alice's - its last fake call is the start (its unapproved
 	// ISO is ejected first, see TestBulkAction_StartEjectsDisabledISOPerCluster).
-	if calls := cluster.FakeCallsFor(101); len(calls) == 0 || calls[len(calls)-1].Action != "start" {
+	if calls := clustertest.For(t).WritesTo(101); len(calls) == 0 || clustertest.Steps(calls[len(calls)-1:])[0] != "start" {
 		t.Errorf("fake calls for 101 (owned) = %+v, want the start last", calls)
 	}
 }

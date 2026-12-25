@@ -52,9 +52,9 @@ func TestVMDetail_Audit_PageParam(t *testing.T) {
 		{"default page", "", http.StatusOK},
 		{"page 1", "1", http.StatusOK},
 		{"page 2", "2", http.StatusOK},
-		{"invalid page zero", "0", http.StatusOK},
-		{"invalid page negative", "-1", http.StatusOK},
-		{"invalid page non-numeric", "abc", http.StatusOK},
+		{"invalid page zero", "0", http.StatusBadRequest},
+		{"invalid page negative", "-1", http.StatusBadRequest},
+		{"invalid page non-numeric", "abc", http.StatusBadRequest},
 	}
 
 	for _, tc := range tests {
@@ -69,6 +69,12 @@ func TestVMDetail_Audit_PageParam(t *testing.T) {
 
 			if rec.Code != tc.wantStatus {
 				t.Fatalf("status = %d, want %d: %s", rec.Code, tc.wantStatus, rec.Body.String())
+			}
+
+			if tc.wantStatus == http.StatusBadRequest {
+				if code := errorCode(t, rec.Body.Bytes()); code != apiCodeInvalidRequest {
+					t.Fatalf("code = %q, want %q", code, apiCodeInvalidRequest)
+				}
 			}
 		})
 	}
@@ -131,19 +137,6 @@ func TestVMDetail_Audit_ActorActionFilters(t *testing.T) {
 }
 
 //nolint:paralleltest // serial: shared fake VM and database fixtures
-func TestVMDetail_Network_MethodNotAllowed(t *testing.T) {
-	handler, authHandler, _, _ := newVMDetailHandler(t)
-	cookie := adminCookie(t, authHandler)
-
-	rec := httptest.NewRecorder()
-	handler.ServeHTTP(rec, detailRequest(http.MethodPost, "/api/v1/vms/default/100/network", "", cookie))
-
-	if rec.Code != http.StatusMethodNotAllowed {
-		t.Fatalf("status = %d, want 405", rec.Code)
-	}
-}
-
-//nolint:paralleltest // serial: shared fake VM and database fixtures
 func TestVMDetail_Network_Unauthenticated(t *testing.T) {
 	handler, _, _, _ := newVMDetailHandler(t)
 
@@ -178,19 +171,6 @@ func TestVMDetail_Network_InvalidBody(t *testing.T) {
 
 	if rec.Code != http.StatusBadRequest {
 		t.Fatalf("status = %d, want 400", rec.Code)
-	}
-}
-
-//nolint:paralleltest // serial: shared fake VM and database fixtures
-func TestVMDetail_Hardware_MethodNotAllowed(t *testing.T) {
-	handler, authHandler, _, _ := newVMDetailHandler(t)
-	cookie := adminCookie(t, authHandler)
-
-	rec := httptest.NewRecorder()
-	handler.ServeHTTP(rec, detailRequest(http.MethodPost, "/api/v1/vms/default/100/hardware", "", cookie))
-
-	if rec.Code != http.StatusMethodNotAllowed {
-		t.Fatalf("status = %d, want 405", rec.Code)
 	}
 }
 
@@ -246,19 +226,6 @@ func TestVMDetail_Hardware_NonOwnerForbidden(t *testing.T) {
 }
 
 //nolint:paralleltest // serial: shared fake VM and database fixtures
-func TestVMDetail_EnableSerial_MethodNotAllowed(t *testing.T) {
-	handler, authHandler, _, _ := newVMDetailHandler(t)
-	cookie := adminCookie(t, authHandler)
-
-	rec := httptest.NewRecorder()
-	handler.ServeHTTP(rec, detailRequest(http.MethodGet, "/api/v1/vms/default/100/serial", "", cookie))
-
-	if rec.Code != http.StatusMethodNotAllowed {
-		t.Fatalf("status = %d, want 405", rec.Code)
-	}
-}
-
-//nolint:paralleltest // serial: shared fake VM and database fixtures
 func TestVMDetail_EnableSerial_Unauthenticated(t *testing.T) {
 	handler, _, _, _ := newVMDetailHandler(t)
 
@@ -293,19 +260,6 @@ func TestVMDetail_EnableSerial_OwnerSuccess(t *testing.T) {
 
 	if rec.Code != http.StatusOK {
 		t.Fatalf("status = %d, want 200: %s", rec.Code, rec.Body.String())
-	}
-}
-
-//nolint:paralleltest // serial: shared fake VM and database fixtures
-func TestVMDetail_CDROM_MethodNotAllowed(t *testing.T) {
-	handler, authHandler, _, _ := newVMDetailHandler(t)
-	cookie := adminCookie(t, authHandler)
-
-	rec := httptest.NewRecorder()
-	handler.ServeHTTP(rec, detailRequest(http.MethodGet, "/api/v1/vms/default/100/cdrom", "", cookie))
-
-	if rec.Code != http.StatusMethodNotAllowed {
-		t.Fatalf("status = %d, want 405", rec.Code)
 	}
 }
 
@@ -465,7 +419,5 @@ func TestVMDetail_HardwareOptions_NonOwnerForbidden(t *testing.T) {
 func seedAuditEntry(t *testing.T, st *store.Store, actor, clusterName string, vmid int, action string) {
 	t.Helper()
 
-	if err := st.RecordAction(context.Background(), actor, clusterName, vmid, action); err != nil {
-		t.Fatalf("seed audit entry: %v", err)
-	}
+	st.RecordAction(context.Background(), actor, clusterName, vmid, action)
 }

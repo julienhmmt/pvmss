@@ -11,11 +11,12 @@ import (
 	"net/http/httptest"
 	"path/filepath"
 	"pvmss/server/internal/auth"
-	"pvmss/server/internal/cluster"
+	"pvmss/server/internal/clustertest"
 	"pvmss/server/internal/config"
 	"pvmss/server/internal/httpapi"
 	"pvmss/server/internal/inventory"
 	"pvmss/server/internal/store"
+	"pvmss/server/internal/testfixture"
 	"strings"
 	"testing"
 
@@ -432,13 +433,11 @@ func TestAdminPoolsCoverage_DeleteUnknownCluster_Returns404(t *testing.T) {
 // other cluster name hit the cluster_not_found path.
 func newAdminPoolsRegistryHandler(t *testing.T) (*httpapi.AdminPools, *httpapi.Auth) {
 	t.Helper()
-	t.Cleanup(cluster.ResetFake)
 
 	const secret = "pools-registry-test-secret-32-bytes!!"
 
 	st, err := store.Open(config.Configuration{
 		DBPath:        filepath.Join(t.TempDir(), "pools-registry.db"),
-		ClusterSource: cluster.SourceFake,
 		SessionSecret: secret,
 		LogLevel:      snapshotTestLogLevel,
 		LogFormat:     snapshotTestLogFormat,
@@ -449,16 +448,9 @@ func newAdminPoolsRegistryHandler(t *testing.T) (*httpapi.AdminPools, *httpapi.A
 	}
 
 	t.Cleanup(func() { _ = st.Close() })
+	testfixture.SeedDemoClusters(t, st)
 
-	rows, err := st.ListClusters(context.Background())
-	if err != nil {
-		t.Fatalf("ListClusters: %v", err)
-	}
-
-	registry, err := cluster.NewRegistry("fake", rows)
-	if err != nil {
-		t.Fatalf("NewRegistry: %v", err)
-	}
+	registry := clustertest.Registry(t, auditTestCluster, crossSecondaryCluster, "offline-demo")
 
 	sessions, err := auth.NewSessionManager(st, secret, false)
 	if err != nil {
@@ -473,7 +465,7 @@ func newAdminPoolsRegistryHandler(t *testing.T) (*httpapi.AdminPools, *httpapi.A
 	logger := slog.New(slog.DiscardHandler)
 	authHandler := httpapi.NewAuthWithRegistry(registry, st, sessions, string(hash), logger)
 
-	fake := cluster.Fake{}
+	fake := clustertest.For(t)
 
 	snapshot, err := fake.Snapshot(context.Background())
 	if err != nil {
@@ -482,19 +474,15 @@ func newAdminPoolsRegistryHandler(t *testing.T) (*httpapi.AdminPools, *httpapi.A
 
 	index := inventory.BuildIndex(snapshot)
 	projection := inventory.NewProjectionFromIndex(&index)
-	worker := inventory.NewWorker(fake, projection, 0, logger)
 
 	handler := httpapi.NewAdminPoolsWithRegistry(httpapi.AdminPoolsRegistryDeps{
-		Auth:       authHandler,
-		Clients:    registry,
-		Source:     inventory.NewRegistry(registry, 0, logger),
-		Projection: projection,
-		Writer:     fake,
-		Audit:      st,
-		Refresher:  worker,
-		Store:      st,
-		Policy:     testPolicyService(st, projection),
-		Log:        logger,
+		Auth:    authHandler,
+		Clients: registry,
+		Source:  inventory.NewRegistry(registry, 0, logger),
+		Audit:   st,
+		Store:   st,
+		Policy:  testPolicyService(st, projection),
+		Log:     logger,
 	})
 
 	return handler, authHandler
@@ -551,12 +539,6 @@ func TestAdminPolicyCoverage_GetMethodNotAllowed_Returns405(t *testing.T) {
 	})
 }
 
-func TestAdminPolicyCoverage_PutMethodNotAllowed_Returns405(t *testing.T) {
-	assertAdminPolicyMethodNotAllowed(t, http.MethodGet, "/api/v1/admin/policy", func(h *httpapi.AdminPolicy, rec http.ResponseWriter, req *http.Request) {
-		h.ServePolicyUpdate(rec, req)
-	})
-}
-
 func TestAdminPolicyCoverage_PutInvalidJSON_Returns400(t *testing.T) {
 	policyHandler, authHandler := newPolicyHandler(t)
 	mux := policyMux(policyHandler, authHandler)
@@ -579,7 +561,7 @@ func TestAdminPolicyCoverage_PutInvalidJSON_Returns400(t *testing.T) {
 func TestAdminPolicyCoverage_PutClusterRequired_Returns400(t *testing.T) {
 	st := newAdminStore(t)
 	authHandler := newAuthHandler(t)
-	fake := cluster.Fake{}
+	fake := clustertest.For(t)
 
 	snapshot, err := fake.Snapshot(context.Background())
 	if err != nil {
@@ -612,7 +594,7 @@ func TestAdminPolicyCoverage_PutClusterRequired_Returns400(t *testing.T) {
 func TestAdminPolicyCoverage_GetClusterRequired_Returns400(t *testing.T) {
 	st := newAdminStore(t)
 	authHandler := newAuthHandler(t)
-	fake := cluster.Fake{}
+	fake := clustertest.For(t)
 
 	snapshot, err := fake.Snapshot(context.Background())
 	if err != nil {

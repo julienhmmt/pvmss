@@ -39,7 +39,7 @@ func realmCluster(name string) store.ClusterRow {
 func TestRealmPolicyIsolation(t *testing.T) {
 	t.Parallel()
 	ctx := t.Context()
-	cfg := config.Configuration{DBPath: filepath.Join(t.TempDir(), "realms.db"), ClusterSource: "fake", SessionSecret: clusterTestSecret}
+	cfg := config.Configuration{DBPath: filepath.Join(t.TempDir(), "realms.db"), SessionSecret: clusterTestSecret}
 	db, err := store.Open(cfg)
 	realmOK(t, err)
 

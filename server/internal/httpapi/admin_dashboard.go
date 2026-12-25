@@ -7,7 +7,6 @@ import (
 	"errors"
 	"log/slog"
 	"net/http"
-	"pvmss/server/internal/catalog"
 	"pvmss/server/internal/cluster"
 	"pvmss/server/internal/inventory"
 	"pvmss/server/internal/logctx"
@@ -35,27 +34,10 @@ const (
 	alertWarning  = "warning"
 )
 
-// sharedStoragePlugins are Proxmox storage types that every node of a cluster
-// sees as one datastore. The dashboard lists them once, not once per node.
-// This is the fallback for sources that do not report the storage.cfg
-// `shared` flag (cluster.Storage.Shared); when the flag is present it is
-// authoritative and also covers non-listed plugins marked shared (e.g. dir).
-var sharedStoragePlugins = map[string]struct{}{
-	"rbd": {}, "cephfs": {}, "nfs": {}, "cifs": {}, "glusterfs": {},
-	"iscsi": {}, "iscsidirect": {}, "pbs": {},
-}
-
-// dashboardInventory is every cluster's current index. Both
-// *inventory.Registry and *inventory.Projection satisfy it; a nil index
-// means that cluster has not completed a refresh.
-type dashboardInventory interface {
-	All() map[string]*inventory.Index
-}
-
 // SetInventorySource makes the dashboard cover every cluster of src instead
-// of the single projection given to NewAdminOps. A cluster whose index is
+// of the source given to NewAdminOps. A cluster whose index is
 // missing, or older than staleAfter (when > 0), is reported unreachable.
-func (h *AdminOps) SetInventorySource(src dashboardInventory, staleAfter time.Duration) {
+func (h *AdminOps) SetInventorySource(src inventory.Source, staleAfter time.Duration) {
 	h.inventory = src
 	h.staleAfter = staleAfter
 }
@@ -198,7 +180,7 @@ func (h *AdminOps) ServeDashboard(w http.ResponseWriter, r *http.Request) {
 	}
 
 	if !anyIndex(indexes) {
-		writeAdminError(w, http.StatusServiceUnavailable, "inventory_not_ready", "inventory has not been populated yet")
+		writeAPIError(w, http.StatusServiceUnavailable, "inventory_not_ready", "inventory has not been populated yet")
 		return
 	}
 
@@ -206,7 +188,7 @@ func (h *AdminOps) ServeDashboard(w http.ResponseWriter, r *http.Request) {
 	dash.TopCPU, dash.TopMemory = rankBusyVMs(dash.TopCPU, byCPU), rankBusyVMs(dash.TopMemory, byMemory)
 	dash.RefreshedAt = newest.UTC().Format(time.RFC3339)
 	slices.SortStableFunc(dash.Alerts, compareAlerts)
-	writeAdminJSON(w, http.StatusOK, dash)
+	writeJSON(w, http.StatusOK, dash)
 }
 
 // clusterLabels maps cluster names to the display names administrators set.
@@ -252,7 +234,7 @@ func foldClusterIntoDashboard(ctx context.Context, st *store.Store, log *slog.Lo
 		dash.VMCount++
 		countVMStatus(&dash.VMStatusCounts, vm.Status)
 
-		if slices.Contains(vm.Tags, catalog.ProtectedTagName) {
+		if vm.IsManaged() {
 			dash.PVMSSVMCount++
 			countVMStatus(&dash.PVMSSVMStatusCounts, vm.Status)
 			dash.TopCPU, dash.TopMemory = addBusyVM(dash.TopCPU, dash.TopMemory, name, label, vm)
@@ -275,7 +257,7 @@ func foldClusterIntoDashboard(ctx context.Context, st *store.Store, log *slog.Lo
 
 func hasPVMSSVM(vms []cluster.VM) bool {
 	for _, vm := range vms {
-		if slices.Contains(vm.Tags, catalog.ProtectedTagName) {
+		if vm.IsManaged() {
 			return true
 		}
 	}
@@ -323,10 +305,7 @@ func dashboardStorage(clusterName string, s cluster.Storage, seenShared map[stri
 	}
 
 	kind := cmp.Or(s.PluginType, s.Type)
-	_, pluginShared := sharedStoragePlugins[kind]
-	// The Proxmox `shared` flag is authoritative (a `dir` can be marked
-	// shared); the plugin list covers sources that do not report the flag.
-	shared := s.Shared || pluginShared
+	shared := cluster.IsSharedStorage(s)
 
 	if shared {
 		if _, dup := seenShared[s.Name]; dup {

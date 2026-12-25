@@ -19,7 +19,6 @@ func TestAdminPolicyNodes_Guards(t *testing.T) {
 		want  int
 	}{
 		{"list rejects POST", handler.ServePolicyNodes, func() *http.Request { return nodePolicyRequest(http.MethodPost, "", "") }, http.StatusMethodNotAllowed},
-		{"update rejects GET", handler.ServePolicyNodeUpdate, func() *http.Request { return nodePolicyRequest(http.MethodGet, "pve-node-01", "") }, http.StatusMethodNotAllowed},
 		{"update needs a node", handler.ServePolicyNodeUpdate, func() *http.Request { return nodePolicyRequest(http.MethodPut, "", `{"maxVms":1}`) }, http.StatusBadRequest},
 		{"update rejects bad body", handler.ServePolicyNodeUpdate, func() *http.Request { return nodePolicyRequest(http.MethodPut, "pve-node-01", badJSONBody) }, http.StatusBadRequest},
 	}

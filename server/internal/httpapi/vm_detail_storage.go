@@ -17,8 +17,7 @@ func (h *VMDetail) handleDisk(w http.ResponseWriter, r *http.Request) {
 
 	resources, err := catalog.ApprovedResources(r.Context(), h.store, wctx.clusterName)
 	if err != nil {
-		SetErrorMsg(w, msgHardwareCatalogFailed, err)
-		h.writeDetailError(w, http.StatusInternalServerError, "internal_error", msgInternalServerError)
+		writeInternalError(w, msgHardwareCatalogFailed, err)
 
 		return
 	}
@@ -34,7 +33,7 @@ func (h *VMDetail) handleDisk(w http.ResponseWriter, r *http.Request) {
 		Resources:   resources,
 		Policy:      h.policy,
 		Audit:       h.store,
-		Refresher:   h.refresherFor(wctx.clusterName),
+		Refresher:   refresherOrMissing(h.refreshers, wctx.clusterName),
 	}
 
 	switch r.Method {
@@ -46,24 +45,24 @@ func (h *VMDetail) handleDisk(w http.ResponseWriter, r *http.Request) {
 		h.handleDiskDelete(w, r, deps, r.PathValue("diskKey"))
 	default:
 		w.Header().Set("Allow", "POST, PUT, DELETE")
-		h.writeDetailError(w, http.StatusMethodNotAllowed, "method_not_allowed", msgMethodNotAllowed)
+		writeAPIError(w, http.StatusMethodNotAllowed, "method_not_allowed", msgMethodNotAllowed)
 	}
 }
 
 func (h *VMDetail) handleDiskCreate(w http.ResponseWriter, r *http.Request, deps vm.DiskDependencies, _ int) {
 	var request diskRequest
 	if err := decodeJSON(w, r, &request); err != nil {
-		h.writeDetailError(w, http.StatusBadRequest, "invalid_request", msgInvalidRequestBody)
+		writeAPIError(w, http.StatusBadRequest, "invalid_request", msgInvalidRequestBody)
 		return
 	}
 
 	disk, err := vm.AddDisk(r.Context(), deps, cluster.DiskBus(request.Bus), request.Storage, request.SizeGB)
 	if err != nil {
-		h.writeDiskError(w, err)
+		writeVMError(w, err, diskErrors, "vm disk operation failed")
 		return
 	}
 
-	h.writeJSONStatus(w, http.StatusOK, disk)
+	writeJSON(w, http.StatusOK, disk)
 }
 
 // handleDiskResize grows an existing disk from a PUT body, then re-resolves the
@@ -75,12 +74,12 @@ func (h *VMDetail) handleDiskResize(w http.ResponseWriter, r *http.Request, deps
 
 	var request resizeDiskRequest
 	if err := decodeJSON(w, r, &request); err != nil {
-		h.writeDetailError(w, http.StatusBadRequest, "invalid_request", msgInvalidRequestBody)
+		writeAPIError(w, http.StatusBadRequest, "invalid_request", msgInvalidRequestBody)
 		return
 	}
 
 	if err := vm.ResizeDisk(r.Context(), deps, r.PathValue("diskKey"), request.SizeGB); err != nil {
-		h.writeDiskError(w, err)
+		writeVMError(w, err, diskErrors, "vm disk operation failed")
 		return
 	}
 
@@ -91,27 +90,27 @@ func (h *VMDetail) handleDiskResize(w http.ResponseWriter, r *http.Request, deps
 
 	entity, err := vm.Resolve(refreshed, identity, clusterName, vmid, h.store)
 	if err != nil {
-		h.writeResolveError(w, err)
+		writeResolveError(w, err)
 		return
 	}
 
 	for _, disk := range entity.Disks {
 		if disk.Key == r.PathValue("diskKey") {
-			h.writeJSONStatus(w, http.StatusOK, disk)
+			writeJSON(w, http.StatusOK, disk)
 			return
 		}
 	}
 
-	h.writeDiskError(w, vm.ErrDiskNotFound)
+	writeVMError(w, vm.ErrDiskNotFound, diskErrors, "vm disk operation failed")
 }
 
 func (h *VMDetail) handleDiskDelete(w http.ResponseWriter, r *http.Request, deps vm.DiskDependencies, diskKey string) {
 	if err := vm.DeleteDisk(r.Context(), deps, diskKey); err != nil {
-		h.writeDiskError(w, err)
+		writeVMError(w, err, diskErrors, "vm disk operation failed")
 		return
 	}
 
-	h.writeJSONStatus(w, http.StatusOK, deleteResponse{Status: "deleted"})
+	writeJSON(w, http.StatusOK, deleteResponse{Status: "deleted"})
 }
 
 // handleBootCDROM serves POST /vms/:cluster/:vmid/boot-cdrom: a one-time boot
@@ -120,13 +119,6 @@ func (h *VMDetail) handleDiskDelete(w http.ResponseWriter, r *http.Request, deps
 // sets the CD-first boot order, starts the VM, and restores the original boot
 // order once the guest is up (one-time semantics).
 func (h *VMDetail) handleBootCDROM(w http.ResponseWriter, r *http.Request) {
-	if r.Method != http.MethodPost {
-		w.Header().Set("Allow", "POST")
-		h.writeDetailError(w, http.StatusMethodNotAllowed, "method_not_allowed", msgMethodNotAllowed)
-
-		return
-	}
-
 	wctx, ok := h.resolveWriteContext(w, r)
 	if !ok {
 		return
@@ -139,24 +131,17 @@ func (h *VMDetail) handleBootCDROM(w http.ResponseWriter, r *http.Request) {
 		VMID:         wctx.vmid,
 		Writer:       wctx.writer,
 		Audit:        h.store,
-		Refresher:    h.refresherFor(wctx.clusterName),
+		Refresher:    refresherOrMissing(h.refreshers, wctx.clusterName),
 		StatusReader: h.statusReaderFor(wctx.clusterName),
 	}); err != nil {
-		h.writeBootCDROMError(w, err)
+		writeVMError(w, err, bootCDROMErrors, "vm boot-cdrom failed")
 		return
 	}
 
-	h.writeJSONStatus(w, http.StatusOK, actionResponse{Status: "accepted"})
+	writeJSON(w, http.StatusOK, actionResponse{Status: "accepted"})
 }
 
 func (h *VMDetail) handleCDROM(w http.ResponseWriter, r *http.Request) {
-	if r.Method != http.MethodPatch {
-		w.Header().Set("Allow", "PATCH")
-		h.writeDetailError(w, http.StatusMethodNotAllowed, "method_not_allowed", msgMethodNotAllowed)
-
-		return
-	}
-
 	wctx, ok := h.resolveWriteContext(w, r)
 	if !ok {
 		return
@@ -164,15 +149,14 @@ func (h *VMDetail) handleCDROM(w http.ResponseWriter, r *http.Request) {
 
 	resources, err := catalog.ApprovedResources(r.Context(), h.store, wctx.clusterName)
 	if err != nil {
-		SetErrorMsg(w, msgHardwareCatalogFailed, err)
-		h.writeDetailError(w, http.StatusInternalServerError, "internal_error", msgInternalServerError)
+		writeInternalError(w, msgHardwareCatalogFailed, err)
 
 		return
 	}
 
 	var request cdromRequest
 	if err := decodeJSON(w, r, &request); err != nil {
-		h.writeDetailError(w, http.StatusBadRequest, "invalid_request", msgInvalidRequestBody)
+		writeAPIError(w, http.StatusBadRequest, "invalid_request", msgInvalidRequestBody)
 		return
 	}
 
@@ -184,12 +168,12 @@ func (h *VMDetail) handleCDROM(w http.ResponseWriter, r *http.Request) {
 		Writer:      wctx.writer,
 		Resources:   resources,
 		Audit:       h.store,
-		Refresher:   h.refresherFor(wctx.clusterName),
+		Refresher:   refresherOrMissing(h.refreshers, wctx.clusterName),
 	}, request.Action, request.ISOVolID)
 	if err != nil {
-		h.writeCDROMError(w, err)
+		writeVMError(w, err, cdromErrors, "vm cdrom operation failed")
 		return
 	}
 
-	h.writeJSONStatus(w, http.StatusOK, state)
+	writeJSON(w, http.StatusOK, state)
 }

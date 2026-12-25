@@ -27,15 +27,9 @@ func (p Proxmox) CloneVM(ctx context.Context, spec CloneSpec) (string, error) {
 		form.Set("storage", spec.Storage)
 	}
 
-	raw, err := p.rest().do(ctx, http.MethodPost,
-		fmt.Sprintf("/nodes/%s/qemu/%d/clone", url.PathEscape(spec.SourceNode), spec.SourceVMID), form)
-	if err != nil {
-		return "", wrapVMIDCollision(err)
-	}
-
 	var upid string
-	if err := decodeData(raw, &upid); err != nil {
-		return "", fmt.Errorf("decode clone task: %w", err)
+	if err := p.rest().read(ctx, http.MethodPost, fmt.Sprintf("/nodes/%s/qemu/%d/clone", url.PathEscape(spec.SourceNode), spec.SourceVMID), form, "clone task", &upid); err != nil {
+		return "", wrapVMIDCollision(err)
 	}
 
 	return upid, nil

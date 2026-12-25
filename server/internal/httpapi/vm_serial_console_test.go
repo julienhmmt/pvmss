@@ -10,6 +10,7 @@ import (
 	"net/http"
 	"net/http/httptest"
 	"pvmss/server/internal/cluster"
+	"pvmss/server/internal/clustertest"
 	"pvmss/server/internal/httpapi"
 	"pvmss/server/internal/store"
 	"pvmss/server/internal/vm"
@@ -27,7 +28,7 @@ var errFailingTerminal = errors.New("terminal unreachable")
 
 type serialTicketResponse = ticketResponse
 
-// newVMSerialConsoleHandler builds the serial console handler over the fake
+// newVMSerialConsoleHandler builds the serial console handler over the mock
 // dataset with a real audit store and a fresh in-memory ticket store. Mirrors
 // newVMConsoleHandler.
 //
@@ -45,7 +46,7 @@ func newVMSerialConsoleHandler(t *testing.T) (*httpapi.VMSerialConsole, *httpapi
 		func(snap cluster.Snapshot, auth *httpapi.Auth, tk *vm.ConsoleTicketStore, st *store.Store, logger *slog.Logger) http.Handler {
 			tickets = tk
 			projection := buildProjectionWithIndex(t, snap, time.Now())
-			handler = httpapi.NewVMSerialConsoleWithRegistry(httpapi.VMSerialConsoleRegistryDeps{Source: projectionRegistry(projection), Projection: projection, Auth: auth, Relay: cluster.Fake{}, Tickets: tk, Store: st, Log: logger})
+			handler = httpapi.NewVMSerialConsoleWithRegistry(httpapi.VMSerialConsoleRegistryDeps{Source: projectionRegistry(projection), Auth: auth, Clients: singleClientProvider(clustertest.For(t)), Tickets: tk, Store: st, Log: logger})
 
 			return handler
 		},
@@ -204,15 +205,13 @@ func TestVMSerialConsole_WebSocket_ValidTokenUpgradesAndRelaysEcho(t *testing.T)
 	}
 	defer func() { _ = conn.CloseNow() }()
 
-	// Send a few keystroke bytes; the fake relay echoes them back as
-	// "0:len:data". Serial tunnels speak TEXT frames (matching the browser
-	// xterm.js client and Proxmox's termproxy protocol), so the client dials
-	// with MessageText.
-	if err := conn.Write(ctx, websocket.MessageText, []byte("hi")); err != nil {
+	// Input is framed like the browser's xterm.js client does; the mock relay
+	// echoes the payload raw, as Proxmox's termproxy returns terminal output.
+	if err := conn.Write(ctx, websocket.MessageBinary, []byte("0:2:hi")); err != nil {
 		t.Fatalf("write: %v", err)
 	}
 
-	_, reader, err := conn.Reader(ctx)
+	kind, reader, err := conn.Reader(ctx)
 	if err != nil {
 		t.Fatalf("read: %v", err)
 	}
@@ -222,8 +221,11 @@ func TestVMSerialConsole_WebSocket_ValidTokenUpgradesAndRelaysEcho(t *testing.T)
 		t.Fatalf("read echo: %v", err)
 	}
 
-	// The fake frames the echo as "0:2:" followed by "hi".
-	want := "0:2:hi"
+	if kind != websocket.MessageBinary {
+		t.Fatalf("frame type = %v, want binary", kind)
+	}
+
+	want := "hi"
 	if string(echo) != want {
 		t.Fatalf("echo = %q, want %q", string(echo), want)
 	}
@@ -234,7 +236,7 @@ func serial502Handler(t *testing.T, snap cluster.Snapshot, authHandler *httpapi.
 
 	projection := buildProjectionWithIndex(t, snap, time.Now())
 
-	return httpapi.NewVMSerialConsoleWithRegistry(httpapi.VMSerialConsoleRegistryDeps{Source: projectionRegistry(projection), Projection: projection, Auth: authHandler, Relay: &failingTerminalRelay{}, Tickets: tickets, Store: st, Log: logger})
+	return httpapi.NewVMSerialConsoleWithRegistry(httpapi.VMSerialConsoleRegistryDeps{Source: projectionRegistry(projection), Auth: authHandler, Clients: singleClientProvider(failingTerminalRelay{clustertest.For(t)}), Tickets: tickets, Store: st, Log: logger})
 }
 
 //nolint:paralleltest // serial: shared fake VM and database fixtures
@@ -250,7 +252,7 @@ func TestVMSerialConsole_PostSerialTicket_ClusterUnavailableReturns502(t *testin
 
 // failingTerminalRelay is a TerminalRelay whose GetTermProxy always fails -
 // used to test the 502 console_unavailable path.
-type failingTerminalRelay struct{}
+type failingTerminalRelay struct{ *clustertest.Cluster }
 
 func (failingTerminalRelay) GetTermProxy(_ context.Context, _ string, _ int, _ string) (cluster.TermProxyTicket, error) {
 	return cluster.TermProxyTicket{}, errFailingTerminal

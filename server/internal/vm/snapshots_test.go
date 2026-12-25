@@ -6,8 +6,10 @@ import (
 	"fmt"
 	"pvmss/server/internal/auth"
 	"pvmss/server/internal/cluster"
+	"pvmss/server/internal/clustertest"
 	"pvmss/server/internal/inventory"
 	"pvmss/server/internal/policy"
+	"pvmss/server/internal/pvemock"
 	"pvmss/server/internal/vm"
 	"strings"
 	"testing"
@@ -18,9 +20,8 @@ type snapshotAudit struct {
 	actions []string
 }
 
-func (audit *snapshotAudit) RecordAction(_ context.Context, _, _ string, _ int, action string) error {
+func (audit *snapshotAudit) RecordAction(_ context.Context, _, _ string, _ int, action string) {
 	audit.actions = append(audit.actions, action)
-	return nil
 }
 
 //nolint:wsl_v5 // snapshot tests keep fixture setup and assertions adjacent
@@ -109,7 +110,7 @@ func TestCreateSnapshot_GuardsRejectBeforeClusterWrite(t *testing.T) {
 }
 
 // runCreateSnapshotGuardCase runs a single CreateSnapshot guard case: seeds
-// the fake snapshot registry as needed, issues the create, and asserts the
+// the mock snapshot registry as needed, issues the create, and asserts the
 // expected rejection with no cluster write. Extracted from
 // TestCreateSnapshot_GuardsRejectBeforeClusterWrite to keep its Cognitive
 // Complexity under the SonarQube go:S3776 threshold.
@@ -123,8 +124,7 @@ func runCreateSnapshotGuardCase(
 ) {
 	t.Helper()
 
-	cluster.ResetFake()
-	t.Cleanup(cluster.ResetFake)
+	clustertest.New(t)
 
 	if name == "duplicate" {
 		seedSnapshot(t, "existing")
@@ -136,24 +136,23 @@ func runCreateSnapshotGuardCase(
 		}
 	}
 
-	baselineCalls := len(cluster.FakeCallsFor(vmid))
+	baselineCalls := len(clustertest.For(t).WritesTo(vmid))
 	index := testSnapshotIndex(t, mutate)
-	deps := snapshotDependencies(index, vmid, policy.DefaultGabarit())
+	deps := snapshotDependencies(t, index, vmid, policy.DefaultGabarit())
 
 	_, err := vm.CreateSnapshot(context.Background(), deps, "existing", "", vmstate)
 	if !errors.Is(err, wantError) {
 		t.Fatalf("CreateSnapshot error = %v, want %v", err, wantError)
 	}
 
-	if calls := cluster.FakeCallsFor(vmid); len(calls) != baselineCalls {
+	if calls := clustertest.For(t).WritesTo(vmid); len(calls) != baselineCalls {
 		t.Fatalf("cluster calls = %+v, want no new calls", calls)
 	}
 }
 
 //nolint:paralleltest // serial: shared fake snapshot registry
 func TestCreateSnapshot_VMStateAcceptedAndAudited(t *testing.T) {
-	cluster.ResetFake()
-	t.Cleanup(cluster.ResetFake)
+	clustertest.New(t)
 	index := testSnapshotIndex(t, func(snap *cluster.Snapshot) {
 		for index := range snap.VMs {
 			if snap.VMs[index].VMID == 101 {
@@ -162,7 +161,7 @@ func TestCreateSnapshot_VMStateAcceptedAndAudited(t *testing.T) {
 		}
 	})
 	audit := &snapshotAudit{}
-	deps := snapshotDependenciesWithAudit(index, 101, policy.DefaultGabarit(), audit)
+	deps := snapshotDependenciesWithAudit(t, index, 101, policy.DefaultGabarit(), audit)
 
 	upid, err := vm.CreateSnapshot(context.Background(), deps, "with-ram", "", true)
 	if err != nil {
@@ -180,12 +179,11 @@ func TestCreateSnapshot_VMStateAcceptedAndAudited(t *testing.T) {
 
 //nolint:paralleltest // serial: shared fake snapshot registry
 func TestSnapshotOperations_ResolveExistenceAndAudit(t *testing.T) {
-	cluster.ResetFake()
-	t.Cleanup(cluster.ResetFake)
+	clustertest.New(t)
 	seedSnapshot(t, "restore-point")
 	index := testSnapshotIndex(t, nil)
 	audit := &snapshotAudit{}
-	deps := snapshotDependenciesWithAudit(index, 101, policy.DefaultGabarit(), audit)
+	deps := snapshotDependenciesWithAudit(t, index, 101, policy.DefaultGabarit(), audit)
 
 	rollbackUPID, err := vm.RollbackSnapshot(context.Background(), deps, "restore-point")
 	if err != nil || rollbackUPID == "" {
@@ -208,38 +206,41 @@ func TestSnapshotOperations_ResolveExistenceAndAudit(t *testing.T) {
 
 //nolint:paralleltest // serial: shared fake snapshot registry
 func TestSnapshotOperations_NonOwnerIsRejectedBeforeWriter(t *testing.T) {
-	cluster.ResetFake()
-	t.Cleanup(cluster.ResetFake)
+	clustertest.New(t)
 	seedSnapshot(t, "restore-point")
 	index := testSnapshotIndex(t, nil)
-	deps := snapshotDependencies(index, 101, policy.DefaultGabarit())
-	deps.Actor = auth.Identity{Username: cluster.FakeUserBob, Pool: cluster.FakePoolBob}
-	baselineCalls := len(cluster.FakeCallsFor(101))
+	deps := snapshotDependencies(t, index, 101, policy.DefaultGabarit())
+	deps.Actor = auth.Identity{Username: pvemock.UserBob, Pool: pvemock.PoolBob}
+	baselineCalls := len(clustertest.For(t).WritesTo(101))
 
 	if _, err := vm.RollbackSnapshot(context.Background(), deps, "restore-point"); !errors.Is(err, vm.ErrForbidden) {
 		t.Fatalf("RollbackSnapshot error = %v, want ErrForbidden", err)
 	}
 
-	if len(cluster.FakeCallsFor(101)) != baselineCalls {
-		t.Fatalf("cluster calls = %+v, want no new calls", cluster.FakeCallsFor(101))
+	if len(clustertest.For(t).WritesTo(101)) != baselineCalls {
+		t.Fatalf("cluster calls = %+v, want no new calls", clustertest.For(t).WritesTo(101))
 	}
 }
 
-func snapshotDependencies(index *inventory.Index, vmid int, gabarit policy.Gabarit) vm.SnapshotDependencies {
-	return snapshotDependenciesWithAudit(index, vmid, gabarit, &snapshotAudit{})
+func snapshotDependencies(t *testing.T, index *inventory.Index, vmid int, gabarit policy.Gabarit) vm.SnapshotDependencies {
+	t.Helper()
+
+	return snapshotDependenciesWithAudit(t, index, vmid, gabarit, &snapshotAudit{})
 }
 
-func snapshotDependenciesWithAudit(index *inventory.Index, vmid int, gabarit policy.Gabarit, audit vm.AuditRecorder) vm.SnapshotDependencies {
+func snapshotDependenciesWithAudit(t *testing.T, index *inventory.Index, vmid int, gabarit policy.Gabarit, audit vm.AuditRecorder) vm.SnapshotDependencies {
+	t.Helper()
+
 	return vm.SnapshotDependencies{
-		Index: index, Actor: auth.Identity{Username: cluster.FakeUserAlice, Pool: cluster.FakePoolAlice},
-		ClusterName: testClusterName, VMID: vmid, Reader: cluster.Fake{}, Writer: cluster.Fake{}, Gabarit: gabarit, Audit: audit,
+		Index: index, Actor: auth.Identity{Username: pvemock.UserAlice, Pool: pvemock.PoolAlice},
+		ClusterName: testClusterName, VMID: vmid, Reader: clustertest.For(t), Writer: clustertest.For(t), Gabarit: gabarit, Audit: audit,
 	}
 }
 
 func testSnapshotIndex(t *testing.T, mutate func(*cluster.Snapshot)) *inventory.Index {
 	t.Helper()
 
-	snap, err := (cluster.Fake{}).Snapshot(context.Background())
+	snap, err := clustertest.For(t).Snapshot(context.Background())
 	if err != nil {
 		t.Fatalf("Snapshot: %v", err)
 	}
@@ -257,20 +258,20 @@ func testSnapshotIndex(t *testing.T, mutate func(*cluster.Snapshot)) *inventory.
 func seedSnapshot(t *testing.T, name string) {
 	t.Helper()
 
-	upid, err := (cluster.Fake{}).CreateSnapshot(context.Background(), cluster.FakeNode01, 101, name, "", false)
+	upid, err := clustertest.For(t).CreateSnapshot(context.Background(), pvemock.Node01, 101, name, "", false)
 	if err != nil {
 		t.Fatalf("CreateSnapshot seed: %v", err)
 	}
 
 	for range 3 {
-		if _, err := (cluster.Fake{}).TaskStatus(context.Background(), upid); err != nil {
+		if _, err := clustertest.For(t).TaskStatus(context.Background(), upid); err != nil {
 			t.Fatalf("TaskStatus seed: %v", err)
 		}
 	}
 }
 
 // lockRetryWriter rejects the first rejections snapshot writes with a
-// Proxmox-style "VM is locked (<lock>)" error, then delegates to the fake - a
+// Proxmox-style "VM is locked (<lock>)" error, then delegates to the mock - a
 // deterministic stand-in for a lock that clears.
 type lockRetryWriter struct {
 	cluster.SnapshotWriter
@@ -318,8 +319,7 @@ func (w *lockRetryWriter) DeleteSnapshot(ctx context.Context, node string, vmid 
 //
 //nolint:paralleltest // serial: shared fake snapshot registry
 func TestCreateSnapshot_VMStateOnDirQcow2_Allowed(t *testing.T) {
-	cluster.ResetFake()
-	t.Cleanup(cluster.ResetFake)
+	clustertest.New(t)
 	index := testSnapshotIndex(t, func(snap *cluster.Snapshot) {
 		for index := range snap.VMs {
 			if snap.VMs[index].VMID != 101 {
@@ -327,11 +327,11 @@ func TestCreateSnapshot_VMStateOnDirQcow2_Allowed(t *testing.T) {
 			}
 
 			snap.VMs[index].Status = cluster.VMRunning
-			snap.VMs[index].Disks[1].Storage = cluster.FakeStorageLocal
+			snap.VMs[index].Disks[1].Storage = pvemock.StorageLocal
 			snap.VMs[index].Disks[1].Format = "qcow2"
 		}
 	})
-	deps := snapshotDependencies(index, 101, policy.DefaultGabarit())
+	deps := snapshotDependencies(t, index, 101, policy.DefaultGabarit())
 
 	upid, err := vm.CreateSnapshot(context.Background(), deps, "ram-on-dir", "", true)
 	if err != nil {
@@ -349,27 +349,26 @@ func TestCreateSnapshot_VMStateOnDirQcow2_Allowed(t *testing.T) {
 //
 //nolint:paralleltest // serial: shared fake snapshot registry
 func TestCreateSnapshot_RawOnDir_RejectedBeforeClusterWrite(t *testing.T) {
-	cluster.ResetFake()
-	t.Cleanup(cluster.ResetFake)
+	clustertest.New(t)
 	index := testSnapshotIndex(t, func(snap *cluster.Snapshot) {
 		for index := range snap.VMs {
 			if snap.VMs[index].VMID != 101 {
 				continue
 			}
 
-			snap.VMs[index].Disks[1].Storage = cluster.FakeStorageLocal
+			snap.VMs[index].Disks[1].Storage = pvemock.StorageLocal
 			snap.VMs[index].Disks[1].Format = "raw"
 		}
 	})
-	deps := snapshotDependencies(index, 101, policy.DefaultGabarit())
-	baselineCalls := len(cluster.FakeCallsFor(101))
+	deps := snapshotDependencies(t, index, 101, policy.DefaultGabarit())
+	baselineCalls := len(clustertest.For(t).WritesTo(101))
 
 	_, err := vm.CreateSnapshot(context.Background(), deps, "raw-on-dir", "", false)
 	if !errors.Is(err, vm.ErrSnapshotUnsupportedStorage) {
 		t.Fatalf("CreateSnapshot error = %v, want ErrSnapshotUnsupportedStorage", err)
 	}
 
-	if calls := cluster.FakeCallsFor(101); len(calls) != baselineCalls {
+	if calls := clustertest.For(t).WritesTo(101); len(calls) != baselineCalls {
 		t.Fatalf("cluster calls = %+v, want no new calls", calls)
 	}
 }
@@ -379,8 +378,7 @@ func TestCreateSnapshot_RawOnDir_RejectedBeforeClusterWrite(t *testing.T) {
 //
 //nolint:paralleltest // serial: shared fake snapshot registry
 func TestSnapshotCapability_Reasons(t *testing.T) {
-	cluster.ResetFake()
-	t.Cleanup(cluster.ResetFake)
+	clustertest.New(t)
 	index := testSnapshotIndex(t, nil)
 
 	capability := vm.ComputeSnapshotCapability(mustResolveVM(t, index, 101), index)
@@ -401,7 +399,7 @@ func TestSnapshotCapability_Reasons(t *testing.T) {
 func mustResolveVM(t *testing.T, index *inventory.Index, vmid int) vm.Entity {
 	t.Helper()
 
-	entity, err := vm.Resolve(index, auth.Identity{Username: cluster.FakeUserAlice, Pool: cluster.FakePoolAlice}, testClusterName, vmid)
+	entity, err := vm.Resolve(index, auth.Identity{Username: pvemock.UserAlice, Pool: pvemock.PoolAlice}, testClusterName, vmid)
 	if err != nil {
 		t.Fatalf("Resolve: %v", err)
 	}
@@ -414,11 +412,10 @@ func mustResolveVM(t *testing.T, index *inventory.Index, vmid int) vm.Entity {
 //
 //nolint:paralleltest // serial: shared fake snapshot registry
 func TestCreateSnapshot_RetriesOnLockUntilItClears(t *testing.T) {
-	cluster.ResetFake()
-	t.Cleanup(cluster.ResetFake)
+	clustertest.New(t)
 	index := testSnapshotIndex(t, nil)
-	deps := snapshotDependencies(index, 101, policy.DefaultGabarit())
-	deps.Writer = &lockRetryWriter{SnapshotWriter: cluster.Fake{}, rejections: 2, lockName: "backup"}
+	deps := snapshotDependencies(t, index, 101, policy.DefaultGabarit())
+	deps.Writer = &lockRetryWriter{SnapshotWriter: clustertest.For(t), rejections: 2, lockName: "backup"}
 
 	upid, err := vm.CreateSnapshot(context.Background(), deps, "locked-then-ok", "", false)
 	if err != nil {
@@ -441,11 +438,10 @@ func TestSnapshotWrite_LockRetryExpiryNamesLock(t *testing.T) {
 
 	t.Cleanup(func() { vm.LockRetryPollInterval, vm.MaxLockRetryWait = origPoll, origWait })
 
-	cluster.ResetFake()
-	t.Cleanup(cluster.ResetFake)
+	clustertest.New(t)
 	index := testSnapshotIndex(t, nil)
-	deps := snapshotDependencies(index, 101, policy.DefaultGabarit())
-	deps.Writer = &lockRetryWriter{SnapshotWriter: cluster.Fake{}, rejections: 100, lockName: "backup"}
+	deps := snapshotDependencies(t, index, 101, policy.DefaultGabarit())
+	deps.Writer = &lockRetryWriter{SnapshotWriter: clustertest.For(t), rejections: 100, lockName: "backup"}
 
 	_, err := vm.CreateSnapshot(context.Background(), deps, "never-unlocked", "", false)
 	if !errors.Is(err, vm.ErrVMLocked) {
@@ -469,12 +465,11 @@ func TestDeleteSnapshot_LockSnapshotDeleteCarriesUnlockCommand(t *testing.T) {
 
 	t.Cleanup(func() { vm.LockRetryPollInterval, vm.MaxLockRetryWait = origPoll, origWait })
 
-	cluster.ResetFake()
-	t.Cleanup(cluster.ResetFake)
+	clustertest.New(t)
 	seedSnapshot(t, "stuck")
 	index := testSnapshotIndex(t, nil)
-	deps := snapshotDependencies(index, 101, policy.DefaultGabarit())
-	deps.Writer = &lockRetryWriter{SnapshotWriter: cluster.Fake{}, rejections: 100, lockName: "snapshot-delete"}
+	deps := snapshotDependencies(t, index, 101, policy.DefaultGabarit())
+	deps.Writer = &lockRetryWriter{SnapshotWriter: clustertest.For(t), rejections: 100, lockName: "snapshot-delete"}
 
 	_, err := vm.DeleteSnapshot(context.Background(), deps, "stuck")
 	if !errors.Is(err, vm.ErrVMLocked) {
@@ -488,12 +483,11 @@ func TestDeleteSnapshot_LockSnapshotDeleteCarriesUnlockCommand(t *testing.T) {
 
 //nolint:paralleltest // serial: shared fake snapshot registry
 func TestListSnapshots_ReturnsVisibleWithGabaritAndCapability(t *testing.T) {
-	cluster.ResetFake()
-	t.Cleanup(cluster.ResetFake)
+	clustertest.New(t)
 
 	seedSnapshot(t, "listed-one")
 	index := testSnapshotIndex(t, nil)
-	deps := snapshotDependencies(index, 101, policy.DefaultGabarit())
+	deps := snapshotDependencies(t, index, 101, policy.DefaultGabarit())
 
 	snapshots, maxSnapshots, capability, err := vm.ListSnapshots(context.Background(), deps)
 	if err != nil {
@@ -521,12 +515,11 @@ func TestListSnapshots_ReturnsVisibleWithGabaritAndCapability(t *testing.T) {
 
 //nolint:paralleltest // serial: shared fake snapshot registry
 func TestCreateSnapshot_DuplicateNameRejected(t *testing.T) {
-	cluster.ResetFake()
-	t.Cleanup(cluster.ResetFake)
+	clustertest.New(t)
 
 	seedSnapshot(t, "already-there")
 	index := testSnapshotIndex(t, nil)
-	deps := snapshotDependencies(index, 101, policy.DefaultGabarit())
+	deps := snapshotDependencies(t, index, 101, policy.DefaultGabarit())
 
 	if _, err := vm.CreateSnapshot(context.Background(), deps, "already-there", "", false); !errors.Is(err, vm.ErrDuplicateSnapshotName) {
 		t.Fatalf("CreateSnapshot error = %v, want ErrDuplicateSnapshotName", err)
@@ -535,14 +528,13 @@ func TestCreateSnapshot_DuplicateNameRejected(t *testing.T) {
 
 //nolint:paralleltest // serial: shared fake snapshot registry
 func TestCreateSnapshot_MaxSnapshotsReached(t *testing.T) {
-	cluster.ResetFake()
-	t.Cleanup(cluster.ResetFake)
+	clustertest.New(t)
 
 	seedSnapshot(t, "only-slot")
 	index := testSnapshotIndex(t, nil)
 	gabarit := policy.DefaultGabarit()
 	gabarit.MaxSnapshots = 1
-	deps := snapshotDependencies(index, 101, gabarit)
+	deps := snapshotDependencies(t, index, 101, gabarit)
 
 	if _, err := vm.CreateSnapshot(context.Background(), deps, "second", "", false); !errors.Is(err, vm.ErrMaxSnapshotsReached) {
 		t.Fatalf("CreateSnapshot error = %v, want ErrMaxSnapshotsReached", err)
@@ -551,12 +543,11 @@ func TestCreateSnapshot_MaxSnapshotsReached(t *testing.T) {
 
 //nolint:paralleltest // serial: shared fake snapshot registry
 func TestSnapshotConfig_CurrentAndNamed(t *testing.T) {
-	cluster.ResetFake()
-	t.Cleanup(cluster.ResetFake)
+	clustertest.New(t)
 
 	seedSnapshot(t, "cfg-snap")
 	index := testSnapshotIndex(t, nil)
-	deps := snapshotDependencies(index, 101, policy.DefaultGabarit())
+	deps := snapshotDependencies(t, index, 101, policy.DefaultGabarit())
 
 	if _, err := vm.SnapshotConfig(context.Background(), deps, "current"); err != nil {
 		t.Fatalf("SnapshotConfig current: %v", err)

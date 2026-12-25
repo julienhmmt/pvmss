@@ -5,7 +5,6 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
-	"log/slog"
 	"net/http"
 	"net/http/httptest"
 	"pvmss/server/internal/cluster"
@@ -53,37 +52,35 @@ func runMapperCases(t *testing.T, cases []mapperCase) {
 func TestVMSnapshotsErrorMapper(t *testing.T) {
 	t.Parallel()
 
-	h := &VMSnapshots{log: slog.New(slog.DiscardHandler)}
 	unknown := errors.New("boom")
 
 	runMapperCases(t, []mapperCase{
-		{"snapshot", h.writeSnapshotError, vm.ErrForbidden, http.StatusForbidden, "forbidden"},
-		{"snapshot", h.writeSnapshotError, vm.ErrNotFound, http.StatusNotFound, "not_found"},
-		{"snapshot", h.writeSnapshotError, vm.ErrInvalidSnapshotName, http.StatusBadRequest, "invalid_name"},
-		{"snapshot", h.writeSnapshotError, vm.ErrDuplicateSnapshotName, http.StatusBadRequest, "duplicate_name"},
-		{"snapshot", h.writeSnapshotError, vm.ErrMaxSnapshotsReached, http.StatusBadRequest, "max_snapshots_reached"},
-		{"snapshot", h.writeSnapshotError, vm.ErrVMStateRequiresRunning, http.StatusBadRequest, "vmstate_requires_running"},
-		{"snapshot", h.writeSnapshotError, vm.ErrVMStateUnsupportedStorage, http.StatusBadRequest, "vmstate_unsupported_storage"},
-		{"snapshot", h.writeSnapshotError, vm.ErrSnapshotUnsupportedStorage, http.StatusBadRequest, "snapshot_storage_unsupported"},
-		{"snapshot", h.writeSnapshotError, vm.ErrSnapshotNotFound, http.StatusNotFound, "snapshot_not_found"},
-		{"snapshot", h.writeSnapshotError, policy.ErrUnavailable, http.StatusServiceUnavailable, "policy_unavailable"},
-		{"snapshot", h.writeSnapshotError, cluster.ErrNotFound, http.StatusBadGateway, testClusterErrorCode},
-		{"snapshot", h.writeSnapshotError, unknown, http.StatusInternalServerError, "internal_error"},
+		{"snapshot", writeSnapshotError, vm.ErrForbidden, http.StatusForbidden, "forbidden"},
+		{"snapshot", writeSnapshotError, vm.ErrNotFound, http.StatusNotFound, "not_found"},
+		{"snapshot", writeSnapshotError, vm.ErrInvalidSnapshotName, http.StatusBadRequest, "invalid_name"},
+		{"snapshot", writeSnapshotError, vm.ErrDuplicateSnapshotName, http.StatusBadRequest, "duplicate_name"},
+		{"snapshot", writeSnapshotError, vm.ErrMaxSnapshotsReached, http.StatusBadRequest, "max_snapshots_reached"},
+		{"snapshot", writeSnapshotError, vm.ErrVMStateRequiresRunning, http.StatusBadRequest, "vmstate_requires_running"},
+		{"snapshot", writeSnapshotError, vm.ErrVMStateUnsupportedStorage, http.StatusBadRequest, "vmstate_unsupported_storage"},
+		{"snapshot", writeSnapshotError, vm.ErrSnapshotUnsupportedStorage, http.StatusBadRequest, "snapshot_storage_unsupported"},
+		{"snapshot", writeSnapshotError, vm.ErrSnapshotNotFound, http.StatusNotFound, "snapshot_not_found"},
+		{"snapshot", writeSnapshotError, policy.ErrUnavailable, http.StatusServiceUnavailable, "policy_unavailable"},
+		{"snapshot", writeSnapshotError, cluster.ErrNotFound, http.StatusBadGateway, testClusterErrorCode},
+		{"snapshot", writeSnapshotError, unknown, http.StatusInternalServerError, "internal_error"},
 	})
 }
 
 func TestVMCloudInitErrorMapper(t *testing.T) {
 	t.Parallel()
 
-	h := &VMCloudInit{log: slog.New(slog.DiscardHandler)}
 	unknown := errors.New("boom")
 
 	runMapperCases(t, []mapperCase{
-		{"cloudinit", h.writeDomainError, vm.ErrNotApproved, http.StatusBadRequest, "not_approved"},
-		{"cloudinit", h.writeDomainError, policy.ErrUnavailable, http.StatusServiceUnavailable, "policy_unavailable"},
-		{"cloudinit", h.writeDomainError, vm.ErrForbidden, http.StatusForbidden, "forbidden"},
-		{"cloudinit", h.writeDomainError, vm.ErrNotFound, http.StatusNotFound, "not_found"},
-		{"cloudinit", h.writeDomainError, cluster.ErrUnreachable, http.StatusBadGateway, testClusterErrorCode},
-		{"cloudinit", h.writeDomainError, unknown, http.StatusInternalServerError, "internal_error"},
+		{"cloudinit", vmErrorWriter(cloudInitErrors), vm.ErrNotApproved, http.StatusBadRequest, "not_approved"},
+		{"cloudinit", vmErrorWriter(cloudInitErrors), policy.ErrUnavailable, http.StatusServiceUnavailable, "policy_unavailable"},
+		{"cloudinit", vmErrorWriter(cloudInitErrors), vm.ErrForbidden, http.StatusForbidden, "forbidden"},
+		{"cloudinit", vmErrorWriter(cloudInitErrors), vm.ErrNotFound, http.StatusNotFound, "not_found"},
+		{"cloudinit", vmErrorWriter(cloudInitErrors), cluster.ErrUnreachable, http.StatusBadGateway, testClusterErrorCode},
+		{"cloudinit", vmErrorWriter(cloudInitErrors), unknown, http.StatusInternalServerError, "internal_error"},
 	})
 }

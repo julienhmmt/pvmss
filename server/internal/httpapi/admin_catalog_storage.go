@@ -24,16 +24,14 @@ type adminStorageDTO struct {
 
 // ServeStorages handles GET /api/v1/admin/storages.
 func (h *AdminCatalog) ServeStorages(w http.ResponseWriter, r *http.Request) {
-	clusterName, clusterErr := ResolveClusterParam(r, h.clusters)
-	if clusterErr != nil {
-		status, code, message := clusterParamError(clusterErr)
-		writeAdminError(w, status, code, message)
+	clusterName, ok := requireCluster(w, queryCluster(r), h.clusters)
+	if !ok {
 		return
 	}
 
 	client, err := h.clientFor(clusterName)
 	if err != nil {
-		writeAdminError(w, http.StatusNotFound, "not_found", msgClusterNotFound)
+		writeAPIError(w, http.StatusNotFound, "not_found", msgClusterNotFound)
 		return
 	}
 	storages, err := catalog.AdminListStorages(r.Context(), h.store, client, clusterName)
@@ -52,7 +50,7 @@ func (h *AdminCatalog) ServeStorages(w http.ResponseWriter, r *http.Request) {
 		}
 	}
 
-	writeAdminJSON(w, http.StatusOK, dto)
+	writeJSON(w, http.StatusOK, dto)
 }
 
 type storageToggleRequest struct {
@@ -72,25 +70,23 @@ type storageToggleResponse struct {
 func (h *AdminCatalog) ServeStorageToggle(w http.ResponseWriter, r *http.Request) {
 	var req storageToggleRequest
 	if err := decodeJSON(w, r, &req); err != nil {
-		writeAdminError(w, http.StatusBadRequest, "invalid_request", msgInvalidRequestBody)
+		writeAPIError(w, http.StatusBadRequest, "invalid_request", msgInvalidRequestBody)
 		return
 	}
 
-	clusterName, clusterErr := ResolveClusterValue(req.Cluster, h.clusters)
-	if clusterErr != nil {
-		status, code, message := clusterParamError(clusterErr)
-		writeAdminError(w, status, code, message)
+	clusterName, ok := requireCluster(w, req.Cluster, h.clusters)
+	if !ok {
 		return
 	}
 
 	client, err := h.clientFor(clusterName)
 	if err != nil {
-		writeAdminError(w, http.StatusNotFound, "not_found", msgClusterNotFound)
+		writeAPIError(w, http.StatusNotFound, "not_found", msgClusterNotFound)
 		return
 	}
 	err = catalog.SetStorageEnabled(r.Context(), h.store, client, clusterName, req.Name, req.Node, req.Enabled)
 	if errors.Is(err, cluster.ErrNotFound) {
-		writeAdminError(w, http.StatusNotFound, "not_found", storageNotFoundMsg(req.Name, req.Node))
+		writeAPIError(w, http.StatusNotFound, "not_found", storageNotFoundMsg(req.Name, req.Node))
 		return
 	}
 
@@ -100,8 +96,8 @@ func (h *AdminCatalog) ServeStorageToggle(w http.ResponseWriter, r *http.Request
 		return
 	}
 
-	h.recordAdminAction(r, "admin.storages.toggle", "storage", req.Name,
+	h.auth.recordAdminAction(r, h.store, "admin.storages.toggle", "storage", req.Name,
 		fmt.Sprintf("storage %s on node %s cluster %s set enabled=%v", req.Name, req.Node, clusterName, req.Enabled),
 		[]any{map[string]any{auditKeyCluster: clusterName, auditKeyName: req.Name, auditKeyNode: req.Node, auditKeyEnabled: req.Enabled}})
-	writeAdminJSON(w, http.StatusOK, storageToggleResponse{Name: req.Name, Node: req.Node, Enabled: req.Enabled})
+	writeJSON(w, http.StatusOK, storageToggleResponse{Name: req.Name, Node: req.Node, Enabled: req.Enabled})
 }

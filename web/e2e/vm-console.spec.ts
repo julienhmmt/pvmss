@@ -11,7 +11,7 @@ async function signInAlice(request: APIRequestContext): Promise<void> {
 test.describe('T10 VM console VNC', () => {
 	test.describe.configure({ mode: 'serial' });
 
-	test('P1: open a console and see the fake screen', async ({ page }) => {
+	test('P1: open a console and see the mock screen', async ({ page }) => {
 		await signInAlice(page.request);
 		await page.goto('/vms/default/100');
 
@@ -23,7 +23,7 @@ test.describe('T10 VM console VNC', () => {
 		await expect(page).toHaveURL(/\/vms\/default\/100\/console$/);
 		await expect(page.getByTestId('vm-console-title')).toContainText('VM 100 Console');
 
-		// The status badge transitions from connecting to connected - the fake
+		// The status badge transitions from connecting to connected - the mock
 		// RFB server completes the handshake immediately, so this should happen
 		// within a few seconds.
 		await expect(page.getByTestId('vm-console-status')).toHaveAttribute('data-state', /^(connected|connecting)$/, { timeout: 10000 });
@@ -120,16 +120,28 @@ test.describe('T10 VM console VNC', () => {
 		await expect(page.getByTestId('vm-console-status')).toHaveAttribute('data-state', 'connected', { timeout: 15000 });
 	});
 
+	test('text console shows what the guest prints', async ({ page }) => {
+		await signInAlice(page.request);
+		await page.goto('/vms/default/100/console');
+		await page.getByTestId('vm-console-mode-text').click();
+		await expect(page.getByTestId('vm-console-status')).toHaveAttribute('data-state', 'connected', { timeout: 15000 });
+
+		// The mock guest echoes keystrokes as raw bytes, like a real terminal.
+		await page.locator('.xterm-screen').click();
+		await page.keyboard.type('uname é');
+		await expect(page.locator('.xterm-rows')).toContainText('uname é');
+	});
+
 	test('P3: clipboard from VM is visible (SC-005)', async ({ page }) => {
 		await signInAlice(page.request);
 		await page.goto('/vms/default/100/console');
 
 		await expect(page.getByTestId('vm-console-status')).toHaveAttribute('data-state', 'connected', { timeout: 15000 });
 
-		// The fake RFB server sends a ServerCutText right after ServerInit with
-		// the fixture string "hello from the fake console". noVNC dispatches a
+		// The mock RFB server sends a ServerCutText right after ServerInit with
+		// the fixture string "hello from the mock console". noVNC dispatches a
 		// clipboard event, which the store surfaces as the clipboard preview.
-		await expect(page.getByTestId('vm-console-clipboard-preview')).toContainText('hello from the fake console', { timeout: 10000 });
+		await expect(page.getByTestId('vm-console-clipboard-preview')).toContainText('hello from the mock console', { timeout: 10000 });
 
 		// The "Copy from VM" button is enabled because the clipboard has content.
 		await expect(page.getByTestId('vm-console-copy-from-vm')).toBeEnabled();
@@ -150,7 +162,7 @@ test.describe('T10 VM console VNC', () => {
 		await signInAlice(page.request);
 		await page.goto('/vms/default/100/console');
 
-		// 1. Open - the fake screen connects.
+		// 1. Open - the mock screen connects.
 		await expect(page.getByTestId('vm-console-status')).toHaveAttribute('data-state', 'connected', { timeout: 15000 });
 
 		// 2. Scale toggle.
@@ -160,12 +172,12 @@ test.describe('T10 VM console VNC', () => {
 		await page.getByTestId('vm-console-scale').click();
 		await expect(page.getByTestId('vm-console-scale')).toContainText('Scale: On');
 
-		// 3. Ctrl+Alt+Del - the fake server accepts it without closing.
+		// 3. Ctrl+Alt+Del - the mock server accepts it without closing.
 		await page.getByTestId('vm-console-ctrlaltdel').click();
 		await expect(page.getByTestId('vm-console-status')).toHaveAttribute('data-state', 'connected');
 
-		// 4. Clipboard - the fake server's ServerCutText surfaces.
-		await expect(page.getByTestId('vm-console-clipboard-preview')).toContainText('hello from the fake console', { timeout: 10000 });
+		// 4. Clipboard - the mock server's ServerCutText surfaces.
+		await expect(page.getByTestId('vm-console-clipboard-preview')).toContainText('hello from the mock console', { timeout: 10000 });
 
 		// 5. Disconnect.
 		await page.getByTestId('vm-console-disconnect').click();

@@ -39,7 +39,7 @@ func assertTemplateDetails(t *testing.T, tmpl TemplateVM) {
 		t.Errorf("sockets/cores = %d/%d, want 2/2", tmpl.Sockets, tmpl.Cores)
 	}
 
-	if tmpl.MemoryTotal != 4096*bytesPerMiBConfig {
+	if tmpl.MemoryTotal != 4096*MiB {
 		t.Errorf("MemoryTotal = %d, want 4096 MiB", tmpl.MemoryTotal)
 	}
 

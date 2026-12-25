@@ -2,8 +2,8 @@ package policy_test
 
 import (
 	"context"
-	"pvmss/server/internal/cluster"
 	"pvmss/server/internal/policy"
+	"pvmss/server/internal/pvemock"
 	"slices"
 	"testing"
 )
@@ -76,10 +76,10 @@ func TestImportNodeCapacities_Outcomes(t *testing.T) {
 	capped := policy.Capacity{MaxVMs: 3, MaxVCPUs: 4, MaxRAMGB: 6, MaxDiskGB: 2048}
 
 	items := []policy.NodeCapacityImport{
-		{Node: cluster.FakeNode03, Capacity: capped},
+		{Node: pvemock.Node03, Capacity: capped},
 		{Node: "ghost-node", Capacity: policy.Capacity{MaxVMs: 1}},
 		{Node: "ghost-node-zero", Capacity: policy.Capacity{}},
-		{Node: cluster.FakeNode02, Capacity: policy.Capacity{MaxVCPUs: 9999}},
+		{Node: pvemock.Node02, Capacity: policy.Capacity{MaxVCPUs: 9999}},
 	}
 
 	out, err := service.ImportNodeCapacities(ctx, transferCluster, items, false)
@@ -88,16 +88,16 @@ func TestImportNodeCapacities_Outcomes(t *testing.T) {
 	}
 
 	want := []string{
-		cluster.FakeNode03 + ":updated",
+		pvemock.Node03 + ":updated",
 		"ghost-node:" + policy.ImportNotFound,
 		"ghost-node-zero:" + policy.ImportNotFound,
-		cluster.FakeNode02 + ":" + policy.ImportInvalid,
+		pvemock.Node02 + ":" + policy.ImportInvalid,
 	}
 	if got := importResults(out); !slices.Equal(got, want) {
 		t.Fatalf("outcomes = %v, want %v", got, want)
 	}
 
-	stored, err := service.NodeCapacity(ctx, transferCluster, cluster.FakeNode03)
+	stored, err := service.NodeCapacity(ctx, transferCluster, pvemock.Node03)
 	if err != nil {
 		t.Fatalf("NodeCapacity: %v", err)
 	}
@@ -116,14 +116,14 @@ func TestImportNodeCapacities_Outcomes(t *testing.T) {
 		t.Fatalf("overwrite with same caps = %v, %v; want unchanged", importResults(out), err)
 	}
 
-	raised := []policy.NodeCapacityImport{{Node: cluster.FakeNode03, Capacity: policy.Capacity{MaxVMs: 5, MaxVCPUs: 4, MaxRAMGB: 6, MaxDiskGB: 2048}}}
+	raised := []policy.NodeCapacityImport{{Node: pvemock.Node03, Capacity: policy.Capacity{MaxVMs: 5, MaxVCPUs: 4, MaxRAMGB: 6, MaxDiskGB: 2048}}}
 
 	out, err = service.ImportNodeCapacities(ctx, transferCluster, raised, true)
 	if err != nil || out[0].Result != policy.ImportUpdated {
 		t.Fatalf("overwrite with new caps = %v, %v; want updated", importResults(out), err)
 	}
 
-	if stored, _ := service.NodeCapacity(ctx, transferCluster, cluster.FakeNode03); stored.MaxVMs != 5 {
+	if stored, _ := service.NodeCapacity(ctx, transferCluster, pvemock.Node03); stored.MaxVMs != 5 {
 		t.Errorf("maxVms after overwrite = %d, want 5", stored.MaxVMs)
 	}
 }

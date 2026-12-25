@@ -67,7 +67,7 @@ describe('PVMSS web shell smoke test', () => {
 				}
 				if (path.startsWith('/health')) {
 					return Promise.resolve(
-						jsonResponse(200, { status: 'ok', checks: {}, demoMode: true, timestamp: '2026-01-01T00:00:00Z' })
+						jsonResponse(200, { status: 'ok', checks: {}, timestamp: '2026-01-01T00:00:00Z' })
 					);
 				}
 				return Promise.resolve(jsonResponse(404, { code: 'not_found', message: 'unexpected path' }));

@@ -96,9 +96,6 @@ type ClusterTLS struct {
 	ClientKeyPEM     string
 }
 
-// serviceTokenID is the deterministic Proxmox service token used to seed the demo clusters.
-const serviceTokenID = "pvmss@pve!service" //nolint:gosec // false positive: deterministic demo token ID format, not a real secret
-
 // CreateCluster inserts a new cluster or reactivates a row that was soft-deleted.
 // The name is immutable: reactivation and updates write every mutable column except name.
 func (s *Store) CreateCluster(ctx context.Context, row ClusterRow) error {
@@ -635,6 +632,9 @@ func optionalString(value sql.NullString) *string {
 	return &result
 }
 
+// envClusterName names the cluster seeded from the PROXMOX_* variables.
+const envClusterName = "default"
+
 // ensureEnvCluster seeds the "default" cluster row from the PROXMOX_URL /
 // PROXMOX_API_TOKEN_NAME / PROXMOX_API_TOKEN_VALUE environment variables when
 // the operator selected the proxmox source and no active cluster exists yet.
@@ -650,29 +650,9 @@ func (s *Store) ensureEnvCluster(ctx context.Context, url, tokenID, tokenSecret 
 		return nil
 	}
 	return s.CreateCluster(ctx, ClusterRow{
-		Name:        defaultClusterName,
+		Name:        envClusterName,
 		URL:         url,
 		TokenID:     tokenID,
 		TokenSecret: tokenSecret,
 	})
-}
-
-func (s *Store) ensureSeedClusters(ctx context.Context) error {
-	seeds := []ClusterRow{
-		{Name: "default", DisplayName: "Demo Cluster Alpha", URL: "https://pve-a.example.com:8006/api2/json", TokenID: serviceTokenID, TokenSecret: "demo-default-service-secret"},
-		{Name: "secondary", DisplayName: "Demo Cluster Beta", URL: "https://pve-b.example.com:8006/api2/json", TokenID: serviceTokenID, TokenSecret: "demo-secondary-service-secret"},
-		{Name: "offline-demo", DisplayName: "Offline Demo", URL: "https://pve-c.invalid:8006/api2/json", TokenID: serviceTokenID, TokenSecret: "demo-offline-service-secret"}, //nolint:gosec // deterministic fake credential is encrypted before persistence
-	}
-	for _, row := range seeds {
-		if err := s.CreateCluster(ctx, row); err != nil {
-			if !errors.Is(err, ErrDuplicateCluster) {
-				return err
-			}
-		}
-		// Fake-only seed rows may overwrite display names; real cluster names come from /cluster/status.
-		if err := s.SetClusterDisplayName(ctx, row.Name, row.DisplayName); err != nil {
-			return err
-		}
-	}
-	return s.seedDemoClusterTests(ctx)
 }

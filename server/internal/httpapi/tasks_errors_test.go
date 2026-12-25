@@ -5,13 +5,14 @@ import (
 	"errors"
 	"net/http"
 	"pvmss/server/internal/cluster"
+	"pvmss/server/internal/clustertest"
 	"testing"
 )
 
 // failingTaskClient is a full cluster client whose task status read fails
 // with a chosen error.
 type failingTaskClient struct {
-	cluster.Fake
+	*clustertest.Cluster
 	err error
 }
 
@@ -34,7 +35,7 @@ func TestTasks_StatusErrorsMapToHTTP(t *testing.T) {
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {
 			handler, authHandler, _ := newTasksHandlerWithRegistry(t,
-				map[string]cluster.Client{auditTestCluster: failingTaskClient{err: tc.err}}, nil)
+				map[string]cluster.Client{auditTestCluster: failingTaskClient{Cluster: clustertest.For(t), err: tc.err}}, nil)
 
 			rec := getTaskWithCluster(t, handler, "UPID:fake", auditTestCluster, aliceCookie(t, authHandler))
 			if rec.Code != tc.status {
@@ -47,7 +48,7 @@ func TestTasks_StatusErrorsMapToHTTP(t *testing.T) {
 //nolint:paralleltest // serial: shared fake task fixture
 func TestTasks_RejectsAnonymousUnknownClusterAndMissingUPID(t *testing.T) {
 	handler, authHandler, _ := newTasksHandlerWithRegistry(t,
-		map[string]cluster.Client{auditTestCluster: cluster.Fake{}}, nil)
+		map[string]cluster.Client{auditTestCluster: clustertest.For(t)}, nil)
 	cookie := aliceCookie(t, authHandler)
 
 	if rec := getTaskWithCluster(t, handler, "UPID:fake", auditTestCluster, nil); rec.Code != http.StatusUnauthorized {

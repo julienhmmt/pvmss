@@ -9,7 +9,7 @@ async function signInAdmin(request: APIRequestContext, page: Page): Promise<void
 }
 
 /**
- * Read-only on purpose: the fake dataset is shared by the whole run and other
+ * Read-only on purpose: the mock dataset is shared by the whole run and other
  * specs assert its pristine VM statuses, so this spec never powers a machine
  * on or off.
  */

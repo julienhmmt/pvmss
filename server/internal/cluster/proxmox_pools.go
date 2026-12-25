@@ -2,7 +2,6 @@ package cluster
 
 import (
 	"context"
-	"fmt"
 	"net/http"
 	"net/url"
 	"slices"
@@ -23,17 +22,12 @@ func (p Proxmox) ListPools(ctx context.Context) ([]Pool, error) {
 }
 
 func proxmoxListPools(ctx context.Context, rest proxmoxRESTClient) ([]Pool, error) {
-	raw, err := rest.do(ctx, http.MethodGet, proxmoxPoolsPath, nil)
-	if err != nil {
-		return nil, err
-	}
-
 	var rows []struct {
 		PoolID  string `json:"poolid"`
 		Comment string `json:"comment"`
 	}
-	if err := decodeData(raw, &rows); err != nil {
-		return nil, fmt.Errorf("decode pools: %w", err)
+	if err := rest.read(ctx, http.MethodGet, proxmoxPoolsPath, nil, "pools", &rows); err != nil {
+		return nil, err
 	}
 
 	pools := make([]Pool, 0, len(rows))
@@ -44,23 +38,26 @@ func proxmoxListPools(ctx context.Context, rest proxmoxRESTClient) ([]Pool, erro
 	return pools, nil
 }
 
+// poolRoleName is the shared role granted on every PVMSS pool.
+const poolRoleName = "PVMSSUser"
+
+var rolePrivileges = []string{
+	"VM.Allocate", "VM.Audit", "VM.Console", "VM.Config.Disk",
+	"VM.Config.Network", "VM.Config.CPU", "VM.Config.Memory", "VM.Config.Options",
+	"VM.Config.Cloudinit", "VM.Config.CDROM", "VM.PowerMgmt", "VM.Snapshot",
+	"VM.Snapshot.Rollback", "Datastore.AllocateSpace", "Datastore.Audit", "SDN.Use",
+}
+
 // EnsurePoolRole implements Client: creates the shared PVMSSUser role once
-// (rolePrivileges/poolRoleName, defined in fake.go and reused verbatim here
-// so the real and fake clusters grant identical privileges) and never
-// rewrites it on a later call.
+// and never rewrites it on a later call.
 func (p Proxmox) EnsurePoolRole(ctx context.Context) error {
 	rest := p.rest()
-
-	raw, err := rest.do(ctx, http.MethodGet, "/access/roles", nil)
-	if err != nil {
-		return err
-	}
 
 	var rows []struct {
 		RoleID string `json:"roleid"`
 	}
-	if err := decodeData(raw, &rows); err != nil {
-		return fmt.Errorf("decode roles: %w", err)
+	if err := rest.read(ctx, http.MethodGet, "/access/roles", nil, "roles", &rows); err != nil {
+		return err
 	}
 
 	for _, row := range rows {
@@ -69,7 +66,7 @@ func (p Proxmox) EnsurePoolRole(ctx context.Context) error {
 		}
 	}
 
-	_, err = rest.do(ctx, http.MethodPost, "/access/roles", url.Values{
+	_, err := rest.do(ctx, http.MethodPost, "/access/roles", url.Values{
 		"roleid": {poolRoleName},
 		"privs":  {strings.Join(rolePrivileges, ",")},
 	})
@@ -84,16 +81,11 @@ func (p Proxmox) EnsurePoolUser(ctx context.Context, pool, password string) (str
 	rest := p.rest()
 	username := pool + "@pve"
 
-	raw, err := rest.do(ctx, http.MethodGet, proxmoxUsersPath, nil)
-	if err != nil {
-		return "", err
-	}
-
 	var rows []struct {
 		UserID string `json:"userid"`
 	}
-	if err := decodeData(raw, &rows); err != nil {
-		return "", fmt.Errorf("decode users: %w", err)
+	if err := rest.read(ctx, http.MethodGet, proxmoxUsersPath, nil, "users", &rows); err != nil {
+		return "", err
 	}
 
 	for _, row := range rows {
@@ -102,7 +94,7 @@ func (p Proxmox) EnsurePoolUser(ctx context.Context, pool, password string) (str
 		}
 	}
 
-	_, err = rest.do(ctx, http.MethodPost, proxmoxUsersPath, url.Values{
+	_, err := rest.do(ctx, http.MethodPost, proxmoxUsersPath, url.Values{
 		"userid":            {username},
 		proxmoxFormPassword: {password},
 		"comment":           {"PVMSS self-service user for pool " + pool},
@@ -115,7 +107,7 @@ func (p Proxmox) EnsurePoolUser(ctx context.Context, pool, password string) (str
 }
 
 // CreatePool implements Client, idempotently - a pool that already exists is
-// left untouched (matching the fake's own contract).
+// left untouched.
 func (p Proxmox) CreatePool(ctx context.Context, poolID, comment string) error {
 	rest := p.rest()
 
@@ -159,7 +151,7 @@ func (p Proxmox) SetPoolACL(ctx context.Context, username, poolID, role string) 
 }
 
 // UpdatePoolComment implements Client. Existence is checked first so an
-// unknown pool returns ErrNotFound, matching the fake. PUT /pools (PVE 8.1+)
+// unknown pool returns ErrNotFound. PUT /pools (PVE 8.1+)
 // replaces the deprecated PUT /pools/{poolid}.
 func (p Proxmox) UpdatePoolComment(ctx context.Context, poolID, comment string) error {
 	rest := p.rest()
@@ -178,8 +170,8 @@ func (p Proxmox) UpdatePoolComment(ctx context.Context, poolID, comment string) 
 	return err
 }
 
-// DeletePool implements Client. ErrNotFound on an unknown pool, matching the
-// fake's contract - Proxmox's own DELETE does not 404 cleanly on a missing
+// DeletePool implements Client. ErrNotFound on an unknown pool:
+// Proxmox's own DELETE does not 404 cleanly on a missing
 // pool, so existence is checked first. The pool's ACL entry is cleared too:
 // harmless to leave (Proxmox tolerates an ACL pointing at a removed path) but
 // worth clearing so entries do not accumulate indefinitely.
@@ -191,17 +183,7 @@ func (p Proxmox) DeletePool(ctx context.Context, poolID string) error {
 		return err
 	}
 
-	found := false
-
-	for _, pool := range pools {
-		if pool.Name == poolID {
-			found = true
-
-			break
-		}
-	}
-
-	if !found {
+	if !slices.ContainsFunc(pools, func(pool Pool) bool { return pool.Name == poolID }) {
 		return ErrNotFound
 	}
 

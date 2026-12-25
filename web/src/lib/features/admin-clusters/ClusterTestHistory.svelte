@@ -1,6 +1,5 @@
 <script lang="ts">
-	import { page } from '$app/state';
-	import { replaceState } from '$app/navigation';
+	import { currentUrl, writeUrl } from '#lib/shared/shallow-url.js';
 	import { formatDateTime } from '#lib/shared/format-date.js';
 	import Alert from '#lib/shared/ui/Alert.svelte';
 	import Card from '#lib/shared/ui/Card.svelte';
@@ -26,7 +25,7 @@
 	let entries = $state.raw<ClusterTestEntry[]>([]);
 	let loading = $state.raw(true);
 	let error = $state.raw(false);
-	let limit: TestHistoryLimit = $state(parseTestHistoryLimit(page.url.searchParams.get('tests')));
+	let limit: TestHistoryLimit = $derived(parseTestHistoryLimit(currentUrl().searchParams.get('tests')));
 
 	const limitOptions = TEST_HISTORY_LIMITS.map((value) => ({ value: String(value), label: String(value) }));
 
@@ -48,10 +47,10 @@
 
 	function selectLimit(raw: string): void {
 		limit = parseTestHistoryLimit(raw);
-		const url = new URL(page.url.href);
+		const url = new URL(currentUrl().href);
 		if (limit === 5) url.searchParams.delete('tests');
 		else url.searchParams.set('tests', String(limit));
-		replaceState(`${url.pathname}${url.search}`, page.state);
+		writeUrl(url, { replace: true });
 	}
 
 	/** Shows a test the page just ran without refetching the list. */

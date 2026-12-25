@@ -14,16 +14,7 @@ import (
 // the new password and its ACL is re-granted. The password is returned once
 // and never stored.
 func ResetManagedPassword(ctx context.Context, actor auth.Identity, client cluster.Client, registry *store.Store, clusterName, name, password string) (GeneratedCredentials, error) {
-	if !actor.IsAdmin {
-		return GeneratedCredentials{}, ErrForbidden
-	}
-	if err := ensurePoolExists(ctx, client, name); err != nil {
-		return GeneratedCredentials{}, err
-	}
-	if _, err := requireManaged(ctx, registry, clusterName, name); err != nil {
-		return GeneratedCredentials{}, err
-	}
-	if err := refuseSSOPool(ctx, registry, clusterName, name); err != nil {
+	if err := requireLocalPool(ctx, actor, client, registry, clusterName, name); err != nil {
 		return GeneratedCredentials{}, err
 	}
 	if password == "" {
@@ -33,18 +24,9 @@ func ResetManagedPassword(ctx context.Context, actor auth.Identity, client clust
 		}
 		password = generated
 	}
-	if err := client.EnsurePoolRole(ctx); err != nil {
-		return GeneratedCredentials{}, &ProvisionError{Step: "role", Err: err}
-	}
-	username, err := client.EnsurePoolUser(ctx, name, password)
+	username, err := ensureCredentials(ctx, client, name, password)
 	if err != nil {
-		return GeneratedCredentials{}, &ProvisionError{Step: "user", Err: err}
-	}
-	// EnsurePoolUser only creates: an existing user still carries the old
-	// password, so the set must always run. On Proxmox the set recreates the
-	// user, which drops its ACL - the SetPoolACL below re-grants it.
-	if err := client.SetUserPassword(ctx, username, password); err != nil {
-		return GeneratedCredentials{}, &ProvisionError{Step: "password", Err: err}
+		return GeneratedCredentials{}, err
 	}
 	if err := client.SetPoolACL(ctx, username, name, "PVMSSUser"); err != nil {
 		return GeneratedCredentials{}, &ProvisionError{Step: "ACL", Err: err}
@@ -54,35 +36,28 @@ func ResetManagedPassword(ctx context.Context, actor auth.Identity, client clust
 
 // ManagedUsername returns the Proxmox login of a managed, local-password pool.
 func ManagedUsername(ctx context.Context, actor auth.Identity, client cluster.Client, registry *store.Store, clusterName, name string) (string, error) {
-	if !actor.IsAdmin {
-		return "", ErrForbidden
-	}
-	if err := ensurePoolExists(ctx, client, name); err != nil {
-		return "", err
-	}
-	if _, err := requireManaged(ctx, registry, clusterName, name); err != nil {
-		return "", err
-	}
-	if err := refuseSSOPool(ctx, registry, clusterName, name); err != nil {
+	if err := requireLocalPool(ctx, actor, client, registry, clusterName, name); err != nil {
 		return "", err
 	}
 	return name + "@pve", nil
 }
 
-// refuseSSOPool stops a reset on an SSO pool: it would create a local @pve
-// user with access to the SSO user's pool.
-func refuseSSOPool(ctx context.Context, registry *store.Store, clusterName, name string) error {
-	if registry == nil || clusterName == "" {
-		return nil
+// requireLocalPool allows an administrator to act on the local user of a
+// managed pool. An SSO pool is refused: a reset would create a local @pve user
+// with access to the SSO user's pool.
+func requireLocalPool(ctx context.Context, actor auth.Identity, client cluster.Client, registry *store.Store, clusterName, name string) error {
+	if !actor.IsAdmin {
+		return ErrForbidden
 	}
-	managed, err := registry.ManagedPools(ctx, clusterName)
+	if err := ensurePoolExists(ctx, client, name); err != nil {
+		return err
+	}
+	ssoUser, err := requireManaged(ctx, registry, clusterName, name)
 	if err != nil {
 		return err
 	}
-	for _, entry := range managed {
-		if entry.Name == name && entry.SSOUser != "" {
-			return ErrSSOPool
-		}
+	if ssoUser != "" {
+		return ErrSSOPool
 	}
 	return nil
 }

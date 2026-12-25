@@ -14,7 +14,7 @@ const (
 	crossClusterDefaultName   = "default-web"
 	crossClusterSecondaryName = "secondary-web"
 	crossClusterSecondaryKey  = "secondary"
-	crossClusterPoolAlice     = "pool-alice"
+	crossClusterPoolAlice     = "pvmss-alice"
 	crossClusterNodeA         = "node-a"
 	crossClusterNodeB         = "node-b"
 )
@@ -28,7 +28,7 @@ func TestList_CrossClusterPoolMerge(t *testing.T) {
 		{VMID: 101, Name: crossClusterSecondaryName, Node: crossClusterNodeB, Pool: crossClusterPoolAlice, Tags: []string{testPvmssTag}},
 	}})
 	thirdIndex := inventory.BuildIndexForCluster("third", cluster.Snapshot{VMs: []cluster.VM{
-		{VMID: 202, Name: "other-web", Node: "node-c", Pool: "pool-bob", Tags: []string{testPvmssTag}},
+		{VMID: 202, Name: "other-web", Node: "node-c", Pool: "pvmss-bob", Tags: []string{testPvmssTag}},
 	}})
 	registry := inventory.NewRegistryFromIndexes(map[string]*inventory.Index{
 		testClusterName: &defaultIndex, crossClusterSecondaryKey: &secondaryIndex, "third": &thirdIndex,
@@ -66,10 +66,10 @@ func TestList_AdminScopeAllSpansEveryCluster(t *testing.T) {
 		{VMID: 101, Name: crossClusterDefaultName, Node: crossClusterNodeA, Pool: crossClusterPoolAlice, Tags: []string{testPvmssTag}},
 	}})
 	secondaryIndex := inventory.BuildIndexForCluster(crossClusterSecondaryKey, cluster.Snapshot{VMs: []cluster.VM{
-		{VMID: 101, Name: crossClusterSecondaryName, Node: crossClusterNodeB, Pool: "pool-bob", Tags: []string{testPvmssTag}},
+		{VMID: 101, Name: crossClusterSecondaryName, Node: crossClusterNodeB, Pool: "pvmss-bob", Tags: []string{testPvmssTag}},
 	}})
 	thirdIndex := inventory.BuildIndexForCluster("third", cluster.Snapshot{VMs: []cluster.VM{
-		{VMID: 202, Name: "third-web", Node: "node-c", Pool: "pool-carol", Tags: []string{testPvmssTag}},
+		{VMID: 202, Name: "third-web", Node: "node-c", Pool: "pvmss-carol", Tags: []string{testPvmssTag}},
 	}})
 	registry := inventory.NewRegistryFromIndexes(map[string]*inventory.Index{
 		testClusterName: &defaultIndex, crossClusterSecondaryKey: &secondaryIndex, "third": &thirdIndex,

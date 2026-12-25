@@ -17,13 +17,13 @@ func TestParseDiskValue(t *testing.T) {
 		wantSizeGB  int
 		wantFormat  string
 	}{
-		{"simple", "local-lvm:vm-101-disk-0,size=32G", FakeStorageLocalLVM, 32, ""},
-		{"options before size", "local-lvm:vm-101-disk-0,cache=writeback,size=64G", FakeStorageLocalLVM, 64, ""},
-		{"megabytes round down", "local:vm-101-disk-1,size=512M", FakeStorageLocal, 0, ""},
-		{"no size option", "local:vm-101-disk-2", FakeStorageLocal, 0, ""},
-		{"qcow2 from filename", "local:vm-101-disk-0.qcow2,size=32G", FakeStorageLocal, 32, testDiskFormatQCow2},
-		{"raw from filename", "local:vm-101-disk-0.raw,size=32G", FakeStorageLocal, 32, testDiskFormatRaw},
-		{"explicit format option wins", "local:vm-101-disk-0.vmdk,format=qcow2,size=32G", FakeStorageLocal, 32, testDiskFormatQCow2},
+		{"simple", "local-lvm:vm-101-disk-0,size=32G", fixtureStorageLocalLVM, 32, ""},
+		{"options before size", "local-lvm:vm-101-disk-0,cache=writeback,size=64G", fixtureStorageLocalLVM, 64, ""},
+		{"megabytes round down", "local:vm-101-disk-1,size=512M", fixtureStorageLocal, 0, ""},
+		{"no size option", "local:vm-101-disk-2", fixtureStorageLocal, 0, ""},
+		{"qcow2 from filename", "local:vm-101-disk-0.qcow2,size=32G", fixtureStorageLocal, 32, testDiskFormatQCow2},
+		{"raw from filename", "local:vm-101-disk-0.raw,size=32G", fixtureStorageLocal, 32, testDiskFormatRaw},
+		{"explicit format option wins", "local:vm-101-disk-0.vmdk,format=qcow2,size=32G", fixtureStorageLocal, 32, testDiskFormatQCow2},
 		{"malformed, no colon", "not-a-disk-value", "", 0, ""},
 	}
 
@@ -101,7 +101,7 @@ func TestParseNetValue(t *testing.T) {
 
 		nic := parseNetValue(0, "virtio=BC:24:11:AA:BB:CC,bridge=vmbr0,tag=100,rate=10")
 
-		if nic.Model != string(DiskBusVirtio) || nic.MAC != "BC:24:11:AA:BB:CC" || nic.Bridge != FakeBridgeVMbr0 {
+		if nic.Model != string(DiskBusVirtio) || nic.MAC != "BC:24:11:AA:BB:CC" || nic.Bridge != fixtureBridgeVMbr0 {
 			t.Fatalf("nic = %+v", nic)
 		}
 
@@ -119,7 +119,7 @@ func TestParseNetValue(t *testing.T) {
 
 		nic := parseNetValue(1, "virtio,bridge=vmbr1")
 
-		if nic.Model != string(DiskBusVirtio) || nic.MAC != "" || nic.Bridge != FakeBridgeVMbr1 {
+		if nic.Model != string(DiskBusVirtio) || nic.MAC != "" || nic.Bridge != fixtureBridgeVMbr1 {
 			t.Fatalf("nic = %+v", nic)
 		}
 	})
@@ -164,9 +164,9 @@ func TestSplitProxmoxTags(t *testing.T) {
 		raw  string
 		want []string
 	}{
-		{"multiple", "pvmss;prod;team-a", []string{FakeTagPvmss, "prod", "team-a"}},
+		{"multiple", "pvmss;prod;team-a", []string{fixtureTagPvmss, "prod", "team-a"}},
 		{"empty", "", nil},
-		{"trims whitespace", " pvmss ; prod ", []string{FakeTagPvmss, "prod"}},
+		{"trims whitespace", " pvmss ; prod ", []string{fixtureTagPvmss, "prod"}},
 	}
 
 	for _, tc := range cases {
@@ -201,7 +201,7 @@ func TestParseDisks_SkipsReservedSlots(t *testing.T) {
 		t.Fatalf("disks = %+v, want exactly one (scsi0)", disks)
 	}
 
-	if disks[0].Key != diskKeySCSI0 || disks[0].Storage != FakeStorageLocalLVM || disks[0].SizeGB != 32 {
+	if disks[0].Key != diskKeySCSI0 || disks[0].Storage != fixtureStorageLocalLVM || disks[0].SizeGB != 32 {
 		t.Fatalf("disks[0] = %+v", disks[0])
 	}
 
@@ -219,7 +219,7 @@ func TestEncodeNetValue(t *testing.T) {
 
 		vlan := 100
 
-		got := encodeNetValue(NetworkInterface{Model: "virtio", MAC: "AA:BB:CC:DD:EE:FF", Bridge: FakeBridgeVMbr0, VLAN: &vlan})
+		got := encodeNetValue(NetworkInterface{Model: "virtio", MAC: "AA:BB:CC:DD:EE:FF", Bridge: fixtureBridgeVMbr0, VLAN: &vlan})
 		want := "virtio=AA:BB:CC:DD:EE:FF,bridge=vmbr0,tag=100,firewall=1"
 
 		if got != want {
@@ -230,7 +230,7 @@ func TestEncodeNetValue(t *testing.T) {
 	t.Run("no mac, default model, firewall always emitted", func(t *testing.T) {
 		t.Parallel()
 
-		got := encodeNetValue(NetworkInterface{Bridge: FakeBridgeVMbr1})
+		got := encodeNetValue(NetworkInterface{Bridge: fixtureBridgeVMbr1})
 		want := "virtio,bridge=vmbr1,firewall=1"
 
 		if got != want {
@@ -241,7 +241,7 @@ func TestEncodeNetValue(t *testing.T) {
 	t.Run("mtu emitted when set", func(t *testing.T) {
 		t.Parallel()
 
-		got := encodeNetValue(NetworkInterface{Bridge: FakeBridgeVMbr0, MTU: 9000})
+		got := encodeNetValue(NetworkInterface{Bridge: fixtureBridgeVMbr0, MTU: 9000})
 		want := "virtio,bridge=vmbr0,firewall=1,mtu=9000"
 
 		if got != want {

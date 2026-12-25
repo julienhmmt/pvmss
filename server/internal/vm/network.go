@@ -5,10 +5,8 @@ import (
 	"errors"
 	"fmt"
 	"maps"
-	"pvmss/server/internal/auth"
 	"pvmss/server/internal/catalog"
 	"pvmss/server/internal/cluster"
-	"pvmss/server/internal/inventory"
 	"pvmss/server/internal/policy"
 	"slices"
 )
@@ -30,22 +28,17 @@ var (
 
 // NetworkDependencies contains the resolved VM write dependencies for network updates.
 type NetworkDependencies struct {
-	Index       *inventory.Index
-	Actor       auth.Identity
-	ClusterName string
-	VMID        int
-	Writer      cluster.Writer
-	Resources   catalog.Resources
-	Policy      *policy.Policy
-	Gabarit     policy.Gabarit
-	Audit       AuditRecorder
-	Refresher   IndexRefresher
+	WriteTarget
+
+	Resources catalog.Resources
+	Policy    *policy.Policy
+	Gabarit   policy.Gabarit
 }
 
 // UpdateNetwork replaces a VM's desired network interface list while preserving
 // server-derived MAC and guest-agent IP fields.
 func UpdateNetwork(ctx context.Context, deps NetworkDependencies, requested []cluster.NetworkInterface) ([]cluster.NetworkInterface, error) {
-	entity, err := resolveNetworkTarget(deps)
+	entity, err := deps.resolve()
 	if err != nil {
 		return nil, err
 	}
@@ -69,12 +62,10 @@ func UpdateNetwork(ctx context.Context, deps NetworkDependencies, requested []cl
 		return nil, fmt.Errorf("update network: %w", err)
 	}
 
-	if err := deps.Audit.RecordAction(ctx, deps.Actor.Username, deps.ClusterName, deps.VMID, "network_update"); err != nil {
-		return nil, fmt.Errorf("record network audit: %w", err)
-	}
+	deps.record(ctx, "network_update")
 
-	if _, err := deps.Refresher.Refresh(ctx); err != nil {
-		return nil, fmt.Errorf("refresh inventory after network write: %w", err)
+	if err := deps.refresh(ctx, "network write"); err != nil {
+		return nil, err
 	}
 
 	return updated, nil
@@ -147,14 +138,6 @@ func keepTenantIsolation(iface, limits cluster.NetworkInterface, isolationVLANTa
 	iface.RateMbps = limits.RateMbps
 
 	return iface
-}
-
-func resolveNetworkTarget(deps NetworkDependencies) (Entity, error) {
-	if deps.Index == nil {
-		return Entity{}, ErrNotFound
-	}
-
-	return Resolve(deps.Index, deps.Actor, deps.ClusterName, deps.VMID)
 }
 
 func networkByIndex(interfaces []cluster.NetworkInterface) map[int]cluster.NetworkInterface {
