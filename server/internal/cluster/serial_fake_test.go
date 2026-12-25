@@ -16,7 +16,7 @@ func newPipePeers() (local, remote net.Conn) {
 	return local, remote
 }
 
-func TestSerialFakeServe_EchoesInputAsFramedData(t *testing.T) {
+func TestSerialFakeServe_EchoesInputAsRawOutput(t *testing.T) {
 	t.Parallel()
 
 	local, remote := newPipePeers()
@@ -27,7 +27,7 @@ func TestSerialFakeServe_EchoesInputAsFramedData(t *testing.T) {
 	done := make(chan error, 1)
 	go func() { done <- serialFakeServe(ctx, local) }()
 
-	input := "hello"
+	input := "0:5:hello"
 	if _, err := remote.Write([]byte(input)); err != nil {
 		t.Fatalf("remote write: %v", err)
 	}
@@ -47,7 +47,7 @@ func TestSerialFakeServe_EchoesInputAsFramedData(t *testing.T) {
 		t.Fatalf("set read deadline: %v", err)
 	}
 
-	want := "0:5:hello"
+	want := "hello"
 	if got := string(buf[:n]); got != want {
 		t.Fatalf("echo = %q, want %q", got, want)
 	}
@@ -70,7 +70,7 @@ func TestSerialFakeServe_EchoesInputAsFramedData(t *testing.T) {
 	}
 }
 
-func TestSerialFakeServe_MultipleReadsEchoEachAsFrame(t *testing.T) {
+func TestSerialFakeServe_SkipsResizeAndKeepalive(t *testing.T) {
 	t.Parallel()
 
 	local, remote := newPipePeers()
@@ -81,7 +81,7 @@ func TestSerialFakeServe_MultipleReadsEchoEachAsFrame(t *testing.T) {
 	done := make(chan error, 1)
 	go func() { done <- serialFakeServe(ctx, local) }()
 
-	chunks := []string{"ab", "cde", "f"}
+	chunks := []string{"1:80:24:0:2:ab", "20:3:cde", "0:1:f"}
 
 	var got strings.Builder
 
@@ -108,7 +108,7 @@ func TestSerialFakeServe_MultipleReadsEchoEachAsFrame(t *testing.T) {
 		got.Write(frameBuf[:n])
 	}
 
-	want := "0:2:ab0:3:cde0:1:f"
+	want := "abcdef"
 	if got.String() != want {
 		t.Fatalf("frames = %q, want %q", got.String(), want)
 	}
@@ -186,7 +186,7 @@ func TestSerialFakeServe_ClosesPeerOnExit(t *testing.T) {
 func TestSerialFakeServe_BufferPeerEchoesAllData(t *testing.T) {
 	t.Parallel()
 
-	local := newBufferPeer([]byte("xy"))
+	local := newBufferPeer([]byte("0:2:xy"))
 	ctx, cancel := context.WithCancel(context.Background())
 	t.Cleanup(cancel)
 
@@ -195,7 +195,7 @@ func TestSerialFakeServe_BufferPeerEchoesAllData(t *testing.T) {
 		t.Fatalf("serialFakeServe: %v", err)
 	}
 
-	want := "0:2:xy"
+	want := "xy"
 	if got := local.written.String(); got != want {
 		t.Fatalf("written = %q, want %q", got, want)
 	}

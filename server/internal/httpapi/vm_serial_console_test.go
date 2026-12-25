@@ -204,15 +204,13 @@ func TestVMSerialConsole_WebSocket_ValidTokenUpgradesAndRelaysEcho(t *testing.T)
 	}
 	defer func() { _ = conn.CloseNow() }()
 
-	// Send a few keystroke bytes; the fake relay echoes them back as
-	// "0:len:data". Serial tunnels speak TEXT frames (matching the browser
-	// xterm.js client and Proxmox's termproxy protocol), so the client dials
-	// with MessageText.
-	if err := conn.Write(ctx, websocket.MessageText, []byte("hi")); err != nil {
+	// Input is framed like the browser's xterm.js client does; the fake relay
+	// echoes the payload raw, as Proxmox's termproxy returns terminal output.
+	if err := conn.Write(ctx, websocket.MessageBinary, []byte("0:2:hi")); err != nil {
 		t.Fatalf("write: %v", err)
 	}
 
-	_, reader, err := conn.Reader(ctx)
+	kind, reader, err := conn.Reader(ctx)
 	if err != nil {
 		t.Fatalf("read: %v", err)
 	}
@@ -222,8 +220,11 @@ func TestVMSerialConsole_WebSocket_ValidTokenUpgradesAndRelaysEcho(t *testing.T)
 		t.Fatalf("read echo: %v", err)
 	}
 
-	// The fake frames the echo as "0:2:" followed by "hi".
-	want := "0:2:hi"
+	if kind != websocket.MessageBinary {
+		t.Fatalf("frame type = %v, want binary", kind)
+	}
+
+	want := "hi"
 	if string(echo) != want {
 		t.Fatalf("echo = %q, want %q", string(echo), want)
 	}

@@ -120,6 +120,18 @@ test.describe('T10 VM console VNC', () => {
 		await expect(page.getByTestId('vm-console-status')).toHaveAttribute('data-state', 'connected', { timeout: 15000 });
 	});
 
+	test('text console shows what the guest prints', async ({ page }) => {
+		await signInAlice(page.request);
+		await page.goto('/vms/default/100/console');
+		await page.getByTestId('vm-console-mode-text').click();
+		await expect(page.getByTestId('vm-console-status')).toHaveAttribute('data-state', 'connected', { timeout: 15000 });
+
+		// The fake guest echoes keystrokes as raw bytes, like a real terminal.
+		await page.locator('.xterm-screen').click();
+		await page.keyboard.type('uname é');
+		await expect(page.locator('.xterm-rows')).toContainText('uname é');
+	});
+
 	test('P3: clipboard from VM is visible (SC-005)', async ({ page }) => {
 		await signInAlice(page.request);
 		await page.goto('/vms/default/100/console');

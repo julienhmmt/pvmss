@@ -160,7 +160,7 @@ func (Fake) GetTermProxy(_ context.Context, _ string, _ int, _ string) (TermProx
 	return TermProxyTicket{Ticket: "fake-term-ticket", Port: 5902}, nil
 }
 
-// RelaySerial echoes browser bytes as Proxmox-style serial frames until close or cancellation.
+// RelaySerial echoes typed characters as raw terminal output until close or cancellation.
 func (Fake) RelaySerial(ctx context.Context, _ string, _ int, _ TermProxyTicket, peer io.ReadWriteCloser) error {
 	return serialFakeServe(ctx, peer)
 }
