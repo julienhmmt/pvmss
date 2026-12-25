@@ -65,7 +65,7 @@ func TestVMConsole_WebSocket_ClosesWhenSessionRevoked(t *testing.T) {
 		func(snap cluster.Snapshot, auth *httpapi.Auth, tk *vm.ConsoleTicketStore, st *store.Store, logger *slog.Logger) http.Handler {
 			projection := buildProjectionWithIndex(t, snap, time.Now())
 
-			return httpapi.NewVMConsoleWithRegistry(httpapi.VMConsoleRegistryDeps{Source: projectionRegistry(projection), Projection: projection, Auth: auth, Relay: cluster.Fake{}, Tickets: tk, Store: st, Log: logger}).WithSessionCheckInterval(sessionWatchTestInterval)
+			return httpapi.NewVMConsoleWithRegistry(httpapi.VMConsoleRegistryDeps{Source: projectionRegistry(projection), Auth: auth, Clients: singleClientProvider(cluster.Fake{}), Tickets: tk, Store: st, Log: logger}).WithSessionCheckInterval(sessionWatchTestInterval)
 		},
 	)
 

@@ -96,7 +96,7 @@ func newAdminRecoveryHandler(t *testing.T, cooldown ...time.Duration) (*httpapi.
 	st := newAdminStore(t)
 	provider := vmCreateClientProvider{clients: map[string]cluster.Client{auditTestCluster: client}}
 	registry := inventory.NewRegistryFromIndexes(map[string]*inventory.Index{auditTestCluster: &index})
-	deps := httpapi.AdminRecoveryDeps{Auth: authHandler, Clients: provider, Source: registry, Projection: projection, Store: st, Log: slog.Default()}
+	deps := httpapi.AdminRecoveryDeps{Auth: authHandler, Clients: provider, Source: registry, Store: st, Log: slog.Default()}
 	if len(cooldown) > 0 {
 		deps.ScanCooldown = cooldown[0]
 	}
@@ -321,11 +321,11 @@ func newRecoveryDeps(t *testing.T) (httpapi.AdminRecoveryDeps, *httpapi.Auth) {
 	}})
 
 	return httpapi.AdminRecoveryDeps{
-		Auth:       authHandler,
-		Clients:    vmCreateClientProvider{clients: map[string]cluster.Client{auditTestCluster: client}},
-		Projection: inventory.NewProjectionFromIndex(&index),
-		Store:      newAdminStore(t),
-		Log:        slog.Default(),
+		Auth:    authHandler,
+		Clients: vmCreateClientProvider{clients: map[string]cluster.Client{auditTestCluster: client}},
+		Source:  singleIndexRegistry(&index),
+		Store:   newAdminStore(t),
+		Log:     slog.Default(),
 	}, authHandler
 }
 
@@ -364,7 +364,7 @@ func TestAdminRecovery_ReportUnauthenticated(t *testing.T) {
 // report is a 503, not a failure.
 func TestAdminRecovery_ReportProjectionNotReady503(t *testing.T) {
 	deps, authHandler := newRecoveryDeps(t)
-	deps.Projection = inventory.NewProjection()
+	deps.Source = projectionRegistry(inventory.NewProjection())
 	handler := httpapi.NewAdminRecovery(deps)
 
 	rec := adminRecoveryRequest(t, handler.ServeReport, http.MethodGet, "/api/v1/admin/recovery?cluster=default", adminCookie(t, authHandler), "")

@@ -88,10 +88,13 @@ func newMigrationFixture(t *testing.T) *migrationFixture {
 	st := newAdminStore(t)
 	worker := inventory.NewWorker(cluster.Fake{}, projection, time.Hour, logger)
 	migration := httpapi.NewAdminMigrationWithRegistry(httpapi.AdminMigrationRegistryDeps{
-		Source: projectionRegistry(projection), Projection: projection, Auth: authHandler,
-		Migrator: cluster.Fake{}, Status: cluster.Fake{}, Store: st, Log: logger,
+		Source:  projectionRegistry(projection),
+		Auth:    authHandler,
+		Clients: singleClientProvider(cluster.Fake{}),
+		Store:   st,
+		Log:     logger,
 	})
-	tasks := httpapi.NewTasksWithRegistry(authHandler, nil, cluster.Fake{}, worker, nil, logger)
+	tasks := httpapi.NewTasksWithRegistry(authHandler, singleClientProvider(cluster.Fake{}), fixedRefresher{worker}, logger)
 
 	return &migrationFixture{
 		mux:        migrationMux(authHandler, migration, tasks),
@@ -670,9 +673,13 @@ func TestMigration_MultiClusterUsesTheVMsOwnCluster(t *testing.T) {
 
 	authHandler := newAuthHandler(t)
 	migration := httpapi.NewAdminMigrationWithRegistry(httpapi.AdminMigrationRegistryDeps{
-		Source: indexes, Auth: authHandler, Migrator: cluster.Fake{}, Status: cluster.Fake{}, Clients: registry, Store: st, Log: logger,
+		Source:  indexes,
+		Auth:    authHandler,
+		Clients: registry,
+		Store:   st,
+		Log:     logger,
 	})
-	tasks := httpapi.NewTasksWithRegistry(authHandler, registry, cluster.Fake{}, nil, httpapi.NewRegistryRefresherResolver(indexes), logger)
+	tasks := httpapi.NewTasksWithRegistry(authHandler, registry, httpapi.NewRegistryRefresherResolver(indexes), logger)
 	mux := migrationMux(authHandler, migration, tasks)
 	cookie := adminCookie(t, authHandler)
 

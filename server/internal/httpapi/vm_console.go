@@ -30,14 +30,12 @@ import (
 // port directly in the URL) does not exist ("Behavioural rules": the legacy flow will not
 // exist).
 type VMConsole struct {
-	projection *inventory.Projection
-	resolver   vm.ClusterIndexResolver
-	auth       *Auth
-	relay      cluster.ConsoleRelay
-	clients    cluster.ClientProvider
-	tickets    *vm.ConsoleTicketStore
-	store      *store.Store
-	log        *slog.Logger
+	resolver vm.ClusterIndexResolver
+	auth     *Auth
+	clients  cluster.ClientProvider
+	tickets  *vm.ConsoleTicketStore
+	store    *store.Store
+	log      *slog.Logger
 
 	sessionCheckEvery time.Duration
 }
@@ -58,7 +56,6 @@ func (h *VMConsole) consoleEnv() consoleEnv {
 		auth:              h.auth,
 		resolver:          h.resolver,
 		clients:           h.clients,
-		relay:             h.relay,
 		tickets:           h.tickets,
 		store:             h.store,
 		log:               h.log,
@@ -70,14 +67,12 @@ func (h *VMConsole) consoleEnv() consoleEnv {
 // needs for multi-cluster wiring. Bundling them keeps the parameter count
 // under go:S107.
 type VMConsoleRegistryDeps struct {
-	Source     inventory.LookupSource
-	Projection *inventory.Projection
-	Auth       *Auth
-	Relay      cluster.ConsoleRelay
-	Clients    cluster.ClientProvider
-	Tickets    *vm.ConsoleTicketStore
-	Store      *store.Store
-	Log        *slog.Logger
+	Source  inventory.LookupSource
+	Auth    *Auth
+	Clients cluster.ClientProvider
+	Tickets *vm.ConsoleTicketStore
+	Store   *store.Store
+	Log     *slog.Logger
 }
 
 // NewVMConsoleWithRegistry creates the handler with per-request index and
@@ -88,7 +83,7 @@ type VMConsoleRegistryDeps struct {
 // issued against the default cluster's node/port, and the relay would
 // connect to the wrong Proxmox host entirely.
 func NewVMConsoleWithRegistry(deps VMConsoleRegistryDeps) *VMConsole {
-	return &VMConsole{projection: deps.Projection, resolver: registryResolver{registry: depsSourceRegistry(deps.Source)}, auth: deps.Auth, relay: deps.Relay, clients: deps.Clients, tickets: deps.Tickets, store: deps.Store, log: deps.Log}
+	return &VMConsole{resolver: registryResolver{registry: depsSourceRegistry(deps.Source)}, auth: deps.Auth, clients: deps.Clients, tickets: deps.Tickets, store: deps.Store, log: deps.Log}
 }
 
 // ServeHTTP dispatches between the ticket endpoint and the WebSocket endpoint
@@ -115,7 +110,7 @@ func (h *VMConsole) handleVNCTicket(w http.ResponseWriter, r *http.Request) {
 		consoleTicketParams{
 			kind:           vm.KindVNC,
 			capabilityName: "ConsoleRelay",
-			fetcher:        vncProxyFetcher(h.clients, h.relay),
+			fetcher:        vncProxyFetcher(h.clients),
 			invalidMsg:     "console is not available for this VM",
 			noTokenMsg:     "console ticket has no token",
 			issuedMsg:      "console ticket issued",
@@ -148,7 +143,7 @@ func (h *VMConsole) handleWebSocket(w http.ResponseWriter, r *http.Request) {
 	peer := websocket.NetConn(context.Background(), conn, websocket.MessageBinary)
 	defer func() { _ = peer.Close() }()
 
-	relay, err := resolveCapability(h.clients, h.relay, ticket.Cluster, "ConsoleRelay")
+	relay, err := resolveCapability[cluster.ConsoleRelay](h.clients, ticket.Cluster, "ConsoleRelay")
 	if err != nil {
 		logctx.FromOr(r.Context(), h.log).ErrorContext(r.Context(), "console relay resolution failed", "component", "httpapi", "cluster", ticket.Cluster, "error", err)
 		return
@@ -216,11 +211,10 @@ func writeConsoleTicketError(w http.ResponseWriter, err error, unavailableMsg st
 
 // vncProxyFetcher adapts a cluster.ConsoleRelay to the vm.ProxyFetcher
 // function type, extracting just the ticket and port from the VNCProxyTicket.
-func vncProxyFetcher(clients cluster.ClientProvider, fallback cluster.ConsoleRelay) vm.ProxyFetcher {
+func vncProxyFetcher(clients cluster.ClientProvider) vm.ProxyFetcher {
 	return func(ctx context.Context, clusterName string, vmid int, node string) (string, int, error) {
-		// Resolved per call: the boot-time relay belongs to the primary
-		// cluster and goes stale after an admin cluster edit.
-		relay, err := resolveCapability(clients, fallback, clusterName, "ConsoleRelay")
+		// Resolved per call: an admin cluster edit replaces the client.
+		relay, err := resolveCapability[cluster.ConsoleRelay](clients, clusterName, "ConsoleRelay")
 		if err != nil {
 			return "", 0, err
 		}

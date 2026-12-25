@@ -18,32 +18,26 @@ import (
 // vm.Resolve (same ownership gate as every other VM endpoint), then read live
 // via VMStatusReader. Read-only: never writes the projection.
 type VMStatusBatch struct {
-	resolver     vm.ClusterIndexResolver
-	auth         *Auth
-	statusReader cluster.VMStatusReader
-	clients      cluster.ClientProvider
-	fallback     cluster.VMStatusReader
-	log          *slog.Logger
+	resolver vm.ClusterIndexResolver
+	auth     *Auth
+	clients  cluster.ClientProvider
+	log      *slog.Logger
 }
 
 // VMStatusBatchDeps groups the collaborators for the batch status handler.
 type VMStatusBatchDeps struct {
-	Source       inventory.LookupSource
-	Auth         *Auth
-	StatusReader cluster.VMStatusReader
-	Clients      cluster.ClientProvider
-	Log          *slog.Logger
+	Source  inventory.LookupSource
+	Auth    *Auth
+	Clients cluster.ClientProvider
+	Log     *slog.Logger
 }
 
-// NewVMStatusBatch creates the handler. StatusReader is the single-cluster
-// fallback; multi-cluster resolution uses Clients to resolve per target.
+// NewVMStatusBatch creates the handler; each target resolves its own cluster.
 func NewVMStatusBatch(deps VMStatusBatchDeps) *VMStatusBatch {
 	h := &VMStatusBatch{
-		auth:         deps.Auth,
-		statusReader: deps.StatusReader,
-		clients:      deps.Clients,
-		fallback:     deps.StatusReader,
-		log:          deps.Log,
+		auth:    deps.Auth,
+		clients: deps.Clients,
+		log:     deps.Log,
 	}
 	h.resolver = registryResolver{registry: depsSourceRegistry(deps.Source)}
 	return h
@@ -67,11 +61,6 @@ func (h *VMStatusBatch) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	identity, err := h.auth.Principal(r)
 	if err != nil {
 		writeAPIError(w, http.StatusUnauthorized, "unauthenticated", "authentication required")
-		return
-	}
-
-	if h.statusReader == nil {
-		writeAPIError(w, http.StatusServiceUnavailable, "no_status_reader", "live status reader not configured")
 		return
 	}
 
@@ -128,8 +117,8 @@ func (h *VMStatusBatch) readTargets(ctx context.Context, identity auth.Identity,
 			continue
 		}
 
-		reader := h.readerFor(target.Cluster)
-		if reader == nil {
+		reader, err := resolveCapability[cluster.VMStatusReader](h.clients, target.Cluster, "VMStatusReader")
+		if err != nil {
 			continue
 		}
 
@@ -150,19 +139,6 @@ func (h *VMStatusBatch) readTargets(ctx context.Context, identity auth.Identity,
 	}
 
 	return results
-}
-
-// readerFor resolves the VMStatusReader for clusterName, falling back to the
-// single-cluster reader when the per-cluster resolution is not available.
-func (h *VMStatusBatch) readerFor(clusterName string) cluster.VMStatusReader {
-	if h.clients == nil {
-		return h.fallback
-	}
-	reader, err := resolveCapability(h.clients, h.fallback, clusterName, "VMStatusReader")
-	if err != nil {
-		return h.fallback
-	}
-	return reader
 }
 
 var (

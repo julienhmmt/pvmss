@@ -34,17 +34,10 @@ const (
 	alertWarning  = "warning"
 )
 
-// dashboardInventory is every cluster's current index. Both
-// *inventory.Registry and *inventory.Projection satisfy it; a nil index
-// means that cluster has not completed a refresh.
-type dashboardInventory interface {
-	All() map[string]*inventory.Index
-}
-
 // SetInventorySource makes the dashboard cover every cluster of src instead
-// of the single projection given to NewAdminOps. A cluster whose index is
+// of the source given to NewAdminOps. A cluster whose index is
 // missing, or older than staleAfter (when > 0), is reported unreachable.
-func (h *AdminOps) SetInventorySource(src dashboardInventory, staleAfter time.Duration) {
+func (h *AdminOps) SetInventorySource(src inventory.Source, staleAfter time.Duration) {
 	h.inventory = src
 	h.staleAfter = staleAfter
 }

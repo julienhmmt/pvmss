@@ -27,8 +27,7 @@ const maxAuditPageSize = 100
 type AdminOps struct {
 	auth       *Auth
 	store      *store.Store
-	projection *inventory.Projection
-	inventory  dashboardInventory
+	inventory  inventory.Source
 	staleAfter time.Duration
 	version    string
 	log        *slog.Logger
@@ -42,18 +41,17 @@ type AdminOps struct {
 }
 
 // NewAdminOps creates the handler for all admin exploitation endpoints.
-// The projection feeds the dashboard's node/VM counts and storage occupancy
+// The indexes feed the dashboard's node/VM counts and storage occupancy
 // (from Index.StoragesByNode) and the appinfo's per-cluster refresh state.
 // The version string is surfaced in the dashboard and the public version
 // endpoint.
-func NewAdminOps(authHandler *Auth, st *store.Store, projection *inventory.Projection, version string, log *slog.Logger) *AdminOps {
+func NewAdminOps(authHandler *Auth, st *store.Store, indexes inventory.Source, version string, log *slog.Logger) *AdminOps {
 	return &AdminOps{
-		auth:       authHandler,
-		store:      st,
-		projection: projection,
-		inventory:  projection,
-		version:    version,
-		log:        log,
+		auth:      authHandler,
+		store:     st,
+		inventory: indexes,
+		version:   version,
+		log:       log,
 	}
 }
 
@@ -462,7 +460,7 @@ func (h *AdminOps) ServeAppInfo(w http.ResponseWriter, r *http.Request) {
 	}
 
 	configDTOs := buildConfigFieldDTOs(fields, reveal)
-	clusters := h.buildClusterHealthDTOs()
+	clusters := h.clusterHealthDTOs()
 
 	writeJSON(w, http.StatusOK, appInfoDTO{
 		Version:  h.version,
@@ -487,21 +485,14 @@ func buildConfigFieldDTOs(fields []config.Field, reveal bool) []configFieldDTO {
 	return dtos
 }
 
-// buildClusterHealthDTOs builds the per-cluster health view. When the
-// freshness checker behind /health is wired, each cluster reports its own
-// refresh state with the same stale rule as the status banner, so App info
-// never calls a cluster healthy that the banner calls unreachable.
-func (h *AdminOps) buildClusterHealthDTOs() []clusterHealthDTO {
-	if h.auth != nil && h.auth.freshness != nil {
-		return h.freshClusterHealthDTOs()
+// clusterHealthDTOs maps the freshness snapshot behind /health, so App info
+// never calls a cluster healthy that the status banner calls unreachable. Each
+// row is labelled with the admin-facing display name when the store has one.
+func (h *AdminOps) clusterHealthDTOs() []clusterHealthDTO {
+	if h.auth == nil || h.auth.freshness == nil {
+		return []clusterHealthDTO{}
 	}
 
-	return h.projectionClusterHealthDTOs()
-}
-
-// freshClusterHealthDTOs maps the per-cluster freshness snapshot, labelled
-// with the admin-facing display name when the store has one.
-func (h *AdminOps) freshClusterHealthDTOs() []clusterHealthDTO {
 	displayNames := map[string]string{}
 	if rows, err := h.store.ListClusterSummaries(context.Background()); err == nil {
 		for _, row := range rows {
@@ -527,44 +518,6 @@ func (h *AdminOps) freshClusterHealthDTOs() []clusterHealthDTO {
 			dto.RefreshedAt = c.RefreshedAt.UTC().Format(time.RFC3339)
 		}
 		clusters = append(clusters, dto)
-	}
-	return clusters
-}
-
-// projectionClusterHealthDTOs is the fallback when no freshness checker is
-// wired: one global refresh state from the projection, repeated per cluster
-// row. When no projection is loaded or no cluster rows exist, a single
-// "unknown" entry is returned so the admin still sees the last refresh
-// timestamp.
-func (h *AdminOps) projectionClusterHealthDTOs() []clusterHealthDTO {
-	idx := h.projection.Load()
-	if idx == nil {
-		return make([]clusterHealthDTO, 0, 1)
-	}
-
-	refreshedAt := idx.RefreshedAt.UTC().Format(time.RFC3339)
-	succeeded := !idx.RefreshedAt.IsZero()
-
-	clusterRows, err := h.store.ListClusterSummaries(context.Background())
-	if err != nil || len(clusterRows) == 0 {
-		return []clusterHealthDTO{{
-			Name:                 unknownValue,
-			RefreshedAt:          refreshedAt,
-			LastRefreshSucceeded: succeeded,
-		}}
-	}
-
-	clusters := make([]clusterHealthDTO, 0, len(clusterRows))
-	for _, row := range clusterRows {
-		name := row.DisplayName
-		if name == "" {
-			name = row.Name
-		}
-		clusters = append(clusters, clusterHealthDTO{
-			Name:                 name,
-			RefreshedAt:          refreshedAt,
-			LastRefreshSucceeded: succeeded,
-		})
 	}
 	return clusters
 }

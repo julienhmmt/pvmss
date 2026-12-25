@@ -632,7 +632,7 @@ func newAdminPoolsHandlerWithStore(t *testing.T) (*httpapi.AdminPools, *httpapi.
 	if err != nil {
 		t.Fatal(err)
 	}
-	handler := httpapi.NewAdminPoolsWithRegistry(httpapi.AdminPoolsRegistryDeps{Auth: authHandler, Clients: provider, Source: registry, Projection: projection, Writer: client, Audit: st, Store: st, Policy: testPolicyService(st, projection), Log: slog.Default()})
+	handler := httpapi.NewAdminPoolsWithRegistry(httpapi.AdminPoolsRegistryDeps{Auth: authHandler, Clients: provider, Source: registry, Audit: st, Store: st, Policy: testPolicyService(st, projection), Log: slog.Default()})
 	return handler, authHandler, st
 }
 
@@ -712,10 +712,6 @@ func TestAdminPools_DeleteRefreshesOnlySelectedCluster(t *testing.T) {
 			t.Fatalf("refresh %s: %v", name, err)
 		}
 	}
-	primary, err := registry.Worker(auditTestCluster)
-	if err != nil {
-		t.Fatal(err)
-	}
 	before := registry.All()
 	for name, idx := range before {
 		if len(idx.ByPool[cluster.FakePoolAlice]) == 0 {
@@ -726,8 +722,12 @@ func TestAdminPools_DeleteRefreshesOnlySelectedCluster(t *testing.T) {
 		t.Fatal(err)
 	}
 	handler := httpapi.NewAdminPoolsWithRegistry(httpapi.AdminPoolsRegistryDeps{
-		Auth: authHandler, Clients: provider, Source: registry,
-		Audit: st, Refresher: primary, Store: st, Log: slog.Default(),
+		Auth:    authHandler,
+		Clients: provider,
+		Source:  registry,
+		Audit:   st,
+		Store:   st,
+		Log:     slog.Default(),
 	})
 	rec := adminPoolsRequest(t, handler.ServeDelete, http.MethodDelete,
 		"/api/v1/admin/pools/"+cluster.FakePoolAlice+"?cluster=secondary", adminCookie(t, authHandler), "")

@@ -15,11 +15,10 @@ import (
 // action guarded by a minimum interval. The guard is
 // enforced server-side, not only by disabling a button.
 type ClusterRefresh struct {
-	refresher *inventory.Refresher
-	registry  *inventory.Registry
-	clusters  cluster.ClientProvider
-	auth      *Auth
-	log       *slog.Logger
+	registry *inventory.Registry
+	clusters cluster.ClientProvider
+	auth     *Auth
+	log      *slog.Logger
 }
 
 // NewClusterRefreshWithRegistry creates the handler that scopes refreshes per
@@ -51,19 +50,10 @@ type clusterRefreshTooSoon struct {
 	RetryAfterSeconds int    `json:"retryAfterSeconds"`
 }
 
-func (h *ClusterRefresh) ServeHTTP(w http.ResponseWriter, r *http.Request) {
-	if h.registry != nil && h.auth != nil {
-		h.serveScoped(w, r)
-		return
-	}
-
-	h.serveLegacy(w, r)
-}
-
-// serveScoped resolves the caller's target clusters and refreshes only those:
+// ServeHTTP resolves the caller's target clusters and refreshes only those:
 // one for a non-admin or an admin naming ?cluster=, all of them for an admin
 // without a parameter.
-func (h *ClusterRefresh) serveScoped(w http.ResponseWriter, r *http.Request) {
+func (h *ClusterRefresh) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	identity, err := h.auth.Principal(r)
 	if err != nil {
 		writeAPIError(w, http.StatusUnauthorized, "unauthenticated", "authentication required")
@@ -84,7 +74,7 @@ func (h *ClusterRefresh) serveScoped(w http.ResponseWriter, r *http.Request) {
 			return
 		}
 
-		h.refreshOne(w, r, refresher, nil)
+		h.refreshOne(w, r, refresher)
 
 		return
 	}
@@ -164,16 +154,9 @@ func refreshOutcome(err error) string {
 	}
 }
 
-// serveLegacy is the single-refresher path kept for tests that construct the
-// handler directly without a registry.
-func (h *ClusterRefresh) serveLegacy(w http.ResponseWriter, r *http.Request) {
-	h.refreshOne(w, r, h.refresher, nil)
-}
-
 // refreshOne runs RefreshAsync on refresher and writes the 202 response (or
-// the mapped error). outcomes is nil for a single-cluster refresh - the
-// per-cluster map only ships on an admin refresh-all.
-func (h *ClusterRefresh) refreshOne(w http.ResponseWriter, r *http.Request, refresher *inventory.Refresher, outcomes map[string]string) {
+// the mapped error).
+func (h *ClusterRefresh) refreshOne(w http.ResponseWriter, r *http.Request, refresher *inventory.Refresher) {
 	// Async refresh: the guard check runs synchronously (returns 429 if too
 	// soon), but the actual cluster call runs in a background goroutine so
 	// the server's WriteTimeout cannot cancel a slow/dead cluster's refresh
@@ -185,7 +168,7 @@ func (h *ClusterRefresh) refreshOne(w http.ResponseWriter, r *http.Request, refr
 		return
 	}
 
-	h.writeAccepted(w, outcomes)
+	h.writeAccepted(w, nil)
 }
 
 func (h *ClusterRefresh) writeAccepted(w http.ResponseWriter, outcomes map[string]string) {

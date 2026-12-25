@@ -68,9 +68,7 @@ func Load() (Configuration, error) {
 		return cfg, err
 	}
 
-	if err := loadSSHSettings(&cfg); err != nil {
-		return cfg, err
-	}
+	loadSSHSettings(&cfg)
 
 	return cfg, nil
 }
@@ -345,14 +343,12 @@ func loadRateLimitSettings(cfg *Configuration) error {
 // loadSSHSettings records the retired SSH publishing variables that are
 // still set, so startup can warn the operator: PVMSS no longer writes on the
 // nodes (see Configuration.DeprecatedSSHEnv).
-func loadSSHSettings(cfg *Configuration) error {
+func loadSSHSettings(cfg *Configuration) {
 	for _, key := range []string{"PVMSS_SSH_KEY_FILE", "PVMSS_SSH_USER", "PVMSS_SSH_PORT"} {
 		if strings.TrimSpace(os.Getenv(key)) != "" {
 			cfg.DeprecatedSSHEnv = append(cfg.DeprecatedSSHEnv, key)
 		}
 	}
-
-	return nil
 }
 
 func loadSyslogSettings(cfg *Configuration) error {

@@ -3,17 +3,12 @@ package httpapi
 import (
 	"context"
 	"fmt"
-	"log/slog"
 	"pvmss/server/internal/vm"
 	"testing"
 	"time"
 )
 
-const (
-	testRefresherFallbackLabel = "fallback"
-	testRefresherClusterALabel = "cluster-a"
-	testRefresherClusterBLabel = "cluster-b"
-)
+const testRefresherClusterALabel = "cluster-a"
 
 // mockRefresher is a test double for vm.IndexRefresher that carries a label so
 // the caller can assert which refresher was returned.
@@ -38,71 +33,22 @@ func (m mockRefresherResolver) RefresherFor(cluster string) (vm.IndexRefresher, 
 	return nil, fmt.Errorf("cluster %q not found", cluster)
 }
 
-func TestVMDetail_RefresherFor_ResolvedByCluster(t *testing.T) {
+func TestRefresherOrMissing(t *testing.T) {
 	t.Parallel()
 
-	fallback := mockRefresher{label: testRefresherFallbackLabel}
-	clusterA := mockRefresher{label: testRefresherClusterALabel}
+	known := mockRefresher{label: testRefresherClusterALabel}
+	resolver := mockRefresherResolver{refreshers: map[string]vm.IndexRefresher{testRefresherClusterALabel: known}}
 
-	h := &VMDetail{
-		refresher: fallback,
-		refreshers: mockRefresherResolver{
-			refreshers: map[string]vm.IndexRefresher{testRefresherClusterALabel: clusterA},
-		},
-		log: slog.Default(),
+	if got := refresherOrMissing(resolver, testRefresherClusterALabel); got != known {
+		t.Errorf("known cluster = %v, want its own refresher", got)
 	}
 
-	tests := []struct {
-		name      string
-		cluster   string
-		wantLabel string
-	}{
-		{name: "known cluster returns its refresher", cluster: testRefresherClusterALabel, wantLabel: testRefresherClusterALabel},
-		{name: "unknown cluster returns fallback", cluster: testRefresherClusterBLabel, wantLabel: testRefresherFallbackLabel},
-		{name: "empty cluster name returns fallback", cluster: "", wantLabel: testRefresherFallbackLabel},
-	}
-
-	for _, tt := range tests {
-		t.Run(tt.name, func(t *testing.T) {
-			t.Parallel()
-
-			got := h.refresherFor(tt.cluster)
-			if got == nil {
-				t.Fatal("refresherFor returned nil, want non-nil")
-			}
-
-			mock, ok := got.(mockRefresher)
-			if !ok {
-				t.Fatalf("refresherFor returned %T, want mockRefresher", got)
-			}
-
-			if mock.label != tt.wantLabel {
-				t.Errorf("refresherFor(%q) label = %q, want %q", tt.cluster, mock.label, tt.wantLabel)
-			}
-		})
-	}
-}
-
-func TestVMDetail_RefresherFor_SingleClusterFallback(t *testing.T) {
-	t.Parallel()
-
-	fallback := mockRefresher{label: testRefresherFallbackLabel}
-	h := &VMDetail{
-		refresher: fallback,
-		log:       slog.Default(),
-	}
-
-	got := h.refresherFor("any-cluster")
-	if got == nil {
-		t.Fatal("refresherFor returned nil, want non-nil")
-	}
-
-	mock, ok := got.(mockRefresher)
-	if !ok {
-		t.Fatalf("refresherFor returned %T, want mockRefresher", got)
-	}
-
-	if mock.label != testRefresherFallbackLabel {
-		t.Errorf("refresherFor label = %q, want %s", mock.label, testRefresherFallbackLabel)
+	for name, got := range map[string]vm.IndexRefresher{
+		"unknown cluster": refresherOrMissing(resolver, "cluster-b"),
+		"no resolver":     refresherOrMissing(nil, testRefresherClusterALabel),
+	} {
+		if _, err := got.Refresh(context.Background()); err == nil {
+			t.Errorf("%s: refresh succeeded, want an error and never another cluster's refresher", name)
+		}
 	}
 }

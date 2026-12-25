@@ -118,7 +118,7 @@ func newNodeSectionHandler(t *testing.T, client cluster.Client) (*httpapi.AdminC
 	snapshot, _ := client.Snapshot(context.Background())
 	index := inventory.BuildIndex(snapshot)
 	projection := inventory.NewProjectionFromIndex(&index)
-	handler := httpapi.NewAdminCatalogWithRegistry(authHandler, st, singleClientProvider(client), projection, slog.New(slog.DiscardHandler))
+	handler := httpapi.NewAdminCatalogWithRegistry(authHandler, st, singleClientProvider(client), projectionRegistry(projection), slog.New(slog.DiscardHandler))
 	return handler, authHandler, st
 }
 
@@ -291,7 +291,7 @@ func TestAdminNodePCI_ReadFailureReportsUnavailable(t *testing.T) {
 	index := inventory.BuildIndex(snapshot)
 	projection := inventory.NewProjectionFromIndex(&index)
 	client := nodeDetailFailureClient{Fake: fake, failPCI: true}
-	handler := httpapi.NewAdminCatalogWithRegistry(authHandler, st, singleClientProvider(client), projection, slog.New(slog.DiscardHandler))
+	handler := httpapi.NewAdminCatalogWithRegistry(authHandler, st, singleClientProvider(client), projectionRegistry(projection), slog.New(slog.DiscardHandler))
 	cookie := adminCookie(t, authHandler)
 	rec := adminGet(t, handler, authHandler, cookie, "/api/v1/admin/nodes/"+auditTestCluster+"/pve-node-01/pci")
 	if rec.Code != http.StatusOK {

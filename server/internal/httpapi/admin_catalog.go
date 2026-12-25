@@ -14,20 +14,19 @@ import (
 
 // AdminCatalog serves admin catalog and node-detail endpoints. Every route is wrapped by Auth.RequireAdmin.
 type AdminCatalog struct {
-	auth       *Auth
-	store      *store.Store
-	client     cluster.Client
-	projection *inventory.Projection
-	inventory  dashboardInventory
-	clusters   ClusterLister
-	clients    cluster.ClientProvider
-	log        *slog.Logger
+	auth     *Auth
+	store    *store.Store
+	registry *inventory.Registry
+	clusters ClusterLister
+	clients  cluster.ClientProvider
+	log      *slog.Logger
 }
 
 // NewAdminCatalogWithRegistry creates the handler for all admin catalog
-// endpoints with mandatory cluster selection; the projection feeds tag counts.
-func NewAdminCatalogWithRegistry(authHandler *Auth, st *store.Store, registry cluster.ClientProvider, projection *inventory.Projection, log *slog.Logger) *AdminCatalog {
-	return &AdminCatalog{auth: authHandler, store: st, projection: projection, inventory: projection, clusters: registry, clients: registry, log: log}
+// endpoints with mandatory cluster selection; the indexes feed
+// tag counts and node details.
+func NewAdminCatalogWithRegistry(authHandler *Auth, st *store.Store, registry cluster.ClientProvider, indexes *inventory.Registry, log *slog.Logger) *AdminCatalog {
+	return &AdminCatalog{auth: authHandler, store: st, registry: indexes, clusters: registry, clients: registry, log: log}
 }
 
 type adminNodeDTO struct {

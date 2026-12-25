@@ -475,7 +475,7 @@ func runIDORContractCase(t *testing.T, mux http.Handler, r extractedRoute, bobSe
 	}
 }
 
-type consoleRelayStub struct{}
+type consoleRelayStub struct{ cluster.Fake }
 
 func (consoleRelayStub) GetVNCTicket(_ context.Context, _ string, _ int, _ string) (cluster.VNCProxyTicket, error) {
 	return cluster.VNCProxyTicket{}, errors.New("stub")
@@ -485,7 +485,7 @@ func (consoleRelayStub) RelayConsole(_ context.Context, _ string, _ int, _ clust
 	return errors.New("stub")
 }
 
-type terminalRelayStub struct{}
+type terminalRelayStub struct{ cluster.Fake }
 
 func (terminalRelayStub) GetTermProxy(_ context.Context, _ string, _ int, _ string) (cluster.TermProxyTicket, error) {
 	return cluster.TermProxyTicket{}, errors.New("stub")
@@ -518,24 +518,32 @@ func newAuthzContractRouter(t *testing.T) (http.Handler, *httpapi.Auth) {
 	clusterNodes := httpapi.NewClusterNodesWithRegistry(projectionRegistry(projection), newAuthHandler(t), logger)
 	clusterRefresh := httpapi.NewClusterRefreshWithRegistry(refreshRegistryFor(projection, refresher), nil, newAuthHandler(t), logger)
 	vms := httpapi.NewVMsWithRegistry(projectionRegistry(projection), authHandler, 100, -1, logger, nil, nil)
-	vmDetail := httpapi.NewVMDetailWithRegistry(httpapi.VMDetailDeps{Source: projectionRegistry(projection), Projection: projection, Auth: authHandler, Writer: cluster.Fake{}, Store: st, Refresher: worker, Log: logger}, policyService)
+	vmDetail := httpapi.NewVMDetailWithRegistry(httpapi.VMDetailDeps{Source: projectionRegistry(projection), Auth: authHandler, Clients: singleClientProvider(cluster.Fake{}), Store: st, Refreshers: fixedRefresher{worker}, Log: logger}, policyService)
 	vmCloudInit := httpapi.NewVMCloudInit(httpapi.VMCloudInitDeps{
-		Source: projectionRegistry(projection), Projection: projection, Auth: authHandler, Reader: cluster.Fake{}, Log: logger,
+		Source:  projectionRegistry(projection),
+		Auth:    authHandler,
+		Clients: singleClientProvider(cluster.Fake{}),
+		Log:     logger,
 	})
-	vmBulk := httpapi.NewVMBulkWithRegistry(httpapi.VMBulkRegistryDeps{Registry: projectionRegistry(projection), Projection: projection, Auth: authHandler, Writer: cluster.Fake{}, Store: st, Refresher: worker, Log: logger})
-	vmStatusBatch := httpapi.NewVMStatusBatch(httpapi.VMStatusBatchDeps{Source: projectionRegistry(projection), Auth: authHandler, StatusReader: cluster.Fake{}, Log: logger})
-	vmCreate := httpapi.NewVMCreateWithRegistry(authHandler, st, singleClientProvider(cluster.Fake{}), cluster.Fake{}, logger, policyService)
+	vmBulk := httpapi.NewVMBulkWithRegistry(httpapi.VMBulkRegistryDeps{Registry: projectionRegistry(projection), Auth: authHandler, Clients: singleClientProvider(cluster.Fake{}), Store: st, Refreshers: fixedRefresher{worker}, Log: logger})
+	vmStatusBatch := httpapi.NewVMStatusBatch(httpapi.VMStatusBatchDeps{Source: projectionRegistry(projection), Auth: authHandler, Clients: singleClientProvider(cluster.Fake{}), Log: logger})
+	vmCreate := httpapi.NewVMCreateWithRegistry(authHandler, st, singleClientProvider(cluster.Fake{}), logger, policyService)
 	vmCreate.SetInventorySource(projectionRegistry(projection))
-	vmConsole := httpapi.NewVMConsoleWithRegistry(httpapi.VMConsoleRegistryDeps{Source: projectionRegistry(projection), Projection: projection, Auth: authHandler, Relay: consoleRelayStub{}, Tickets: vm.NewConsoleTicketStore(), Store: st, Log: logger})
-	vmSerial := httpapi.NewVMSerialConsoleWithRegistry(httpapi.VMSerialConsoleRegistryDeps{Source: projectionRegistry(projection), Projection: projection, Auth: authHandler, Relay: terminalRelayStub{}, Tickets: vm.NewConsoleTicketStore(), Store: st, Log: logger})
-	vmSnapshots := httpapi.NewVMSnapshotsWithRegistry(httpapi.VMSnapshotsRegistryDeps{Source: projectionRegistry(projection), Projection: projection, Auth: authHandler, Reader: cluster.Fake{}, Writer: cluster.Fake{}, Store: st, Policy: policyService, Log: logger})
-	vmMetrics := httpapi.NewVMMetricsWithRegistry(projectionRegistry(projection), projection, authHandler, cluster.Fake{}, cluster.Fake{}, nil, logger)
+	vmConsole := httpapi.NewVMConsoleWithRegistry(httpapi.VMConsoleRegistryDeps{Source: projectionRegistry(projection), Auth: authHandler, Clients: singleClientProvider(consoleRelayStub{}), Tickets: vm.NewConsoleTicketStore(), Store: st, Log: logger})
+	vmSerial := httpapi.NewVMSerialConsoleWithRegistry(httpapi.VMSerialConsoleRegistryDeps{Source: projectionRegistry(projection), Auth: authHandler, Clients: singleClientProvider(terminalRelayStub{}), Tickets: vm.NewConsoleTicketStore(), Store: st, Log: logger})
+	vmSnapshots := httpapi.NewVMSnapshotsWithRegistry(httpapi.VMSnapshotsRegistryDeps{Source: projectionRegistry(projection), Auth: authHandler, Clients: singleClientProvider(cluster.Fake{}), Store: st, Policy: policyService, Log: logger})
+	vmMetrics := httpapi.NewVMMetricsWithRegistry(projectionRegistry(projection), authHandler, singleClientProvider(cluster.Fake{}), logger)
 
-	adminCatalog := httpapi.NewAdminCatalogWithRegistry(authHandler, st, singleClientProvider(cluster.Fake{}), projection, logger)
+	adminCatalog := httpapi.NewAdminCatalogWithRegistry(authHandler, st, singleClientProvider(cluster.Fake{}), projectionRegistry(projection), logger)
 	adminPolicy := httpapi.NewAdminPolicyWithRegistry(authHandler, policyService, singleClientProvider(cluster.Fake{}), logger)
 	adminPools := httpapi.NewAdminPoolsWithRegistry(httpapi.AdminPoolsRegistryDeps{
-		Auth: authHandler, Clients: singleClientProvider(cluster.Fake{}), Source: projectionRegistry(projection), Projection: projection, Writer: cluster.Fake{},
-		Audit: st, Refresher: worker, Store: st, Policy: policyService, Log: logger,
+		Auth:    authHandler,
+		Clients: singleClientProvider(cluster.Fake{}),
+		Source:  projectionRegistry(projection),
+		Audit:   st,
+		Store:   st,
+		Policy:  policyService,
+		Log:     logger,
 	})
 	adminOps := httpapi.NewAdminOps(authHandler, st, projection, "0.4.0-test", logger)
 	adminOps.SetLogLevel(new(slog.LevelVar), slog.LevelInfo)
@@ -543,9 +551,9 @@ func newAuthzContractRouter(t *testing.T) (http.Handler, *httpapi.Auth) {
 	adminClusters := httpapi.NewAdminClusters(authHandler, st, nil, nil, logger)
 	docs := httpapi.NewDocsAPIHandler(authHandler, st, logger)
 	adminDocs := httpapi.NewAdminDocs(authHandler, st, docs, logger)
-	adminMigration := httpapi.NewAdminMigrationWithRegistry(httpapi.AdminMigrationRegistryDeps{Source: projectionRegistry(projection), Projection: projection, Auth: authHandler, Migrator: cluster.Fake{}, Status: cluster.Fake{}, Store: st, Log: logger})
+	adminMigration := httpapi.NewAdminMigrationWithRegistry(httpapi.AdminMigrationRegistryDeps{Source: projectionRegistry(projection), Auth: authHandler, Clients: singleClientProvider(cluster.Fake{}), Store: st, Log: logger})
 	adminAccounts := httpapi.NewAdminAccounts(authHandler, st, 5, logger)
-	adminRecovery := httpapi.NewAdminRecovery(httpapi.AdminRecoveryDeps{Auth: authHandler, Clients: singleClientProvider(cluster.Fake{}), Source: projectionRegistry(projection), Projection: projection, Store: st, Log: logger})
+	adminRecovery := httpapi.NewAdminRecovery(httpapi.AdminRecoveryDeps{Auth: authHandler, Clients: singleClientProvider(cluster.Fake{}), Source: projectionRegistry(projection), Store: st, Log: logger})
 	quotaRequests := httpapi.NewQuotaRequests(authHandler, policyService, st, logger)
 
 	mux := httpapi.NewRouter(httpapi.RouterConfig{
@@ -560,7 +568,7 @@ func newAuthzContractRouter(t *testing.T) (http.Handler, *httpapi.Auth) {
 		VMCreate:         vmCreate,
 		VMConsole:        vmConsole,
 		VMSerialConsole:  vmSerial,
-		SnapshotHandlers: []*httpapi.VMSnapshots{vmSnapshots},
+		VMSnapshots:      vmSnapshots,
 		VMMetrics:        vmMetrics,
 		Auth:             authHandler,
 		AdminCatalog:     adminCatalog,

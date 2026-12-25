@@ -53,7 +53,7 @@ func TestVMBulk_NilInventoryProducesErrorEntry(t *testing.T) {
 	t.Cleanup(func() { _ = st.Close() })
 
 	projection := inventory.NewProjection()
-	handler := httpapi.NewVMBulkWithRegistry(httpapi.VMBulkRegistryDeps{Registry: projectionRegistry(projection), Projection: projection, Auth: authHandler, Writer: cluster.Fake{}, Store: st, Refresher: bulkNoopRefresher{}, Log: logger})
+	handler := httpapi.NewVMBulkWithRegistry(httpapi.VMBulkRegistryDeps{Registry: projectionRegistry(projection), Auth: authHandler, Clients: singleClientProvider(cluster.Fake{}), Store: st, Refreshers: fixedRefresher{bulkNoopRefresher{}}, Log: logger})
 	cookie := aliceCookie(t, authHandler)
 
 	rec, resp := serveBulk(handler, bulkRequest(bulkBody("start", bulkTargets(101)), cookie))

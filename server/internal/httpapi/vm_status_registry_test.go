@@ -12,7 +12,7 @@ import (
 	"testing"
 )
 
-func newRegistryStatusBatch(t *testing.T, reader cluster.VMStatusReader) (*httpapi.VMStatusBatch, *httpapi.Auth) {
+func newRegistryStatusBatch(t *testing.T) (*httpapi.VMStatusBatch, *httpapi.Auth) {
 	t.Helper()
 	t.Cleanup(cluster.ResetFake)
 
@@ -26,11 +26,10 @@ func newRegistryStatusBatch(t *testing.T, reader cluster.VMStatusReader) (*httpa
 	authHandler := newAuthHandler(t)
 
 	return httpapi.NewVMStatusBatch(httpapi.VMStatusBatchDeps{
-		Source:       registry,
-		Auth:         authHandler,
-		StatusReader: reader,
-		Clients:      vmCreateClientProvider{clients: map[string]cluster.Client{auditTestCluster: cluster.Fake{}}},
-		Log:          testLogger(t),
+		Source:  registry,
+		Auth:    authHandler,
+		Clients: vmCreateClientProvider{clients: map[string]cluster.Client{auditTestCluster: cluster.Fake{}}},
+		Log:     testLogger(t),
 	}), authHandler
 }
 
@@ -48,7 +47,7 @@ func postStatusBatch(handler *httpapi.VMStatusBatch, method, body string, cookie
 
 //nolint:paralleltest // serial: shared fake authentication state
 func TestVMStatusBatch_RegistrySkipsUnresolvableTargets(t *testing.T) {
-	handler, authHandler := newRegistryStatusBatch(t, cluster.Fake{})
+	handler, authHandler := newRegistryStatusBatch(t)
 	cookie := aliceCookie(t, authHandler)
 
 	body := `[{"cluster":"default","vmid":101},{"cluster":"","vmid":101},{"cluster":"default","vmid":0},` +
@@ -71,7 +70,7 @@ func TestVMStatusBatch_RegistrySkipsUnresolvableTargets(t *testing.T) {
 
 //nolint:paralleltest // serial: shared fake authentication state
 func TestVMStatusBatch_RegistryGuards(t *testing.T) {
-	handler, authHandler := newRegistryStatusBatch(t, cluster.Fake{})
+	handler, authHandler := newRegistryStatusBatch(t)
 	cookie := aliceCookie(t, authHandler)
 
 	tooMany := "[" + strings.Repeat(`{"cluster":"default","vmid":101},`, 100) + `{"cluster":"default","vmid":101}]`
@@ -94,15 +93,5 @@ func TestVMStatusBatch_RegistryGuards(t *testing.T) {
 				t.Fatalf("status = %d, want %d: %s", rec.Code, tc.want, rec.Body.String())
 			}
 		})
-	}
-}
-
-//nolint:paralleltest // serial: shared fake authentication state
-func TestVMStatusBatch_WithoutStatusReaderIsUnavailable(t *testing.T) {
-	handler, authHandler := newRegistryStatusBatch(t, nil)
-
-	rec := postStatusBatch(handler, http.MethodPost, `[{"cluster":"default","vmid":101}]`, aliceCookie(t, authHandler))
-	if rec.Code != http.StatusServiceUnavailable {
-		t.Fatalf("status = %d, want 503", rec.Code)
 	}
 }

@@ -14,7 +14,7 @@ import (
 
 // liveRunning reports every VM as running, while the projection still holds
 // the seeded stopped web-02 (VMID 101): the state right after a start.
-type liveRunning struct{}
+type liveRunning struct{ cluster.Fake }
 
 func (liveRunning) VMStatus(context.Context, string, int) (cluster.VMLiveStatus, error) {
 	return cluster.VMLiveStatus{Status: cluster.VMRunning, Uptime: 42 * time.Second}, nil
@@ -35,11 +35,10 @@ func TestVMDetail_GetReportsLiveStatusOverProjection(t *testing.T) {
 	authHandler := newAuthHandler(t)
 	projection := buildProjectionWithIndex(t, snap, time.Now())
 	handler := httpapi.NewVMDetailWithRegistry(httpapi.VMDetailDeps{
-		Source:       projectionRegistry(projection),
-		Projection:   projection,
-		Auth:         authHandler,
-		StatusReader: liveRunning{},
-		Log:          slog.New(slog.DiscardHandler),
+		Source:  projectionRegistry(projection),
+		Auth:    authHandler,
+		Clients: singleClientProvider(liveRunning{}),
+		Log:     slog.New(slog.DiscardHandler),
 	}, nil)
 
 	rec := httptest.NewRecorder()

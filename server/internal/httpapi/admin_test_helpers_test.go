@@ -58,7 +58,7 @@ func newAdminHandler(t *testing.T) (*httpapi.AdminCatalog, *httpapi.Auth, *store
 	idx := inventory.BuildIndex(snap)
 	projection := inventory.NewProjectionFromIndex(&idx)
 	registry := fakeClusterListerProvider{names: []string{auditTestCluster}}
-	adminCatalog := httpapi.NewAdminCatalogWithRegistry(authHandler, st, registry, projection, logger)
+	adminCatalog := httpapi.NewAdminCatalogWithRegistry(authHandler, st, registry, projectionRegistry(projection), logger)
 
 	return adminCatalog, authHandler, st
 }

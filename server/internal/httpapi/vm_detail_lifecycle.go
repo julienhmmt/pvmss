@@ -144,7 +144,7 @@ func (h *VMDetail) handleAction(w http.ResponseWriter, r *http.Request) {
 		Actor:        identity,
 		Writer:       writer,
 		Audit:        h.store,
-		Refresher:    h.refresherFor(clusterName),
+		Refresher:    refresherOrMissing(h.refreshers, clusterName),
 		StatusReader: h.statusReaderFor(clusterName),
 		Force:        req.Force,
 		ISOGuard:     guard,
@@ -162,10 +162,8 @@ func (h *VMDetail) handleAction(w http.ResponseWriter, r *http.Request) {
 
 	// Refresh the projection once after the action (the caller owns refresh, not Action).
 	// Best-effort - the action already succeeded.
-	if refresher := h.refresherFor(clusterName); refresher != nil {
-		if _, err := refresher.Refresh(r.Context()); err != nil {
-			logctx.FromOr(r.Context(), h.log).WarnContext(r.Context(), "post-action refresh failed", "component", "httpapi", "cluster", clusterName, "error", err)
-		}
+	if _, err := refresherOrMissing(h.refreshers, clusterName).Refresh(r.Context()); err != nil {
+		logctx.FromOr(r.Context(), h.log).WarnContext(r.Context(), "post-action refresh failed", "component", "httpapi", "cluster", clusterName, "error", err)
 	}
 
 	h.writeActionOutcome(w, upid, status, settled, result.EjectedISO)
@@ -199,7 +197,7 @@ func (h *VMDetail) handleDelete(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	if err := vm.Delete(r.Context(), vm.WriteDeps{Index: index, Actor: identity, ClusterName: clusterName, VMID: vmid, Writer: writer, Audit: h.store, Refresher: h.refresherFor(clusterName), Store: h.store, Log: h.log, Force: r.URL.Query().Get("force") == "true", Policy: h.policy}); err != nil {
+	if err := vm.Delete(r.Context(), vm.WriteDeps{Index: index, Actor: identity, ClusterName: clusterName, VMID: vmid, Writer: writer, Audit: h.store, Refresher: refresherOrMissing(h.refreshers, clusterName), Store: h.store, Log: h.log, Force: r.URL.Query().Get("force") == "true", Policy: h.policy}); err != nil {
 		writeVMError(w, err, actionErrors, "vm action failed")
 		return
 	}
@@ -245,7 +243,7 @@ func (h *VMDetail) handlePatch(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	if err := patchVM(r.Context(), vm.WriteDeps{Index: index, Actor: identity, ClusterName: clusterName, VMID: vmid, Writer: writer, Audit: h.store, Refresher: h.refresherFor(clusterName), Store: h.store, Log: h.log, Policy: h.policy}, req); err != nil {
+	if err := patchVM(r.Context(), vm.WriteDeps{Index: index, Actor: identity, ClusterName: clusterName, VMID: vmid, Writer: writer, Audit: h.store, Refresher: refresherOrMissing(h.refreshers, clusterName), Store: h.store, Log: h.log, Policy: h.policy}, req); err != nil {
 		writeVMError(w, err, patchErrors, "vm patch failed")
 		return
 	}

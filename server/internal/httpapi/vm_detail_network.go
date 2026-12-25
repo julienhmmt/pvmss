@@ -81,7 +81,7 @@ func (h *VMDetail) handleNetwork(w http.ResponseWriter, r *http.Request) {
 
 	updated, err := vm.UpdateNetwork(r.Context(), vm.NetworkDependencies{
 		Index: index, Actor: identity, ClusterName: clusterName, VMID: vmid, Writer: writer,
-		Resources: resources, Policy: h.policy, Audit: h.store, Refresher: h.refresherFor(clusterName),
+		Resources: resources, Policy: h.policy, Audit: h.store, Refresher: refresherOrMissing(h.refreshers, clusterName),
 	}, interfaces)
 	if err != nil {
 		writeVMError(w, err, networkErrors, "vm network operation failed")
@@ -118,7 +118,7 @@ var bootCDROMErrors = errorTable{
 // ListTags lazily seeds the mandatory pvmss tag, so the allowlist
 // is never empty on a healthy store.
 func (h *VMDetail) allowedTagNames(ctx context.Context, clusterName string) ([]string, error) {
-	tags, err := catalog.ListTags(ctx, h.store, h.projection, clusterName)
+	tags, err := catalog.ListTags(ctx, h.store, nil, clusterName)
 	if err != nil {
 		return nil, err
 	}
@@ -222,7 +222,7 @@ func (h *VMDetail) handleHardwareOptions(w http.ResponseWriter, r *http.Request)
 // hardwareTagDTOs loads the cluster's admin-curated tags for the VM tag
 // picker. The protected pvmss tag is excluded - users cannot toggle it.
 func hardwareTagDTOs(ctx context.Context, h *VMDetail, clusterName string) ([]hardwareTagDTO, error) {
-	tags, err := catalog.ListTags(ctx, h.store, h.projection, clusterName)
+	tags, err := catalog.ListTags(ctx, h.store, nil, clusterName)
 	if err != nil {
 		return nil, err
 	}

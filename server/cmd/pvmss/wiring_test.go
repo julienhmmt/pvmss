@@ -2,18 +2,22 @@ package main
 
 import (
 	"context"
-	"errors"
 	"log/slog"
 	"net/http"
 	"net/http/httptest"
+	"path/filepath"
+	"pvmss/server/internal/auth"
 	"pvmss/server/internal/cluster"
+	"pvmss/server/internal/config"
+	"pvmss/server/internal/inventory"
+	"pvmss/server/internal/policy"
 	"pvmss/server/internal/store"
+	"strings"
 	"sync"
 	"sync/atomic"
 	"testing"
+	"time"
 )
-
-var errBuildFailed = errors.New("inventory not ready")
 
 func bodyHandler(body string) http.Handler {
 	return http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
@@ -30,7 +34,7 @@ func serveBody(h http.Handler) string {
 	return rec.Body.String()
 }
 
-func newSwapFixture(t *testing.T, build func() (http.Handler, error)) *setupRouterSwap {
+func newSwapFixture(t *testing.T, calls *atomic.Int32) *setupRouterSwap {
 	t.Helper()
 
 	registry, err := cluster.NewRegistry("fake", []store.ClusterRow{{Name: "c1"}})
@@ -38,46 +42,11 @@ func newSwapFixture(t *testing.T, build func() (http.Handler, error)) *setupRout
 		t.Fatalf("NewRegistry: %v", err)
 	}
 
-	return &setupRouterSwap{
-		setup:    bodyHandler("setup"),
-		registry: registry,
-		log:      slog.New(slog.DiscardHandler),
-		build:    build,
-	}
-}
+	return newSetupRouterSwap(bodyHandler("setup"), registry, func() http.Handler {
+		calls.Add(1)
 
-func failFirstBuild(calls *atomic.Int32) func() (http.Handler, error) {
-	return func() (http.Handler, error) {
-		if calls.Add(1) == 1 {
-			return nil, errBuildFailed
-		}
-
-		return bodyHandler("full"), nil
-	}
-}
-
-func TestSetupRouterSwap_RetriesAfterFailedBuild(t *testing.T) {
-	t.Parallel()
-
-	var calls atomic.Int32
-
-	swap := newSwapFixture(t, failFirstBuild(&calls))
-
-	if got := serveBody(swap); got != "setup" {
-		t.Fatalf("first request after failed build = %q, want setup fallback", got)
-	}
-
-	if got := serveBody(swap); got != "full" {
-		t.Fatalf("second request = %q, want full router after retry", got)
-	}
-
-	if got := serveBody(swap); got != "full" {
-		t.Fatalf("third request = %q, want cached full router", got)
-	}
-
-	if n := calls.Load(); n != 2 {
-		t.Fatalf("build calls = %d, want 2 (one failure, one success)", n)
-	}
+		return bodyHandler("full")
+	})
 }
 
 func TestSetupRouterSwap_ConcurrentRequestsBuildOnce(t *testing.T) {
@@ -85,25 +54,37 @@ func TestSetupRouterSwap_ConcurrentRequestsBuildOnce(t *testing.T) {
 
 	var calls atomic.Int32
 
-	swap := newSwapFixture(t, failFirstBuild(&calls))
+	swap := newSwapFixture(t, &calls)
 
 	const workers = 32
 
 	var wg sync.WaitGroup
 	for range workers {
 		wg.Go(func() {
-			_ = serveBody(swap)
+			if got := serveBody(swap); got != "full" {
+				t.Errorf("request with a cluster = %q, want full router", got)
+			}
 		})
 	}
 
 	wg.Wait()
 
-	if got := serveBody(swap); got != "full" {
-		t.Fatalf("after concurrent burst = %q, want full router", got)
+	if n := calls.Load(); n != 1 {
+		t.Fatalf("build calls = %d, want 1", n)
 	}
+}
 
-	if n := calls.Load(); n != 2 {
-		t.Fatalf("build calls = %d, want 2 (failures serialized, success cached)", n)
+func TestSetupRouterSwap_StaysFullAfterLastClusterRemoved(t *testing.T) {
+	t.Parallel()
+
+	var calls atomic.Int32
+
+	swap := newSwapFixture(t, &calls)
+	_ = serveBody(swap)
+	swap.registry.Remove("c1")
+
+	if got := serveBody(swap); got != "full" {
+		t.Fatalf("after removing the last cluster = %q, want full router", got)
 	}
 }
 
@@ -112,11 +93,7 @@ func TestSetupRouterSwap_NoClusterAlwaysSetup(t *testing.T) {
 
 	var calls atomic.Int32
 
-	swap := newSwapFixture(t, func() (http.Handler, error) {
-		calls.Add(1)
-
-		return bodyHandler("full"), nil
-	})
+	swap := newSwapFixture(t, &calls)
 	swap.registry.Remove("c1")
 
 	if got := serveBody(swap); got != "setup" {
@@ -125,5 +102,43 @@ func TestSetupRouterSwap_NoClusterAlwaysSetup(t *testing.T) {
 
 	if n := calls.Load(); n != 0 {
 		t.Fatalf("build calls = %d, want 0 without a cluster", n)
+	}
+}
+
+// A cluster removed while the swap builds must not leave the setup router in
+// place: buildRouter never falls back to it.
+func TestBuildRouter_WithoutClusterStillServesTheFullAPI(t *testing.T) {
+	t.Parallel()
+
+	cfg := config.Configuration{DBPath: filepath.Join(t.TempDir(), "router.db"), ClusterSource: cluster.SourceFake, SessionSecret: strings.Repeat("s", 40)}
+
+	st, err := store.Open(cfg)
+	if err != nil {
+		t.Fatalf("store.Open: %v", err)
+	}
+
+	t.Cleanup(func() { _ = st.Close() })
+
+	registry, err := cluster.NewRegistry(cfg.ClusterSource, nil)
+	if err != nil {
+		t.Fatalf("NewRegistry: %v", err)
+	}
+
+	sessions, err := auth.NewSessionManager(st, cfg.SessionSecret, false)
+	if err != nil {
+		t.Fatalf("NewSessionManager: %v", err)
+	}
+
+	router := buildRouter(routerDeps{
+		cfg: cfg, clusterRegistry: registry, inventoryRegistry: inventory.NewRegistry(registry, time.Minute, nil),
+		sessions: sessions, st: st, policy: policy.New(st, nil), webDir: t.TempDir(),
+		logger: slog.New(slog.DiscardHandler), logLevel: new(slog.LevelVar),
+	})
+
+	rec := httptest.NewRecorder()
+	router.ServeHTTP(rec, httptest.NewRequestWithContext(t.Context(), http.MethodGet, "/api/v1/vms", nil))
+
+	if rec.Code != http.StatusUnauthorized {
+		t.Fatalf("GET /api/v1/vms = %d, want 401 from the full router", rec.Code)
 	}
 }

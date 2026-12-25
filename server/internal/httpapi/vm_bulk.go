@@ -35,11 +35,8 @@ type VMBulk struct {
 	resolver          vm.ClusterIndexResolver
 	writerResolver    vm.ClusterWriterResolver
 	refresherResolver vm.ClusterRefresherResolver
-	projection        *inventory.Projection
 	auth              *Auth
-	writer            cluster.Writer
 	store             *store.Store
-	refresher         vm.IndexRefresher
 	log               *slog.Logger
 	clients           cluster.ClientProvider
 }
@@ -69,28 +66,24 @@ func (r registryResolver) IndexFor(clusterName string) (*inventory.Index, error)
 // clientWriterResolver adapts a cluster.ClientProvider to
 // vm.ClusterWriterResolver - each bulk target's cluster name resolves to
 // that cluster's own cluster.Writer, closing the gap where BulkDeps.Writer
-// alone could not vary per target. fallback is used when clients is nil
-// (single-cluster wiring), matching every other resolveCapability call site.
+// alone could not vary per target.
 type clientWriterResolver struct {
-	clients  cluster.ClientProvider
-	fallback cluster.Writer
+	clients cluster.ClientProvider
 }
 
 func (r clientWriterResolver) WriterFor(clusterName string) (cluster.Writer, error) {
-	return resolveCapability(r.clients, r.fallback, clusterName, "Writer")
+	return resolveCapability[cluster.Writer](r.clients, clusterName, "Writer")
 }
 
 // VMBulkRegistryDeps groups the collaborators NewVMBulkWithRegistry needs for
 // multi-cluster wiring. Bundling them keeps the parameter count under go:S107.
 type VMBulkRegistryDeps struct {
 	Registry   *inventory.Registry
-	Projection *inventory.Projection
 	Auth       *Auth
-	Writer     cluster.Writer
 	Store      *store.Store
-	Refresher  vm.IndexRefresher
 	Log        *slog.Logger
 	Clients    cluster.ClientProvider
+	Refreshers ClusterRefresherResolver
 }
 
 // NewVMBulkWithRegistry creates the handler wired to a multi-cluster
@@ -99,14 +92,11 @@ type VMBulkRegistryDeps struct {
 func NewVMBulkWithRegistry(deps VMBulkRegistryDeps) *VMBulk {
 	return &VMBulk{
 		resolver:          registryResolver{registry: deps.Registry},
-		writerResolver:    clientWriterResolver{clients: deps.Clients, fallback: deps.Writer},
+		writerResolver:    clientWriterResolver{clients: deps.Clients},
 		clients:           deps.Clients,
-		refresherResolver: registryRefresherResolver{registry: deps.Registry},
-		projection:        deps.Projection,
+		refresherResolver: deps.Refreshers,
 		auth:              deps.Auth,
-		writer:            deps.Writer,
 		store:             deps.Store,
-		refresher:         deps.Refresher,
 		log:               deps.Log,
 	}
 }
@@ -164,9 +154,7 @@ func (h *VMBulk) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		WriterResolver:    h.writerResolver,
 		RefresherResolver: h.refresherResolver,
 		Actor:             identity,
-		Writer:            h.writer,
 		Audit:             h.store,
-		Refresher:         h.refresher,
 		TaskWait:          ActionTaskWait,
 		ISOGuardFor: func(ctx context.Context, clusterName string) (*vm.ISOGuard, error) {
 			return isoGuardFor(ctx, h.store, h.clients, clusterName)

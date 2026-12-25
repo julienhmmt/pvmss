@@ -163,14 +163,8 @@ func (h *AdminCatalog) nodeDetailClient(w http.ResponseWriter, r *http.Request) 
 }
 
 func (h *AdminCatalog) nodeDetailIndex(w http.ResponseWriter, clusterKey string) (*inventory.Index, bool) {
-	var index *inventory.Index
-	if h.inventory != nil {
-		index = h.inventory.All()[clusterKey]
-	}
-	if index == nil && h.projection != nil && (h.clients == nil || len(h.clients.List()) == 1) {
-		index = h.projection.Load()
-	}
-	if index == nil {
+	index, err := h.registry.Index(clusterKey)
+	if err != nil || index == nil {
 		writeAPIError(w, http.StatusServiceUnavailable, "inventory_not_ready", msgInventoryNotReady)
 		return nil, false
 	}

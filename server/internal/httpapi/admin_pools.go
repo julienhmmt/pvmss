@@ -23,33 +23,26 @@ import (
 
 // AdminPools serves the admin pool list, provisioning, and cascade endpoints.
 type AdminPools struct {
-	auth       *Auth
-	client     cluster.Client
-	clients    cluster.ClientProvider
-	source     inventory.LookupSource
-	projection *inventory.Projection
-	writer     cluster.Writer
-	audit      vm.AuditRecorder
-	refresher  vm.IndexRefresher
-	store      *store.Store
-	policy     *policy.Policy
-	log        *slog.Logger
+	clusterScope
+
+	auth   *Auth
+	audit  vm.AuditRecorder
+	store  *store.Store
+	policy *policy.Policy
+	log    *slog.Logger
 }
 
 // AdminPoolsRegistryDeps groups the collaborators NewAdminPoolsWithRegistry
 // needs for multi-cluster wiring. Bundling them keeps the parameter count
 // under go:S107's ceiling and makes mis-ordering at call sites impossible.
 type AdminPoolsRegistryDeps struct {
-	Auth       *Auth
-	Clients    cluster.ClientProvider
-	Source     inventory.LookupSource
-	Projection *inventory.Projection
-	Writer     cluster.Writer
-	Audit      vm.AuditRecorder
-	Refresher  vm.IndexRefresher
-	Store      *store.Store
-	Policy     *policy.Policy
-	Log        *slog.Logger
+	Clients cluster.ClientProvider
+	Source  inventory.LookupSource
+	Auth    *Auth
+	Audit   vm.AuditRecorder
+	Store   *store.Store
+	Policy  *policy.Policy
+	Log     *slog.Logger
 }
 
 // NewAdminPoolsWithRegistry creates the handler with per-request client and
@@ -58,78 +51,7 @@ type AdminPoolsRegistryDeps struct {
 // non-default cluster would silently operate against the default cluster's
 // Proxmox API instead.
 func NewAdminPoolsWithRegistry(deps AdminPoolsRegistryDeps) *AdminPools {
-	return &AdminPools{auth: deps.Auth, clients: deps.Clients, source: deps.Source, projection: deps.Projection, writer: deps.Writer, audit: deps.Audit, refresher: deps.Refresher, store: deps.Store, policy: deps.Policy, log: deps.Log}
-}
-
-// clientFor resolves the cluster.Client for clusterName, falling back to the
-// single bound client when clients is nil (legacy single-cluster ctor). When
-// clusterName is empty and a multi-cluster registry is bound, the first
-// available cluster is used (preserves the omitted-?cluster= behavior the
-// admin pools tests rely on).
-func (h *AdminPools) clientFor(clusterName string) (cluster.Client, error) {
-	if h.clients == nil {
-		if h.client == nil {
-			return nil, cluster.ErrClusterNotFound
-		}
-
-		return h.client, nil
-	}
-
-	if clusterName == "" {
-		names := h.clients.List()
-		if len(names) == 0 {
-			return nil, cluster.ErrClusterNotFound
-		}
-		clusterName = names[0]
-	}
-
-	return h.clients.Client(clusterName)
-}
-
-func (h *AdminPools) refresherFor(clusterName string) (vm.IndexRefresher, error) {
-	if registry, ok := h.source.(*inventory.Registry); ok {
-		return registry.Worker(clusterName)
-	}
-	return h.refresher, nil
-}
-
-// projectionFor resolves the inventory.Projection for clusterName, falling
-// back to the single bound projection when source is nil. When clusterName
-// is empty and a multi-cluster registry is bound, the first available
-// cluster's projection is used.
-func (h *AdminPools) projectionFor(clusterName string) (*inventory.Projection, error) {
-	registry, ok := h.source.(*inventory.Registry)
-	if !ok {
-		return h.projection, nil
-	}
-
-	if clusterName == "" {
-		names := h.clients.List()
-		if len(names) == 0 {
-			return nil, cluster.ErrClusterNotFound
-		}
-		clusterName = names[0]
-	}
-
-	return registry.Projection(clusterName)
-}
-
-// resolveClusterName resolves the effective cluster name from the request's
-// ?cluster= query parameter, falling back to the first available cluster
-// when it is empty. Returns the resolved name (never empty on success).
-func (h *AdminPools) resolveClusterName(r *http.Request) (string, error) {
-	clusterName := queryCluster(r)
-	if clusterName != "" {
-		return clusterName, nil
-	}
-	if h.clients == nil {
-		return "", nil
-	}
-	names := h.clients.List()
-	if len(names) == 0 {
-		return "", cluster.ErrClusterNotFound
-	}
-	return names[0], nil
+	return &AdminPools{clusterScope: newClusterScope(deps.Clients, deps.Source), auth: deps.Auth, audit: deps.Audit, store: deps.Store, policy: deps.Policy, log: deps.Log}
 }
 
 // ServeList handles GET /api/v1/admin/pools.
@@ -459,12 +381,12 @@ func (h *AdminPools) ServeDelete(w http.ResponseWriter, r *http.Request) {
 		writeAPIError(w, http.StatusNotFound, "cluster_not_found", msgClusterNotFound)
 		return
 	}
-	writer, err := resolveCapability(h.clients, h.writer, clusterName, "Writer")
+	writer, err := resolveCapability[cluster.Writer](h.clients, clusterName, "Writer")
 	if err != nil {
 		writeAPIError(w, http.StatusNotFound, "cluster_not_found", msgClusterNotFound)
 		return
 	}
-	refresher, err := h.refresherFor(clusterName)
+	refresher, err := h.registry.Worker(clusterName)
 	if err != nil {
 		writeAPIError(w, http.StatusNotFound, "cluster_not_found", msgClusterNotFound)
 		return

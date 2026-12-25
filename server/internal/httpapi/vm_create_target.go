@@ -36,13 +36,6 @@ func (h *VMCreate) resolveCreateTarget(ctx context.Context, w http.ResponseWrite
 		return createTarget{}, false
 	}
 
-	if h.clients == nil {
-		writer, _ := h.creator.(vm.HardwareUpdater)
-		freeSpace, _ := h.creator.(vm.FreeSpaceChecker)
-
-		return createTarget{clusterName: clusterName, creator: h.creator, writer: writer, freeSpace: freeSpace}, true
-	}
-
 	client, err := h.clients.Client(clusterName)
 	if err != nil {
 		writeAPIError(w, http.StatusNotFound, "not_found", msgClusterNotFound)

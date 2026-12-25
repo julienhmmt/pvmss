@@ -64,38 +64,38 @@ type spaHandler struct {
 }
 
 // RouterConfig configures NewRouter. VMCloudInit, VMCreate, Tasks,
-// SnapshotHandlers, VMConsole, AdminCatalog, AdminPolicy, AdminPools, and
+// VMSnapshots, VMConsole, AdminCatalog, AdminPolicy, AdminPools, and
 // AdminOps are optional - left nil/empty, their routes are simply not
 // registered (router tests rely on this to omit handlers without panicking).
 type RouterConfig struct {
-	Health           http.Handler
-	ClusterNodes     http.Handler
-	ClusterRefresh   http.Handler
-	VMs              http.Handler
-	VMDetail         http.Handler
-	VMBulk           *VMBulk
-	VMStatusBatch    *VMStatusBatch
-	VMCloudInit      *VMCloudInit
-	VMCreate         *VMCreate
-	Tasks            *Tasks
-	Auth             *Auth
-	WebBuildDir      string
-	Log              *slog.Logger
-	SnapshotHandlers []*VMSnapshots
-	VMConsole        *VMConsole
-	VMSerialConsole  *VMSerialConsole
-	VMMetrics        *VMMetrics
-	AdminCatalog     *AdminCatalog
-	AdminPolicy      *AdminPolicy
-	QuotaRequests    *QuotaRequests
-	AdminPools       *AdminPools
-	AdminRecovery    *AdminRecovery
-	AdminOps         *AdminOps
-	AdminClusters    *AdminClusters
-	AdminMigration   *AdminMigration
-	AdminAccounts    *AdminAccounts
-	Docs             *DocsAPIHandler
-	AdminDocs        *AdminDocs
+	Health          http.Handler
+	ClusterNodes    http.Handler
+	ClusterRefresh  http.Handler
+	VMs             http.Handler
+	VMDetail        http.Handler
+	VMBulk          *VMBulk
+	VMStatusBatch   *VMStatusBatch
+	VMCloudInit     *VMCloudInit
+	VMCreate        *VMCreate
+	Tasks           *Tasks
+	Auth            *Auth
+	WebBuildDir     string
+	Log             *slog.Logger
+	VMSnapshots     *VMSnapshots
+	VMConsole       *VMConsole
+	VMSerialConsole *VMSerialConsole
+	VMMetrics       *VMMetrics
+	AdminCatalog    *AdminCatalog
+	AdminPolicy     *AdminPolicy
+	QuotaRequests   *QuotaRequests
+	AdminPools      *AdminPools
+	AdminRecovery   *AdminRecovery
+	AdminOps        *AdminOps
+	AdminClusters   *AdminClusters
+	AdminMigration  *AdminMigration
+	AdminAccounts   *AdminAccounts
+	Docs            *DocsAPIHandler
+	AdminDocs       *AdminDocs
 	// Traces proxies browser OTLP exports to the collector. nil means the
 	// route is not registered and POST /api/v1/traces falls through to the
 	// API 404 - which is exactly what the client checks for.
@@ -285,8 +285,8 @@ func registerVMRoutes(mux routeRegistrar, cfg RouterConfig, protect protectFunc,
 		mux.Handle("GET /api/v1/vms/{cluster}/{vmid}/cloudinit", cfg.VMCloudInit)
 	}
 
-	if len(cfg.SnapshotHandlers) > 0 && cfg.SnapshotHandlers[0] != nil {
-		snapshots := cfg.SnapshotHandlers[0]
+	if cfg.VMSnapshots != nil {
+		snapshots := cfg.VMSnapshots
 		mux.Handle("GET /api/v1/vms/{cluster}/{vmid}/snapshots", snapshots)
 		mux.Handle("POST /api/v1/vms/{cluster}/{vmid}/snapshots", protect(snapshots, vmWriteLimiter))
 		mux.Handle("POST /api/v1/vms/{cluster}/{vmid}/snapshots/{name}/rollback", protect(snapshots, vmWriteLimiter))
