@@ -7,7 +7,6 @@ import (
 	"errors"
 	"log/slog"
 	"net/http"
-	"pvmss/server/internal/catalog"
 	"pvmss/server/internal/cluster"
 	"pvmss/server/internal/inventory"
 	"pvmss/server/internal/logctx"
@@ -242,7 +241,7 @@ func foldClusterIntoDashboard(ctx context.Context, st *store.Store, log *slog.Lo
 		dash.VMCount++
 		countVMStatus(&dash.VMStatusCounts, vm.Status)
 
-		if slices.Contains(vm.Tags, catalog.ProtectedTagName) {
+		if vm.IsManaged() {
 			dash.PVMSSVMCount++
 			countVMStatus(&dash.PVMSSVMStatusCounts, vm.Status)
 			dash.TopCPU, dash.TopMemory = addBusyVM(dash.TopCPU, dash.TopMemory, name, label, vm)
@@ -265,7 +264,7 @@ func foldClusterIntoDashboard(ctx context.Context, st *store.Store, log *slog.Lo
 
 func hasPVMSSVM(vms []cluster.VM) bool {
 	for _, vm := range vms {
-		if slices.Contains(vm.Tags, catalog.ProtectedTagName) {
+		if vm.IsManaged() {
 			return true
 		}
 	}

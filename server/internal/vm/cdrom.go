@@ -4,10 +4,8 @@ import (
 	"context"
 	"errors"
 	"fmt"
-	"pvmss/server/internal/auth"
 	"pvmss/server/internal/catalog"
 	"pvmss/server/internal/cluster"
-	"pvmss/server/internal/inventory"
 )
 
 var (
@@ -19,19 +17,14 @@ var (
 
 // CDROMDependencies contains the resolved VM write dependencies for CD-ROM operations.
 type CDROMDependencies struct {
-	Index       *inventory.Index
-	Actor       auth.Identity
-	ClusterName string
-	VMID        int
-	Writer      cluster.Writer
-	Resources   catalog.Resources
-	Audit       AuditRecorder
-	Refresher   IndexRefresher
+	WriteTarget
+
+	Resources catalog.Resources
 }
 
 // SetCDROM mounts, disconnects, or removes the VM's fixed CD-ROM drive.
 func SetCDROM(ctx context.Context, deps CDROMDependencies, action, isoVolID string) (cluster.CDROMState, error) {
-	entity, err := resolveCDROMTarget(deps)
+	entity, err := deps.resolve()
 	if err != nil {
 		return cluster.CDROMState{}, err
 	}
@@ -45,21 +38,13 @@ func SetCDROM(ctx context.Context, deps CDROMDependencies, action, isoVolID stri
 		return cluster.CDROMState{}, fmt.Errorf("set cdrom: %w", err)
 	}
 
-	deps.Audit.RecordAction(ctx, deps.Actor.Username, deps.ClusterName, deps.VMID, auditAction)
+	deps.record(ctx, auditAction)
 
-	if _, err := deps.Refresher.Refresh(ctx); err != nil {
-		return cluster.CDROMState{}, fmt.Errorf("refresh inventory after cdrom write: %w", err)
+	if err := deps.refresh(ctx, "cdrom write"); err != nil {
+		return cluster.CDROMState{}, err
 	}
 
 	return state, nil
-}
-
-func resolveCDROMTarget(deps CDROMDependencies) (Entity, error) {
-	if deps.Index == nil {
-		return Entity{}, ErrNotFound
-	}
-
-	return Resolve(deps.Index, deps.Actor, deps.ClusterName, deps.VMID)
 }
 
 func cdromState(resources catalog.Resources, action, isoVolID string) (cluster.CDROMState, string, error) {

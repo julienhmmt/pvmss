@@ -5,10 +5,8 @@ import (
 	"errors"
 	"fmt"
 	"maps"
-	"pvmss/server/internal/auth"
 	"pvmss/server/internal/catalog"
 	"pvmss/server/internal/cluster"
-	"pvmss/server/internal/inventory"
 	"pvmss/server/internal/logctx"
 	"pvmss/server/internal/policy"
 )
@@ -54,22 +52,17 @@ func BusCapacity() map[cluster.DiskBus]int {
 
 // DiskDependencies contains the resolved VM write dependencies shared by disk operations.
 type DiskDependencies struct {
-	Index       *inventory.Index
-	Actor       auth.Identity
-	ClusterName string
-	VMID        int
-	Writer      cluster.Writer
-	FreeSpace   FreeSpaceChecker
-	Resources   catalog.Resources
-	Policy      *policy.Policy
-	Gabarit     policy.Gabarit
-	Audit       AuditRecorder
-	Refresher   IndexRefresher
+	WriteTarget
+
+	FreeSpace FreeSpaceChecker
+	Resources catalog.Resources
+	Policy    *policy.Policy
+	Gabarit   policy.Gabarit
 }
 
 // AddDisk attaches a new disk after resolving ownership and validating every guard.
 func AddDisk(ctx context.Context, deps DiskDependencies, bus cluster.DiskBus, storage string, sizeGB int) (cluster.Disk, error) {
-	entity, err := resolveDiskTarget(deps)
+	entity, err := deps.resolve()
 	if err != nil {
 		return cluster.Disk{}, err
 	}
@@ -104,7 +97,7 @@ func AddDisk(ctx context.Context, deps DiskDependencies, bus cluster.DiskBus, st
 		return cluster.Disk{}, fmt.Errorf("add disk: %w", err)
 	}
 
-	deps.Audit.RecordAction(ctx, deps.Actor.Username, deps.ClusterName, deps.VMID, "add_disk")
+	deps.record(ctx, "add_disk")
 	warnDiskFollowUp(ctx, deps, "add_disk", refreshDiskIndex(ctx, deps))
 
 	return cluster.Disk{Key: key, Bus: bus, BusIndex: nextDiskIndex(entity.Disks, bus), Storage: storage, SizeGB: sizeGB}, nil
@@ -167,7 +160,7 @@ func ResizeDisk(ctx context.Context, deps DiskDependencies, diskKey string, size
 		return fmt.Errorf("resize disk: %w", err)
 	}
 
-	deps.Audit.RecordAction(ctx, deps.Actor.Username, deps.ClusterName, deps.VMID, "resize_disk")
+	deps.record(ctx, "resize_disk")
 	warnDiskFollowUp(ctx, deps, "resize_disk", refreshDiskIndex(ctx, deps))
 
 	return nil
@@ -192,7 +185,7 @@ func DeleteDisk(ctx context.Context, deps DiskDependencies, diskKey string) erro
 		return fmt.Errorf("delete disk: %w", err)
 	}
 
-	deps.Audit.RecordAction(ctx, deps.Actor.Username, deps.ClusterName, deps.VMID, "delete_disk")
+	deps.record(ctx, "delete_disk")
 	warnDiskFollowUp(ctx, deps, "delete_disk", refreshDiskIndex(ctx, deps))
 
 	return nil
@@ -209,16 +202,8 @@ func warnDiskFollowUp(ctx context.Context, deps DiskDependencies, action string,
 	logctx.From(ctx).WarnContext(ctx, "disk write succeeded but a follow-up step failed", "component", "vm", "cluster", deps.ClusterName, "vmid", deps.VMID, "action", action, "error", err)
 }
 
-func resolveDiskTarget(deps DiskDependencies) (Entity, error) {
-	if deps.Index == nil {
-		return Entity{}, ErrNotFound
-	}
-
-	return Resolve(deps.Index, deps.Actor, deps.ClusterName, deps.VMID)
-}
-
 func findDiskTarget(deps DiskDependencies, diskKey string) (Entity, cluster.Disk, error) {
-	entity, err := resolveDiskTarget(deps)
+	entity, err := deps.resolve()
 	if err != nil {
 		return Entity{}, cluster.Disk{}, err
 	}
@@ -233,11 +218,7 @@ func findDiskTarget(deps DiskDependencies, diskKey string) (Entity, cluster.Disk
 }
 
 func refreshDiskIndex(ctx context.Context, deps DiskDependencies) error {
-	if _, err := deps.Refresher.Refresh(ctx); err != nil {
-		return fmt.Errorf("refresh inventory after disk write: %w", err)
-	}
-
-	return nil
+	return deps.refresh(ctx, "disk write")
 }
 
 // totalDiskGB sums the VM's disk sizes, what MaxDiskPerVMGB caps.

@@ -18,10 +18,6 @@ var ErrNotFound = errors.New("vm not found")
 // ErrForbidden denies a non-admin access to a tagged VM outside their pool.
 var ErrForbidden = errors.New("forbidden")
 
-// pvmssTag is the mandatory tag that scopes a VM into PVMSS. A VM
-// without it is invisible to every PVMSS endpoint, read or write.
-const pvmssTag = "pvmss"
-
 // FormatVMRef formats a VM reference for human-readable audit and UI output.
 // The result is presentation-only and must never be parsed back into route parts.
 func FormatVMRef(clusterName string, vmid int) string {
@@ -101,7 +97,7 @@ func Resolve(source inventory.LookupSource, actor auth.Identity, clusterName str
 		return Entity{}, ErrNotFound
 	}
 
-	if !slices.Contains(machine.Tags, pvmssTag) {
+	if !machine.IsManaged() {
 		recordResolveFailed(auditor, actor, clusterName, vmid, "vm not in PVMSS scope")
 		return Entity{}, ErrNotFound
 	}

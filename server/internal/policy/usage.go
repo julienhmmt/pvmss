@@ -1,8 +1,8 @@
 package policy
 
 import (
+	"pvmss/server/internal/cluster"
 	"pvmss/server/internal/inventory"
-	"slices"
 )
 
 func ramGBExcluding(index *inventory.Index, node string, vmid int) int {
@@ -13,14 +13,14 @@ func ramGBExcluding(index *inventory.Index, node string, vmid int) int {
 	var bytes int64
 
 	for _, machine := range index.ByNode[node] {
-		if machine.VMID == vmid || !slices.Contains(machine.Tags, "pvmss") {
+		if machine.VMID == vmid || !machine.IsManaged() {
 			continue
 		}
 
 		bytes += machine.MemoryTotal
 	}
 
-	return int(bytes / bytesPerGB)
+	return int(bytes / cluster.GiB)
 }
 
 func diskGBExcluding(index *inventory.Index, node string, vmid int) int {
@@ -31,14 +31,14 @@ func diskGBExcluding(index *inventory.Index, node string, vmid int) int {
 	var bytes int64
 
 	for _, machine := range index.ByNode[node] {
-		if machine.VMID == vmid || !slices.Contains(machine.Tags, "pvmss") {
+		if machine.VMID == vmid || !machine.IsManaged() {
 			continue
 		}
 
 		bytes += machine.DiskTotal
 	}
 
-	return int(bytes / bytesPerGB)
+	return int(bytes / cluster.GiB)
 }
 
 // StorageFreeBytes returns the available bytes on a storage backend on a node,

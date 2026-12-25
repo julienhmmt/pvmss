@@ -3,21 +3,12 @@ package vm
 import (
 	"context"
 	"fmt"
-	"pvmss/server/internal/auth"
-	"pvmss/server/internal/cluster"
-	"pvmss/server/internal/inventory"
 )
 
 // EnableSerialDependencies contains the resolved VM write dependencies for the
 // serial-console retrofit. Mirrors HardwareDependencies.
 type EnableSerialDependencies struct {
-	Index       *inventory.Index
-	Actor       auth.Identity
-	ClusterName string
-	VMID        int
-	Writer      cluster.Writer
-	Audit       AuditRecorder
-	Refresher   IndexRefresher
+	WriteTarget
 }
 
 // EnableSerialConsole provisions a socket-backed serial port (serial0) on an
@@ -27,7 +18,7 @@ type EnableSerialDependencies struct {
 // - then writes through the cluster.Writer and refreshes the inventory so the
 // VM's HasSerial flips without a poll cycle.
 func EnableSerialConsole(ctx context.Context, deps EnableSerialDependencies) error {
-	entity, err := Resolve(deps.Index, deps.Actor, deps.ClusterName, deps.VMID)
+	entity, err := deps.resolve()
 	if err != nil {
 		return err
 	}
@@ -40,11 +31,7 @@ func EnableSerialConsole(ctx context.Context, deps EnableSerialDependencies) err
 		return fmt.Errorf("enable serial: %w", err)
 	}
 
-	deps.Audit.RecordAction(ctx, deps.Actor.Username, deps.ClusterName, deps.VMID, "serial_enable")
+	deps.record(ctx, "serial_enable")
 
-	if _, err := deps.Refresher.Refresh(ctx); err != nil {
-		return fmt.Errorf("refresh inventory after serial enable: %w", err)
-	}
-
-	return nil
+	return deps.refresh(ctx, "serial enable")
 }

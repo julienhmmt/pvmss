@@ -5,6 +5,7 @@ import (
 	"errors"
 	"log/slog"
 	"pvmss/server/internal/catalog"
+	"pvmss/server/internal/cluster"
 	"pvmss/server/internal/policy"
 	"testing"
 )
@@ -474,9 +475,9 @@ func TestCheckLiveDiskSpace_TableDriven(t *testing.T) {
 		{name: "zero disk skips check", freeSpace: &fakeFreeSpaceChecker{free: 0}, diskGB: 0, wantErr: nil, wantCalls: 0},
 		{name: "negative disk skips check", freeSpace: &fakeFreeSpaceChecker{free: 0}, diskGB: -1, wantErr: nil, wantCalls: 0},
 		{name: "read error wraps ErrClusterCreate", freeSpace: &fakeFreeSpaceChecker{err: readErr}, diskGB: 40, wantErr: ErrClusterCreate, wantCalls: 1},
-		{name: "insufficient space returns ErrInsufficientDiskSpace", freeSpace: &fakeFreeSpaceChecker{free: 40 * bytesPerGB}, diskGB: 500, wantErr: ErrInsufficientDiskSpace, wantCalls: 1},
-		{name: "exact fit passes", freeSpace: &fakeFreeSpaceChecker{free: 40 * bytesPerGB}, diskGB: 40, wantErr: nil, wantCalls: 1},
-		{name: "ample space passes", freeSpace: &fakeFreeSpaceChecker{free: 500 * bytesPerGB}, diskGB: 40, wantErr: nil, wantCalls: 1},
+		{name: "insufficient space returns ErrInsufficientDiskSpace", freeSpace: &fakeFreeSpaceChecker{free: 40 * cluster.GiB}, diskGB: 500, wantErr: ErrInsufficientDiskSpace, wantCalls: 1},
+		{name: "exact fit passes", freeSpace: &fakeFreeSpaceChecker{free: 40 * cluster.GiB}, diskGB: 40, wantErr: nil, wantCalls: 1},
+		{name: "ample space passes", freeSpace: &fakeFreeSpaceChecker{free: 500 * cluster.GiB}, diskGB: 40, wantErr: nil, wantCalls: 1},
 	}
 
 	for _, tc := range cases {

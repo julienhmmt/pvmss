@@ -176,11 +176,6 @@ func planDiskSpecs(plan createPlan) []cluster.DiskSpec {
 // present. Image-mode VMs also carry "pvmss-image" so the console
 // can default to the readable text tab.
 func buildCreateSpec(actor auth.Identity, req CreateRequest, plan createPlan, vmid int) cluster.VMSpec {
-	tags := append([]string(nil), req.Tags...)
-	if !slices.Contains(tags, "pvmss") {
-		tags = append(tags, "pvmss")
-	}
-
 	// Stamp the admin-imposed isolation VLAN on every NIC.
 	// The tag comes from the per-cluster gabarit; tenants never choose
 	// it. Firewall is always true (the Proxmox per-VM firewall is armed by default, not
@@ -210,7 +205,7 @@ func buildCreateSpec(actor auth.Identity, req CreateRequest, plan createPlan, vm
 		Name:             req.Name,
 		OSType:           req.OSType,
 		Pool:             actor.Pool,
-		Tags:             tags,
+		Tags:             buildTags(req),
 		Sockets:          plan.sockets,
 		CPUCores:         plan.cpuCores,
 		MemoryMB:         plan.memoryMB,
@@ -353,8 +348,8 @@ func applyCloneDiskResize(ctx context.Context, cfg postCloneConfig, result *Crea
 // when absent. Shared by both creation paths.
 func buildTags(req CreateRequest) []string {
 	tags := append([]string(nil), req.Tags...)
-	if !slices.Contains(tags, "pvmss") {
-		tags = append(tags, "pvmss")
+	if !slices.Contains(tags, cluster.ManagedTag) {
+		tags = append(tags, cluster.ManagedTag)
 	}
 
 	return tags

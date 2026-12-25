@@ -117,7 +117,7 @@ func (p Proxmox) PoolOwners(ctx context.Context) (map[string][]string, error) {
 			return nil, errIncompletePrivileges
 		}
 
-		if pool, ok := strings.CutPrefix(r.Path, "/pool/"); ok && strings.HasPrefix(pool, managedPoolPrefix) && r.Type == "user" && r.RoleID == poolRoleName {
+		if pool, ok := strings.CutPrefix(r.Path, "/pool/"); ok && strings.HasPrefix(pool, ManagedPoolPrefix) && r.Type == "user" && r.RoleID == poolRoleName {
 			owners[pool] = append(owners[pool], r.UGID)
 		}
 	}

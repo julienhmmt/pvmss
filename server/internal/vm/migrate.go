@@ -5,9 +5,7 @@ import (
 	"database/sql"
 	"errors"
 	"fmt"
-	"pvmss/server/internal/auth"
 	"pvmss/server/internal/cluster"
-	"pvmss/server/internal/inventory"
 	"pvmss/server/internal/policy"
 	"pvmss/server/internal/store"
 	"slices"
@@ -39,13 +37,11 @@ type MigrationStore interface {
 
 // MigrationDependencies contains the resolved read, write, and audit dependencies.
 type MigrationDependencies struct {
-	Index       *inventory.Index
-	Actor       auth.Identity
-	ClusterName string
-	VMID        int
-	Migrator    cluster.Migrator
-	Status      cluster.VMStatusReader
-	Store       MigrationStore
+	Target
+
+	Migrator cluster.Migrator
+	Status   cluster.VMStatusReader
+	Store    MigrationStore
 }
 
 // MigrationPreflight describes where a VM can go and what stops it.
@@ -82,7 +78,7 @@ type MigrationStart struct {
 
 // PreflightMigration computes the migration candidates for one VM.
 func PreflightMigration(ctx context.Context, deps MigrationDependencies) (MigrationPreflight, error) {
-	entity, err := Resolve(deps.Index, deps.Actor, deps.ClusterName, deps.VMID)
+	entity, err := deps.resolve()
 	if err != nil {
 		return MigrationPreflight{}, err
 	}

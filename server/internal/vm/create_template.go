@@ -203,7 +203,7 @@ func templateInheritedDiskLayout(tmpl catalog.Template, live cluster.TemplateVM)
 		layout.distributionUnknown = false
 	}
 
-	totalGB := int((live.DiskTotal + bytesPerGB - 1) / bytesPerGB)
+	totalGB := int((live.DiskTotal + cluster.GiB - 1) / cluster.GiB)
 	if totalGB > tmpl.DiskSizeGB {
 		layout.additionalGB = totalGB - tmpl.DiskSizeGB
 	}
