@@ -210,7 +210,7 @@ func (c *sweepClient) ListSnapshots(context.Context, string, int) ([]cluster.VMS
 	return append([]cluster.VMSnapshot(nil), c.snapshots...), c.listErr
 }
 
-// TaskStatus reports a task's outcome from the upid the fake handed out.
+// TaskStatus reports a task's outcome from the upid the mock handed out.
 func (c *sweepClient) TaskStatus(_ context.Context, upid string) (cluster.TaskStatus, error) {
 	if upid == "upid-create" && c.createTaskFails {
 		return cluster.TaskStatus{State: cluster.TaskError, ExitMessage: "create failed"}, nil

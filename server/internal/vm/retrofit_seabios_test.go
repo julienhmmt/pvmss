@@ -41,7 +41,7 @@ func TestRetrofitToSeaBIOS_HappyPath(t *testing.T) {
 		t.Fatalf("precondition: VM is not UEFI: %+v", fw)
 	}
 
-	// Build a fresh index from the fake snapshot (the retrofit resolves
+	// Build a fresh index from the mock snapshot (the retrofit resolves
 	// against the index, not the live cluster).
 	snap, err := fixture.fake.Snapshot(context.Background())
 	if err != nil {

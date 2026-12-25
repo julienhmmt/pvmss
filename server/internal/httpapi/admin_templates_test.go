@@ -190,7 +190,7 @@ func TestAdminTemplates_ListDiscoveryWinsOnValues(t *testing.T) {
 }
 
 // assertDiscoveredTemplateValues verifies that template 9000's list entry
-// carries the fake's discovered values, not the drifted stored ones.
+// carries the mock's discovered values, not the drifted stored ones.
 func assertDiscoveredTemplateValues(t *testing.T, tmpl adminTemplateDTO) {
 	t.Helper()
 

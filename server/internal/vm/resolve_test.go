@@ -13,7 +13,7 @@ import (
 	"time"
 )
 
-// buildResolveIndex builds an Index from the fake dataset, so Resolve tests
+// buildResolveIndex builds an Index from the mock dataset, so Resolve tests
 // run against the same 25-VM set the handlers and E2E suite use.
 func buildResolveIndex(t *testing.T) *inventory.Index {
 	t.Helper()

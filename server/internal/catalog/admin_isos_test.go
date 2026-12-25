@@ -16,7 +16,7 @@ const (
 	sharedISOFile    = "debian-shared.iso"
 )
 
-// sharedISOClient is the fake cluster (ceph-data is shared) reporting one ISO
+// sharedISOClient is the mock cluster (ceph-data is shared) reporting one ISO
 // on ceph-data from each node in nodes.
 type sharedISOClient struct {
 	*clustertest.Cluster

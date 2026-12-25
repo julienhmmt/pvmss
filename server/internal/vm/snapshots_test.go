@@ -110,7 +110,7 @@ func TestCreateSnapshot_GuardsRejectBeforeClusterWrite(t *testing.T) {
 }
 
 // runCreateSnapshotGuardCase runs a single CreateSnapshot guard case: seeds
-// the fake snapshot registry as needed, issues the create, and asserts the
+// the mock snapshot registry as needed, issues the create, and asserts the
 // expected rejection with no cluster write. Extracted from
 // TestCreateSnapshot_GuardsRejectBeforeClusterWrite to keep its Cognitive
 // Complexity under the SonarQube go:S3776 threshold.
@@ -271,7 +271,7 @@ func seedSnapshot(t *testing.T, name string) {
 }
 
 // lockRetryWriter rejects the first rejections snapshot writes with a
-// Proxmox-style "VM is locked (<lock>)" error, then delegates to the fake - a
+// Proxmox-style "VM is locked (<lock>)" error, then delegates to the mock - a
 // deterministic stand-in for a lock that clears.
 type lockRetryWriter struct {
 	cluster.SnapshotWriter

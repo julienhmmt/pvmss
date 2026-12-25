@@ -57,7 +57,7 @@ func TestEnableSerialConsole_ResolveThenWriterThenAudit(t *testing.T) {
 
 	// The writer-level call is the unit contract here; the refreshed entity's
 	// HasSerial flip is covered end-to-end by the httpapi integration test
-	// (which drives a real inventory worker that rebuilds from the fake).
+	// (which drives a real inventory worker that rebuilds from the mock).
 	calls := clustertest.For(t).WritesTo(101)
 	if len(calls) != 1 || clustertest.Steps(calls)[0] != "config serial0" {
 		t.Fatalf("fake calls = %+v, want one serial0 write", calls)

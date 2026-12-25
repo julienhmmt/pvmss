@@ -14,7 +14,7 @@ import (
 
 var errHTTPAddDiskInjected = errors.New("injected add disk failure")
 
-// failFirstAddDiskClient is a full fake cluster client whose first post-clone
+// failFirstAddDiskClient is a full mock cluster client whose first post-clone
 // disk write fails, so the handler test can observe the partial-clone warning.
 type failFirstAddDiskClient struct {
 	*clustertest.Cluster

@@ -18,7 +18,7 @@ import (
 	"time"
 )
 
-// taskClient is the Fake plus a Proxmox-style UPID for every power action and
+// taskClient is the mock client plus a Proxmox-style UPID for every power action and
 // one fixed task status.
 type taskClient struct {
 	*clustertest.Cluster

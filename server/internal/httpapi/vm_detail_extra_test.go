@@ -49,7 +49,7 @@ const (
 // cluster.Writer) and overrides only Action / Delete / Patch so the
 // cluster-write error-mapping branches of writeActionError / writePatchError
 // are reachable without a live Proxmox. When the configured error is nil it
-// delegates to the embedded Fake so success paths still mutate the dataset.
+// delegates to the embedded client so success paths still mutate the dataset.
 type detailFailingWriter struct {
 	*clustertest.Cluster
 	actionErr error
@@ -81,7 +81,7 @@ func (w detailFailingWriter) Patch(ctx context.Context, node string, vmid int, n
 	return w.Cluster.Patch(ctx, node, vmid, name, description)
 }
 
-// newVMDetailHandlerWithWriter builds the detail handler over the fake dataset
+// newVMDetailHandlerWithWriter builds the detail handler over the mock dataset
 // with a custom cluster.Writer, a real audit store, and a no-op refresher -
 // used by the cluster-write error-mapping tests where the write must fail after
 // Resolve succeeds.

@@ -61,8 +61,8 @@ func auditAdminStore(t *testing.T) *store.Store {
 }
 
 // newAdminOpsHandler builds an AdminOps handler with a real store (seeded
-// with audit rows), the fake cluster client, and a projection populated from
-// the fake snapshot. Returns the handler, auth, and store for direct
+// with audit rows), the mock cluster client, and a projection populated from
+// the mock snapshot. Returns the handler, auth, and store for direct
 // inspection.
 func newAdminOpsHandler(t *testing.T) (*httpapi.AdminOps, *httpapi.Auth, *store.Store) {
 	t.Helper()

@@ -77,7 +77,7 @@ type recoveryAdoptResultDTO struct {
 	Tags  []recoveryTagDTO `json:"tags"`
 }
 
-// newAdminRecoveryHandler builds the recovery handler against the fake client
+// newAdminRecoveryHandler builds the recovery handler against the mock client
 // plus a custom inventory index that simulates leftovers from a previous
 // install: a pvmss-old pool with member VMs, a loose pvmss-tagged VM, and
 // tags unknown to the fresh catalog.

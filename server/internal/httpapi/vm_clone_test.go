@@ -15,7 +15,7 @@ import (
 )
 
 // cloneSourceVMID returns the VMID of one VM in alice's pool, read from the
-// same fake snapshot the handler's inventory is built from.
+// same mock snapshot the handler's inventory is built from.
 func cloneSourceVMID(t *testing.T) int {
 	t.Helper()
 

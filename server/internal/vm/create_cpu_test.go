@@ -11,7 +11,7 @@ import (
 	"testing"
 )
 
-// cpuFlagsCreator wraps the fake Creator: it can fail the host-flags read and
+// cpuFlagsCreator wraps the mock cluster: it can fail the host-flags read and
 // records the CPU model the create dispatched.
 type cpuFlagsCreator struct {
 	*clustertest.Cluster

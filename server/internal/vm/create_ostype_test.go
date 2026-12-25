@@ -9,7 +9,7 @@ import (
 	"testing"
 )
 
-// seedISOApproval marks the test ISO as approved on the fake cluster.
+// seedISOApproval marks the test ISO as approved on the mock cluster.
 func seedISOApproval(t *testing.T, fixture createFixture) {
 	t.Helper()
 

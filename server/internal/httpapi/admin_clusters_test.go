@@ -215,7 +215,7 @@ func TestAdminClusters_ProbeRejectsBadConnectionInput(t *testing.T) {
 	}
 }
 
-// aliceClusterCookie logs in the fake non-admin demo user against the given
+// aliceClusterCookie logs in the mock non-admin demo user against the given
 // fixture's registry-backed Auth, choosing the default cluster explicitly
 // (login requires an explicit cluster choice once 2+ are configured).
 func aliceClusterCookie(t *testing.T, authHandler *httpapi.Auth) *http.Cookie {

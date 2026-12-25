@@ -24,7 +24,7 @@ import (
 
 type vncTicketResponse = ticketResponse
 
-// newVMConsoleHandler builds the console handler over the fake dataset with a
+// newVMConsoleHandler builds the console handler over the mock dataset with a
 // real audit store and a fresh in-memory ticket store.
 //
 //nolint:dupl // VNC and serial test handlers differ only in the handler constructor and port; the shared buildConsoleTestHelper does the heavy lifting. The remaining closure is type-specific (VMConsole vs VMSerialConsole) and cannot be unified without generics.

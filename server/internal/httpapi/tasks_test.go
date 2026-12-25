@@ -187,7 +187,7 @@ func TestTasks_RollbackInvalidatesIndex(t *testing.T) {
 // newTasksHandlerWithRegistry builds the task-status handler with a real worker
 // and a multi-cluster ClientProvider, so the per-request ?cluster= resolution
 // path is exercised (the cross-cluster fix). Each named cluster maps to its
-// own Fake instance so a task created on one cluster is invisible to another.
+// own mock so a task created on one cluster is invisible to another.
 func newTasksHandlerWithRegistry(t *testing.T, clients map[string]cluster.Client, refreshers httpapi.ClusterRefresherResolver) (*httpapi.Tasks, *httpapi.Auth, *inventory.Projection) {
 	t.Helper()
 	authHandler := newAuthHandler(t)
@@ -530,7 +530,7 @@ func TestTasks_WithRegistry_InvalidatesNamedClusterProjection(t *testing.T) {
 		t.Fatalf("CreateVM: %v", err)
 	}
 
-	// Poll through the third call, when the fake task reaches ok and the
+	// Poll through the third call, when the mock task reaches ok and the
 	// invalidation fires.
 	for range 3 {
 		response := getTaskWithCluster(t, handler, upid, crossSecondaryCluster, cookie)

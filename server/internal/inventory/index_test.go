@@ -11,8 +11,8 @@ import (
 
 const testPvmssTag = "pvmss"
 
-// fakeSnapshot returns the fake dataset shaped as a Snapshot - 3 nodes, 25 VMs, 4 pools, 5
-// storages. Mirrors server/internal/cluster/fake.go.
+// fakeSnapshot returns the demo dataset shaped as a Snapshot - 3 nodes, 25 VMs, 4 pools, 5
+// storages. Matches pvemock.Demo.
 func fakeSnapshot() cluster.Snapshot {
 	return cluster.Snapshot{
 		Nodes: []cluster.Node{
@@ -139,7 +139,7 @@ func TestIndex_SnapshotImmutability(t *testing.T) {
 }
 
 // TestIndex_ByPool - querying by pool name returns exactly the VMs in
-// that pool, matching the known fake dataset (25 VMs / 4 pools).
+// that pool, matching the known mock dataset (25 VMs / 4 pools).
 //
 //nolint:paralleltest // serial: shared inventory fixture
 func TestIndex_ByPool(t *testing.T) {

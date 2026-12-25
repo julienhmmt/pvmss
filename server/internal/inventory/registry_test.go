@@ -59,7 +59,7 @@ func TestRegistry_UnknownCluster(t *testing.T) {
 
 // TestRegistry_StartRefreshMutateRefreshCycle is an integration test that
 // exercises the full lifecycle main.go wires: Registry.Start → Worker.Run
-// (initial refresh + ticker) → projection swap → mutation on the fake cluster
+// (initial refresh + ticker) → projection swap → mutation on the mock cluster
 // → manual refresh via Registry.Refresher → projection reflects the mutation.
 // It proves the wiring path end-to-end, not just each component in isolation.
 //
@@ -164,7 +164,7 @@ func waitForProjection(t *testing.T, projection *inventory.Projection, timeout t
 }
 
 // firstVMFromIndex returns a stopped VM from the index for mutation tests.
-// A stopped VM is required because the fake's Delete rejects a running VM with
+// A stopped VM is required because the mock's Delete rejects a running VM with
 // cluster.ErrVMRunning (mirroring real Proxmox); these registry tests exercise
 // the refresh/projection wiring, not the force-stop path.
 func firstVMFromIndex(t *testing.T, index *inventory.Index) cluster.VM {

@@ -21,7 +21,7 @@ import (
 )
 
 // TestClusterDownScenario reproduces the full "cluster is down" user
-// experience through the real handler chain. The fake "offline-demo" cluster
+// experience through the real handler chain. The mock "offline-demo" cluster
 // returns ErrUnreachable on every call (no network, instant, deterministic),
 // standing in for a real Proxmox endpoint that is unreachable.
 //
@@ -29,7 +29,7 @@ import (
 //
 //nolint:paralleltest,funlen // integration scenario: background worker + shared temp dir
 func TestClusterDownScenario(t *testing.T) {
-	// One cluster named "offline-demo" - the fake returns ErrUnreachable for
+	// One cluster named "offline-demo" - the mock returns ErrUnreachable for
 	// that name on every call, mirroring a single-cluster instance whose
 	// Proxmox node is down.
 	clusterRegistry := clustertest.Registry(t, "offline-demo")

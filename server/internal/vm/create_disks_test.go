@@ -13,7 +13,7 @@ import (
 	"time"
 )
 
-// resolvedDisks resolves the freshly created VM back from the fake snapshot,
+// resolvedDisks resolves the freshly created VM back from the mock snapshot,
 // so the test sees the disk layout the cluster actually materialized.
 func resolvedDisks(t *testing.T, vmid int) []cluster.Disk {
 	t.Helper()
