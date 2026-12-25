@@ -16,12 +16,12 @@ const hardwareWriteDeadline = 2 * time.Minute
 func (h *VMDetail) parseHardwareRequest(w http.ResponseWriter, r *http.Request) (hardwareRequest, bool) {
 	var request hardwareRequest
 	if err := decodeJSON(w, r, &request); err != nil {
-		h.writeDetailError(w, http.StatusBadRequest, "invalid_request", msgInvalidRequestBody)
+		writeAPIError(w, http.StatusBadRequest, "invalid_request", msgInvalidRequestBody)
 		return hardwareRequest{}, false
 	}
 
 	if request.Sockets == nil && request.Cores == nil && request.MemoryMB == nil && request.Tags == nil {
-		h.writeDetailError(w, http.StatusBadRequest, "empty_patch", "at least one hardware field is required")
+		writeAPIError(w, http.StatusBadRequest, "empty_patch", "at least one hardware field is required")
 		return hardwareRequest{}, false
 	}
 
@@ -29,13 +29,6 @@ func (h *VMDetail) parseHardwareRequest(w http.ResponseWriter, r *http.Request) 
 }
 
 func (h *VMDetail) handleHardware(w http.ResponseWriter, r *http.Request) {
-	if r.Method != http.MethodPut {
-		w.Header().Set("Allow", "PUT")
-		h.writeDetailError(w, http.StatusMethodNotAllowed, "method_not_allowed", msgMethodNotAllowed)
-
-		return
-	}
-
 	_ = http.NewResponseController(w).SetWriteDeadline(time.Now().Add(hardwareWriteDeadline))
 
 	wctx, ok := h.resolveWriteContext(w, r)
@@ -50,8 +43,7 @@ func (h *VMDetail) handleHardware(w http.ResponseWriter, r *http.Request) {
 
 	allowedTags, err := h.allowedTagNames(r.Context(), wctx.clusterName)
 	if err != nil {
-		SetErrorMsg(w, msgHardwareCatalogFailed, err)
-		h.writeDetailError(w, http.StatusInternalServerError, "internal_error", msgInternalServerError)
+		writeInternalError(w, msgHardwareCatalogFailed, err)
 
 		return
 	}
@@ -74,13 +66,6 @@ func (h *VMDetail) handleHardware(w http.ResponseWriter, r *http.Request) {
 // → audit + inventory refresh) and returns the refreshed entity so the UI can
 // flip its "no serial" state without a poll cycle.
 func (h *VMDetail) handleEnableSerial(w http.ResponseWriter, r *http.Request) {
-	if r.Method != http.MethodPost {
-		w.Header().Set("Allow", "POST")
-		h.writeDetailError(w, http.StatusMethodNotAllowed, "method_not_allowed", msgMethodNotAllowed)
-
-		return
-	}
-
 	wctx, ok := h.resolveWriteContext(w, r)
 	if !ok {
 		return
@@ -100,8 +85,7 @@ func (h *VMDetail) handleEnableSerial(w http.ResponseWriter, r *http.Request) {
 			return
 		}
 
-		SetErrorMsg(w, "enable serial console failed", err)
-		h.writeDetailError(w, http.StatusInternalServerError, "internal_error", msgInternalServerError)
+		writeInternalError(w, "enable serial console failed", err)
 
 		return
 	}
@@ -115,22 +99,15 @@ func (h *VMDetail) handleEnableSerial(w http.ResponseWriter, r *http.Request) {
 // VMs with TPM state or Secure Boot before changing anything; a running VM
 // requires confirm=true in the request body. Reports each step's outcome.
 func (h *VMDetail) handleRetrofitSeaBIOS(w http.ResponseWriter, r *http.Request) {
-	if r.Method != http.MethodPost {
-		w.Header().Set("Allow", "POST")
-		h.writeDetailError(w, http.StatusMethodNotAllowed, "method_not_allowed", msgMethodNotAllowed)
-
-		return
-	}
-
 	identity, err := h.auth.Principal(r)
 	if err != nil {
-		h.writeDetailError(w, http.StatusUnauthorized, "unauthenticated", msgAuthRequired)
+		writeAPIError(w, http.StatusUnauthorized, "unauthenticated", msgAuthRequired)
 		return
 	}
 
 	// admin-only - a tenant cannot retrofit firmware.
 	if !identity.IsAdmin {
-		h.writeDetailError(w, http.StatusForbidden, "forbidden", msgAdminOnly)
+		writeAPIError(w, http.StatusForbidden, "forbidden", msgAdminOnly)
 		return
 	}
 
@@ -145,7 +122,7 @@ func (h *VMDetail) handleRetrofitSeaBIOS(w http.ResponseWriter, r *http.Request)
 
 	if r.ContentLength > 0 {
 		if err := decodeJSON(w, r, &request); err != nil {
-			h.writeDetailError(w, http.StatusBadRequest, "invalid_request", "invalid request body")
+			writeAPIError(w, http.StatusBadRequest, "invalid_request", "invalid request body")
 			return
 		}
 	}

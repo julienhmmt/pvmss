@@ -48,23 +48,6 @@ func authAuthenticatedRequest(t *testing.T, path, body string, do func(*httpapi.
 }
 
 //nolint:paralleltest // serial: shared fake auth and session fixtures
-func TestAuthCoverage_Login_MethodNotAllowed(t *testing.T) {
-	handler := newAuthHandler(t)
-	req := httptest.NewRequest(http.MethodGet, "/api/v1/auth/login", nil)
-	rec := httptest.NewRecorder()
-	handler.Login(rec, req)
-
-	if rec.Code != http.StatusMethodNotAllowed {
-		t.Fatalf("status = %d, want %d", rec.Code, http.StatusMethodNotAllowed)
-	}
-
-	code, _ := authErrorResponse(t, rec)
-	if code != apiCodeMethodNotAllowed {
-		t.Errorf("code = %q, want method_not_allowed", code)
-	}
-}
-
-//nolint:paralleltest // serial: shared fake auth and session fixtures
 func TestAuthCoverage_Login_InvalidJSON(t *testing.T) {
 	handler := newAuthHandler(t)
 	req := httptest.NewRequest(http.MethodPost, "/api/v1/auth/login", strings.NewReader("{bad"))
@@ -110,18 +93,6 @@ func TestAuthCoverage_Login_UnknownCluster(t *testing.T) {
 	code, _ := authErrorResponse(t, rec)
 	if code != "invalid_cluster" {
 		t.Errorf("code = %q, want invalid_cluster", code)
-	}
-}
-
-//nolint:paralleltest // serial: shared fake auth and session fixtures
-func TestAuthCoverage_AdminLogin_MethodNotAllowed(t *testing.T) {
-	handler := newAuthHandler(t)
-	req := httptest.NewRequest(http.MethodGet, "/api/v1/auth/admin-login", nil)
-	rec := httptest.NewRecorder()
-	handler.AdminLogin(rec, req)
-
-	if rec.Code != http.StatusMethodNotAllowed {
-		t.Fatalf("status = %d, want %d", rec.Code, http.StatusMethodNotAllowed)
 	}
 }
 
@@ -173,18 +144,6 @@ func TestAuthCoverage_Me_Unauthenticated(t *testing.T) {
 	code, _ := authErrorResponse(t, rec)
 	if code != "unauthenticated" {
 		t.Errorf("code = %q, want unauthenticated", code)
-	}
-}
-
-//nolint:paralleltest // serial: shared fake auth and session fixtures
-func TestAuthCoverage_Logout_MethodNotAllowed(t *testing.T) {
-	handler := newAuthHandler(t)
-	req := httptest.NewRequest(http.MethodGet, "/api/v1/auth/logout", nil)
-	rec := httptest.NewRecorder()
-	handler.Logout(rec, req)
-
-	if rec.Code != http.StatusMethodNotAllowed {
-		t.Fatalf("status = %d, want %d", rec.Code, http.StatusMethodNotAllowed)
 	}
 }
 

@@ -93,13 +93,13 @@ func (h *AdminCatalog) ServeTemplates(w http.ResponseWriter, r *http.Request) {
 	clusterName, clusterErr := ResolveClusterParam(r, h.clusters)
 	if clusterErr != nil {
 		status, code, message := clusterParamError(clusterErr)
-		writeAdminError(w, status, code, message)
+		writeAPIError(w, status, code, message)
 		return
 	}
 
 	client, err := h.clientFor(clusterName)
 	if err != nil {
-		writeAdminError(w, http.StatusNotFound, "not_found", msgClusterNotFound)
+		writeAPIError(w, http.StatusNotFound, "not_found", msgClusterNotFound)
 		return
 	}
 
@@ -115,7 +115,7 @@ func (h *AdminCatalog) ServeTemplates(w http.ResponseWriter, r *http.Request) {
 		dto[i] = templateDTOFromApproval(tmpl)
 	}
 
-	writeAdminJSON(w, http.StatusOK, dto)
+	writeJSON(w, http.StatusOK, dto)
 }
 
 type templateToggleRequest struct {
@@ -133,24 +133,24 @@ type templateToggleResponse struct {
 func (h *AdminCatalog) ServeTemplateToggle(w http.ResponseWriter, r *http.Request) {
 	var req templateToggleRequest
 	if err := decodeJSON(w, r, &req); err != nil {
-		writeAdminError(w, http.StatusBadRequest, "invalid_request", msgInvalidRequestBody)
+		writeAPIError(w, http.StatusBadRequest, "invalid_request", msgInvalidRequestBody)
 		return
 	}
 	if req.VMID == 0 {
-		writeAdminError(w, http.StatusBadRequest, "invalid_request", msgInvalidRequestBody)
+		writeAPIError(w, http.StatusBadRequest, "invalid_request", msgInvalidRequestBody)
 		return
 	}
 
 	clusterName, clusterErr := ResolveClusterValue(req.Cluster, h.clusters)
 	if clusterErr != nil {
 		status, code, message := clusterParamError(clusterErr)
-		writeAdminError(w, status, code, message)
+		writeAPIError(w, status, code, message)
 		return
 	}
 
 	client, err := h.clientFor(clusterName)
 	if err != nil {
-		writeAdminError(w, http.StatusNotFound, "not_found", msgClusterNotFound)
+		writeAPIError(w, http.StatusNotFound, "not_found", msgClusterNotFound)
 		return
 	}
 
@@ -160,12 +160,12 @@ func (h *AdminCatalog) ServeTemplateToggle(w http.ResponseWriter, r *http.Reques
 	// the cluster round-trip.
 	err = catalog.SetTemplateEnabled(r.Context(), h.store, client, clusterName, catalog.TemplateRef{VMID: req.VMID}, req.Enabled)
 	if errors.Is(err, cluster.ErrNotFound) {
-		writeAdminError(w, http.StatusNotFound, "not_found", fmt.Sprintf("template vmid %d not found in cluster", req.VMID))
+		writeAPIError(w, http.StatusNotFound, "not_found", fmt.Sprintf("template vmid %d not found in cluster", req.VMID))
 		return
 	}
 
 	if errors.Is(err, catalog.ErrTemplateUnreadable) {
-		writeAdminError(w, http.StatusBadRequest, "template_unreadable", fmt.Sprintf("template vmid %d disk could not be read; it cannot be approved", req.VMID))
+		writeAPIError(w, http.StatusBadRequest, "template_unreadable", fmt.Sprintf("template vmid %d disk could not be read; it cannot be approved", req.VMID))
 		return
 	}
 
@@ -178,7 +178,7 @@ func (h *AdminCatalog) ServeTemplateToggle(w http.ResponseWriter, r *http.Reques
 	h.recordAdminAction(r, "admin.templates.toggle", "template", strconv.Itoa(req.VMID),
 		fmt.Sprintf("template vmid %d cluster %s set enabled=%v", req.VMID, clusterName, req.Enabled),
 		[]any{map[string]any{auditKeyCluster: clusterName, auditKeyVMID: req.VMID, auditKeyEnabled: req.Enabled}})
-	writeAdminJSON(w, http.StatusOK, templateToggleResponse{VMID: req.VMID, Enabled: req.Enabled})
+	writeJSON(w, http.StatusOK, templateToggleResponse{VMID: req.VMID, Enabled: req.Enabled})
 }
 
 // ServeTemplateDelete handles DELETE /api/v1/admin/templates/{cluster}/{vmid}
@@ -189,14 +189,14 @@ func (h *AdminCatalog) ServeTemplateDelete(w http.ResponseWriter, r *http.Reques
 
 	vmid, err := strconv.Atoi(r.PathValue("vmid"))
 	if err != nil || vmid <= 0 {
-		writeAdminError(w, http.StatusBadRequest, "invalid_request", "template vmid is required")
+		writeAPIError(w, http.StatusBadRequest, "invalid_request", "template vmid is required")
 
 		return
 	}
 
 	err = catalog.DeleteTemplate(r.Context(), h.store, clusterName, vmid)
 	if errors.Is(err, catalog.ErrTemplateNotFound) {
-		writeAdminError(w, http.StatusNotFound, "not_found", fmt.Sprintf("template vmid %d not found on cluster %q", vmid, clusterName))
+		writeAPIError(w, http.StatusNotFound, "not_found", fmt.Sprintf("template vmid %d not found on cluster %q", vmid, clusterName))
 
 		return
 	}
@@ -235,33 +235,33 @@ func (h *AdminCatalog) ServeTemplateUpdate(w http.ResponseWriter, r *http.Reques
 
 	vmid, err := strconv.Atoi(r.PathValue("vmid"))
 	if err != nil || vmid <= 0 {
-		writeAdminError(w, http.StatusBadRequest, "invalid_request", "template vmid is required")
+		writeAPIError(w, http.StatusBadRequest, "invalid_request", "template vmid is required")
 
 		return
 	}
 
 	var req templateUpdateRequest
 	if err := decodeJSON(w, r, &req); err != nil {
-		writeAdminError(w, http.StatusBadRequest, "invalid_request", msgInvalidRequestBody)
+		writeAPIError(w, http.StatusBadRequest, "invalid_request", msgInvalidRequestBody)
 
 		return
 	}
 
 	if req.Node == "" || req.DiskStorage == "" || req.DiskBus == "" {
-		writeAdminError(w, http.StatusBadRequest, "invalid_request", "node, diskStorage, and diskBus are required")
+		writeAPIError(w, http.StatusBadRequest, "invalid_request", "node, diskStorage, and diskBus are required")
 
 		return
 	}
 
 	if req.DiskSizeGB < 0 {
-		writeAdminError(w, http.StatusBadRequest, "invalid_request", "diskSizeGB must not be negative")
+		writeAPIError(w, http.StatusBadRequest, "invalid_request", "diskSizeGB must not be negative")
 
 		return
 	}
 
 	description, err := normalizeTemplateDescription(req.Description)
 	if err != nil {
-		writeAdminError(w, http.StatusBadRequest, "invalid_request", errTemplateDescriptionTooLong.Error())
+		writeAPIError(w, http.StatusBadRequest, "invalid_request", errTemplateDescriptionTooLong.Error())
 
 		return
 	}
@@ -273,7 +273,7 @@ func (h *AdminCatalog) ServeTemplateUpdate(w http.ResponseWriter, r *http.Reques
 	}
 	if err := catalog.UpdateTemplate(r.Context(), h.store, clusterName, vmid, values); err != nil {
 		if errors.Is(err, catalog.ErrTemplateNotFound) {
-			writeAdminError(w, http.StatusNotFound, "not_found", fmt.Sprintf("template vmid %d not found on cluster %q", vmid, clusterName))
+			writeAPIError(w, http.StatusNotFound, "not_found", fmt.Sprintf("template vmid %d not found on cluster %q", vmid, clusterName))
 
 			return
 		}
@@ -290,7 +290,7 @@ func (h *AdminCatalog) ServeTemplateUpdate(w http.ResponseWriter, r *http.Reques
 			auditKeyCluster: clusterName, "vmid": vmid, auditKeyNode: req.Node, "name": req.Name,
 			"diskStorage": req.DiskStorage, "diskSizeGB": req.DiskSizeGB, "diskBus": req.DiskBus,
 		}})
-	writeAdminJSON(w, http.StatusOK, adminTemplateDTO{
+	writeJSON(w, http.StatusOK, adminTemplateDTO{
 		VMID: vmid, Node: req.Node, Name: req.Name,
 		DiskStorage: req.DiskStorage, DiskSizeGB: req.DiskSizeGB, DiskBus: req.DiskBus,
 		OverrideDiscovery: true, Description: description,

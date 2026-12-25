@@ -2,7 +2,6 @@ package httpapi
 
 import (
 	"context"
-	"encoding/json"
 	"errors"
 	"fmt"
 	"net/http"
@@ -92,7 +91,7 @@ func (h *VMDetail) writeEntity(w http.ResponseWriter, r *http.Request, entity vm
 
 	h.fillGuestAgent(r.Context(), entity, &dto)
 
-	h.writeJSONStatus(w, http.StatusOK, dto)
+	writeJSON(w, http.StatusOK, dto)
 }
 
 // fillGuestAgent probes the guest agent for a running VM's live IPs and
@@ -147,31 +146,17 @@ func mergeGuestIPs(nics []cluster.NetworkInterface, guests []cluster.GuestInterf
 	}
 }
 
-func (h *VMDetail) writeJSONStatus(w http.ResponseWriter, status int, value any) {
-	body, err := json.Marshal(value)
-	if err != nil {
-		SetErrorMsg(w, "failed to marshal response", err)
-		h.writeDetailError(w, http.StatusInternalServerError, "internal_error", msgInternalServerError)
-
-		return
-	}
-
-	if err := writeJSON(w, status, body); err != nil {
-		h.log.Warn("failed to write response", "component", "httpapi", "error", err)
-	}
-}
-
 // handleAudit serves GET /vms/:cluster/:vmid/audit - paginated, VM-scoped audit trail.
 func (h *VMDetail) handleAudit(w http.ResponseWriter, r *http.Request) {
 	identity, err := h.auth.Principal(r)
 	if err != nil {
-		h.writeDetailError(w, http.StatusUnauthorized, "unauthenticated", msgAuthRequired)
+		writeAPIError(w, http.StatusUnauthorized, "unauthenticated", msgAuthRequired)
 		return
 	}
 
 	clusterName, vmid, ok := h.parsePath(r)
 	if !ok {
-		h.writeDetailError(w, http.StatusBadRequest, "invalid_request", msgInvalidVMPath)
+		writeAPIError(w, http.StatusBadRequest, "invalid_request", msgInvalidVMPath)
 		return
 	}
 
@@ -188,7 +173,7 @@ func (h *VMDetail) handleAudit(w http.ResponseWriter, r *http.Request) {
 
 	page, ok := h.parseAuditPage(r)
 	if !ok {
-		h.writeDetailError(w, http.StatusBadRequest, "invalid_request", "page must be a positive integer")
+		writeAPIError(w, http.StatusBadRequest, "invalid_request", "page must be a positive integer")
 		return
 	}
 
@@ -209,8 +194,7 @@ func (h *VMDetail) handleAudit(w http.ResponseWriter, r *http.Request) {
 
 	result, err := h.store.ListAuditLog(r.Context(), filter)
 	if err != nil {
-		SetErrorMsg(w, "vm audit list failed", err)
-		h.writeDetailError(w, http.StatusInternalServerError, "internal_error", msgInternalServerError)
+		writeInternalError(w, "vm audit list failed", err)
 
 		return
 	}
@@ -227,7 +211,7 @@ func (h *VMDetail) handleAudit(w http.ResponseWriter, r *http.Request) {
 		}
 	}
 
-	h.writeJSONStatus(w, http.StatusOK, auditPageDTO{
+	writeJSON(w, http.StatusOK, auditPageDTO{
 		Items:    items,
 		Total:    result.Total,
 		Page:     result.Page,
@@ -254,69 +238,60 @@ func (h *VMDetail) parseAuditPage(r *http.Request) (int, bool) {
 func (h *VMDetail) writeResolveError(w http.ResponseWriter, err error) {
 	switch {
 	case errors.Is(err, vm.ErrForbidden):
-		h.writeDetailError(w, http.StatusForbidden, "forbidden", msgNotYourVM)
+		writeAPIError(w, http.StatusForbidden, "forbidden", msgNotYourVM)
 	case errors.Is(err, vm.ErrNotFound):
-		h.writeDetailError(w, http.StatusNotFound, "not_found", msgVMNotFound)
+		writeAPIError(w, http.StatusNotFound, "not_found", msgVMNotFound)
 	default:
-		SetErrorMsg(w, "unexpected resolve error", err)
-		h.writeDetailError(w, http.StatusInternalServerError, "internal_error", msgInternalServerError)
+		writeInternalError(w, "unexpected resolve error", err)
 	}
 }
 
 func (h *VMDetail) writeActionError(w http.ResponseWriter, err error) {
 	switch {
 	case errors.Is(err, vm.ErrForbidden):
-		h.writeDetailError(w, http.StatusForbidden, "forbidden", msgNotYourVM)
+		writeAPIError(w, http.StatusForbidden, "forbidden", msgNotYourVM)
 	case errors.Is(err, vm.ErrNotFound):
-		h.writeDetailError(w, http.StatusNotFound, "not_found", msgVMNotFound)
+		writeAPIError(w, http.StatusNotFound, "not_found", msgVMNotFound)
 	case errors.Is(err, vm.ErrISOEjectFailed):
-		h.writeDetailError(w, http.StatusConflict, "iso_eject_failed", "the mounted ISO is unavailable and could not be disconnected")
+		writeAPIError(w, http.StatusConflict, "iso_eject_failed", "the mounted ISO is unavailable and could not be disconnected")
 	case errors.Is(err, vm.ErrActionRejected):
-		h.writeDetailError(w, http.StatusBadRequest, "invalid_action", err.Error())
+		writeAPIError(w, http.StatusBadRequest, "invalid_action", err.Error())
 	case errors.Is(err, cluster.ErrNotFound):
 		SetErrorMsg(w, "cluster writer: VM not found after Resolve", err)
-		h.writeDetailError(w, http.StatusBadGateway, "cluster_error", msgClusterRejected)
+		writeAPIError(w, http.StatusBadGateway, "cluster_error", msgClusterRejected)
 	case errors.Is(err, cluster.ErrUnreachable):
-		h.writeDetailError(w, http.StatusBadGateway, "cluster_unreachable", "cluster is not reachable")
+		writeAPIError(w, http.StatusBadGateway, "cluster_unreachable", "cluster is not reachable")
 	case errors.Is(err, cluster.ErrInvalidStateTransition):
-		h.writeDetailError(w, http.StatusConflict, "invalid_state_transition", err.Error())
+		writeAPIError(w, http.StatusConflict, "invalid_state_transition", err.Error())
 	case errors.Is(err, cluster.ErrVMRunning):
-		h.writeDetailError(w, http.StatusConflict, "vm_running", msgVMRunning)
+		writeAPIError(w, http.StatusConflict, "vm_running", msgVMRunning)
 	case errors.Is(err, cluster.ErrClusterRejected):
-		writeClusterRejection(w, err, h.log)
+		writeClusterRejection(w, err)
 	default:
-		SetErrorMsg(w, "vm action failed", err)
-		h.writeDetailError(w, http.StatusInternalServerError, "internal_error", msgInternalServerError)
+		writeInternalError(w, "vm action failed", err)
 	}
 }
 
 func (h *VMDetail) writePatchError(w http.ResponseWriter, err error) {
 	switch {
 	case errors.Is(err, vm.ErrForbidden):
-		h.writeDetailError(w, http.StatusForbidden, "forbidden", msgNotYourVM)
+		writeAPIError(w, http.StatusForbidden, "forbidden", msgNotYourVM)
 	case errors.Is(err, vm.ErrNotFound):
-		h.writeDetailError(w, http.StatusNotFound, "not_found", msgVMNotFound)
+		writeAPIError(w, http.StatusNotFound, "not_found", msgVMNotFound)
 	case errors.Is(err, vm.ErrInvalidName):
-		h.writeDetailError(w, http.StatusBadRequest, "invalid_name", "name must be a valid hostname (lowercase alphanumeric and hyphen, no leading/trailing hyphen, max 63 chars)")
+		writeAPIError(w, http.StatusBadRequest, "invalid_name", "name must be a valid hostname (lowercase alphanumeric and hyphen, no leading/trailing hyphen, max 63 chars)")
 	case errors.Is(err, vm.ErrNameTaken):
-		h.writeDetailError(w, http.StatusBadRequest, "name_taken", err.Error())
+		writeAPIError(w, http.StatusBadRequest, "name_taken", err.Error())
 	case errors.Is(err, vm.ErrEmptyPatch):
-		h.writeDetailError(w, http.StatusBadRequest, "invalid_request", "at least one of name or description is required")
+		writeAPIError(w, http.StatusBadRequest, "invalid_request", "at least one of name or description is required")
 	case errors.Is(err, vm.ErrDescriptionTooLong):
-		h.writeDetailError(w, http.StatusBadRequest, "invalid_request", fmt.Sprintf("description exceeds %d characters", vm.MaxDescriptionLength))
+		writeAPIError(w, http.StatusBadRequest, "invalid_request", fmt.Sprintf("description exceeds %d characters", vm.MaxDescriptionLength))
 	case errors.Is(err, cluster.ErrNotFound):
 		SetErrorMsg(w, "cluster writer: VM not found after Resolve", err)
-		h.writeDetailError(w, http.StatusBadGateway, "cluster_error", msgClusterRejected)
+		writeAPIError(w, http.StatusBadGateway, "cluster_error", msgClusterRejected)
 	case errors.Is(err, cluster.ErrClusterRejected):
-		writeClusterRejection(w, err, h.log)
+		writeClusterRejection(w, err)
 	default:
-		SetErrorMsg(w, "vm patch failed", err)
-		h.writeDetailError(w, http.StatusInternalServerError, "internal_error", msgInternalServerError)
-	}
-}
-
-func (h *VMDetail) writeDetailError(w http.ResponseWriter, status int, code, message string) {
-	if err := writeClusterError(w, status, code, message); err != nil {
-		h.log.Warn("failed to write error response", "component", "httpapi", "code", code, "error", err)
+		writeInternalError(w, "vm patch failed", err)
 	}
 }

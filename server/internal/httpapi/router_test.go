@@ -17,6 +17,8 @@ import (
 	"time"
 )
 
+const unknownAPIPath = "unknown API path"
+
 //nolint:paralleltest // serial: shared router and filesystem fixtures
 func TestRouter_SPAFallback(t *testing.T) {
 	dir := t.TempDir()
@@ -58,8 +60,11 @@ func TestRouter_SPAFallback(t *testing.T) {
 		{method: http.MethodGet, path: "/file.txt", wantStatus: http.StatusOK, wantBody: "real file"},
 		{method: http.MethodGet, path: "/missing.txt", wantStatus: http.StatusNotFound, wantBody: "asset not found"},
 		{method: http.MethodGet, path: "/a-dir", wantStatus: http.StatusOK, wantBody: "shell"},
-		{method: http.MethodGet, path: "/api/unknown", wantStatus: http.StatusNotFound, wantBody: "unknown API path"},
-		{method: http.MethodPost, path: "/api/unknown", wantStatus: http.StatusNotFound, wantBody: "unknown API path"},
+		{method: http.MethodGet, path: "/api/unknown", wantStatus: http.StatusNotFound, wantBody: unknownAPIPath},
+		// A known path with the wrong method never reaches its handler.
+		{method: http.MethodGet, path: "/api/v1/auth/login", wantStatus: http.StatusNotFound, wantBody: unknownAPIPath},
+		{method: http.MethodDelete, path: "/api/v1/auth/logout", wantStatus: http.StatusNotFound, wantBody: unknownAPIPath},
+		{method: http.MethodPost, path: "/api/unknown", wantStatus: http.StatusNotFound, wantBody: unknownAPIPath},
 	}
 
 	for _, c := range cases {

@@ -46,7 +46,7 @@ func (handler *AdminClusters) ServeTestHistory(w http.ResponseWriter, r *http.Re
 	if raw := r.URL.Query().Get("limit"); raw != "" {
 		parsed, err := strconv.Atoi(raw)
 		if err != nil || !clusterTestLimits[parsed] {
-			writeAdminError(w, http.StatusBadRequest, "invalid_limit", "limit must be 5, 10, 25, 50 or 100")
+			writeAPIError(w, http.StatusBadRequest, "invalid_limit", "limit must be 5, 10, 25, 50 or 100")
 			return
 		}
 
@@ -70,5 +70,5 @@ func (handler *AdminClusters) ServeTestHistory(w http.ResponseWriter, r *http.Re
 		entries = append(entries, toClusterTestEntry(test))
 	}
 
-	writeAdminJSON(w, http.StatusOK, map[string]any{"tests": entries})
+	writeJSON(w, http.StatusOK, map[string]any{"tests": entries})
 }

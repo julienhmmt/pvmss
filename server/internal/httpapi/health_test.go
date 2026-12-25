@@ -49,12 +49,6 @@ func TestHealth(t *testing.T) {
 				},
 			},
 		},
-		{
-			name:       "method not allowed",
-			method:     http.MethodPost,
-			pinger:     fakeHealthPinger{err: nil},
-			wantStatus: http.StatusMethodNotAllowed,
-		},
 	}
 
 	for _, c := range healthCases {

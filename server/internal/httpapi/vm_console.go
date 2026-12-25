@@ -104,7 +104,7 @@ func (h *VMConsole) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	h.writeConsoleError(w, http.StatusNotFound, "not_found", "unknown console endpoint")
+	writeAPIError(w, http.StatusNotFound, "not_found", "unknown console endpoint")
 }
 
 // handleVNCTicket serves POST /api/v1/vms/:cluster/:vmid/vnc-ticket. Calls
@@ -120,7 +120,7 @@ func (h *VMConsole) handleVNCTicket(w http.ResponseWriter, r *http.Request) {
 			noTokenMsg:     "console ticket has no token",
 			issuedMsg:      "console ticket issued",
 		},
-		h.parseConsolePath, h.writeConsoleError,
+		h.parseConsolePath,
 	)
 }
 
@@ -137,7 +137,7 @@ func (h *VMConsole) handleWebSocket(w http.ResponseWriter, r *http.Request) {
 			wsUpgradeMsg:     "console websocket upgrade failed",
 			acceptedMsg:      "console websocket accepted, relaying to proxmox",
 		},
-		h.parseConsolePath, h.writeConsoleError,
+		h.parseConsolePath,
 	)
 	if !ok {
 		return
@@ -180,12 +180,6 @@ func (h *VMConsole) parseConsolePath(r *http.Request) (string, int, bool) {
 	return clusterName, vmid, true
 }
 
-func (h *VMConsole) writeConsoleError(w http.ResponseWriter, status int, code, message string) {
-	if err := writeClusterError(w, status, code, message); err != nil {
-		h.log.Warn("failed to write console error", "component", "httpapi", "code", code, "error", err)
-	}
-}
-
 func isNormalClose(err error) bool {
 	if err == nil || errors.Is(err, io.EOF) {
 		return true
@@ -213,17 +207,16 @@ func isNormalClose(err error) bool {
 // and VMSerialConsole. The unavailableMsg differs between VNC ("console is
 // not available for this VM") and serial ("serial terminal is not available
 // for this VM"); every other status/code is byte-identical.
-func writeConsoleTicketError(w http.ResponseWriter, _ *slog.Logger, err error, writeError func(http.ResponseWriter, int, string, string), unavailableMsg string) {
+func writeConsoleTicketError(w http.ResponseWriter, err error, unavailableMsg string) {
 	switch {
 	case errors.Is(err, vm.ErrForbidden):
-		writeError(w, http.StatusForbidden, "forbidden", "not your VM")
+		writeAPIError(w, http.StatusForbidden, "forbidden", "not your VM")
 	case errors.Is(err, vm.ErrNotFound):
-		writeError(w, http.StatusNotFound, "not_found", "VM not found")
+		writeAPIError(w, http.StatusNotFound, "not_found", "VM not found")
 	case errors.Is(err, vm.ErrClusterConsoleUnavailable):
-		writeError(w, http.StatusBadGateway, "console_unavailable", unavailableMsg)
+		writeAPIError(w, http.StatusBadGateway, "console_unavailable", unavailableMsg)
 	default:
-		SetErrorMsg(w, "console ticket issuance failed", err)
-		writeError(w, http.StatusInternalServerError, "internal_error", "internal server error")
+		writeInternalError(w, "console ticket issuance failed", err)
 	}
 }
 

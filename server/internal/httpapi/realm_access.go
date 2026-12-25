@@ -93,8 +93,7 @@ func (h *Auth) realmAccess(ctx context.Context, client cluster.Client, clusterNa
 // failure. The precise reason goes to the audit log only.
 func (h *Auth) admitRealm(w http.ResponseWriter, r *http.Request, username string, allowed bool, err error) bool {
 	if err != nil {
-		SetErrorMsg(w, "read realm policy", err)
-		writeAuthError(w, http.StatusInternalServerError, "internal_error", msgInternalServerError)
+		writeInternalError(w, "read realm policy", err)
 
 		return false
 	}
@@ -102,7 +101,7 @@ func (h *Auth) admitRealm(w http.ResponseWriter, r *http.Request, username strin
 	if !allowed {
 		SetError(w, errRealmClosed)
 		h.recordRealmRefused(r, username)
-		writeAuthError(w, http.StatusUnauthorized, "invalid_credentials", msgInvalidCredentials)
+		writeAPIError(w, http.StatusUnauthorized, "invalid_credentials", msgInvalidCredentials)
 	}
 
 	return allowed

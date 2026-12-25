@@ -3,7 +3,6 @@ package httpapi
 import (
 	"context"
 	"database/sql"
-	"encoding/json"
 	"errors"
 	"net/http"
 	"pvmss/server/internal/catalog"
@@ -31,7 +30,7 @@ func (h *VMCreate) resolveCreateTarget(ctx context.Context, w http.ResponseWrite
 	clusterName, err := ResolveClusterValue(requestedCluster, h.clients)
 	if err != nil {
 		status, code, message := clusterParamError(err)
-		h.writeCreateError(w, status, code, message)
+		writeAPIError(w, status, code, message)
 
 		return createTarget{}, false
 	}
@@ -49,14 +48,14 @@ func (h *VMCreate) resolveCreateTarget(ctx context.Context, w http.ResponseWrite
 
 	client, err := h.clients.Client(clusterName)
 	if err != nil {
-		h.writeCreateError(w, http.StatusNotFound, "not_found", msgClusterNotFound)
+		writeAPIError(w, http.StatusNotFound, "not_found", msgClusterNotFound)
 		return createTarget{}, false
 	}
 
 	creator, ok := client.(cluster.Creator)
 	if !ok {
 		SetError(w, errors.New("cluster client does not implement Creator"))
-		h.writeCreateError(w, http.StatusInternalServerError, "internal_error", msgInternalServerError)
+		writeAPIError(w, http.StatusInternalServerError, "internal_error", msgInternalServerError)
 
 		return createTarget{}, false
 	}
@@ -64,7 +63,7 @@ func (h *VMCreate) resolveCreateTarget(ctx context.Context, w http.ResponseWrite
 	writer, ok := client.(vm.HardwareUpdater)
 	if !ok {
 		SetError(w, errors.New("cluster client does not implement HardwareUpdater"))
-		h.writeCreateError(w, http.StatusInternalServerError, "internal_error", msgInternalServerError)
+		writeAPIError(w, http.StatusInternalServerError, "internal_error", msgInternalServerError)
 
 		return createTarget{}, false
 	}
@@ -88,13 +87,13 @@ func (h *VMCreate) creationOpen(ctx context.Context, w http.ResponseWriter, clus
 
 	if err != nil {
 		SetError(w, err)
-		h.writeCreateError(w, http.StatusInternalServerError, "internal_error", msgInternalServerError)
+		writeAPIError(w, http.StatusInternalServerError, "internal_error", msgInternalServerError)
 
 		return false
 	}
 
 	if !row.VMCreationEnabled {
-		h.writeCreateError(w, http.StatusForbidden, "vm_creation_disabled", "vm creation is disabled on this cluster")
+		writeAPIError(w, http.StatusForbidden, "vm_creation_disabled", "vm creation is disabled on this cluster")
 		return false
 	}
 
@@ -174,13 +173,12 @@ func (h *VMCreate) writeCreateFailure(w http.ResponseWriter, err error) {
 			SetErrorMsg(w, "cluster create failed", err)
 		}
 
-		h.writeCreateError(w, status, code, message)
+		writeAPIError(w, status, code, message)
 
 		return
 	}
 
-	SetErrorMsg(w, "vm create failed", err)
-	h.writeCreateError(w, http.StatusInternalServerError, "internal_error", msgInternalServerError)
+	writeInternalError(w, "vm create failed", err)
 }
 
 // createErrorMapping pairs a sentinel error with its HTTP status, error code,
@@ -235,24 +233,4 @@ func mapCreateError(err error) (int, string, string, bool) {
 	}
 
 	return 0, "", "", false
-}
-
-func (h *VMCreate) writeCreateJSON(w http.ResponseWriter, status int, value any) {
-	body, err := json.Marshal(value)
-	if err != nil {
-		SetErrorMsg(w, "failed to marshal response", err)
-		h.writeCreateError(w, http.StatusInternalServerError, "internal_error", msgInternalServerError)
-
-		return
-	}
-
-	if err := writeJSON(w, status, body); err != nil {
-		h.log.Warn("failed to write response", "component", "httpapi", "error", err)
-	}
-}
-
-func (h *VMCreate) writeCreateError(w http.ResponseWriter, status int, code, message string) {
-	if err := writeClusterError(w, status, code, message); err != nil {
-		h.log.Warn("failed to write error response", "component", "httpapi", "code", code, "error", err)
-	}
 }

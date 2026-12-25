@@ -52,14 +52,14 @@ type nodePolicyUpdateRequest struct {
 // ServePolicyNodes handles GET /api/v1/admin/policy/nodes.
 func (handler *AdminPolicy) ServePolicyNodes(w http.ResponseWriter, r *http.Request) {
 	if r.Method != http.MethodGet {
-		writeAdminError(w, http.StatusMethodNotAllowed, "method_not_allowed", "method not allowed")
+		writeAPIError(w, http.StatusMethodNotAllowed, "method_not_allowed", "method not allowed")
 		return
 	}
 
 	clusterName, clusterErr := ResolveClusterParam(r, handler.clusters)
 	if clusterErr != nil {
 		status, code, message := clusterParamError(clusterErr)
-		writeAdminError(w, status, code, message)
+		writeAPIError(w, status, code, message)
 		return
 	}
 	capacities, err := handler.service.NodeCapacities(r.Context(), clusterName)
@@ -80,32 +80,27 @@ func (handler *AdminPolicy) ServePolicyNodes(w http.ResponseWriter, r *http.Requ
 		response.RefreshedAt = refreshedAt.UTC().Format(time.RFC3339Nano)
 	}
 
-	writeAdminJSON(w, http.StatusOK, response)
+	writeJSON(w, http.StatusOK, response)
 }
 
 // ServePolicyNodeUpdate handles PUT /api/v1/admin/policy/nodes/{node}.
 func (handler *AdminPolicy) ServePolicyNodeUpdate(w http.ResponseWriter, r *http.Request) {
-	if r.Method != http.MethodPut {
-		writeAdminError(w, http.StatusMethodNotAllowed, "method_not_allowed", "method not allowed")
-		return
-	}
-
 	node := r.PathValue("node")
 	if node == "" {
-		writeAdminError(w, http.StatusBadRequest, "invalid_request", "node is required")
+		writeAPIError(w, http.StatusBadRequest, "invalid_request", "node is required")
 		return
 	}
 
 	var request nodePolicyUpdateRequest
 	if err := decodeJSON(w, r, &request); err != nil {
-		writeAdminError(w, http.StatusBadRequest, "invalid_request", "invalid request body")
+		writeAPIError(w, http.StatusBadRequest, "invalid_request", "invalid request body")
 		return
 	}
 
 	clusterName, clusterErr := ResolveClusterValue(request.Cluster, handler.clusters)
 	if clusterErr != nil {
 		status, code, message := clusterParamError(clusterErr)
-		writeAdminError(w, status, code, message)
+		writeAPIError(w, status, code, message)
 		return
 	}
 
@@ -146,7 +141,7 @@ func (handler *AdminPolicy) ServePolicyNodeUpdate(w http.ResponseWriter, r *http
 	changes := nodeCapacityChangeDiff(original, updated)
 	handler.recordAdminAction(r, "admin.policy.nodes.update", "node_capacity", node,
 		fmt.Sprintf("updated node capacity for %s on cluster %s", node, clusterName), changes)
-	writeAdminJSON(w, http.StatusOK, nodePolicyResponseFromModel(updated))
+	writeJSON(w, http.StatusOK, nodePolicyResponseFromModel(updated))
 }
 
 // nodeCapacityChangeDiff compares before/after node capacity snapshots and
@@ -201,13 +196,13 @@ func nodePolicyResponseFromModel(capacity policy.Capacity) nodePolicyResponse {
 func (handler *AdminPolicy) writeNodeFailure(w http.ResponseWriter, node string, err error) {
 	switch {
 	case errors.Is(err, cluster.ErrNotFound):
-		writeAdminError(w, http.StatusNotFound, "not_found", "node \""+node+"\" not reported by the cluster")
+		writeAPIError(w, http.StatusNotFound, "not_found", "node \""+node+"\" not reported by the cluster")
 	case errors.Is(err, policy.ErrBelowCurrentUsage):
-		writeAdminError(w, http.StatusBadRequest, "node_limit_below_usage", err.Error())
+		writeAPIError(w, http.StatusBadRequest, "node_limit_below_usage", err.Error())
 	case errors.Is(err, policy.ErrAboveNodeCapacity):
-		writeAdminError(w, http.StatusBadRequest, "node_limit_above_capacity", err.Error())
+		writeAPIError(w, http.StatusBadRequest, "node_limit_above_capacity", err.Error())
 	case errors.Is(err, policy.ErrInvalidPolicy):
-		writeAdminError(w, http.StatusBadRequest, "invalid_policy", err.Error())
+		writeAPIError(w, http.StatusBadRequest, "invalid_policy", err.Error())
 	default:
 		handler.writeFailure(w, "write node capacity", err)
 	}

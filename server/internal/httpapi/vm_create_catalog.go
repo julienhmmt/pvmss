@@ -263,7 +263,7 @@ func catalogTemplateView(tmpl catalog.Template) catalogTemplateDTO {
 func (h *VMCreate) ServeCatalog(w http.ResponseWriter, r *http.Request) {
 	identity, err := h.auth.Principal(r)
 	if err != nil {
-		h.writeCreateError(w, http.StatusUnauthorized, "unauthenticated", msgAuthRequired)
+		writeAPIError(w, http.StatusUnauthorized, "unauthenticated", msgAuthRequired)
 		return
 	}
 
@@ -274,8 +274,7 @@ func (h *VMCreate) ServeCatalog(w http.ResponseWriter, r *http.Request) {
 
 	data, err := h.loadCatalogData(r.Context(), client, clusterName)
 	if err != nil {
-		SetErrorMsg(w, "catalog data load failed", err)
-		h.writeCreateError(w, http.StatusInternalServerError, "internal_error", msgInternalServerError)
+		writeInternalError(w, "catalog data load failed", err)
 
 		return
 	}
@@ -283,13 +282,12 @@ func (h *VMCreate) ServeCatalog(w http.ResponseWriter, r *http.Request) {
 	dto := buildCatalogDTO(clusterName, data)
 
 	if err := h.attachLimits(r.Context(), &dto, clusterName, identity); err != nil {
-		SetErrorMsg(w, "policy read failed", err)
-		h.writeCreateError(w, http.StatusInternalServerError, "internal_error", msgInternalServerError)
+		writeInternalError(w, "policy read failed", err)
 
 		return
 	}
 
-	h.writeCreateJSON(w, http.StatusOK, dto)
+	writeJSON(w, http.StatusOK, dto)
 }
 
 // attachLimits fills the catalog's gabarit/quota/nodeCapacities so the
@@ -345,7 +343,7 @@ func (h *VMCreate) attachLimits(ctx context.Context, dto *catalogDTO, clusterNam
 func (h *VMCreate) resolveCatalogClient(w http.ResponseWriter, r *http.Request, identity auth.Identity) (string, cluster.Client, bool) {
 	requested, allowed := vm.TargetCluster(identity, r.URL.Query().Get("cluster"))
 	if !allowed {
-		h.writeCreateError(w, http.StatusNotFound, "not_found", msgClusterNotFound)
+		writeAPIError(w, http.StatusNotFound, "not_found", msgClusterNotFound)
 
 		return "", nil, false
 	}
@@ -353,14 +351,14 @@ func (h *VMCreate) resolveCatalogClient(w http.ResponseWriter, r *http.Request, 
 	clusterName, err := ResolveClusterValue(requested, h.clients)
 	if err != nil {
 		status, code, message := clusterParamError(err)
-		h.writeCreateError(w, status, code, message)
+		writeAPIError(w, status, code, message)
 
 		return "", nil, false
 	}
 
 	client, err := h.clientFor(clusterName)
 	if err != nil {
-		h.writeCreateError(w, http.StatusNotFound, "not_found", msgClusterNotFound)
+		writeAPIError(w, http.StatusNotFound, "not_found", msgClusterNotFound)
 
 		return "", nil, false
 	}

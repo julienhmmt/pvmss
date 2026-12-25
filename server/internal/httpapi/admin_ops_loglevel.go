@@ -49,7 +49,7 @@ func (h *AdminOps) logLevelState() logLevelDTO {
 
 // ServeLogLevel handles GET /api/v1/admin/ops/log-level.
 func (h *AdminOps) ServeLogLevel(w http.ResponseWriter, _ *http.Request) {
-	writeAdminJSON(w, http.StatusOK, h.logLevelState())
+	writeJSON(w, http.StatusOK, h.logLevelState())
 }
 
 // ServeLogLevelUpdate handles PUT /api/v1/admin/ops/log-level. It changes the
@@ -58,13 +58,13 @@ func (h *AdminOps) ServeLogLevel(w http.ResponseWriter, _ *http.Request) {
 func (h *AdminOps) ServeLogLevelUpdate(w http.ResponseWriter, r *http.Request) {
 	var req logLevelRequest
 	if err := decodeJSON(w, r, &req); err != nil {
-		writeAdminError(w, http.StatusBadRequest, "invalid_request", "invalid request body")
+		writeAPIError(w, http.StatusBadRequest, "invalid_request", "invalid request body")
 		return
 	}
 
 	next, ok := parseLevelName(req.Level)
 	if !ok {
-		writeAdminError(w, http.StatusBadRequest, "invalid_request", "level must be one of debug, info, warn, error")
+		writeAPIError(w, http.StatusBadRequest, "invalid_request", "level must be one of debug, info, warn, error")
 		return
 	}
 
@@ -77,5 +77,5 @@ func (h *AdminOps) ServeLogLevelUpdate(w http.ResponseWriter, r *http.Request) {
 		detailJSON(fmt.Sprintf("log level changed from %s to %s", from, to),
 			[]any{map[string]any{"field": "level", "from": from, "to": to}}), ip)
 
-	writeAdminJSON(w, http.StatusOK, h.logLevelState())
+	writeJSON(w, http.StatusOK, h.logLevelState())
 }

@@ -15,13 +15,13 @@ func (h *AdminCatalog) ServeNodeDelete(w http.ResponseWriter, r *http.Request) {
 	clusterName := r.PathValue("cluster")
 	name := r.PathValue("name")
 	if name == "" {
-		writeAdminError(w, http.StatusBadRequest, "invalid_request", "node name is required")
+		writeAPIError(w, http.StatusBadRequest, "invalid_request", "node name is required")
 		return
 	}
 
 	err := catalog.DeleteNode(r.Context(), h.store, clusterName, name)
 	if errors.Is(err, catalog.ErrNodeNotFound) {
-		writeAdminError(w, http.StatusNotFound, "not_found", fmt.Sprintf("node %q not found on cluster %q", name, clusterName))
+		writeAPIError(w, http.StatusNotFound, "not_found", fmt.Sprintf("node %q not found on cluster %q", name, clusterName))
 		return
 	}
 
@@ -45,13 +45,13 @@ func (h *AdminCatalog) ServeStorageDelete(w http.ResponseWriter, r *http.Request
 	node := r.PathValue("node")
 	name := r.PathValue("name")
 	if name == "" || node == "" {
-		writeAdminError(w, http.StatusBadRequest, "invalid_request", "storage name and node are required")
+		writeAPIError(w, http.StatusBadRequest, "invalid_request", "storage name and node are required")
 		return
 	}
 
 	err := catalog.DeleteStorage(r.Context(), h.store, clusterName, name, node)
 	if errors.Is(err, catalog.ErrStorageNotFound) {
-		writeAdminError(w, http.StatusNotFound, "not_found", fmt.Sprintf("storage %q on node %q not found on cluster %q", name, node, clusterName))
+		writeAPIError(w, http.StatusNotFound, "not_found", fmt.Sprintf("storage %q on node %q not found on cluster %q", name, node, clusterName))
 		return
 	}
 
@@ -75,13 +75,13 @@ func (h *AdminCatalog) ServeBridgeDelete(w http.ResponseWriter, r *http.Request)
 	node := r.PathValue("node")
 	name := r.PathValue("name")
 	if name == "" || node == "" {
-		writeAdminError(w, http.StatusBadRequest, "invalid_request", "bridge name and node are required")
+		writeAPIError(w, http.StatusBadRequest, "invalid_request", "bridge name and node are required")
 		return
 	}
 
 	err := catalog.DeleteBridge(r.Context(), h.store, clusterName, node, name)
 	if errors.Is(err, catalog.ErrBridgeNotFound) {
-		writeAdminError(w, http.StatusNotFound, "not_found", fmt.Sprintf("bridge %q on node %q not found on cluster %q", name, node, clusterName))
+		writeAPIError(w, http.StatusNotFound, "not_found", fmt.Sprintf("bridge %q on node %q not found on cluster %q", name, node, clusterName))
 		return
 	}
 

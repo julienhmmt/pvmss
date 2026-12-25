@@ -124,7 +124,7 @@ type testClusterResponse struct {
 // ServeList handles GET /api/v1/admin/clusters.
 func (handler *AdminClusters) ServeList(w http.ResponseWriter, r *http.Request) {
 	if r.Method != http.MethodGet {
-		writeAdminError(w, http.StatusMethodNotAllowed, "method_not_allowed", "method not allowed")
+		writeAPIError(w, http.StatusMethodNotAllowed, "method_not_allowed", "method not allowed")
 		return
 	}
 	rows, err := handler.store.ListClusters(r.Context())
@@ -136,7 +136,7 @@ func (handler *AdminClusters) ServeList(w http.ResponseWriter, r *http.Request) 
 	for _, row := range rows {
 		result = append(result, handler.clusterDTO(row))
 	}
-	writeAdminJSON(w, http.StatusOK, result)
+	writeJSON(w, http.StatusOK, result)
 }
 
 // clusterInventoryDTO is the per-cluster slice of the dashboard: the nodes,
@@ -170,7 +170,7 @@ func (handler *AdminClusters) ServeClusterDetail(w http.ResponseWriter, r *http.
 		handler.writeStoreFailure(w, err)
 		return
 	}
-	writeAdminJSON(w, http.StatusOK, adminClusterDetailDTO{
+	writeJSON(w, http.StatusOK, adminClusterDetailDTO{
 		adminClusterDTO: handler.clusterDTO(row),
 		Inventory:       handler.clusterInventory(r.Context(), row),
 	})
@@ -262,20 +262,20 @@ func filterClusterAlerts(alerts []dashboardAlertDTO, clusterKey string) []dashbo
 func (handler *AdminClusters) ServeCreate(w http.ResponseWriter, r *http.Request) {
 	var request createClusterRequest
 	if err := decodeJSONLimit(w, r, &request, maxClusterRequestBytes); err != nil {
-		writeAdminError(w, http.StatusBadRequest, "invalid_request", msgInvalidClusterRequest)
+		writeAPIError(w, http.StatusBadRequest, "invalid_request", msgInvalidClusterRequest)
 		return
 	}
 	if !validOIDCRealm(request.OIDCRealm) {
-		writeAdminError(w, http.StatusBadRequest, "invalid_request", msgInvalidOIDCRealm)
+		writeAPIError(w, http.StatusBadRequest, "invalid_request", msgInvalidOIDCRealm)
 		return
 	}
 	tlsMaterial, err := resolveTLS(store.ClusterTLS{}, request.TLS)
 	if err != nil {
-		writeAdminError(w, http.StatusBadRequest, "invalid_tls", err.Error())
+		writeAPIError(w, http.StatusBadRequest, "invalid_tls", err.Error())
 		return
 	}
 	if request.RequireTOTP && request.TLSInsecureSkipVerify {
-		writeAdminError(w, http.StatusBadRequest, "totp_requires_tls", msgTOTPNeedsTLS)
+		writeAPIError(w, http.StatusBadRequest, "totp_requires_tls", msgTOTPNeedsTLS)
 		return
 	}
 	row := store.ClusterRow{Name: request.Name, RequireTOTP: request.RequireTOTP, DisplayName: request.DisplayName, URL: request.URL, TLSInsecureSkipVerify: request.TLSInsecureSkipVerify, TokenID: request.TokenID, TokenSecret: request.TokenSecret}
@@ -305,18 +305,18 @@ func (handler *AdminClusters) ServeCreate(w http.ResponseWriter, r *http.Request
 	handler.recordAdminAction(r, "admin.clusters.create", "cluster", created.Name,
 		"created cluster "+created.Name,
 		[]any{map[string]any{auditKeyName: created.Name, "url": created.URL, "tlsInsecureSkipVerify": created.TLSInsecureSkipVerify, "tokenId": created.TokenID, "oidcRealm": created.OIDCRealm, "requireTotp": created.RequireTOTP}})
-	writeAdminJSON(w, http.StatusCreated, handler.clusterDTO(created))
+	writeJSON(w, http.StatusCreated, handler.clusterDTO(created))
 }
 
 // ServeUpdate handles PUT /api/v1/admin/clusters/:name without accepting a name field.
 func (handler *AdminClusters) ServeUpdate(w http.ResponseWriter, r *http.Request) {
 	var request updateClusterRequest
 	if err := decodeJSONLimit(w, r, &request, maxClusterRequestBytes); err != nil {
-		writeAdminError(w, http.StatusBadRequest, "invalid_request", msgInvalidClusterRequest)
+		writeAPIError(w, http.StatusBadRequest, "invalid_request", msgInvalidClusterRequest)
 		return
 	}
 	if !validOIDCRealm(request.OIDCRealm) {
-		writeAdminError(w, http.StatusBadRequest, "invalid_request", msgInvalidOIDCRealm)
+		writeAPIError(w, http.StatusBadRequest, "invalid_request", msgInvalidOIDCRealm)
 		return
 	}
 	name := r.PathValue("name")
@@ -327,7 +327,7 @@ func (handler *AdminClusters) ServeUpdate(w http.ResponseWriter, r *http.Request
 	}
 	tlsMaterial, err := resolveTLS(current.TLS, request.TLS)
 	if err != nil {
-		writeAdminError(w, http.StatusBadRequest, "invalid_tls", err.Error())
+		writeAPIError(w, http.StatusBadRequest, "invalid_tls", err.Error())
 		return
 	}
 	if !handler.updateIsSafe(w, current, request, tlsMaterial) {
@@ -336,7 +336,7 @@ func (handler *AdminClusters) ServeUpdate(w http.ResponseWriter, r *http.Request
 	row := store.ClusterRow{Name: name, URL: request.URL, TLSInsecureSkipVerify: request.TLSInsecureSkipVerify, TokenID: request.TokenID, TokenSecret: request.TokenSecret}
 	if err := handler.store.UpdateCluster(r.Context(), row); err != nil {
 		if errors.Is(err, store.ErrInvalidClusterName) {
-			writeAdminError(w, http.StatusNotFound, "not_found", "cluster not found")
+			writeAPIError(w, http.StatusNotFound, "not_found", "cluster not found")
 			return
 		}
 		handler.writeStoreFailure(w, err)
@@ -373,7 +373,7 @@ func (handler *AdminClusters) ServeUpdate(w http.ResponseWriter, r *http.Request
 	handler.recordAdminAction(r, "admin.clusters.update", "cluster", name,
 		"updated cluster "+name,
 		[]any{map[string]any{auditKeyName: name, "url": updated.URL, "tlsInsecureSkipVerify": updated.TLSInsecureSkipVerify, "tokenId": updated.TokenID, "oidcRealm": updated.OIDCRealm, "requireTotp": updated.RequireTOTP}})
-	writeAdminJSON(w, http.StatusOK, handler.clusterDTO(updated))
+	writeJSON(w, http.StatusOK, handler.clusterDTO(updated))
 }
 
 // ServeRename handles PUT /api/v1/admin/clusters/:name/rename. The store
@@ -388,7 +388,7 @@ func (handler *AdminClusters) ServeUpdate(w http.ResponseWriter, r *http.Request
 func (handler *AdminClusters) ServeRename(w http.ResponseWriter, r *http.Request) {
 	var request renameClusterRequest
 	if err := decodeJSON(w, r, &request); err != nil {
-		writeAdminError(w, http.StatusBadRequest, "invalid_request", msgInvalidClusterRequest)
+		writeAPIError(w, http.StatusBadRequest, "invalid_request", msgInvalidClusterRequest)
 		return
 	}
 	name := r.PathValue("name")
@@ -413,7 +413,7 @@ func (handler *AdminClusters) ServeRename(w http.ResponseWriter, r *http.Request
 	handler.recordAdminAction(r, "admin.clusters.rename", "cluster", request.NewName,
 		"renamed cluster "+name+" to "+request.NewName,
 		[]any{map[string]any{"from": name, "to": request.NewName}})
-	writeAdminJSON(w, http.StatusOK, handler.clusterDTO(stored))
+	writeJSON(w, http.StatusOK, handler.clusterDTO(stored))
 }
 
 // ServeVMCreation handles PUT /api/v1/admin/clusters/{name}/vm-creation:
@@ -423,7 +423,7 @@ func (handler *AdminClusters) ServeVMCreation(w http.ResponseWriter, r *http.Req
 		Enabled *bool `json:"enabled"`
 	}
 	if err := decodeJSON(w, r, &request); err != nil || request.Enabled == nil {
-		writeAdminError(w, http.StatusBadRequest, "invalid_request", msgInvalidClusterRequest)
+		writeAPIError(w, http.StatusBadRequest, "invalid_request", msgInvalidClusterRequest)
 		return
 	}
 	name := r.PathValue("name")
@@ -443,7 +443,7 @@ func (handler *AdminClusters) ServeVMCreation(w http.ResponseWriter, r *http.Req
 	handler.recordAdminAction(r, "admin.clusters.vm_creation", "cluster", name,
 		"vm creation "+state+" on cluster "+name,
 		[]any{map[string]any{"enabled": *request.Enabled}})
-	writeAdminJSON(w, http.StatusOK, handler.clusterDTO(stored))
+	writeJSON(w, http.StatusOK, handler.clusterDTO(stored))
 }
 
 // updateIsSafe applies the guards on a connection change.
@@ -458,7 +458,7 @@ func totpKeepsTLS(w http.ResponseWriter, current store.ClusterRow, request updat
 		required = *request.RequireTOTP
 	}
 	if required && request.TLSInsecureSkipVerify {
-		writeAdminError(w, http.StatusBadRequest, "totp_requires_tls", msgTOTPNeedsTLS)
+		writeAPIError(w, http.StatusBadRequest, "totp_requires_tls", msgTOTPNeedsTLS)
 		return false
 	}
 	return true
@@ -473,7 +473,7 @@ func (handler *AdminClusters) secretKeptSafely(w http.ResponseWriter, current st
 		return true
 	}
 	if current.URL != request.URL || current.TLSInsecureSkipVerify != request.TLSInsecureSkipVerify || trustChanged(current.TLS, newTLS) {
-		writeAdminError(w, http.StatusBadRequest, "token_secret_required", "re-enter the token secret to change the url or tls verification")
+		writeAPIError(w, http.StatusBadRequest, "token_secret_required", "re-enter the token secret to change the url or tls verification")
 		return false
 	}
 	return true
@@ -486,23 +486,23 @@ func (handler *AdminClusters) secretKeptSafely(w http.ResponseWriter, current st
 func (handler *AdminClusters) ServeProbe(w http.ResponseWriter, r *http.Request) {
 	var request createClusterRequest
 	if err := decodeJSONLimit(w, r, &request, maxClusterRequestBytes); err != nil {
-		writeAdminError(w, http.StatusBadRequest, "invalid_request", msgInvalidClusterRequest)
+		writeAPIError(w, http.StatusBadRequest, "invalid_request", msgInvalidClusterRequest)
 		return
 	}
 	tlsMaterial, err := resolveTLS(store.ClusterTLS{}, request.TLS)
 	if err != nil {
-		writeAdminError(w, http.StatusBadRequest, "invalid_tls", err.Error())
+		writeAPIError(w, http.StatusBadRequest, "invalid_tls", err.Error())
 		return
 	}
 	row := store.ClusterRow{Name: "probe", URL: request.URL, TLSInsecureSkipVerify: request.TLSInsecureSkipVerify, TokenID: request.TokenID, TokenSecret: request.TokenSecret, TLS: tlsMaterial}
 	if err := validateProbeRow(row); err != nil {
-		writeAdminError(w, http.StatusBadRequest, "invalid_request", err.Error())
+		writeAPIError(w, http.StatusBadRequest, "invalid_request", err.Error())
 		return
 	}
 	testedAt := time.Now().UTC()
 	client, err := handler.clients.NewClient(r.Context(), row)
 	if err != nil {
-		writeAdminError(w, http.StatusBadRequest, "invalid_request", shortClusterError(err))
+		writeAPIError(w, http.StatusBadRequest, "invalid_request", shortClusterError(err))
 		return
 	}
 	snapshot, err := client.Snapshot(r.Context())
@@ -515,7 +515,7 @@ func (handler *AdminClusters) ServeProbe(w http.ResponseWriter, r *http.Request)
 		if errors.Is(err, cluster.ErrTLSVerify) {
 			tlsStatus = "failed"
 		}
-		writeAdminJSON(w, http.StatusOK, probeClusterResponse{Status: status, Message: shortClusterError(err), TLSStatus: tlsStatus, TestedAt: testedAt.Format(time.RFC3339Nano)})
+		writeJSON(w, http.StatusOK, probeClusterResponse{Status: status, Message: shortClusterError(err), TLSStatus: tlsStatus, TestedAt: testedAt.Format(time.RFC3339Nano)})
 		return
 	}
 	displayName, err := client.DisplayName(r.Context())
@@ -526,7 +526,7 @@ func (handler *AdminClusters) ServeProbe(w http.ResponseWriter, r *http.Request)
 	if row.TLSInsecureSkipVerify {
 		tlsStatus = "skipped"
 	}
-	writeAdminJSON(w, http.StatusOK, probeClusterResponse{Status: "ok", ClusterName: displayName, TLSStatus: tlsStatus, ProxmoxVersion: snapshot.ProxmoxVersion, NodeCount: len(snapshot.Nodes), VMCount: len(snapshot.VMs), TestedAt: testedAt.Format(time.RFC3339Nano)})
+	writeJSON(w, http.StatusOK, probeClusterResponse{Status: "ok", ClusterName: displayName, TLSStatus: tlsStatus, ProxmoxVersion: snapshot.ProxmoxVersion, NodeCount: len(snapshot.Nodes), VMCount: len(snapshot.VMs), TestedAt: testedAt.Format(time.RFC3339Nano)})
 }
 
 // validateProbeRow applies the checks a persisted cluster gets, minus the name
@@ -575,7 +575,7 @@ func (handler *AdminClusters) ServeTest(w http.ResponseWriter, r *http.Request) 
 	if stored.TLSInsecureSkipVerify {
 		tlsStatus = "skipped"
 	}
-	writeAdminJSON(w, http.StatusOK, testClusterResponse{Status: "ok", TLSStatus: tlsStatus, ProxmoxVersion: snapshot.ProxmoxVersion, NodeCount: len(snapshot.Nodes), VMCount: len(snapshot.VMs), TestedAt: testedAt.Format(time.RFC3339Nano), Entry: &entry})
+	writeJSON(w, http.StatusOK, testClusterResponse{Status: "ok", TLSStatus: tlsStatus, ProxmoxVersion: snapshot.ProxmoxVersion, NodeCount: len(snapshot.Nodes), VMCount: len(snapshot.VMs), TestedAt: testedAt.Format(time.RFC3339Nano), Entry: &entry})
 }
 
 // writeTestFailure records a failed probe outcome and writes its response;
@@ -596,7 +596,7 @@ func (handler *AdminClusters) writeTestFailure(w http.ResponseWriter, r *http.Re
 		handler.writeFailure(w, saveErr)
 		return
 	}
-	writeAdminJSON(w, http.StatusOK, testClusterResponse{Status: status, Message: message, TLSStatus: tlsStatus, TestedAt: testedAt.Format(time.RFC3339Nano), Entry: &entry})
+	writeJSON(w, http.StatusOK, testClusterResponse{Status: status, Message: message, TLSStatus: tlsStatus, TestedAt: testedAt.Format(time.RFC3339Nano), Entry: &entry})
 }
 
 // syncDisplayName best-effort persists the cluster's discovered display name;
@@ -629,7 +629,7 @@ func (handler *AdminClusters) ServeDelete(w http.ResponseWriter, r *http.Request
 	handler.recordAdminAction(r, "admin.clusters.delete", "cluster", name,
 		"removed cluster "+name,
 		[]any{map[string]any{auditKeyName: name, "status": "removed"}})
-	writeAdminJSON(w, http.StatusOK, struct {
+	writeJSON(w, http.StatusOK, struct {
 		Status string `json:"status"`
 	}{Status: "removed"})
 }
@@ -734,23 +734,22 @@ func (handler *AdminClusters) clusterDTO(row store.ClusterRow) adminClusterDTO {
 func (handler *AdminClusters) writeStoreFailure(w http.ResponseWriter, err error) {
 	switch {
 	case errors.Is(err, store.ErrInvalidClusterName):
-		writeAdminError(w, http.StatusBadRequest, "invalid_cluster_name", "name must match [a-z0-9-]+")
+		writeAPIError(w, http.StatusBadRequest, "invalid_cluster_name", "name must match [a-z0-9-]+")
 	case errors.Is(err, store.ErrInvalidClusterURL):
-		writeAdminError(w, http.StatusBadRequest, "invalid_cluster_url", err.Error())
+		writeAPIError(w, http.StatusBadRequest, "invalid_cluster_url", err.Error())
 	case errors.Is(err, store.ErrDuplicateCluster), errors.Is(err, inventory.ErrDuplicateCluster):
-		writeAdminError(w, http.StatusConflict, "duplicate_cluster", err.Error())
+		writeAPIError(w, http.StatusConflict, "duplicate_cluster", err.Error())
 	case errors.Is(err, store.ErrLastActiveCluster):
-		writeAdminError(w, http.StatusConflict, "last_cluster", "cannot remove the only active cluster")
+		writeAPIError(w, http.StatusConflict, "last_cluster", "cannot remove the only active cluster")
 	case errors.Is(err, sql.ErrNoRows), errors.Is(err, cluster.ErrClusterNotFound), errors.Is(err, inventory.ErrClusterNotFound):
-		writeAdminError(w, http.StatusNotFound, "not_found", "cluster not found")
+		writeAPIError(w, http.StatusNotFound, "not_found", "cluster not found")
 	default:
 		handler.writeFailure(w, err)
 	}
 }
 
 func (handler *AdminClusters) writeFailure(w http.ResponseWriter, err error) {
-	SetErrorMsg(w, "admin cluster operation failed", err)
-	writeAdminError(w, http.StatusInternalServerError, "internal_error", "internal server error")
+	writeInternalError(w, "admin cluster operation failed", err)
 }
 
 func shortClusterError(err error) string {

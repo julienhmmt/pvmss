@@ -14,13 +14,13 @@ import (
 func (h *VMDetail) handleGet(w http.ResponseWriter, r *http.Request) {
 	identity, err := h.auth.Principal(r)
 	if err != nil {
-		h.writeDetailError(w, http.StatusUnauthorized, "unauthenticated", msgAuthRequired)
+		writeAPIError(w, http.StatusUnauthorized, "unauthenticated", msgAuthRequired)
 		return
 	}
 
 	clusterName, vmid, ok := h.parsePath(r)
 	if !ok {
-		h.writeDetailError(w, http.StatusBadRequest, "invalid_request", msgInvalidVMPath)
+		writeAPIError(w, http.StatusBadRequest, "invalid_request", msgInvalidVMPath)
 		return
 	}
 
@@ -46,19 +46,19 @@ func (h *VMDetail) handleGet(w http.ResponseWriter, r *http.Request) {
 func (h *VMDetail) handleStatus(w http.ResponseWriter, r *http.Request) {
 	identity, err := h.auth.Principal(r)
 	if err != nil {
-		h.writeDetailError(w, http.StatusUnauthorized, "unauthenticated", msgAuthRequired)
+		writeAPIError(w, http.StatusUnauthorized, "unauthenticated", msgAuthRequired)
 		return
 	}
 
 	clusterName, vmid, ok := h.parsePath(r)
 	if !ok {
-		h.writeDetailError(w, http.StatusBadRequest, "invalid_request", msgInvalidVMPath)
+		writeAPIError(w, http.StatusBadRequest, "invalid_request", msgInvalidVMPath)
 		return
 	}
 
 	statusReader := h.statusReaderFor(clusterName)
 	if statusReader == nil {
-		h.writeDetailError(w, http.StatusServiceUnavailable, "no_status_reader", "live status reader not configured")
+		writeAPIError(w, http.StatusServiceUnavailable, "no_status_reader", "live status reader not configured")
 		return
 	}
 
@@ -76,12 +76,12 @@ func (h *VMDetail) handleStatus(w http.ResponseWriter, r *http.Request) {
 	live, err := statusReader.VMStatus(r.Context(), entity.Node, vmid)
 	if err != nil {
 		SetErrorMsg(w, "live status read failed", err)
-		h.writeDetailError(w, http.StatusBadGateway, "cluster_error", "failed to read live status")
+		writeAPIError(w, http.StatusBadGateway, "cluster_error", "failed to read live status")
 
 		return
 	}
 
-	h.writeJSONStatus(w, http.StatusOK, vmLiveStatusDTO{
+	writeJSON(w, http.StatusOK, vmLiveStatusDTO{
 		Status: string(live.Status),
 		Lock:   live.Lock,
 		Uptime: int64(live.Uptime.Seconds()),
@@ -100,25 +100,25 @@ type vmLiveStatusDTO struct {
 func (h *VMDetail) handleAction(w http.ResponseWriter, r *http.Request) {
 	identity, err := h.auth.Principal(r)
 	if err != nil {
-		h.writeDetailError(w, http.StatusUnauthorized, "unauthenticated", msgAuthRequired)
+		writeAPIError(w, http.StatusUnauthorized, "unauthenticated", msgAuthRequired)
 		return
 	}
 
 	clusterName, vmid, ok := h.parsePath(r)
 	if !ok {
-		h.writeDetailError(w, http.StatusBadRequest, "invalid_request", msgInvalidVMPath)
+		writeAPIError(w, http.StatusBadRequest, "invalid_request", msgInvalidVMPath)
 		return
 	}
 
 	var req actionRequest
 	if err := decodeJSON(w, r, &req); err != nil {
-		h.writeDetailError(w, http.StatusBadRequest, "invalid_request", msgInvalidRequestBody)
+		writeAPIError(w, http.StatusBadRequest, "invalid_request", msgInvalidRequestBody)
 		return
 	}
 
 	req.Action = strings.TrimSpace(req.Action)
 	if !vm.IsValidAction(req.Action) {
-		h.writeDetailError(w, http.StatusBadRequest, "invalid_action", fmt.Sprintf("unknown action %q", req.Action))
+		writeAPIError(w, http.StatusBadRequest, "invalid_action", fmt.Sprintf("unknown action %q", req.Action))
 		return
 	}
 
@@ -179,13 +179,13 @@ func (h *VMDetail) handleAction(w http.ResponseWriter, r *http.Request) {
 func (h *VMDetail) handleDelete(w http.ResponseWriter, r *http.Request) {
 	identity, err := h.auth.Principal(r)
 	if err != nil {
-		h.writeDetailError(w, http.StatusUnauthorized, "unauthenticated", msgAuthRequired)
+		writeAPIError(w, http.StatusUnauthorized, "unauthenticated", msgAuthRequired)
 		return
 	}
 
 	clusterName, vmid, ok := h.parsePath(r)
 	if !ok {
-		h.writeDetailError(w, http.StatusBadRequest, "invalid_request", msgInvalidVMPath)
+		writeAPIError(w, http.StatusBadRequest, "invalid_request", msgInvalidVMPath)
 		return
 	}
 
@@ -204,7 +204,7 @@ func (h *VMDetail) handleDelete(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	h.writeJSONStatus(w, http.StatusOK, deleteResponse{Status: "deleted"})
+	writeJSON(w, http.StatusOK, deleteResponse{Status: "deleted"})
 }
 
 // handlePatch serves PATCH /vms/:cluster/:vmid. Accepts name and/or
@@ -213,19 +213,19 @@ func (h *VMDetail) handleDelete(w http.ResponseWriter, r *http.Request) {
 func (h *VMDetail) handlePatch(w http.ResponseWriter, r *http.Request) {
 	identity, err := h.auth.Principal(r)
 	if err != nil {
-		h.writeDetailError(w, http.StatusUnauthorized, "unauthenticated", msgAuthRequired)
+		writeAPIError(w, http.StatusUnauthorized, "unauthenticated", msgAuthRequired)
 		return
 	}
 
 	clusterName, vmid, ok := h.parsePath(r)
 	if !ok {
-		h.writeDetailError(w, http.StatusBadRequest, "invalid_request", msgInvalidVMPath)
+		writeAPIError(w, http.StatusBadRequest, "invalid_request", msgInvalidVMPath)
 		return
 	}
 
 	var req patchRequest
 	if err := decodeJSON(w, r, &req); err != nil {
-		h.writeDetailError(w, http.StatusBadRequest, "invalid_request", msgInvalidRequestBody)
+		writeAPIError(w, http.StatusBadRequest, "invalid_request", msgInvalidRequestBody)
 		return
 	}
 
@@ -261,8 +261,7 @@ func (h *VMDetail) handlePatch(w http.ResponseWriter, r *http.Request) {
 		// The write succeeded but the re-resolve failed (e.g. a race deleted
 		// the VM between the patch and the re-read). Return a generic success
 		// rather than a confusing 404 after a 200-worthy write.
-		SetErrorMsg(w, "post-patch re-resolve failed", err)
-		h.writeDetailError(w, http.StatusInternalServerError, "internal_error", msgInternalServerError)
+		writeInternalError(w, "post-patch re-resolve failed", err)
 
 		return
 	}

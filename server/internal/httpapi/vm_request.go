@@ -10,10 +10,10 @@ import (
 // {vmid} path segments shared by every /api/v1/vms/{cluster}/{vmid}/...
 // read handler. Extracted once VMSnapshots and VMMetrics both needed the
 // exact same four lines (golangci-lint dupl).
-func parseVMRequestTarget(authHandler *Auth, r *http.Request, writeErr func(status int, code, message string)) (auth.Identity, string, int, bool) {
+func parseVMRequestTarget(w http.ResponseWriter, authHandler *Auth, r *http.Request) (auth.Identity, string, int, bool) {
 	identity, err := authHandler.Principal(r)
 	if err != nil {
-		writeErr(http.StatusUnauthorized, "unauthenticated", msgAuthRequired)
+		writeAPIError(w, http.StatusUnauthorized, "unauthenticated", msgAuthRequired)
 		return auth.Identity{}, "", 0, false
 	}
 
@@ -21,7 +21,7 @@ func parseVMRequestTarget(authHandler *Auth, r *http.Request, writeErr func(stat
 
 	vmid, err := strconv.Atoi(r.PathValue("vmid"))
 	if clusterName == "" || err != nil || vmid < 1 {
-		writeErr(http.StatusBadRequest, "invalid_request", msgInvalidVMPath)
+		writeAPIError(w, http.StatusBadRequest, "invalid_request", msgInvalidVMPath)
 		return auth.Identity{}, "", 0, false
 	}
 

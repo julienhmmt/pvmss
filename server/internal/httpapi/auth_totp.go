@@ -74,20 +74,20 @@ func (h *Auth) promptTOTP(w http.ResponseWriter, p pendingLogin) {
 	if id == "" {
 		SetError(w, errors.New("too many pending totp logins"))
 
-		writeAuthError(w, http.StatusTooManyRequests, "rate_limited", "too many pending logins")
+		writeAPIError(w, http.StatusTooManyRequests, "rate_limited", "too many pending logins")
 
 		return
 	}
 
 	w.Header().Set("Cache-Control", "no-store")
-	writeAuthJSON(w, http.StatusAccepted, map[string]string{"challengeId": id})
+	writeJSON(w, http.StatusAccepted, map[string]string{"challengeId": id})
 }
 
 var errChallengeExpired = errors.New("unknown or expired totp challenge")
 
 func expiredTOTP(w http.ResponseWriter, cause error) {
 	SetErrorMsg(w, "totp login restart", cause)
-	writeAuthError(w, http.StatusUnauthorized, "totp_expired", "restart login")
+	writeAPIError(w, http.StatusUnauthorized, "totp_expired", "restart login")
 }
 
 func (h *Auth) auditTOTP(r *http.Request, p pendingLogin, action string) {

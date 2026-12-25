@@ -140,26 +140,26 @@ func (h *AdminPools) ServeList(w http.ResponseWriter, r *http.Request) {
 	}
 	clusterName, err := h.resolveClusterName(r)
 	if err != nil {
-		writeAdminError(w, http.StatusNotFound, "cluster_not_found", msgClusterNotFound)
+		writeAPIError(w, http.StatusNotFound, "cluster_not_found", msgClusterNotFound)
 		return
 	}
 	client, err := h.clientFor(clusterName)
 	if err != nil {
-		writeAdminError(w, http.StatusNotFound, "cluster_not_found", msgClusterNotFound)
+		writeAPIError(w, http.StatusNotFound, "cluster_not_found", msgClusterNotFound)
 		return
 	}
 	projection, err := h.projectionFor(clusterName)
 	if err != nil {
-		writeAdminError(w, http.StatusNotFound, "cluster_not_found", msgClusterNotFound)
+		writeAPIError(w, http.StatusNotFound, "cluster_not_found", msgClusterNotFound)
 		return
 	}
 	rows, err := pools.ListWithManaged(r.Context(), client, projection, h.store, clusterName, r.URL.Query().Get("search"))
 	if err != nil {
 		SetErrorMsg(w, "admin pool list failed", err)
-		writeAdminError(w, http.StatusBadGateway, "cluster_unreachable", "failed to list pools")
+		writeAPIError(w, http.StatusBadGateway, "cluster_unreachable", "failed to list pools")
 		return
 	}
-	writeAdminJSON(w, http.StatusOK, poolSummaries(rows))
+	writeJSON(w, http.StatusOK, poolSummaries(rows))
 }
 
 // ServeDetail handles GET /api/v1/admin/pools/{name}.
@@ -169,32 +169,32 @@ func (h *AdminPools) ServeDetail(w http.ResponseWriter, r *http.Request) {
 	}
 	name := r.PathValue("name")
 	if name == "" {
-		writeAdminError(w, http.StatusBadRequest, "invalid_pool_name", msgInvalidPoolName)
+		writeAPIError(w, http.StatusBadRequest, "invalid_pool_name", msgInvalidPoolName)
 		return
 	}
 	clusterName, err := h.resolveClusterName(r)
 	if err != nil {
-		writeAdminError(w, http.StatusNotFound, "cluster_not_found", msgClusterNotFound)
+		writeAPIError(w, http.StatusNotFound, "cluster_not_found", msgClusterNotFound)
 		return
 	}
 	client, err := h.clientFor(clusterName)
 	if err != nil {
-		writeAdminError(w, http.StatusNotFound, "cluster_not_found", msgClusterNotFound)
+		writeAPIError(w, http.StatusNotFound, "cluster_not_found", msgClusterNotFound)
 		return
 	}
 	projection, err := h.projectionFor(clusterName)
 	if err != nil {
-		writeAdminError(w, http.StatusNotFound, "cluster_not_found", msgClusterNotFound)
+		writeAPIError(w, http.StatusNotFound, "cluster_not_found", msgClusterNotFound)
 		return
 	}
 	detail, err := pools.Detail(r.Context(), client, projection, h.store, clusterName, name)
 	if errors.Is(err, pools.ErrNotFound) {
-		writeAdminError(w, http.StatusNotFound, "not_found", fmt.Sprintf(msgPoolNotFound, name))
+		writeAPIError(w, http.StatusNotFound, "not_found", fmt.Sprintf(msgPoolNotFound, name))
 		return
 	}
 	if err != nil {
 		SetErrorMsg(w, "admin pool detail failed for "+name, err)
-		writeAdminError(w, http.StatusBadGateway, "cluster_unreachable", "failed to load pool")
+		writeAPIError(w, http.StatusBadGateway, "cluster_unreachable", "failed to load pool")
 		return
 	}
 	quota, err := h.policy.Quota(r.Context(), clusterName, auth.Identity{Pool: name})
@@ -208,7 +208,7 @@ func (h *AdminPools) ServeDetail(w http.ResponseWriter, r *http.Request) {
 			logctx.FromOr(r.Context(), h.log).WarnContext(r.Context(), "admin pool disabled lookup failed", "component", "httpapi", "pool", name, "error", err)
 		}
 	}
-	writeAdminJSON(w, http.StatusOK, poolDetailDTO{
+	writeJSON(w, http.StatusOK, poolDetailDTO{
 		Disabled:  disabled,
 		Name:      detail.Name,
 		Username:  detail.Username,
@@ -273,23 +273,23 @@ func (h *AdminPools) ServeCreate(w http.ResponseWriter, r *http.Request) {
 	}
 	var request createPoolRequest
 	if err := decodeJSON(w, r, &request); err != nil {
-		writeAdminError(w, http.StatusBadRequest, "invalid_request", msgInvalidRequestBody)
+		writeAPIError(w, http.StatusBadRequest, "invalid_request", msgInvalidRequestBody)
 		return
 	}
 	clusterName, err := h.resolveClusterName(r)
 	if err != nil {
-		writeAdminError(w, http.StatusNotFound, "cluster_not_found", msgClusterNotFound)
+		writeAPIError(w, http.StatusNotFound, "cluster_not_found", msgClusterNotFound)
 		return
 	}
 	client, err := h.clientFor(clusterName)
 	if err != nil {
-		writeAdminError(w, http.StatusNotFound, "cluster_not_found", msgClusterNotFound)
+		writeAPIError(w, http.StatusNotFound, "cluster_not_found", msgClusterNotFound)
 		return
 	}
 	var creds pools.GeneratedCredentials
 	if request.Username != "" || request.Register {
 		if request.Name != "" || request.Comment != "" {
-			writeAdminError(w, http.StatusBadRequest, "invalid_request", msgInvalidRequestBody)
+			writeAPIError(w, http.StatusBadRequest, "invalid_request", msgInvalidRequestBody)
 			return
 		}
 		creds, err = pools.Link(r.Context(), client, h.store, clusterName, request.Username, request.Register)
@@ -307,7 +307,7 @@ func (h *AdminPools) ServeCreate(w http.ResponseWriter, r *http.Request) {
 	h.recordAdminAction(r, "admin.pools.create", "pool", creds.PoolName,
 		fmt.Sprintf("created managed pool %s on cluster %s", creds.PoolName, clusterName),
 		[]any{map[string]any{auditKeyCluster: clusterName, auditKeyName: creds.PoolName, auditKeyUsername: creds.Username, "comment": creds.Comment, "managed": true}})
-	writeAdminJSON(w, http.StatusCreated, createPoolResponse{
+	writeJSON(w, http.StatusCreated, createPoolResponse{
 		Name:     creds.PoolName,
 		Username: creds.Username,
 		Password: creds.Password,
@@ -324,38 +324,38 @@ func (h *AdminPools) ServeUpdate(w http.ResponseWriter, r *http.Request) {
 	name := r.PathValue("name")
 	var request updatePoolRequest
 	if err := decodeJSON(w, r, &request); err != nil {
-		writeAdminError(w, http.StatusBadRequest, "invalid_request", msgInvalidRequestBody)
+		writeAPIError(w, http.StatusBadRequest, "invalid_request", msgInvalidRequestBody)
 		return
 	}
 	comment := strings.TrimSpace(request.Comment)
 	if len(comment) > maxPoolCommentLength || strings.ContainsAny(comment, "\r\n") {
-		writeAdminError(w, http.StatusBadRequest, "invalid_comment", "comment must be a single line of at most 255 characters")
+		writeAPIError(w, http.StatusBadRequest, "invalid_comment", "comment must be a single line of at most 255 characters")
 		return
 	}
 	clusterName, err := h.resolveClusterName(r)
 	if err != nil {
-		writeAdminError(w, http.StatusNotFound, "cluster_not_found", msgClusterNotFound)
+		writeAPIError(w, http.StatusNotFound, "cluster_not_found", msgClusterNotFound)
 		return
 	}
 	client, err := h.clientFor(clusterName)
 	if err != nil {
-		writeAdminError(w, http.StatusNotFound, "cluster_not_found", msgClusterNotFound)
+		writeAPIError(w, http.StatusNotFound, "cluster_not_found", msgClusterNotFound)
 		return
 	}
 	err = client.UpdatePoolComment(r.Context(), name, comment)
 	if errors.Is(err, cluster.ErrNotFound) {
-		writeAdminError(w, http.StatusNotFound, "not_found", fmt.Sprintf(msgPoolNotFound, name))
+		writeAPIError(w, http.StatusNotFound, "not_found", fmt.Sprintf(msgPoolNotFound, name))
 		return
 	}
 	if err != nil {
 		SetErrorMsg(w, "admin pool update failed for "+name, err)
-		writeAdminError(w, http.StatusBadGateway, "update_failed", "pool update failed")
+		writeAPIError(w, http.StatusBadGateway, "update_failed", "pool update failed")
 		return
 	}
 	h.recordAdminAction(r, "admin.pools.update", "pool", name,
 		fmt.Sprintf("updated comment of pool %s on cluster %s", name, clusterName),
 		[]any{map[string]any{auditKeyCluster: clusterName, auditKeyName: name, "comment": comment}})
-	writeAdminJSON(w, http.StatusOK, updatePoolRequest{Comment: comment})
+	writeJSON(w, http.StatusOK, updatePoolRequest{Comment: comment})
 }
 
 // ServeResetPassword handles PUT /api/v1/admin/pools/{name}/password: rotates
@@ -370,28 +370,28 @@ func (h *AdminPools) ServeResetPassword(w http.ResponseWriter, r *http.Request) 
 	}
 	name := r.PathValue("name")
 	if name == "" {
-		writeAdminError(w, http.StatusBadRequest, "invalid_pool_name", msgInvalidPoolName)
+		writeAPIError(w, http.StatusBadRequest, "invalid_pool_name", msgInvalidPoolName)
 		return
 	}
 	var request resetPoolPasswordRequest
 	if err := decodeJSON(w, r, &request); err != nil && !errors.Is(err, io.EOF) {
-		writeAdminError(w, http.StatusBadRequest, "invalid_request", msgInvalidRequestBody)
+		writeAPIError(w, http.StatusBadRequest, "invalid_request", msgInvalidRequestBody)
 		return
 	}
 	if request.Password != "" {
 		if err := validatePassword(request.Password); err != nil {
-			writeAdminError(w, http.StatusBadRequest, "weak_password", err.Error())
+			writeAPIError(w, http.StatusBadRequest, "weak_password", err.Error())
 			return
 		}
 	}
 	clusterName, err := h.resolveClusterName(r)
 	if err != nil {
-		writeAdminError(w, http.StatusNotFound, "cluster_not_found", msgClusterNotFound)
+		writeAPIError(w, http.StatusNotFound, "cluster_not_found", msgClusterNotFound)
 		return
 	}
 	client, err := h.clientFor(clusterName)
 	if err != nil {
-		writeAdminError(w, http.StatusNotFound, "cluster_not_found", msgClusterNotFound)
+		writeAPIError(w, http.StatusNotFound, "cluster_not_found", msgClusterNotFound)
 		return
 	}
 	creds, err := pools.ResetManagedPassword(r.Context(), actor, client, h.store, clusterName, name, request.Password)
@@ -406,7 +406,7 @@ func (h *AdminPools) ServeResetPassword(w http.ResponseWriter, r *http.Request) 
 	h.recordAdminAction(r, "admin.pools.password_reset", "pool", name,
 		fmt.Sprintf("reset sign-in password of pool %s on cluster %s", name, clusterName),
 		[]any{map[string]any{auditKeyCluster: clusterName, auditKeyName: name, auditKeyUsername: creds.Username}})
-	writeAdminJSON(w, http.StatusOK, resetPoolPasswordResponse{Username: creds.Username, Password: creds.Password})
+	writeJSON(w, http.StatusOK, resetPoolPasswordResponse{Username: creds.Username, Password: creds.Password})
 }
 
 // writeResetPasswordError maps the reset domain errors onto the shared admin
@@ -414,24 +414,23 @@ func (h *AdminPools) ServeResetPassword(w http.ResponseWriter, r *http.Request) 
 func (h *AdminPools) writeResetPasswordError(w http.ResponseWriter, name string, err error) {
 	switch {
 	case errors.Is(err, pools.ErrForbidden):
-		writeAdminError(w, http.StatusForbidden, "forbidden", msgAdminOnly)
+		writeAPIError(w, http.StatusForbidden, "forbidden", msgAdminOnly)
 	case errors.Is(err, pools.ErrNotFound):
-		writeAdminError(w, http.StatusNotFound, "not_found", fmt.Sprintf(msgPoolNotFound, name))
+		writeAPIError(w, http.StatusNotFound, "not_found", fmt.Sprintf(msgPoolNotFound, name))
 	case errors.Is(err, pools.ErrNotManaged):
-		writeAdminError(w, http.StatusConflict, "not_managed", fmt.Sprintf("pool %q is not managed by PVMSS", name))
+		writeAPIError(w, http.StatusConflict, "not_managed", fmt.Sprintf("pool %q is not managed by PVMSS", name))
 	case errors.Is(err, pools.ErrSSOPool):
-		writeAdminError(w, http.StatusConflict, "sso_pool", fmt.Sprintf("pool %q belongs to a linked user whose password is managed outside PVMSS", name))
+		writeAPIError(w, http.StatusConflict, "sso_pool", fmt.Sprintf("pool %q belongs to a linked user whose password is managed outside PVMSS", name))
 	default:
 		// Cluster-side failures arrive wrapped as ProvisionError and map to a
 		// bad gateway; anything else (store read, password generation) is a
 		// local fault and stays an internal error.
 		if provisioningErr, ok := errors.AsType[*pools.ProvisionError](err); ok {
 			SetErrorMsg(w, "admin pool password reset step "+provisioningErr.Step+" failed", provisioningErr.Err)
-			writeAdminError(w, http.StatusBadGateway, "reset_failed", "pool password reset failed")
+			writeAPIError(w, http.StatusBadGateway, "reset_failed", "pool password reset failed")
 			return
 		}
-		SetErrorMsg(w, "admin pool password reset failed for "+name, err)
-		writeAdminError(w, http.StatusInternalServerError, "internal_error", msgInternalServerError)
+		writeInternalError(w, "admin pool password reset failed for "+name, err)
 	}
 }
 
@@ -443,61 +442,61 @@ func (h *AdminPools) ServeDelete(w http.ResponseWriter, r *http.Request) {
 	}
 	name := r.PathValue("name")
 	if name == "" {
-		writeAdminError(w, http.StatusBadRequest, "invalid_pool_name", msgInvalidPoolName)
+		writeAPIError(w, http.StatusBadRequest, "invalid_pool_name", msgInvalidPoolName)
 		return
 	}
 	clusterName, err := h.resolveClusterName(r)
 	if err != nil {
-		writeAdminError(w, http.StatusNotFound, "cluster_not_found", msgClusterNotFound)
+		writeAPIError(w, http.StatusNotFound, "cluster_not_found", msgClusterNotFound)
 		return
 	}
 	client, err := h.clientFor(clusterName)
 	if err != nil {
-		writeAdminError(w, http.StatusNotFound, "cluster_not_found", msgClusterNotFound)
+		writeAPIError(w, http.StatusNotFound, "cluster_not_found", msgClusterNotFound)
 		return
 	}
 	projection, err := h.projectionFor(clusterName)
 	if err != nil {
-		writeAdminError(w, http.StatusNotFound, "cluster_not_found", msgClusterNotFound)
+		writeAPIError(w, http.StatusNotFound, "cluster_not_found", msgClusterNotFound)
 		return
 	}
 	writer, err := resolveCapability(h.clients, h.writer, clusterName, "Writer")
 	if err != nil {
-		writeAdminError(w, http.StatusNotFound, "cluster_not_found", msgClusterNotFound)
+		writeAPIError(w, http.StatusNotFound, "cluster_not_found", msgClusterNotFound)
 		return
 	}
 	refresher, err := h.refresherFor(clusterName)
 	if err != nil {
-		writeAdminError(w, http.StatusNotFound, "cluster_not_found", msgClusterNotFound)
+		writeAPIError(w, http.StatusNotFound, "cluster_not_found", msgClusterNotFound)
 		return
 	}
 	result, err := pools.Delete(r.Context(), pools.CascadeDeps{Actor: actor, Client: client, Projection: projection, ClusterName: clusterName, Writer: writer, Audit: h.audit, Refresher: refresher, Managed: h.store}, name)
 	if errors.Is(err, pools.ErrNotFound) {
-		writeAdminError(w, http.StatusNotFound, "not_found", fmt.Sprintf(msgPoolNotFound, name))
+		writeAPIError(w, http.StatusNotFound, "not_found", fmt.Sprintf(msgPoolNotFound, name))
 		return
 	}
 	if errors.Is(err, pools.ErrForbidden) {
-		writeAdminError(w, http.StatusForbidden, "forbidden", msgAdminOnly)
+		writeAPIError(w, http.StatusForbidden, "forbidden", msgAdminOnly)
 		return
 	}
 	if errors.Is(err, pools.ErrMembersRemain) {
-		writeAdminError(w, http.StatusConflict, "members_remain", err.Error())
+		writeAPIError(w, http.StatusConflict, "members_remain", err.Error())
 		return
 	}
 	if errors.Is(err, pools.ErrNotManaged) {
-		writeAdminError(w, http.StatusConflict, "not_managed", fmt.Sprintf("pool %q is not managed by PVMSS", name))
+		writeAPIError(w, http.StatusConflict, "not_managed", fmt.Sprintf("pool %q is not managed by PVMSS", name))
 		return
 	}
 	if err != nil {
 		SetErrorMsg(w, "admin pool deletion failed for "+name, err)
-		writeAdminError(w, http.StatusBadGateway, "deletion_failed", "pool deletion failed")
+		writeAPIError(w, http.StatusBadGateway, "deletion_failed", "pool deletion failed")
 		return
 	}
 	h.revokePoolUserSessions(r, clusterName, result)
 	h.recordAdminAction(r, "admin.pools.delete", "pool", name,
 		fmt.Sprintf("deleted managed pool %s on cluster %s", name, clusterName),
 		[]any{map[string]any{auditKeyCluster: clusterName, auditKeyName: name, "status": result.Status, "userDeleted": result.UserDeleted}})
-	writeAdminJSON(w, http.StatusOK, deletePoolResponse{Status: result.Status, UserDeleted: result.UserDeleted, UserRetained: result.UserRetained})
+	writeJSON(w, http.StatusOK, deletePoolResponse{Status: result.Status, UserDeleted: result.UserDeleted, UserRetained: result.UserRetained})
 }
 
 // Pool ownership ends even when the external account is retained.
@@ -628,11 +627,11 @@ func poolSummaries(rows []pools.PoolSummary) poolSummaryList {
 func (h *AdminPools) adminActor(w http.ResponseWriter, r *http.Request) (auth.Identity, bool) {
 	actor, err := h.auth.Principal(r)
 	if err != nil {
-		writeAdminError(w, http.StatusUnauthorized, "unauthenticated", msgAuthRequired)
+		writeAPIError(w, http.StatusUnauthorized, "unauthenticated", msgAuthRequired)
 		return auth.Identity{}, false
 	}
 	if !actor.IsAdmin {
-		writeAdminError(w, http.StatusForbidden, "forbidden", msgAdminOnly)
+		writeAPIError(w, http.StatusForbidden, "forbidden", msgAdminOnly)
 		return auth.Identity{}, false
 	}
 	return actor, true
@@ -654,20 +653,20 @@ func (h *AdminPools) recordAdminAction(r *http.Request, action, targetType, targ
 func (h *AdminPools) writeCreateError(w http.ResponseWriter, err error) {
 	switch {
 	case errors.Is(err, pools.ErrAccount):
-		writeAdminError(w, http.StatusBadRequest, "invalid_account", "invalid or unavailable realm account")
+		writeAPIError(w, http.StatusBadRequest, "invalid_account", "invalid or unavailable realm account")
 	case errors.Is(err, pools.ErrInvalidName):
-		writeAdminError(w, http.StatusBadRequest, "invalid_pool_name", msgInvalidPoolName)
+		writeAPIError(w, http.StatusBadRequest, "invalid_pool_name", msgInvalidPoolName)
 	case errors.Is(err, pools.ErrAlreadyExists):
-		writeAdminError(w, http.StatusConflict, "duplicate_pool", err.Error())
+		writeAPIError(w, http.StatusConflict, "duplicate_pool", err.Error())
 	case errors.Is(err, pools.ErrForbidden):
-		writeAdminError(w, http.StatusForbidden, "forbidden", msgAdminOnly)
+		writeAPIError(w, http.StatusForbidden, "forbidden", msgAdminOnly)
 	default:
 		if provisioningErr, ok := errors.AsType[*pools.ProvisionError](err); ok {
 			SetErrorMsg(w, "admin pool provisioning step "+provisioningErr.Step+" failed", provisioningErr.Err)
 		} else {
 			SetErrorMsg(w, "admin pool provisioning failed", err)
 		}
-		writeAdminError(w, http.StatusBadGateway, "provisioning_failed", "pool provisioning failed")
+		writeAPIError(w, http.StatusBadGateway, "provisioning_failed", "pool provisioning failed")
 	}
 }
 
@@ -679,12 +678,12 @@ func (h *AdminPools) ServeCandidates(w http.ResponseWriter, r *http.Request) {
 	key := queryCluster(r)
 	client, err := h.clientFor(key)
 	if err != nil || key == "" {
-		writeAdminError(w, http.StatusNotFound, "cluster_not_found", msgClusterNotFound)
+		writeAPIError(w, http.StatusNotFound, "cluster_not_found", msgClusterNotFound)
 		return
 	}
 	d, ok := client.(cluster.Directory)
 	if !ok {
-		writeAdminError(w, http.StatusServiceUnavailable, "directory_unavailable", "account directory unavailable")
+		writeAPIError(w, http.StatusServiceUnavailable, "directory_unavailable", "account directory unavailable")
 		return
 	}
 	realms, err := d.Realms(r.Context())
@@ -700,7 +699,7 @@ func (h *AdminPools) ServeCandidates(w http.ResponseWriter, r *http.Request) {
 	maps.DeleteFunc(realms, func(name, _ string) bool { return !policy.Allows(name) })
 	realm := r.URL.Query().Get("realm")
 	if realm == "" {
-		writeAdminJSON(w, http.StatusOK, realms)
+		writeJSON(w, http.StatusOK, realms)
 		return
 	}
 	if _, ok := realms[realm]; !ok {
@@ -712,5 +711,5 @@ func (h *AdminPools) ServeCandidates(w http.ResponseWriter, r *http.Request) {
 		h.writeCreateError(w, err)
 		return
 	}
-	writeAdminJSON(w, http.StatusOK, ids)
+	writeJSON(w, http.StatusOK, ids)
 }

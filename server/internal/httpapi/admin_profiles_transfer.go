@@ -51,27 +51,26 @@ type profileImportOutcomeDTO struct {
 func (h *AdminCatalog) ServeProfileReorder(w http.ResponseWriter, r *http.Request) {
 	var req profileReorderRequest
 	if err := decodeJSONLimit(w, r, &req, 64<<10); err != nil || len(req.IDs) > maxProfileReorderIDs {
-		writeAdminError(w, http.StatusBadRequest, codeInvalidRequest, msgInvalidRequestBody)
+		writeAPIError(w, http.StatusBadRequest, codeInvalidRequest, msgInvalidRequestBody)
 		return
 	}
 
 	clusterName, clusterErr := ResolveClusterValue(req.Cluster, h.clusters)
 	if clusterErr != nil {
 		status, code, message := clusterParamError(clusterErr)
-		writeAdminError(w, status, code, message)
+		writeAPIError(w, status, code, message)
 		return
 	}
 
 	if err := catalog.ReorderProfiles(r.Context(), h.store, clusterName, req.IDs); err != nil {
-		SetErrorMsg(w, "admin reorder profiles failed", err)
-		writeAdminError(w, http.StatusInternalServerError, "internal_error", msgInternalServerError)
+		writeInternalError(w, "admin reorder profiles failed", err)
 		return
 	}
 
 	h.recordAdminAction(r, "admin.profiles.reorder", "profile", clusterName,
 		"reordered profiles on cluster "+clusterName,
 		[]any{map[string]any{auditKeyCluster: clusterName, "ids": req.IDs}})
-	writeAdminJSON(w, http.StatusOK, statusResponse{Status: "ok"})
+	writeJSON(w, http.StatusOK, statusResponse{Status: "ok"})
 }
 
 // ServeProfileImport handles POST /api/v1/admin/profiles/import - writes the
@@ -80,7 +79,7 @@ func (h *AdminCatalog) ServeProfileImport(w http.ResponseWriter, r *http.Request
 	var req profileImportRequest
 	if err := decodeJSONLimit(w, r, &req, maxProfileImportBytes); err != nil ||
 		len(req.Profiles) == 0 || len(req.Profiles) > maxProfileImportItems || len(req.Clusters) == 0 {
-		writeAdminError(w, http.StatusBadRequest, codeInvalidRequest, msgInvalidRequestBody)
+		writeAPIError(w, http.StatusBadRequest, codeInvalidRequest, msgInvalidRequestBody)
 		return
 	}
 
@@ -89,7 +88,7 @@ func (h *AdminCatalog) ServeProfileImport(w http.ResponseWriter, r *http.Request
 		name, err := ResolveClusterValue(c, h.clusters)
 		if err != nil {
 			status, code, message := clusterParamError(err)
-			writeAdminError(w, status, code, message)
+			writeAPIError(w, status, code, message)
 			return
 		}
 		clusters = append(clusters, name)
@@ -124,10 +123,9 @@ func (h *AdminCatalog) ServeProfileImport(w http.ResponseWriter, r *http.Request
 			[]any{map[string]any{"clusters": clusters, "overwrite": req.Overwrite, "results": counts}})
 	}
 	if err != nil {
-		SetErrorMsg(w, "admin import profiles failed", err)
-		writeAdminError(w, http.StatusInternalServerError, "internal_error", msgInternalServerError)
+		writeInternalError(w, "admin import profiles failed", err)
 		return
 	}
 
-	writeAdminJSON(w, http.StatusOK, dto)
+	writeJSON(w, http.StatusOK, dto)
 }

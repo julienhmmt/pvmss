@@ -101,7 +101,7 @@ func (h *VMSerialConsole) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	h.writeSerialError(w, http.StatusNotFound, "not_found", "unknown serial console endpoint")
+	writeAPIError(w, http.StatusNotFound, "not_found", "unknown serial console endpoint")
 }
 
 // handleSerialTicket serves POST /api/v1/vms/:cluster/:vmid/serial-ticket.
@@ -117,7 +117,7 @@ func (h *VMSerialConsole) handleSerialTicket(w http.ResponseWriter, r *http.Requ
 			noTokenMsg:     "serial ticket has no token",
 			issuedMsg:      "serial ticket issued",
 		},
-		h.parseSerialPath, h.writeSerialError,
+		h.parseSerialPath,
 	)
 }
 
@@ -136,7 +136,7 @@ func (h *VMSerialConsole) handleSerialWebSocket(w http.ResponseWriter, r *http.R
 			wsUpgradeMsg:     "serial websocket upgrade failed",
 			acceptedMsg:      "serial websocket accepted, relaying to proxmox",
 		},
-		h.parseSerialPath, h.writeSerialError,
+		h.parseSerialPath,
 	)
 	if !ok {
 		return
@@ -178,12 +178,6 @@ func (h *VMSerialConsole) parseSerialPath(r *http.Request) (string, int, bool) {
 	}
 
 	return clusterName, vmid, true
-}
-
-func (h *VMSerialConsole) writeSerialError(w http.ResponseWriter, status int, code, message string) {
-	if err := writeClusterError(w, status, code, message); err != nil {
-		h.log.Warn("failed to write serial error", "component", "httpapi", "code", code, "error", err)
-	}
 }
 
 // terminalProxyFetcher adapts a cluster.TerminalRelay to the vm.ProxyFetcher

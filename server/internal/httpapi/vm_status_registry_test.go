@@ -83,7 +83,6 @@ func TestVMStatusBatch_RegistryGuards(t *testing.T) {
 		cookie *http.Cookie
 		want   int
 	}{
-		{"wrong method", http.MethodGet, "", cookie, http.StatusMethodNotAllowed},
 		{caseAnonymous, http.MethodPost, `[]`, nil, http.StatusUnauthorized},
 		{"malformed body", http.MethodPost, badJSONBody, cookie, http.StatusBadRequest},
 		{"empty targets", http.MethodPost, `[]`, cookie, http.StatusBadRequest},

@@ -2,7 +2,6 @@ package httpapi
 
 import (
 	"context"
-	"encoding/json"
 	"errors"
 	"log/slog"
 	"net/http"
@@ -112,7 +111,7 @@ func (h *VMSnapshots) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		h.handleSchedule(w, r)
 	default:
 		w.Header().Set("Allow", "GET, POST, PUT, DELETE")
-		h.writeError(w, http.StatusMethodNotAllowed, "method_not_allowed", msgMethodNotAllowed)
+		writeAPIError(w, http.StatusMethodNotAllowed, "method_not_allowed", msgMethodNotAllowed)
 	}
 }
 
@@ -125,7 +124,7 @@ func (h *VMSnapshots) handleConfig(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	index, ok := loadClusterIndex(h.resolver, clusterName, func(status int, code, message string) { h.writeError(w, status, code, message) })
+	index, ok := loadClusterIndex(w, h.resolver, clusterName)
 	if !ok {
 		return
 	}
@@ -146,7 +145,7 @@ func (h *VMSnapshots) handleConfig(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	h.writePayload(w, http.StatusOK, snapshotConfigDTO{Name: name, Config: config})
+	writeJSON(w, http.StatusOK, snapshotConfigDTO{Name: name, Config: config})
 }
 
 func (h *VMSnapshots) handleList(w http.ResponseWriter, r *http.Request) {
@@ -155,7 +154,7 @@ func (h *VMSnapshots) handleList(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	index, ok := loadClusterIndex(h.resolver, clusterName, func(status int, code, message string) { h.writeError(w, status, code, message) })
+	index, ok := loadClusterIndex(w, h.resolver, clusterName)
 	if !ok {
 		return
 	}
@@ -176,7 +175,7 @@ func (h *VMSnapshots) handleList(w http.ResponseWriter, r *http.Request) {
 		result.Snapshots = append(result.Snapshots, snapshotDTOFromModel(snapshot))
 	}
 
-	h.writePayload(w, http.StatusOK, result)
+	writeJSON(w, http.StatusOK, result)
 }
 
 func (h *VMSnapshots) handleCreate(w http.ResponseWriter, r *http.Request) {
@@ -187,11 +186,11 @@ func (h *VMSnapshots) handleCreate(w http.ResponseWriter, r *http.Request) {
 
 	var request snapshotCreateRequest
 	if err := decodeJSON(w, r, &request); err != nil {
-		h.writeError(w, http.StatusBadRequest, codeInvalidRequest, msgInvalidRequestBody)
+		writeAPIError(w, http.StatusBadRequest, codeInvalidRequest, msgInvalidRequestBody)
 		return
 	}
 
-	index, ok := loadClusterIndex(h.resolver, clusterName, func(status int, code, message string) { h.writeError(w, status, code, message) })
+	index, ok := loadClusterIndex(w, h.resolver, clusterName)
 	if !ok {
 		return
 	}
@@ -207,7 +206,7 @@ func (h *VMSnapshots) handleCreate(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	h.writePayload(w, http.StatusAccepted, snapshotTaskDTO{Cluster: clusterName, VMID: vmid, Name: strings.TrimSpace(request.Name), UPID: upid})
+	writeJSON(w, http.StatusAccepted, snapshotTaskDTO{Cluster: clusterName, VMID: vmid, Name: strings.TrimSpace(request.Name), UPID: upid})
 }
 
 type snapshotNamedAction func(context.Context, vm.SnapshotDependencies, string) (string, error)
@@ -218,7 +217,7 @@ func (h *VMSnapshots) handleNamedAction(w http.ResponseWriter, r *http.Request, 
 		return
 	}
 
-	index, ok := loadClusterIndex(h.resolver, clusterName, func(status int, code, message string) { h.writeError(w, status, code, message) })
+	index, ok := loadClusterIndex(w, h.resolver, clusterName)
 	if !ok {
 		return
 	}
@@ -236,23 +235,23 @@ func (h *VMSnapshots) handleNamedAction(w http.ResponseWriter, r *http.Request, 
 		return
 	}
 
-	h.writePayload(w, http.StatusAccepted, snapshotTaskDTO{Cluster: clusterName, VMID: vmid, Name: name, UPID: upid})
+	writeJSON(w, http.StatusAccepted, snapshotTaskDTO{Cluster: clusterName, VMID: vmid, Name: name, UPID: upid})
 }
 
 func (h *VMSnapshots) requestTarget(w http.ResponseWriter, r *http.Request) (auth.Identity, string, int, bool) {
-	return parseVMRequestTarget(h.auth, r, func(status int, code, message string) { h.writeError(w, status, code, message) })
+	return parseVMRequestTarget(w, h.auth, r)
 }
 
 func (h *VMSnapshots) dependencies(w http.ResponseWriter, index *inventory.Index, actor auth.Identity, clusterName string, vmid int) (vm.SnapshotDependencies, bool) {
 	reader, err := resolveCapability(h.clients, h.reader, clusterName, "SnapshotReader")
 	if err != nil {
-		h.writeError(w, http.StatusNotFound, "cluster_not_found", msgClusterNotFound)
+		writeAPIError(w, http.StatusNotFound, "cluster_not_found", msgClusterNotFound)
 		return vm.SnapshotDependencies{}, false
 	}
 
 	writer, err := resolveCapability(h.clients, h.writer, clusterName, "SnapshotWriter")
 	if err != nil {
-		h.writeError(w, http.StatusNotFound, "cluster_not_found", msgClusterNotFound)
+		writeAPIError(w, http.StatusNotFound, "cluster_not_found", msgClusterNotFound)
 		return vm.SnapshotDependencies{}, false
 	}
 
@@ -266,35 +265,34 @@ func snapshotDTOFromModel(snapshot vm.Snapshot) snapshotDTO {
 func (h *VMSnapshots) writeSnapshotError(w http.ResponseWriter, err error) {
 	switch {
 	case errors.Is(err, vm.ErrForbidden):
-		h.writeError(w, http.StatusForbidden, "forbidden", msgNotYourVM)
+		writeAPIError(w, http.StatusForbidden, "forbidden", msgNotYourVM)
 	case errors.Is(err, vm.ErrNotFound):
-		h.writeError(w, http.StatusNotFound, "not_found", msgVMNotFound)
+		writeAPIError(w, http.StatusNotFound, "not_found", msgVMNotFound)
 	case errors.Is(err, vm.ErrInvalidSnapshotName):
-		h.writeError(w, http.StatusBadRequest, "invalid_name", err.Error())
+		writeAPIError(w, http.StatusBadRequest, "invalid_name", err.Error())
 	case errors.Is(err, vm.ErrDuplicateSnapshotName):
-		h.writeError(w, http.StatusBadRequest, "duplicate_name", err.Error())
+		writeAPIError(w, http.StatusBadRequest, "duplicate_name", err.Error())
 	case errors.Is(err, vm.ErrMaxSnapshotsReached):
-		h.writeError(w, http.StatusBadRequest, "max_snapshots_reached", err.Error())
+		writeAPIError(w, http.StatusBadRequest, "max_snapshots_reached", err.Error())
 	case errors.Is(err, vm.ErrVMStateRequiresRunning):
-		h.writeError(w, http.StatusBadRequest, "vmstate_requires_running", "RAM state can only be captured while the VM is running")
+		writeAPIError(w, http.StatusBadRequest, "vmstate_requires_running", "RAM state can only be captured while the VM is running")
 	case errors.Is(err, vm.ErrVMStateUnsupportedStorage):
-		h.writeError(w, http.StatusBadRequest, "vmstate_unsupported_storage", err.Error())
+		writeAPIError(w, http.StatusBadRequest, "vmstate_unsupported_storage", err.Error())
 	case errors.Is(err, vm.ErrSnapshotUnsupportedStorage):
-		h.writeError(w, http.StatusBadRequest, "snapshot_storage_unsupported", err.Error())
+		writeAPIError(w, http.StatusBadRequest, "snapshot_storage_unsupported", err.Error())
 	case errors.Is(err, vm.ErrSnapshotNotFound):
-		h.writeError(w, http.StatusNotFound, "snapshot_not_found", err.Error())
+		writeAPIError(w, http.StatusNotFound, "snapshot_not_found", err.Error())
 	case errors.Is(err, policy.ErrUnavailable):
-		h.writeError(w, http.StatusServiceUnavailable, "policy_unavailable", msgPolicyUnavailable)
+		writeAPIError(w, http.StatusServiceUnavailable, "policy_unavailable", msgPolicyUnavailable)
 	case errors.Is(err, cluster.ErrNotFound):
-		h.writeError(w, http.StatusBadGateway, "cluster_error", msgClusterRejected)
+		writeAPIError(w, http.StatusBadGateway, "cluster_error", msgClusterRejected)
 	case errors.Is(err, cluster.ErrClusterRejected), errors.Is(err, vm.ErrVMLocked):
 		// A Proxmox rejection surfaces its own message with a stable machine
 		// code; a lock that did not clear within the retry budget surfaces the
 		// retry-expiry message under the same vm_locked code (ADR 0002).
 		h.writeSnapshotRejection(w, err)
 	default:
-		SetErrorMsg(w, "vm snapshot operation failed", err)
-		h.writeError(w, http.StatusInternalServerError, "internal_error", msgInternalServerError)
+		writeInternalError(w, "vm snapshot operation failed", err)
 	}
 }
 
@@ -302,32 +300,14 @@ func (h *VMSnapshots) writeSnapshotError(w http.ResponseWriter, err error) {
 // or a lock-retry expiry (vm.ErrVMLocked) with the (code, message) pair the UI
 // acts on. Returns false when err is neither.
 func (h *VMSnapshots) writeSnapshotRejection(w http.ResponseWriter, err error) bool {
-	if writeClusterRejection(w, err, h.log) {
+	if writeClusterRejection(w, err) {
 		return true
 	}
 
 	if errors.Is(err, vm.ErrVMLocked) {
-		h.writeError(w, http.StatusBadGateway, "vm_locked", err.Error())
+		writeAPIError(w, http.StatusBadGateway, "vm_locked", err.Error())
 		return true
 	}
 
 	return false
-}
-
-func (h *VMSnapshots) writePayload(w http.ResponseWriter, status int, value any) {
-	body, err := json.Marshal(value)
-	if err != nil {
-		h.writeError(w, http.StatusInternalServerError, "internal_error", msgInternalServerError)
-		return
-	}
-
-	if err := writeJSON(w, status, body); err != nil {
-		h.log.Warn("failed to write snapshot response", "component", "httpapi", "error", err)
-	}
-}
-
-func (h *VMSnapshots) writeError(w http.ResponseWriter, status int, code, message string) {
-	if err := writeClusterError(w, status, code, message); err != nil {
-		h.log.Warn("failed to write snapshot error", "component", "httpapi", "code", code, "error", err)
-	}
 }

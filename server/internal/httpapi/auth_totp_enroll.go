@@ -47,20 +47,20 @@ func validPVEPassword(password string) bool {
 func (h *Auth) EnrollTOTP(w http.ResponseWriter, r *http.Request) {
 	var request enrollTOTPRequest
 	if err := decodeJSON(w, r, &request); err != nil || !validEnrollment(request.Password, request.Secret, request.Code) {
-		writeAuthError(w, http.StatusBadRequest, "invalid_request", "invalid enrollment request")
+		writeAPIError(w, http.StatusBadRequest, "invalid_request", "invalid enrollment request")
 		return
 	}
 
 	username, err := normalizePVEUsername(strings.TrimSpace(request.Username), request.Realm)
 	if err != nil || strings.TrimSpace(request.Username) == "" {
-		writeAuthError(w, http.StatusBadRequest, "invalid_request", "invalid username")
+		writeAPIError(w, http.StatusBadRequest, "invalid_request", "invalid username")
 		return
 	}
 
 	client, clusterName, err := h.loginClient(request.Cluster)
 	if err != nil {
 		SetErrorMsg(w, "select cluster for totp enrollment", err)
-		writeAuthError(w, http.StatusBadRequest, "invalid_cluster", "unknown cluster")
+		writeAPIError(w, http.StatusBadRequest, "invalid_cluster", "unknown cluster")
 
 		return
 	}
@@ -72,14 +72,14 @@ func (h *Auth) EnrollTOTP(w http.ResponseWriter, r *http.Request) {
 
 	if !required {
 		SetError(w, errors.New("cluster does not require totp"))
-		writeAuthError(w, http.StatusForbidden, "forbidden", "sign in to set up totp")
+		writeAPIError(w, http.StatusForbidden, "forbidden", "sign in to set up totp")
 
 		return
 	}
 
 	key := pveFailureKey(clusterName, username)
 	if h.pveFailures.exhausted(key, time.Now()) {
-		writeAuthError(w, http.StatusTooManyRequests, "rate_limited", "too many requests, try again later")
+		writeAPIError(w, http.StatusTooManyRequests, "rate_limited", "too many requests, try again later")
 		return
 	}
 
@@ -110,26 +110,26 @@ func (h *Auth) EnrollTOTP(w http.ResponseWriter, r *http.Request) {
 func (h *Auth) OwnTOTPStatus(w http.ResponseWriter, r *http.Request) {
 	identity, err := h.sessions.Resolve(r.Context(), r)
 	if err != nil {
-		writeAuthError(w, http.StatusUnauthorized, "unauthenticated", msgAuthRequired)
+		writeAPIError(w, http.StatusUnauthorized, "unauthenticated", msgAuthRequired)
 		return
 	}
 
 	if identity.Provider != auth.ProviderPVE {
-		writeAuthError(w, http.StatusBadRequest, "provider_unsupported", "totp is set up for proxmox accounts only")
+		writeAPIError(w, http.StatusBadRequest, "provider_unsupported", "totp is set up for proxmox accounts only")
 		return
 	}
 
 	client, _, err := h.loginClient(identity.Cluster)
 	if err != nil {
 		SetErrorMsg(w, "select cluster for totp status", err)
-		writeAuthError(w, http.StatusBadRequest, "invalid_cluster", "unknown cluster")
+		writeAPIError(w, http.StatusBadRequest, "invalid_cluster", "unknown cluster")
 
 		return
 	}
 
 	manager, ok := client.(cluster.TOTPManager)
 	if !ok {
-		writeAuthError(w, http.StatusServiceUnavailable, "cluster_unavailable", msgClusterUnavailable)
+		writeAPIError(w, http.StatusServiceUnavailable, "cluster_unavailable", msgClusterUnavailable)
 		return
 	}
 
@@ -139,32 +139,32 @@ func (h *Auth) OwnTOTPStatus(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	writeAuthJSON(w, http.StatusOK, map[string]bool{"enabled": enabled})
+	writeJSON(w, http.StatusOK, map[string]bool{"enabled": enabled})
 }
 
 // EnrollOwnTOTP adds an authenticator to the signed-in Proxmox account.
 func (h *Auth) EnrollOwnTOTP(w http.ResponseWriter, r *http.Request) {
 	identity, err := h.sessions.Resolve(r.Context(), r)
 	if err != nil {
-		writeAuthError(w, http.StatusUnauthorized, "unauthenticated", msgAuthRequired)
+		writeAPIError(w, http.StatusUnauthorized, "unauthenticated", msgAuthRequired)
 		return
 	}
 
 	var request enrollOwnTOTPRequest
 	if err := decodeJSON(w, r, &request); err != nil || !validEnrollment(request.Password, request.Secret, request.Code) {
-		writeAuthError(w, http.StatusBadRequest, "invalid_request", "invalid enrollment request")
+		writeAPIError(w, http.StatusBadRequest, "invalid_request", "invalid enrollment request")
 		return
 	}
 
 	if identity.Provider != auth.ProviderPVE {
-		writeAuthError(w, http.StatusBadRequest, "provider_unsupported", "totp is set up for proxmox accounts only")
+		writeAPIError(w, http.StatusBadRequest, "provider_unsupported", "totp is set up for proxmox accounts only")
 		return
 	}
 
 	client, clusterName, err := h.loginClient(identity.Cluster)
 	if err != nil {
 		SetErrorMsg(w, "select cluster for totp enrollment", err)
-		writeAuthError(w, http.StatusBadRequest, "invalid_cluster", "unknown cluster")
+		writeAPIError(w, http.StatusBadRequest, "invalid_cluster", "unknown cluster")
 
 		return
 	}
@@ -176,7 +176,7 @@ func (h *Auth) EnrollOwnTOTP(w http.ResponseWriter, r *http.Request) {
 
 	key := pveFailureKey(clusterName, identity.Username)
 	if h.pveFailures.exhausted(key, time.Now()) {
-		writeAuthError(w, http.StatusTooManyRequests, "rate_limited", "too many requests, try again later")
+		writeAPIError(w, http.StatusTooManyRequests, "rate_limited", "too many requests, try again later")
 		return
 	}
 
@@ -202,7 +202,7 @@ func writeRecoveryKeys(w http.ResponseWriter, keys []string) {
 	}
 
 	w.Header().Set("Cache-Control", "no-store")
-	writeAuthJSON(w, http.StatusOK, map[string][]string{"recoveryKeys": keys})
+	writeJSON(w, http.StatusOK, map[string][]string{"recoveryKeys": keys})
 }
 
 type recoveryKeysRequest struct {
@@ -214,25 +214,25 @@ type recoveryKeysRequest struct {
 func (h *Auth) GenerateRecoveryKeys(w http.ResponseWriter, r *http.Request) {
 	identity, err := h.sessions.Resolve(r.Context(), r)
 	if err != nil {
-		writeAuthError(w, http.StatusUnauthorized, "unauthenticated", msgAuthRequired)
+		writeAPIError(w, http.StatusUnauthorized, "unauthenticated", msgAuthRequired)
 		return
 	}
 
 	var request recoveryKeysRequest
 	if err := decodeJSON(w, r, &request); err != nil || !validPVEPassword(request.Password) || !loginCode.MatchString(request.Code) {
-		writeAuthError(w, http.StatusBadRequest, "invalid_request", "invalid recovery keys request")
+		writeAPIError(w, http.StatusBadRequest, "invalid_request", "invalid recovery keys request")
 		return
 	}
 
 	if identity.Provider != auth.ProviderPVE {
-		writeAuthError(w, http.StatusBadRequest, "provider_unsupported", "totp is set up for proxmox accounts only")
+		writeAPIError(w, http.StatusBadRequest, "provider_unsupported", "totp is set up for proxmox accounts only")
 		return
 	}
 
 	client, clusterName, err := h.loginClient(identity.Cluster)
 	if err != nil {
 		SetErrorMsg(w, "select cluster for recovery keys", err)
-		writeAuthError(w, http.StatusBadRequest, "invalid_cluster", "unknown cluster")
+		writeAPIError(w, http.StatusBadRequest, "invalid_cluster", "unknown cluster")
 
 		return
 	}
@@ -244,7 +244,7 @@ func (h *Auth) GenerateRecoveryKeys(w http.ResponseWriter, r *http.Request) {
 
 	key := pveFailureKey(clusterName, identity.Username)
 	if h.pveFailures.exhausted(key, time.Now()) {
-		writeAuthError(w, http.StatusTooManyRequests, "rate_limited", "too many requests, try again later")
+		writeAPIError(w, http.StatusTooManyRequests, "rate_limited", "too many requests, try again later")
 		return
 	}
 
@@ -268,7 +268,7 @@ func (h *Auth) GenerateRecoveryKeys(w http.ResponseWriter, r *http.Request) {
 func (h *Auth) totpManager(w http.ResponseWriter, r *http.Request, client cluster.Client, clusterName string) (manager cluster.TOTPManager, required, ok bool) {
 	manager, ok = client.(cluster.TOTPManager)
 	if !ok || !h.isClusterAvailable(clusterName) {
-		writeAuthError(w, http.StatusServiceUnavailable, "cluster_unavailable", msgClusterUnavailable)
+		writeAPIError(w, http.StatusServiceUnavailable, "cluster_unavailable", msgClusterUnavailable)
 		return nil, false, false
 	}
 
@@ -278,15 +278,14 @@ func (h *Auth) totpManager(w http.ResponseWriter, r *http.Request, client cluste
 
 	verified, required, err := totpPolicy(r.Context(), h, clusterName)
 	if err != nil {
-		SetErrorMsg(w, "read cluster totp policy", err)
-		writeAuthError(w, http.StatusInternalServerError, "internal_error", msgInternalServerError)
+		writeInternalError(w, "read cluster totp policy", err)
 
 		return nil, false, false
 	}
 
 	if !verified {
 		SetError(w, errTOTPNeedsTLS)
-		writeAuthError(w, http.StatusConflict, "totp_requires_tls", msgTOTPNeedsTLS)
+		writeAPIError(w, http.StatusConflict, "totp_requires_tls", msgTOTPNeedsTLS)
 
 		return nil, false, false
 	}
@@ -311,22 +310,22 @@ func writeTOTPError(w http.ResponseWriter, err error) {
 
 	switch {
 	case errors.Is(err, cluster.ErrUnsupportedTFA):
-		writeAuthError(w, http.StatusConflict, "totp_unsupported", "unsupported second factor")
+		writeAPIError(w, http.StatusConflict, "totp_unsupported", "unsupported second factor")
 	case errors.Is(err, cluster.ErrTOTPAlreadyEnabled):
-		writeAuthError(w, http.StatusConflict, "totp_already_enabled", "a second factor is already set up")
+		writeAPIError(w, http.StatusConflict, "totp_already_enabled", "a second factor is already set up")
 	case errors.Is(err, cluster.ErrInvalidTOTPCode):
-		writeAuthError(w, http.StatusBadRequest, "totp_invalid_code", "invalid totp code")
+		writeAPIError(w, http.StatusBadRequest, "totp_invalid_code", "invalid totp code")
 	case errors.Is(err, cluster.ErrTOTPCodeRequired):
-		writeAuthError(w, http.StatusBadRequest, "totp_code_required", "enter a totp code or a recovery key")
+		writeAPIError(w, http.StatusBadRequest, "totp_code_required", "enter a totp code or a recovery key")
 	case errors.Is(err, cluster.ErrAdminTOTPRequired):
-		writeAuthError(w, http.StatusBadRequest, "totp_code_required", "enter the administrator's totp code")
+		writeAPIError(w, http.StatusBadRequest, "totp_code_required", "enter the administrator's totp code")
 	case errors.Is(err, cluster.ErrNoTOTP):
-		writeAuthError(w, http.StatusConflict, "totp_not_enabled", "this account has no second factor")
+		writeAPIError(w, http.StatusConflict, "totp_not_enabled", "this account has no second factor")
 	case errors.Is(err, cluster.ErrNotFound):
-		writeAuthError(w, http.StatusUnauthorized, "invalid_credentials", msgInvalidCredentials)
+		writeAPIError(w, http.StatusUnauthorized, "invalid_credentials", msgInvalidCredentials)
 	case rejected:
-		writeAuthError(w, http.StatusBadGateway, "proxmox_rejected", "proxmox refused the request")
+		writeAPIError(w, http.StatusBadGateway, "proxmox_rejected", "proxmox refused the request")
 	default:
-		writeAuthError(w, http.StatusBadGateway, "cluster_unavailable", msgClusterUnavailable)
+		writeAPIError(w, http.StatusBadGateway, "cluster_unavailable", msgClusterUnavailable)
 	}
 }

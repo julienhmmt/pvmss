@@ -187,7 +187,7 @@ func (l *ipRateLimiter) middleware(next http.Handler) http.Handler {
 
 		if allowed, _ := l.allow(key, time.Now()); !allowed {
 			l.recordRateLimited(r.Context(), r, key, ip, "ip")
-			writeAuthError(w, http.StatusTooManyRequests, "rate_limited", "too many requests, try again later")
+			writeAPIError(w, http.StatusTooManyRequests, "rate_limited", "too many requests, try again later")
 
 			return
 		}
@@ -239,5 +239,5 @@ func writeRateLimitError(w http.ResponseWriter, retryAfter time.Duration) {
 	seconds := max(int(retryAfter.Seconds()), 1)
 
 	w.Header().Set("Retry-After", strconv.Itoa(seconds))
-	writeAuthJSON(w, http.StatusTooManyRequests, authError{Code: "rate_limited", Message: "too many requests, try again later", RetryAfterSeconds: seconds})
+	writeJSON(w, http.StatusTooManyRequests, authError{Code: "rate_limited", Message: "too many requests, try again later", RetryAfterSeconds: seconds})
 }

@@ -1,13 +1,11 @@
 package httpapi
 
 import (
-	"encoding/json"
 	"errors"
 	"log/slog"
 	"net/http"
 	"pvmss/server/internal/cluster"
 	"pvmss/server/internal/inventory"
-	"pvmss/server/internal/logctx"
 	"pvmss/server/internal/vm"
 	"strconv"
 	"time"
@@ -54,16 +52,6 @@ type clusterRefreshTooSoon struct {
 }
 
 func (h *ClusterRefresh) ServeHTTP(w http.ResponseWriter, r *http.Request) {
-	if r.Method != http.MethodPost {
-		w.Header().Set("Allow", "POST")
-
-		if err := writeClusterError(w, http.StatusMethodNotAllowed, "method_not_allowed", msgMethodNotAllowed); err != nil {
-			logctx.FromOr(r.Context(), h.log).WarnContext(r.Context(), "failed to write method not allowed", "component", "httpapi", "error", err)
-		}
-
-		return
-	}
-
 	if h.registry != nil && h.auth != nil {
 		h.serveScoped(w, r)
 		return
@@ -78,7 +66,7 @@ func (h *ClusterRefresh) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 func (h *ClusterRefresh) serveScoped(w http.ResponseWriter, r *http.Request) {
 	identity, err := h.auth.Principal(r)
 	if err != nil {
-		writeClusterErrorLogged(w, r, h.log, http.StatusUnauthorized, "unauthenticated", "authentication required")
+		writeAPIError(w, http.StatusUnauthorized, "unauthenticated", "authentication required")
 		return
 	}
 
@@ -92,7 +80,7 @@ func (h *ClusterRefresh) serveScoped(w http.ResponseWriter, r *http.Request) {
 	if clusterName != "" {
 		refresher, err := h.registry.Refresher(clusterName)
 		if err != nil {
-			writeClusterErrorLogged(w, r, h.log, http.StatusNotFound, "cluster_not_found", msgClusterNotFound)
+			writeAPIError(w, http.StatusNotFound, "cluster_not_found", msgClusterNotFound)
 			return
 		}
 
@@ -102,7 +90,7 @@ func (h *ClusterRefresh) serveScoped(w http.ResponseWriter, r *http.Request) {
 	}
 
 	if !identity.IsAdmin {
-		writeClusterErrorLogged(w, r, h.log, http.StatusNotFound, "cluster_not_found", msgClusterNotFound)
+		writeAPIError(w, http.StatusNotFound, "cluster_not_found", msgClusterNotFound)
 		return
 	}
 
@@ -155,12 +143,12 @@ func (h *ClusterRefresh) refreshAll(w http.ResponseWriter, r *http.Request) {
 			return
 		}
 
-		writeClusterErrorLogged(w, r, h.log, http.StatusServiceUnavailable, "inventory_not_ready", msgInventoryNotReady)
+		writeAPIError(w, http.StatusServiceUnavailable, "inventory_not_ready", msgInventoryNotReady)
 
 		return
 	}
 
-	h.writeAccepted(w, r, outcomes)
+	h.writeAccepted(w, outcomes)
 }
 
 // refreshOutcome maps a RefreshAsync failure to the label reported in the
@@ -197,26 +185,11 @@ func (h *ClusterRefresh) refreshOne(w http.ResponseWriter, r *http.Request, refr
 		return
 	}
 
-	h.writeAccepted(w, r, outcomes)
+	h.writeAccepted(w, outcomes)
 }
 
-func (h *ClusterRefresh) writeAccepted(w http.ResponseWriter, r *http.Request, outcomes map[string]string) {
-	resp := clusterRefreshResponse{RefreshedAt: time.Now().UTC().Format(time.RFC3339Nano), Clusters: outcomes}
-
-	body, err := json.Marshal(resp)
-	if err != nil {
-		SetErrorMsg(w, "failed to marshal refresh response", err)
-
-		if writeErr := writeClusterError(w, http.StatusInternalServerError, "internal_error", msgInternalServerError); writeErr != nil {
-			logctx.FromOr(r.Context(), h.log).WarnContext(r.Context(), "failed to write internal_error", "component", "httpapi", "error", writeErr)
-		}
-
-		return
-	}
-
-	if err := writeJSON(w, http.StatusAccepted, body); err != nil {
-		logctx.FromOr(r.Context(), h.log).WarnContext(r.Context(), "failed to write refresh response", "component", "httpapi", "error", err)
-	}
+func (h *ClusterRefresh) writeAccepted(w http.ResponseWriter, outcomes map[string]string) {
+	writeJSON(w, http.StatusAccepted, clusterRefreshResponse{RefreshedAt: time.Now().UTC().Format(time.RFC3339Nano), Clusters: outcomes})
 }
 
 // writeRefreshError maps a refresher error to the correct HTTP response, including
@@ -227,33 +200,17 @@ func (h *ClusterRefresh) writeRefreshError(w http.ResponseWriter, refresher *inv
 	case errors.Is(err, inventory.ErrRefreshTooSoon):
 		retryAfter := h.computeRetryAfterSeconds(refresher, err)
 
-		body, marshalErr := json.Marshal(clusterRefreshTooSoon{
+		w.Header().Set("Retry-After", strconv.Itoa(retryAfter))
+		writeJSON(w, http.StatusTooManyRequests, clusterRefreshTooSoon{
 			Code:              "refresh_too_soon",
 			Message:           "please wait before refreshing again",
 			RetryAfterSeconds: retryAfter,
 		})
-		if marshalErr != nil {
-			h.log.Error("failed to marshal refresh_too_soon", "component", "httpapi", "error", marshalErr)
-			return
-		}
-
-		w.Header().Set("Retry-After", strconv.Itoa(retryAfter))
-
-		if writeErr := writeJSON(w, http.StatusTooManyRequests, body); writeErr != nil {
-			h.log.Warn("failed to write refresh_too_soon", "component", "httpapi", "error", writeErr)
-		}
 	case errors.Is(err, inventory.ErrClusterUnreachable):
 		SetErrorMsg(w, "manual refresh failed: cluster unreachable", err)
-
-		if writeErr := writeClusterError(w, http.StatusBadGateway, "cluster_unreachable", "refresh failed: cluster is not reachable"); writeErr != nil {
-			h.log.Warn("failed to write cluster_unreachable", "component", "httpapi", "error", writeErr)
-		}
+		writeAPIError(w, http.StatusBadGateway, "cluster_unreachable", "refresh failed: cluster is not reachable")
 	default:
-		SetErrorMsg(w, "manual refresh failed", err)
-
-		if writeErr := writeClusterError(w, http.StatusInternalServerError, "internal_error", msgInternalServerError); writeErr != nil {
-			h.log.Warn("failed to write internal_error", "component", "httpapi", "error", writeErr)
-		}
+		writeInternalError(w, "manual refresh failed", err)
 	}
 }
 

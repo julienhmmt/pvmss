@@ -74,19 +74,27 @@ func (w *logWriter) Unwrap() http.ResponseWriter { return w.ResponseWriter }
 // it instead of logging an error they also turn into a response. It is a no-op
 // when w is not (or does not wrap) the access-log writer.
 func SetError(w http.ResponseWriter, err error) {
+	if lw := accessLogWriter(w); lw != nil {
+		lw.err = err
+	}
+}
+
+// accessLogWriter finds the access-log writer under w, or nil without one.
+func accessLogWriter(w http.ResponseWriter) *logWriter {
 	for w != nil {
 		if lw, ok := w.(*logWriter); ok {
-			lw.err = err
-			return
+			return lw
 		}
 
 		u, ok := w.(interface{ Unwrap() http.ResponseWriter })
 		if !ok {
-			return
+			return nil
 		}
 
 		w = u.Unwrap()
 	}
+
+	return nil
 }
 
 // accessLevel maps a finished request to its log level. Health and the SPA

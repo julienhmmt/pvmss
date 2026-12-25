@@ -17,8 +17,7 @@ func (h *VMDetail) handleDisk(w http.ResponseWriter, r *http.Request) {
 
 	resources, err := catalog.ApprovedResources(r.Context(), h.store, wctx.clusterName)
 	if err != nil {
-		SetErrorMsg(w, msgHardwareCatalogFailed, err)
-		h.writeDetailError(w, http.StatusInternalServerError, "internal_error", msgInternalServerError)
+		writeInternalError(w, msgHardwareCatalogFailed, err)
 
 		return
 	}
@@ -46,14 +45,14 @@ func (h *VMDetail) handleDisk(w http.ResponseWriter, r *http.Request) {
 		h.handleDiskDelete(w, r, deps, r.PathValue("diskKey"))
 	default:
 		w.Header().Set("Allow", "POST, PUT, DELETE")
-		h.writeDetailError(w, http.StatusMethodNotAllowed, "method_not_allowed", msgMethodNotAllowed)
+		writeAPIError(w, http.StatusMethodNotAllowed, "method_not_allowed", msgMethodNotAllowed)
 	}
 }
 
 func (h *VMDetail) handleDiskCreate(w http.ResponseWriter, r *http.Request, deps vm.DiskDependencies, _ int) {
 	var request diskRequest
 	if err := decodeJSON(w, r, &request); err != nil {
-		h.writeDetailError(w, http.StatusBadRequest, "invalid_request", msgInvalidRequestBody)
+		writeAPIError(w, http.StatusBadRequest, "invalid_request", msgInvalidRequestBody)
 		return
 	}
 
@@ -63,7 +62,7 @@ func (h *VMDetail) handleDiskCreate(w http.ResponseWriter, r *http.Request, deps
 		return
 	}
 
-	h.writeJSONStatus(w, http.StatusOK, disk)
+	writeJSON(w, http.StatusOK, disk)
 }
 
 // handleDiskResize grows an existing disk from a PUT body, then re-resolves the
@@ -75,7 +74,7 @@ func (h *VMDetail) handleDiskResize(w http.ResponseWriter, r *http.Request, deps
 
 	var request resizeDiskRequest
 	if err := decodeJSON(w, r, &request); err != nil {
-		h.writeDetailError(w, http.StatusBadRequest, "invalid_request", msgInvalidRequestBody)
+		writeAPIError(w, http.StatusBadRequest, "invalid_request", msgInvalidRequestBody)
 		return
 	}
 
@@ -97,7 +96,7 @@ func (h *VMDetail) handleDiskResize(w http.ResponseWriter, r *http.Request, deps
 
 	for _, disk := range entity.Disks {
 		if disk.Key == r.PathValue("diskKey") {
-			h.writeJSONStatus(w, http.StatusOK, disk)
+			writeJSON(w, http.StatusOK, disk)
 			return
 		}
 	}
@@ -111,7 +110,7 @@ func (h *VMDetail) handleDiskDelete(w http.ResponseWriter, r *http.Request, deps
 		return
 	}
 
-	h.writeJSONStatus(w, http.StatusOK, deleteResponse{Status: "deleted"})
+	writeJSON(w, http.StatusOK, deleteResponse{Status: "deleted"})
 }
 
 // handleBootCDROM serves POST /vms/:cluster/:vmid/boot-cdrom: a one-time boot
@@ -120,13 +119,6 @@ func (h *VMDetail) handleDiskDelete(w http.ResponseWriter, r *http.Request, deps
 // sets the CD-first boot order, starts the VM, and restores the original boot
 // order once the guest is up (one-time semantics).
 func (h *VMDetail) handleBootCDROM(w http.ResponseWriter, r *http.Request) {
-	if r.Method != http.MethodPost {
-		w.Header().Set("Allow", "POST")
-		h.writeDetailError(w, http.StatusMethodNotAllowed, "method_not_allowed", msgMethodNotAllowed)
-
-		return
-	}
-
 	wctx, ok := h.resolveWriteContext(w, r)
 	if !ok {
 		return
@@ -146,17 +138,10 @@ func (h *VMDetail) handleBootCDROM(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	h.writeJSONStatus(w, http.StatusOK, actionResponse{Status: "accepted"})
+	writeJSON(w, http.StatusOK, actionResponse{Status: "accepted"})
 }
 
 func (h *VMDetail) handleCDROM(w http.ResponseWriter, r *http.Request) {
-	if r.Method != http.MethodPatch {
-		w.Header().Set("Allow", "PATCH")
-		h.writeDetailError(w, http.StatusMethodNotAllowed, "method_not_allowed", msgMethodNotAllowed)
-
-		return
-	}
-
 	wctx, ok := h.resolveWriteContext(w, r)
 	if !ok {
 		return
@@ -164,15 +149,14 @@ func (h *VMDetail) handleCDROM(w http.ResponseWriter, r *http.Request) {
 
 	resources, err := catalog.ApprovedResources(r.Context(), h.store, wctx.clusterName)
 	if err != nil {
-		SetErrorMsg(w, msgHardwareCatalogFailed, err)
-		h.writeDetailError(w, http.StatusInternalServerError, "internal_error", msgInternalServerError)
+		writeInternalError(w, msgHardwareCatalogFailed, err)
 
 		return
 	}
 
 	var request cdromRequest
 	if err := decodeJSON(w, r, &request); err != nil {
-		h.writeDetailError(w, http.StatusBadRequest, "invalid_request", msgInvalidRequestBody)
+		writeAPIError(w, http.StatusBadRequest, "invalid_request", msgInvalidRequestBody)
 		return
 	}
 
@@ -191,5 +175,5 @@ func (h *VMDetail) handleCDROM(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	h.writeJSONStatus(w, http.StatusOK, state)
+	writeJSON(w, http.StatusOK, state)
 }

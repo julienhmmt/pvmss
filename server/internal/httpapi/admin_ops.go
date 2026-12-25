@@ -129,8 +129,7 @@ func (h *AdminOps) ServeAudit(w http.ResponseWriter, r *http.Request) {
 
 	result, err := h.store.ListAuditLog(r.Context(), filter)
 	if err != nil {
-		SetErrorMsg(w, "admin audit list failed", err)
-		writeAdminError(w, http.StatusInternalServerError, "internal_error", msgInternalServerError)
+		writeInternalError(w, "admin audit list failed", err)
 		return
 	}
 
@@ -139,7 +138,7 @@ func (h *AdminOps) ServeAudit(w http.ResponseWriter, r *http.Request) {
 		items[i] = toAuditEntryDTO(e)
 	}
 
-	writeAdminJSON(w, http.StatusOK, auditPageDTO{
+	writeJSON(w, http.StatusOK, auditPageDTO{
 		Items:    items,
 		Total:    result.Total,
 		Page:     result.Page,
@@ -156,12 +155,11 @@ type auditConfigDTO struct {
 func (h *AdminOps) ServeAuditConfig(w http.ResponseWriter, r *http.Request) {
 	cfg, err := h.store.GetAuditConfig(r.Context())
 	if err != nil {
-		SetErrorMsg(w, "admin audit config get failed", err)
-		writeAdminError(w, http.StatusInternalServerError, "internal_error", msgInternalServerError)
+		writeInternalError(w, "admin audit config get failed", err)
 		return
 	}
 
-	writeAdminJSON(w, http.StatusOK, auditConfigDTO{RetentionDays: cfg.RetentionDays})
+	writeJSON(w, http.StatusOK, auditConfigDTO{RetentionDays: cfg.RetentionDays})
 }
 
 type auditConfigRequest struct {
@@ -174,18 +172,17 @@ type auditConfigRequest struct {
 func (h *AdminOps) ServeAuditConfigUpdate(w http.ResponseWriter, r *http.Request) {
 	var req auditConfigRequest
 	if err := decodeJSON(w, r, &req); err != nil {
-		writeAdminError(w, http.StatusBadRequest, "invalid_request", "invalid request body")
+		writeAPIError(w, http.StatusBadRequest, "invalid_request", "invalid request body")
 		return
 	}
 
 	if req.RetentionDays < 30 {
-		writeAdminError(w, http.StatusBadRequest, "invalid_request", "retention_days must be at least 30")
+		writeAPIError(w, http.StatusBadRequest, "invalid_request", "retention_days must be at least 30")
 		return
 	}
 
 	if err := h.store.SetAuditConfig(r.Context(), req.RetentionDays); err != nil {
-		SetErrorMsg(w, "admin audit config set failed", err)
-		writeAdminError(w, http.StatusInternalServerError, "internal_error", msgInternalServerError)
+		writeInternalError(w, "admin audit config set failed", err)
 		return
 	}
 
@@ -193,7 +190,7 @@ func (h *AdminOps) ServeAuditConfigUpdate(w http.ResponseWriter, r *http.Request
 	_ = h.store.RecordAdminAction(r.Context(), actor.Username, "admin.audit_config.update", "audit_config", "",
 		detailJSON(fmt.Sprintf("retention set to %d days", req.RetentionDays), nil), ip)
 
-	writeAdminJSON(w, http.StatusOK, auditConfigDTO(req))
+	writeJSON(w, http.StatusOK, auditConfigDTO(req))
 }
 
 type prunePreviewDTO struct {
@@ -207,24 +204,23 @@ type prunePreviewDTO struct {
 func (h *AdminOps) ServeAuditPrunePreview(w http.ResponseWriter, r *http.Request) {
 	daysStr := r.URL.Query().Get("retention_days")
 	if daysStr == "" {
-		writeAdminError(w, http.StatusBadRequest, "invalid_request", "retention_days query parameter is required")
+		writeAPIError(w, http.StatusBadRequest, "invalid_request", "retention_days query parameter is required")
 		return
 	}
 
 	days, err := strconv.Atoi(daysStr)
 	if err != nil || days < 1 {
-		writeAdminError(w, http.StatusBadRequest, "invalid_request", "retention_days must be a positive integer")
+		writeAPIError(w, http.StatusBadRequest, "invalid_request", "retention_days must be a positive integer")
 		return
 	}
 
 	count, err := h.store.CountAuditPrunePreview(r.Context(), days)
 	if err != nil {
-		SetErrorMsg(w, "admin audit prune preview failed", err)
-		writeAdminError(w, http.StatusInternalServerError, "internal_error", msgInternalServerError)
+		writeInternalError(w, "admin audit prune preview failed", err)
 		return
 	}
 
-	writeAdminJSON(w, http.StatusOK, prunePreviewDTO{RetentionDays: days, RowsToDelete: count})
+	writeJSON(w, http.StatusOK, prunePreviewDTO{RetentionDays: days, RowsToDelete: count})
 }
 
 // parseAuditFilter extracts the AuditFilter from query parameters. It returns
@@ -239,7 +235,7 @@ func parseAuditFilter(w http.ResponseWriter, r *http.Request) (store.AuditFilter
 	}
 
 	if pageSize > maxAuditPageSize {
-		writeAdminError(w, http.StatusBadRequest, "page_size_too_large", "pageSize exceeds the maximum of 100")
+		writeAPIError(w, http.StatusBadRequest, "page_size_too_large", "pageSize exceeds the maximum of 100")
 		return store.AuditFilter{}, false
 	}
 
@@ -259,7 +255,7 @@ func parseAuditFilter(w http.ResponseWriter, r *http.Request) (store.AuditFilter
 	if vmidStr := q.Get("vmid"); vmidStr != "" {
 		vmid, err := strconv.Atoi(vmidStr)
 		if err != nil {
-			writeAdminError(w, http.StatusBadRequest, "invalid_request", "vmid must be an integer")
+			writeAPIError(w, http.StatusBadRequest, "invalid_request", "vmid must be an integer")
 			return store.AuditFilter{}, false
 		}
 		filter.VMID = &vmid
@@ -268,7 +264,7 @@ func parseAuditFilter(w http.ResponseWriter, r *http.Request) (store.AuditFilter
 	if fromStr := q.Get("from"); fromStr != "" {
 		from, err := time.Parse(time.RFC3339Nano, fromStr)
 		if err != nil {
-			writeAdminError(w, http.StatusBadRequest, "invalid_request", "from must be a valid RFC3339 timestamp")
+			writeAPIError(w, http.StatusBadRequest, "invalid_request", "from must be a valid RFC3339 timestamp")
 			return store.AuditFilter{}, false
 		}
 		filter.From = &from
@@ -277,7 +273,7 @@ func parseAuditFilter(w http.ResponseWriter, r *http.Request) (store.AuditFilter
 	if toStr := q.Get("to"); toStr != "" {
 		to, err := time.Parse(time.RFC3339Nano, toStr)
 		if err != nil {
-			writeAdminError(w, http.StatusBadRequest, "invalid_request", "to must be a valid RFC3339 timestamp")
+			writeAPIError(w, http.StatusBadRequest, "invalid_request", "to must be a valid RFC3339 timestamp")
 			return store.AuditFilter{}, false
 		}
 		filter.To = &to
@@ -345,7 +341,7 @@ func (h *AdminOps) ServeDBImport(w http.ResponseWriter, r *http.Request) {
 	//nolint:gosec // body is bounded by MaxBytesReader above
 	if err := r.ParseMultipartForm(50 << 20); err != nil {
 		h.recordImportRejected(r.Context(), actor, ip, "upload parse failed: "+err.Error())
-		writeAdminError(w, http.StatusBadRequest, "invalid_upload", "could not parse multipart upload")
+		writeAPIError(w, http.StatusBadRequest, "invalid_upload", "could not parse multipart upload")
 		return
 	}
 	defer func() { _ = r.MultipartForm.RemoveAll() }()
@@ -353,7 +349,7 @@ func (h *AdminOps) ServeDBImport(w http.ResponseWriter, r *http.Request) {
 	file, _, err := r.FormFile("file")
 	if err != nil {
 		h.recordImportRejected(r.Context(), actor, ip, "missing file field")
-		writeAdminError(w, http.StatusBadRequest, "invalid_upload", "missing 'file' field in multipart upload")
+		writeAPIError(w, http.StatusBadRequest, "invalid_upload", "missing 'file' field in multipart upload")
 		return
 	}
 	defer func() { _ = file.Close() }()
@@ -362,16 +358,16 @@ func (h *AdminOps) ServeDBImport(w http.ResponseWriter, r *http.Request) {
 	if err != nil {
 		if errors.Is(err, store.ErrInvalidDatabase) {
 			h.recordImportRejected(r.Context(), actor, ip, "invalid SQLite database")
-			writeAdminError(w, http.StatusBadRequest, "invalid_database", "uploaded file is not a valid SQLite database")
+			writeAPIError(w, http.StatusBadRequest, "invalid_database", "uploaded file is not a valid SQLite database")
 			return
 		}
 		SetErrorMsg(w, "admin db import validate failed", err)
 		h.recordImportRejected(r.Context(), actor, ip, "validation failed: "+err.Error())
-		writeAdminError(w, http.StatusInternalServerError, "internal_error", msgInternalServerError)
+		writeAPIError(w, http.StatusInternalServerError, "internal_error", msgInternalServerError)
 		return
 	}
 
-	writeAdminJSON(w, http.StatusOK, importPreviewDTO{
+	writeJSON(w, http.StatusOK, importPreviewDTO{
 		StagingToken:  preview.StagingToken,
 		ExpiresAt:     preview.ExpiresAt.UTC().Format(time.RFC3339),
 		Tables:        preview.Tables,
@@ -383,12 +379,12 @@ func (h *AdminOps) ServeDBImport(w http.ResponseWriter, r *http.Request) {
 func (h *AdminOps) ServeDBImportConfirm(w http.ResponseWriter, r *http.Request) {
 	var req importConfirmRequest
 	if err := decodeJSON(w, r, &req); err != nil {
-		writeAdminError(w, http.StatusBadRequest, "invalid_request", "invalid request body")
+		writeAPIError(w, http.StatusBadRequest, "invalid_request", "invalid request body")
 		return
 	}
 
 	if req.StagingToken == "" {
-		writeAdminError(w, http.StatusBadRequest, "invalid_request", "stagingToken is required")
+		writeAPIError(w, http.StatusBadRequest, "invalid_request", "stagingToken is required")
 		return
 	}
 
@@ -405,15 +401,15 @@ func (h *AdminOps) ServeDBImportConfirm(w http.ResponseWriter, r *http.Request) 
 	result, err := h.store.ConfirmImport(r.Context(), req.StagingToken)
 	if err != nil {
 		if store.IsNotFound(err) {
-			writeAdminError(w, http.StatusNotFound, "not_found", "staging token not found")
+			writeAPIError(w, http.StatusNotFound, "not_found", "staging token not found")
 			return
 		}
 		if store.IsExpired(err) {
-			writeAdminError(w, http.StatusGone, "expired", "import preview expired - upload again")
+			writeAPIError(w, http.StatusGone, "expired", "import preview expired - upload again")
 			return
 		}
 		SetErrorMsg(w, "admin db import confirm failed", err)
-		writeAdminError(w, http.StatusInternalServerError, "import_failed", "import failed, no changes were applied")
+		writeAPIError(w, http.StatusInternalServerError, "import_failed", "import failed, no changes were applied")
 		return
 	}
 
@@ -421,7 +417,7 @@ func (h *AdminOps) ServeDBImportConfirm(w http.ResponseWriter, r *http.Request) 
 	// success is also recorded with the actual table list.
 	_ = h.store.RecordAdminAction(r.Context(), actor.Username, "admin.db_import", "db", "", importDetail(result.Tables), ip)
 
-	writeAdminJSON(w, http.StatusOK, importResultDTO{Status: "restored", Tables: result.Tables})
+	writeJSON(w, http.StatusOK, importResultDTO{Status: "restored", Tables: result.Tables})
 }
 
 func (h *AdminOps) recordImportRejected(ctx context.Context, actor auth.Identity, ip, reason string) {
@@ -464,13 +460,12 @@ func (h *AdminOps) ServeAppInfo(w http.ResponseWriter, r *http.Request) {
 	if reveal {
 		actor, ip := h.actorAndIP(r)
 		if !actor.IsOwner {
-			writeAdminError(w, http.StatusForbidden, "owner_only", msgOwnerOnly)
+			writeAPIError(w, http.StatusForbidden, "owner_only", msgOwnerOnly)
 			return
 		}
 		if err := h.store.RecordAdminAction(r.Context(), actor.Username, "admin.appinfo.reveal", "appinfo", "",
 			detailJSON("configuration reveal requested", nil), ip); err != nil {
-			SetErrorMsg(w, "record app info reveal failed", err)
-			writeAdminError(w, http.StatusInternalServerError, "internal_error", msgInternalServerError)
+			writeInternalError(w, "record app info reveal failed", err)
 			return
 		}
 		w.Header().Set("Cache-Control", "no-store")
@@ -480,7 +475,7 @@ func (h *AdminOps) ServeAppInfo(w http.ResponseWriter, r *http.Request) {
 	configDTOs := buildConfigFieldDTOs(fields, reveal)
 	clusters := h.buildClusterHealthDTOs()
 
-	writeAdminJSON(w, http.StatusOK, appInfoDTO{
+	writeJSON(w, http.StatusOK, appInfoDTO{
 		Version:  h.version,
 		Config:   configDTOs,
 		Clusters: clusters,
@@ -595,12 +590,7 @@ type publicVersionDTO struct {
 // footer. browserTelemetry lets the SPA decide once whether trace exports
 // are wanted; it reveals only that a collector exists, never its address.
 func (h *AdminOps) ServePublicVersion(w http.ResponseWriter, _ *http.Request) {
-	body, err := json.Marshal(publicVersionDTO{Version: h.version, BrowserTelemetry: h.browserTelemetry})
-	if err != nil {
-		_ = writeJSON(w, http.StatusInternalServerError, []byte(`{"code":"internal_error"}`))
-		return
-	}
-	_ = writeJSON(w, http.StatusOK, body)
+	writeJSON(w, http.StatusOK, publicVersionDTO{Version: h.version, BrowserTelemetry: h.browserTelemetry})
 }
 
 // Audit detail JSON map keys. Declared as constants to satisfy goconst and

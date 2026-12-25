@@ -43,7 +43,7 @@ func (handler *QuotaRequests) ServeOverrideList(w http.ResponseWriter, r *http.R
 		items = append(items, quotaOverrideDTOFrom(row))
 	}
 
-	writeAdminJSON(w, http.StatusOK, map[string]any{"overrides": items})
+	writeJSON(w, http.StatusOK, map[string]any{"overrides": items})
 }
 
 // ServeOverrideUpsert handles PUT /api/v1/admin/quota-overrides/{cluster}/{pool}.
@@ -53,12 +53,12 @@ func (handler *QuotaRequests) ServeOverrideUpsert(w http.ResponseWriter, r *http
 
 	var body quotaOverrideUpdate
 	if err := decodeJSON(w, r, &body); err != nil {
-		writeAdminError(w, http.StatusBadRequest, "invalid_request", "invalid request body")
+		writeAPIError(w, http.StatusBadRequest, "invalid_request", "invalid request body")
 		return
 	}
 
 	if body.MaxVMs == nil {
-		writeAdminError(w, http.StatusBadRequest, "invalid_request", "maxVms is required")
+		writeAPIError(w, http.StatusBadRequest, "invalid_request", "maxVms is required")
 		return
 	}
 
@@ -69,7 +69,7 @@ func (handler *QuotaRequests) ServeOverrideUpsert(w http.ResponseWriter, r *http
 	}
 
 	if !managed {
-		writeAdminError(w, http.StatusNotFound, "not_found", "managed pool not found on this cluster")
+		writeAPIError(w, http.StatusNotFound, "not_found", "managed pool not found on this cluster")
 		return
 	}
 
@@ -83,7 +83,7 @@ func (handler *QuotaRequests) ServeOverrideUpsert(w http.ResponseWriter, r *http
 
 	if err := handler.service.SetPoolQuotaOverride(r.Context(), cluster, pool, *body.MaxVMs, actor); err != nil {
 		if errors.Is(err, policy.ErrInvalidPolicy) {
-			writeAdminError(w, http.StatusBadRequest, "invalid_policy", err.Error())
+			writeAPIError(w, http.StatusBadRequest, "invalid_policy", err.Error())
 			return
 		}
 
@@ -103,7 +103,7 @@ func (handler *QuotaRequests) ServeOverrideUpsert(w http.ResponseWriter, r *http
 		map[string]any{auditKeyField: "quota.poolMaxVmPerUser", auditKeyOld: before, auditKeyNew: *body.MaxVMs},
 	})
 
-	writeAdminJSON(w, http.StatusOK, quotaOverrideDTOFrom(row))
+	writeJSON(w, http.StatusOK, quotaOverrideDTOFrom(row))
 }
 
 // ServeOverrideDelete handles DELETE /api/v1/admin/quota-overrides/{cluster}/{pool}.
@@ -113,7 +113,7 @@ func (handler *QuotaRequests) ServeOverrideDelete(w http.ResponseWriter, r *http
 
 	err := handler.service.DeletePoolQuotaOverride(r.Context(), cluster, pool)
 	if errors.Is(err, sql.ErrNoRows) {
-		writeAdminError(w, http.StatusNotFound, "not_found", "no quota override for this pool")
+		writeAPIError(w, http.StatusNotFound, "not_found", "no quota override for this pool")
 		return
 	}
 

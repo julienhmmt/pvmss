@@ -48,12 +48,12 @@ func ServeClientError(w http.ResponseWriter, r *http.Request) {
 	// when the client ships new fields before the server does.
 	decoder := json.NewDecoder(http.MaxBytesReader(w, r.Body, clientErrorBodyLimit))
 	if err := decoder.Decode(&req); err != nil {
-		writeAuthError(w, http.StatusBadRequest, "invalid_request", "invalid client error payload")
+		writeAPIError(w, http.StatusBadRequest, "invalid_request", "invalid client error payload")
 		return
 	}
 
 	if err := decoder.Decode(&struct{}{}); !errors.Is(err, io.EOF) {
-		writeAuthError(w, http.StatusBadRequest, "invalid_request", "invalid client error payload")
+		writeAPIError(w, http.StatusBadRequest, "invalid_request", "invalid client error payload")
 		return
 	}
 

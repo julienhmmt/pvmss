@@ -31,8 +31,7 @@ func (h *AdminOps) ServeAuditExport(w http.ResponseWriter, r *http.Request) {
 
 	result, err := h.store.ListAuditLog(r.Context(), filter)
 	if err != nil {
-		SetErrorMsg(w, "admin audit export failed", err)
-		writeAdminError(w, http.StatusInternalServerError, "internal_error", msgInternalServerError)
+		writeInternalError(w, "admin audit export failed", err)
 
 		return
 	}

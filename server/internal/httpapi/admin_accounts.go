@@ -90,8 +90,7 @@ func (h *AdminAccounts) ServeList(w http.ResponseWriter, r *http.Request) {
 
 	accounts, err := h.store.LocalAccounts(r.Context())
 	if err != nil {
-		SetErrorMsg(w, "list local accounts failed", err)
-		writeAdminError(w, http.StatusInternalServerError, "internal_error", msgInternalServerError)
+		writeInternalError(w, "list local accounts failed", err)
 
 		return
 	}
@@ -101,7 +100,7 @@ func (h *AdminAccounts) ServeList(w http.ResponseWriter, r *http.Request) {
 		result.Accounts = append(result.Accounts, toLocalAccountDTO(account))
 	}
 
-	writeAdminJSON(w, http.StatusOK, result)
+	writeJSON(w, http.StatusOK, result)
 }
 
 // ServeCreate adds a local administrator. The cap excludes the bootstrap
@@ -117,43 +116,41 @@ func (h *AdminAccounts) ServeCreate(w http.ResponseWriter, r *http.Request) {
 
 	request := createLocalAccountRequest{Role: &defaultRole}
 	if err := decodeJSON(w, r, &request); err != nil {
-		writeAdminError(w, http.StatusBadRequest, "invalid_request", "invalid account request")
+		writeAPIError(w, http.StatusBadRequest, "invalid_request", "invalid account request")
 		return
 	}
 
 	if request.Role == nil || !request.Role.Valid() {
-		writeAdminError(w, http.StatusBadRequest, "invalid_role", "invalid local administrator role")
+		writeAPIError(w, http.StatusBadRequest, "invalid_role", "invalid local administrator role")
 		return
 	}
 
 	username, err := validateLocalUsername(request.Username)
 	if err != nil {
-		writeAdminError(w, http.StatusBadRequest, "invalid_username", err.Error())
+		writeAPIError(w, http.StatusBadRequest, "invalid_username", err.Error())
 		return
 	}
 
 	if err := validatePassword(request.Password); err != nil {
-		writeAdminError(w, http.StatusBadRequest, "weak_password", err.Error())
+		writeAPIError(w, http.StatusBadRequest, "weak_password", err.Error())
 		return
 	}
 
 	accounts, err := h.store.LocalAccounts(r.Context())
 	if err != nil {
-		SetErrorMsg(w, "list local accounts failed", err)
-		writeAdminError(w, http.StatusInternalServerError, "internal_error", msgInternalServerError)
+		writeInternalError(w, "list local accounts failed", err)
 
 		return
 	}
 
 	if h.delegatedCount(accounts) >= h.maxAccounts {
-		writeAdminError(w, http.StatusConflict, "account_limit_reached", "local administrator limit reached")
+		writeAPIError(w, http.StatusConflict, "account_limit_reached", "local administrator limit reached")
 		return
 	}
 
 	hash, err := bcrypt.GenerateFromPassword([]byte(request.Password), bcrypt.DefaultCost)
 	if err != nil {
-		SetErrorMsg(w, "hash local account password failed", err)
-		writeAdminError(w, http.StatusInternalServerError, "internal_error", msgInternalServerError)
+		writeInternalError(w, "hash local account password failed", err)
 
 		return
 	}
@@ -164,20 +161,18 @@ func (h *AdminAccounts) ServeCreate(w http.ResponseWriter, r *http.Request) {
 	id, err := h.store.CreateLocalAccount(r.Context(), account)
 	if err != nil {
 		if errors.Is(err, store.ErrDuplicate) {
-			writeAdminError(w, http.StatusConflict, "username_taken", "a local account with that username already exists")
+			writeAPIError(w, http.StatusConflict, "username_taken", "a local account with that username already exists")
 			return
 		}
 
-		SetErrorMsg(w, "create local account failed", err)
-		writeAdminError(w, http.StatusInternalServerError, "internal_error", msgInternalServerError)
+		writeInternalError(w, "create local account failed", err)
 
 		return
 	}
 
 	created, err := h.store.LocalAccountByID(r.Context(), id)
 	if err != nil {
-		SetErrorMsg(w, "read created local account failed", err)
-		writeAdminError(w, http.StatusInternalServerError, "internal_error", msgInternalServerError)
+		writeInternalError(w, "read created local account failed", err)
 
 		return
 	}
@@ -187,7 +182,7 @@ func (h *AdminAccounts) ServeCreate(w http.ResponseWriter, r *http.Request) {
 		auditChange("role", "", string(created.Role)),
 	})
 
-	writeAdminJSON(w, http.StatusCreated, toLocalAccountDTO(created))
+	writeJSON(w, http.StatusCreated, toLocalAccountDTO(created))
 }
 
 // ServeResetPassword replaces a password and clears any lockout. It revokes
@@ -204,12 +199,12 @@ func (h *AdminAccounts) ServeResetPassword(w http.ResponseWriter, r *http.Reques
 
 	var request localAccountPasswordRequest
 	if err := decodeJSON(w, r, &request); err != nil {
-		writeAdminError(w, http.StatusBadRequest, "invalid_request", "invalid password request")
+		writeAPIError(w, http.StatusBadRequest, "invalid_request", "invalid password request")
 		return
 	}
 
 	if err := validatePassword(request.Password); err != nil {
-		writeAdminError(w, http.StatusBadRequest, "weak_password", err.Error())
+		writeAPIError(w, http.StatusBadRequest, "weak_password", err.Error())
 		return
 	}
 
@@ -220,8 +215,7 @@ func (h *AdminAccounts) ServeResetPassword(w http.ResponseWriter, r *http.Reques
 
 	hash, err := bcrypt.GenerateFromPassword([]byte(request.Password), bcrypt.DefaultCost)
 	if err != nil {
-		SetErrorMsg(w, "hash local account password failed", err)
-		writeAdminError(w, http.StatusInternalServerError, "internal_error", msgInternalServerError)
+		writeInternalError(w, "hash local account password failed", err)
 
 		return
 	}
@@ -253,7 +247,7 @@ func (h *AdminAccounts) ServeToggle(w http.ResponseWriter, r *http.Request) {
 
 	var request localAccountToggleRequest
 	if err := decodeJSON(w, r, &request); err != nil {
-		writeAdminError(w, http.StatusBadRequest, "invalid_request", "invalid account request")
+		writeAPIError(w, http.StatusBadRequest, "invalid_request", "invalid account request")
 		return
 	}
 
@@ -263,7 +257,7 @@ func (h *AdminAccounts) ServeToggle(w http.ResponseWriter, r *http.Request) {
 	}
 
 	if request.Disabled && h.protectedSetupOwner(account) {
-		writeAdminError(w, http.StatusConflict, "protected_owner", "the setup administrator cannot be disabled while it is the only owner - set ADMIN_PASSWORD_HASH first")
+		writeAPIError(w, http.StatusConflict, "protected_owner", "the setup administrator cannot be disabled while it is the only owner - set ADMIN_PASSWORD_HASH first")
 		return
 	}
 
@@ -304,7 +298,7 @@ func (h *AdminAccounts) ServeSetRole(w http.ResponseWriter, r *http.Request) {
 		Role auth.AdminRole `json:"role"`
 	}
 	if err := decodeJSON(w, r, &request); err != nil || !request.Role.Valid() {
-		writeAdminError(w, http.StatusBadRequest, "invalid_role", "invalid local administrator role")
+		writeAPIError(w, http.StatusBadRequest, "invalid_role", "invalid local administrator role")
 		return
 	}
 
@@ -314,7 +308,7 @@ func (h *AdminAccounts) ServeSetRole(w http.ResponseWriter, r *http.Request) {
 	}
 
 	if h.protectedSetupOwner(account) {
-		writeAdminError(w, http.StatusConflict, "protected_owner", "the setup owner must remain an administrator")
+		writeAPIError(w, http.StatusConflict, "protected_owner", "the setup owner must remain an administrator")
 		return
 	}
 
@@ -348,7 +342,7 @@ func (h *AdminAccounts) ServeDelete(w http.ResponseWriter, r *http.Request) {
 	}
 
 	if h.protectedSetupOwner(account) {
-		writeAdminError(w, http.StatusConflict, "protected_owner", "the setup administrator cannot be deleted while it is the only owner - set ADMIN_PASSWORD_HASH first")
+		writeAPIError(w, http.StatusConflict, "protected_owner", "the setup administrator cannot be deleted while it is the only owner - set ADMIN_PASSWORD_HASH first")
 		return
 	}
 
@@ -371,7 +365,7 @@ func (h *AdminAccounts) ServeDelete(w http.ResponseWriter, r *http.Request) {
 func (h *AdminAccounts) requireOwner(w http.ResponseWriter, r *http.Request) (actorIdentity, bool) {
 	identity, err := h.auth.Principal(r)
 	if err != nil {
-		writeAuthError(w, http.StatusUnauthorized, "unauthenticated", msgAuthRequired)
+		writeAPIError(w, http.StatusUnauthorized, "unauthenticated", msgAuthRequired)
 		return actorIdentity{}, false
 	}
 
@@ -379,7 +373,7 @@ func (h *AdminAccounts) requireOwner(w http.ResponseWriter, r *http.Request) (ac
 	// no ADMIN_PASSWORD_HASH exists (configuring it later silently revokes
 	// the wizard account's ownership).
 	if !identity.IsOwner {
-		writeAdminError(w, http.StatusForbidden, "owner_only", msgOwnerOnly)
+		writeAPIError(w, http.StatusForbidden, "owner_only", msgOwnerOnly)
 		return actorIdentity{}, false
 	}
 
@@ -416,12 +410,11 @@ func (h *AdminAccounts) accountByID(w http.ResponseWriter, r *http.Request, id i
 	account, err := h.store.LocalAccountByID(r.Context(), id)
 	if err != nil {
 		if errors.Is(err, sql.ErrNoRows) {
-			writeAdminError(w, http.StatusNotFound, "not_found", "local account not found")
+			writeAPIError(w, http.StatusNotFound, "not_found", "local account not found")
 			return store.LocalAccount{}, false
 		}
 
-		SetErrorMsg(w, "read local account failed", err)
-		writeAdminError(w, http.StatusInternalServerError, "internal_error", msgInternalServerError)
+		writeInternalError(w, "read local account failed", err)
 
 		return store.LocalAccount{}, false
 	}
@@ -431,12 +424,11 @@ func (h *AdminAccounts) accountByID(w http.ResponseWriter, r *http.Request, id i
 
 func (h *AdminAccounts) writeAccountStoreFailure(w http.ResponseWriter, message string, err error) {
 	if errors.Is(err, sql.ErrNoRows) {
-		writeAdminError(w, http.StatusNotFound, "not_found", "local account not found")
+		writeAPIError(w, http.StatusNotFound, "not_found", "local account not found")
 		return
 	}
 
-	SetErrorMsg(w, message, err)
-	writeAdminError(w, http.StatusInternalServerError, "internal_error", msgInternalServerError)
+	writeInternalError(w, message, err)
 }
 
 func (h *AdminAccounts) revokeSessions(ctx context.Context, username string) {
@@ -506,7 +498,7 @@ func validateLocalUsername(raw string) (string, error) {
 func pathID(w http.ResponseWriter, r *http.Request) (int64, bool) {
 	id, err := strconv.ParseInt(r.PathValue("id"), 10, 64)
 	if err != nil || id <= 0 {
-		writeAdminError(w, http.StatusBadRequest, "invalid_request", "invalid account id")
+		writeAPIError(w, http.StatusBadRequest, "invalid_request", "invalid account id")
 		return 0, false
 	}
 

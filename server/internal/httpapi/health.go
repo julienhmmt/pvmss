@@ -2,7 +2,6 @@ package httpapi
 
 import (
 	"context"
-	"encoding/json"
 	"fmt"
 	"log/slog"
 	"net/http"
@@ -88,16 +87,6 @@ func (h *Health) SetAuthHandler(auth *Auth) {
 
 // ServeHTTP implements http.Handler.
 func (h *Health) ServeHTTP(w http.ResponseWriter, r *http.Request) {
-	if r.Method != http.MethodGet && r.Method != http.MethodHead {
-		w.Header().Set("Allow", "GET, HEAD")
-
-		if err := writeError(w, http.StatusMethodNotAllowed, "method not allowed"); err != nil {
-			logctx.FromOr(r.Context(), h.log).WarnContext(r.Context(), "failed to write method not allowed", "component", "httpapi", "error", err)
-		}
-
-		return
-	}
-
 	timestamp := time.Now().UTC().Format(time.RFC3339)
 	checks := make(map[string]CheckResult, 2)
 	checks["database"] = CheckResult{Status: healthStatusHealthy}
@@ -125,20 +114,7 @@ func (h *Health) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		status = http.StatusServiceUnavailable
 	}
 
-	body, err := json.Marshal(resp)
-	if err != nil {
-		logctx.FromOr(r.Context(), h.log).ErrorContext(r.Context(), "failed to marshal health response", "component", "httpapi", "error", err)
-
-		if writeErr := writeError(w, http.StatusInternalServerError, "internal server error"); writeErr != nil {
-			logctx.FromOr(r.Context(), h.log).WarnContext(r.Context(), "failed to write health error response", "component", "httpapi", "error", writeErr)
-		}
-
-		return
-	}
-
-	if err := writeJSON(w, status, body); err != nil {
-		logctx.FromOr(r.Context(), h.log).WarnContext(r.Context(), "failed to write health response", "component", "httpapi", "error", err)
-	}
+	writeJSON(w, status, resp)
 }
 
 // clustersCheck derives the aggregate clusters check from each configured
