@@ -30,13 +30,14 @@ added later are off. See [realm policy](oidc.md#realm-policy-and-grant-review).
 Between 1.x releases PVMSS upgrades its own database in place at startup. Back
 up the SQLite file before updating the image.
 
-The schema is at version 2. A 1.0 database (schema version 1) upgrades to
-version 2 in one step. That step adds `local_accounts.role`,
-`clusters.require_totp`, `clusters.realm_policy` and
-`managed_pools.approved_generation`. Existing clusters start with realm
+The schema is at version 3. Older databases upgrade in one start. Version 2 adds
+`local_accounts.role`, `clusters.require_totp`, `clusters.realm_policy` and
+`managed_pools.approved_generation`; version 3 adds the `ip_ranges` and
+`ip_allocations` tables. An older PVMSS refuses a version 3 database, so restore
+your backup to roll back. Existing clusters start with realm
 migration pending until their first successful realm discovery.
-A database stamped with a higher version comes from an unreleased development
-build. PVMSS refuses to open it; `PVMSS_DB_RESET_ON_INCOMPATIBLE` can move it aside.
+A database stamped with a higher version comes from a later release or a
+development build. PVMSS refuses to open it; `PVMSS_DB_RESET_ON_INCOMPATIBLE` can move it aside.
 
 Accounts retain full admin access until the owner assigns a restricted role.
 No Proxmox ACL changes are needed. See [local roles](configuration.md#local-administrator-roles).
@@ -71,11 +72,20 @@ and settings. Restoring SQLite does not undo changes made in Proxmox.
 ## Cloud-init and VM access
 
 PVMSS removed cloud-init authoring, cloud-image imports and console password
-resets in 2026. Clones inherit template credentials. For ISO installs, create
-an account during installation. PVMSS adds no password or SSH key.
+resets in 2026. Users can set a user name, a password and SSH keys when they
+clone a Linux template that has a cloud-init drive. PVMSS uses the native
+Proxmox options for this, never snippets or SSH access to the nodes. Other
+clones inherit template credentials. For ISO installs, create an account during
+installation.
 
-The Overview tab can still display the SSH username from the VM's live
-configuration via the read-only `GET /api/v1/vms/{cluster}/{vmid}/cloudinit`.
+The Overview tab displays the SSH username from the VM's live configuration
+(`GET /api/v1/vms/{cluster}/{vmid}/cloudinit`) and can change the login (`PUT`
+on the same path). Proxmox applies the change the next time it starts the VM,
+and cloud-init then runs again as on a new machine: the SSH host keys usually
+change. It never removes an old account or a key already installed in the guest.
+
+Where an administrator defined an [IP address range](FEATURES.md#ip-address-ranges),
+a clone also gets a fixed address through `ipconfigN`. Every other card uses DHCP.
 
 Check each node for legacy `pvmss-*.yml` snippets. PVMSS no longer tracks
 these files or warns about them when deleting a VM. **Before removing a file

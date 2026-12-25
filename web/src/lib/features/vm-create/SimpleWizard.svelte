@@ -11,6 +11,7 @@
 	import TextField from '#lib/shared/ui/TextField.svelte';
 	import Select from '#lib/shared/ui/Select.svelte';
 	import TemplatePicker from './TemplatePicker.svelte';
+	import CloudInitLoginFields from './CloudInitLoginFields.svelte';
 	import QuotaHint from './QuotaHint.svelte';
 
 	import Card from '#lib/shared/ui/Card.svelte';
@@ -101,7 +102,7 @@
 		form.catalog !== null &&
 			!form.submitting &&
 			!nameError &&
-			(form.simpleSource === 'template' ? !templateError : !profileError)
+			(form.simpleSource === 'template' ? !templateError && form.loginValid() : !profileError)
 	);
 
 	// DESIGN.md §6.3: never render red field errors on initial mount; reveal
@@ -309,6 +310,8 @@
 					{/if}
 				</FormField>
 			</FormSection>
+
+			<CloudInitLoginFields step={3} showErrors={submitted} />
 
 			<FormSection legend={m['vms.create.section.options']()} variant="panel">
 				{#if form.simpleSource !== 'template'}

@@ -9,6 +9,7 @@ import (
 	"pvmss/server/internal/cluster"
 	"pvmss/server/internal/vm"
 	"slices"
+	"time"
 )
 
 // catalogData is the raw catalog payload loaded from the store and the live
@@ -21,6 +22,8 @@ type catalogData struct {
 	profiles         []catalog.Profile
 	proxmoxTemplates []catalog.Template
 	tags             []catalog.TagWithCount
+	// cloudInitTemplates holds what cloud-init can set on a clone, by VMID.
+	cloudInitTemplates map[int]templateCloudInit
 }
 
 // loadCatalogData fetches every catalog slice from the store and the live
@@ -54,6 +57,9 @@ func (h *VMCreate) loadCatalogData(ctx context.Context, client cluster.Client, c
 	}
 
 	data.proxmoxTemplates = proxmoxTemplates
+	if data.cloudInitTemplates, err = h.discoverCloudInitTemplates(ctx, client, clusterName, len(proxmoxTemplates)); err != nil {
+		return catalogData{}, fmt.Errorf("ip ranges: %w", err)
+	}
 
 	// Admin-created tags only - the mandatory pvmss
 	// tag is added server-side and never offered as a user choice here.
@@ -65,6 +71,51 @@ func (h *VMCreate) loadCatalogData(ctx context.Context, client cluster.Client, c
 	data.tags = tags
 
 	return data, nil
+}
+
+// templateDiscoveryTimeout bounds the live template read, one config request
+// per template, so a slow cluster cannot hold the create form.
+const templateDiscoveryTimeout = 5 * time.Second
+
+// templateCloudInit is what cloud-init sets on a clone of one template.
+type templateCloudInit struct {
+	login        bool
+	fixedAddress bool
+}
+
+// discoverCloudInitTemplates reads which templates accept a cloud-init login
+// and which get an address from an administrator's range. A failed discovery
+// only hides both: the template stays usable without them.
+func (h *VMCreate) discoverCloudInitTemplates(ctx context.Context, client cluster.Client, clusterName string, approved int) (map[int]templateCloudInit, error) {
+	if approved == 0 {
+		return nil, nil
+	}
+
+	ranges, err := h.store.ListIPRanges(ctx, clusterName)
+	if err != nil {
+		return nil, err
+	}
+
+	ctx, cancel := context.WithTimeout(ctx, templateDiscoveryTimeout)
+	defer cancel()
+
+	templates, err := client.ListTemplates(ctx)
+	if err != nil {
+		h.log.WarnContext(ctx, "template discovery failed, cloud-init login not offered", "component", "httpapi", "cluster", clusterName, "error", err)
+
+		return nil, nil
+	}
+
+	capable := make(map[int]templateCloudInit, len(templates))
+	for _, tmpl := range templates {
+		_, _, ranged := vm.RangeForNICs(ranges, clusterName, tmpl.NetworkInterfaces)
+		capable[tmpl.VMID] = templateCloudInit{
+			login:        vm.SupportsCloudInitLogin(tmpl),
+			fixedAddress: ranged && vm.SupportsCloudInitAddress(tmpl),
+		}
+	}
+
+	return capable, nil
 }
 
 // loadClusterDiscovery fills the live-discovery half of the catalog: the
@@ -115,9 +166,11 @@ func buildCatalogDTO(clusterName string, data catalogData) catalogDTO {
 		Bridges:          catalogBridgeDTOs(data.resources.Bridges, data.bridges),
 		ISOs:             catalogFileDTOs(data.resources.ISOs, catalogISOKey, liveISOKeys(data.isos), catalogISOView),
 		Profiles:         mapCatalogSlice(data.profiles, catalogProfileView),
-		Templates:        mapCatalogSlice(data.proxmoxTemplates, catalogTemplateView),
-		Tags:             catalogTagDTOs(data.tags),
-		BusSlots:         busSlotCounts(),
+		Templates: mapCatalogSlice(data.proxmoxTemplates, func(tmpl catalog.Template) catalogTemplateDTO {
+			return catalogTemplateView(tmpl, data.cloudInitTemplates[tmpl.VMID])
+		}),
+		Tags:     catalogTagDTOs(data.tags),
+		BusSlots: busSlotCounts(),
 	}
 }
 
@@ -245,15 +298,17 @@ func catalogProfileView(profile catalog.Profile) catalogProfileDTO {
 	}
 }
 
-func catalogTemplateView(tmpl catalog.Template) catalogTemplateDTO {
+func catalogTemplateView(tmpl catalog.Template, support templateCloudInit) catalogTemplateDTO {
 	return catalogTemplateDTO{
-		VMID:        tmpl.VMID,
-		Node:        tmpl.Node,
-		Name:        tmpl.Name,
-		DiskSizeGB:  tmpl.DiskSizeGB,
-		DiskStorage: tmpl.DiskStorage,
-		DiskBus:     tmpl.DiskBus,
-		DiskCount:   tmpl.DiskCount,
+		CloudInitCapable: support.login,
+		FixedAddress:     support.fixedAddress,
+		VMID:             tmpl.VMID,
+		Node:             tmpl.Node,
+		Name:             tmpl.Name,
+		DiskSizeGB:       tmpl.DiskSizeGB,
+		DiskStorage:      tmpl.DiskStorage,
+		DiskBus:          tmpl.DiskBus,
+		DiskCount:        tmpl.DiskCount,
 	}
 }
 

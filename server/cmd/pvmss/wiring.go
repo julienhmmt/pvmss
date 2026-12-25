@@ -66,7 +66,7 @@ func buildRouter(deps routerDeps) http.Handler {
 	vmDetail := httpapi.NewVMDetailWithRegistry(httpapi.VMDetailDeps{Source: inventoryRegistry, Auth: authHandler, Clients: clusterRegistry, Store: st, Refreshers: refreshers, Log: logger}, policyService)
 	vmBulk := httpapi.NewVMBulkWithRegistry(httpapi.VMBulkRegistryDeps{Registry: inventoryRegistry, Auth: authHandler, Store: st, Log: logger, Clients: clusterRegistry, Refreshers: refreshers})
 	vmStatusBatch := httpapi.NewVMStatusBatch(httpapi.VMStatusBatchDeps{Source: inventoryRegistry, Auth: authHandler, Clients: clusterRegistry, Log: logger})
-	vmCloudInit := httpapi.NewVMCloudInit(httpapi.VMCloudInitDeps{Source: inventoryRegistry, Auth: authHandler, Clients: clusterRegistry, Log: logger})
+	vmCloudInit := httpapi.NewVMCloudInit(httpapi.VMCloudInitDeps{Source: inventoryRegistry, Auth: authHandler, Clients: clusterRegistry, Audit: st, Log: logger})
 	vmCreate := httpapi.NewVMCreateWithRegistry(
 		authHandler,
 		st,

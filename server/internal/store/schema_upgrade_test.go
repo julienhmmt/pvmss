@@ -28,11 +28,13 @@ func schemaVersion(ctx context.Context, t *testing.T, db *sql.DB) int {
 }
 
 // downgradeToV1 turns a current database into a PVMSS 1.0 (schema v1) one:
-// it drops every column added by v2 and stamps user_version 1.
+// it drops everything added since and stamps user_version 1.
 func downgradeToV1(ctx context.Context, t *testing.T, db *sql.DB) {
 	t.Helper()
 
 	for _, statement := range []string{
+		"DROP TABLE ip_allocations",
+		"DROP TABLE ip_ranges",
 		"ALTER TABLE clusters DROP COLUMN realm_policy",
 		"ALTER TABLE managed_pools DROP COLUMN approved_generation",
 		"ALTER TABLE clusters DROP COLUMN require_totp",
@@ -62,8 +64,8 @@ func assertRealmPending(ctx context.Context, t *testing.T, db *sql.DB) {
 	}
 }
 
-// A 1.0 (schema v1) database upgrades in one step to v2 and keeps its data.
-func TestInitializeSchema_UpgradesV1ToV2(t *testing.T) {
+// A 1.0 (schema v1) database upgrades to the latest version and keeps its data.
+func TestInitializeSchema_UpgradesV1(t *testing.T) {
 	t.Parallel()
 
 	ctx := context.Background()
@@ -92,8 +94,8 @@ func TestInitializeSchema_UpgradesV1ToV2(t *testing.T) {
 		}
 	}
 
-	if got := schemaVersion(ctx, t, db); got != 2 {
-		t.Fatalf("user_version = %d, want 2", got)
+	if got := schemaVersion(ctx, t, db); got != 3 {
+		t.Fatalf("user_version = %d, want 3", got)
 	}
 
 	assertRealmPending(ctx, t, db)
@@ -106,6 +108,8 @@ func TestInitializeSchema_UpgradesV1ToV2(t *testing.T) {
 	for _, statement := range []string{
 		"SELECT require_totp FROM clusters",
 		"SELECT approved_generation FROM managed_pools",
+		"SELECT gateway FROM ip_ranges",
+		"SELECT vmid FROM ip_allocations",
 		"SELECT granted_quota, admin_comment FROM quota_requests",
 	} {
 		if _, err := db.ExecContext(ctx, statement); err != nil {
@@ -114,12 +118,12 @@ func TestInitializeSchema_UpgradesV1ToV2(t *testing.T) {
 	}
 }
 
-// A database stamped by a newer build (v3 or v4 dev databases) is refused
+// A database stamped by a newer build (a later release, or a v4 dev database) is refused
 // untouched instead of being run against an older schema.
 func TestInitializeSchema_RejectsNewerDatabase(t *testing.T) {
 	t.Parallel()
 
-	for _, version := range []int{3, 4} {
+	for _, version := range []int{4, 5} {
 		t.Run(strconv.Itoa(version), func(t *testing.T) {
 			t.Parallel()
 

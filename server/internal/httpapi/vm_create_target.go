@@ -178,10 +178,12 @@ var createErrors = errorTable{
 	{err: vm.ErrNotApproved, status: http.StatusBadRequest, code: "not_approved"},
 	{err: vm.ErrInvalidSource, status: http.StatusBadRequest, code: "invalid_source"},
 	{err: vm.ErrInvalidRequest, status: http.StatusBadRequest, code: codeInvalidRequest},
+	{err: vm.ErrInvalidCloudInit, status: http.StatusBadRequest, code: "invalid_cloudinit"},
 	{err: vm.ErrDiskReduction, status: http.StatusBadRequest, code: "disk_reduction"},
 	{err: vm.ErrBusFull, status: http.StatusBadRequest, code: "bus_full"},
 	{err: vm.ErrInsufficientDiskSpace, status: http.StatusBadRequest, code: "insufficient_disk_space"},
 	{err: vm.ErrVMIDRangeExhausted, status: http.StatusConflict, code: "vmid_range_exhausted", message: "every VMID of the configured range is in use on this cluster"},
+	{err: vm.ErrNoFreeAddress, status: http.StatusConflict, code: "no_free_address", message: "every address of this network's range is in use"},
 	// cluster_error passes the full error chain (no message):
 	// the Proxmox rejection text ("'import-from' requires special syntax", "has wrong type 'iso'",
 	// ...) is the only way to diagnose a 502 from the

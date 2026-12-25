@@ -164,10 +164,7 @@ func proxmoxListContent(ctx context.Context, rest proxmoxRESTClient, node, stora
 // /cluster/resources?type=vm. Each row is hydrated with
 // its primary disk's storage, size, and bus via /nodes/{node}/qemu/{vmid}/config
 // so the clone path can decide linked vs full and target the correct resize key.
-// CloudInitCapable is detected by the presence of a cloud-init drive in the
-// fixed ide3 slot (proxmox_config.go's cloudInitDiskKey) - the same slot
-// EnsureCloudInitDrive writes, so a template that already has one is cloud-init
-// capable.
+// CloudInitCapable is detected by the presence of a cloud-init drive.
 func (p Proxmox) ListTemplates(ctx context.Context) ([]TemplateVM, error) {
 	rest := p.rest()
 
@@ -255,7 +252,7 @@ func templateDiskFromConfig(cfg proxmoxVMConfig) (storage string, sizeGB int, bu
 			}
 
 			val, ok := cfg[key].(string)
-			if !ok || val == "" || val == proxmoxEmptyVolume {
+			if !ok || val == "" || val == proxmoxEmptyVolume || isCloudInitVolume(val) {
 				continue
 			}
 
@@ -297,14 +294,9 @@ func templateFromConfig(vmid int, node, name string, cfg proxmoxVMConfig) Templa
 		Tags:              splitProxmoxTags(cfg.str("tags")),
 		Agent:             agentEnabled(cfg.str("agent")),
 		CloudInitCapable:  hasCloudInitDrive(cfg),
+		CustomNetwork:     hasCustomSnippet(cfg, "network"),
+		CustomUserData:    hasCustomSnippet(cfg, "user"),
 	}
-}
-
-// hasCloudInitDrive reports whether the fixed cloud-init slot holds a drive.
-func hasCloudInitDrive(cfg proxmoxVMConfig) bool {
-	val := cfg.str(cloudInitDiskKey)
-
-	return val != "" && val != proxmoxEmptyVolume
 }
 
 // proxmoxNodeRow is one row of /nodes: the node name plus the cluster's own

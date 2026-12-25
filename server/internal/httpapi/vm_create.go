@@ -178,7 +178,7 @@ type catalogProfileDTO struct {
 // VMID is the Proxmox VMID of the template; the node determines where the
 // clone lands (cross-node clone is forbidden, so the UI hides the node selector when a template
 // is chosen). CloudInitCapable signals the UI that
-// the template supports cloud-init. DiskSizeGB lets the UI show the minimum
+// the clone accepts a cloud-init login (vm.SupportsCloudInitLogin). DiskSizeGB lets the UI show the minimum
 // disk size (reductions are rejected). DiskStorage is the template disk's
 // source storage - the UI uses it to warn when the chosen target storage
 // forces a full copy (buildCloneSpec's rule).
@@ -187,10 +187,12 @@ type catalogTemplateDTO struct {
 	Node             string `json:"node"`
 	Name             string `json:"name"`
 	CloudInitCapable bool   `json:"cloudInitCapable"`
-	DiskSizeGB       int    `json:"diskSizeGB"`
-	DiskStorage      string `json:"diskStorage"`
-	DiskBus          string `json:"diskBus"`
-	DiskCount        int    `json:"diskCount"`
+	// FixedAddress: PVMSS gives the clone an address from the administrator's range.
+	FixedAddress bool   `json:"fixedAddress"`
+	DiskSizeGB   int    `json:"diskSizeGB"`
+	DiskStorage  string `json:"diskStorage"`
+	DiskBus      string `json:"diskBus"`
+	DiskCount    int    `json:"diskCount"`
 }
 
 type catalogTagDTO struct {

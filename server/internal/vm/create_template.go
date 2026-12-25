@@ -52,58 +52,85 @@ func createFromTemplate(ctx context.Context, policyService *policy.Policy, deps 
 		return CreateResult{}, err
 	}
 
-	// Reject disk reduction before VMID allocation. Run after
-	// planCreate so the check sees the resolved disk size - a forged
-	// request carrying both a profileId (whose DiskGB may be smaller than
-	// the template's) and a templateId would otherwise bypass this guard.
-	// The plan's diskGB is what applyPostCloneConfig uses for the resize
-	// decision, so it is the right value to compare against.
-	if err := checkDiskReduction(plan.diskGB, tmpl); err != nil {
+	login, err := checkTemplateClone(ctx, policyService, clusterName, req, plan, hardwareOverride, tmpl, live)
+	if err != nil {
 		return CreateResult{}, err
 	}
 
-	// Without an override the clone inherits the template's live hardware and
-	// NICs, so the same gates an own-VM clone passes apply to it, before a
-	// VMID is spent.
-	if err := checkInheritedTemplate(ctx, policyService, clusterName, hardwareOverride, live); err != nil {
+	lease, err := leaseTemplateAddress(ctx, deps, clusterName, live)
+	if err != nil {
 		return CreateResult{}, err
 	}
 
+	result, err := runClone(ctx, deps, clusterName, actor, buildCloneSpec(tmpl, live, plan, req, 0, actor.Pool), true)
+	if err != nil {
+		lease.release(ctx, deps)
+
+		return CreateResult{}, err
+	}
+
+	applyPostCloneConfig(ctx, postCloneConfig{
+		Deps: deps, Actor: actor, ClusterName: clusterName,
+		VMID: result.VMID, Node: tmpl.Node, Plan: plan, Template: tmpl,
+		StartAfterCreate: req.StartAfterCreate,
+		Tags:             buildTags(req), DiskKey: primaryDiskKey(tmpl.DiskBus),
+		HardwareOverride: hardwareOverride,
+		Login:            login,
+		Address:          lease,
+	}, &result)
+
+	deps.Audit.RecordAction(ctx, actor.Username, clusterName, result.VMID, "vm_create")
+
+	return result, nil
+}
+
+// runClone spends a VMID on spec and waits for the clone, because the
+// configuration requires a completed one. A failed clone is purged to release
+// its quota; auditFailed also records it as a creation.
+func runClone(ctx context.Context, deps CreateDeps, clusterName string, actor auth.Identity, spec cluster.CloneSpec, auditFailed bool) (CreateResult, error) {
 	vmid, err := allocateVMID(ctx, deps)
 	if err != nil {
 		return CreateResult{}, allocateVMIDError(err)
 	}
 
-	cloneSpec := buildCloneSpec(tmpl, live, plan, req, vmid, actor.Pool)
+	spec.NewVMID = vmid
 
-	finalVMID, upid, err := dispatchCloneWithRetry(ctx, deps, cloneSpec)
+	finalVMID, upid, err := dispatchCloneWithRetry(ctx, deps, spec)
 	if err != nil {
 		return CreateResult{}, err
 	}
 
-	cloneSpec.NewVMID = finalVMID
-	result := CreateResult{Cluster: clusterName, VMID: finalVMID, Name: req.Name, Node: tmpl.Node, UPID: upid}
-
-	// Configuration requires a completed clone. Purge failed clones to release quota.
 	if waitErr := awaitCloneTask(ctx, deps.Creator, upid); waitErr != nil {
-		cleanupFailedClone(ctx, deps, actor, clusterName, finalVMID, tmpl.Node, req.Name, waitErr)
+		cleanupFailedClone(ctx, deps, actor, clusterName, finalVMID, spec.SourceNode, spec.Name, waitErr)
 
-		deps.Audit.RecordAction(ctx, actor.Username, clusterName, finalVMID, "vm_create")
+		if auditFailed {
+			deps.Audit.RecordAction(ctx, actor.Username, clusterName, finalVMID, "vm_create")
+		}
 
 		return CreateResult{}, fmt.Errorf("%w: clone task: %w", ErrClusterCreate, waitErr)
 	}
 
-	applyPostCloneConfig(ctx, postCloneConfig{
-		Deps: deps, Actor: actor, ClusterName: clusterName,
-		VMID: finalVMID, Node: tmpl.Node, Plan: plan, Template: tmpl,
-		StartAfterCreate: req.StartAfterCreate,
-		Tags:             buildTags(req), DiskKey: primaryDiskKey(tmpl.DiskBus),
-		HardwareOverride: hardwareOverride,
-	}, &result)
+	return CreateResult{Cluster: clusterName, VMID: finalVMID, Name: spec.Name, Node: spec.SourceNode, UPID: upid}, nil
+}
 
-	deps.Audit.RecordAction(ctx, actor.Username, clusterName, finalVMID, "vm_create")
+// checkTemplateClone runs the last gates before a VMID is spent and returns
+// the validated cloud-init login (nil when none was requested).
+func checkTemplateClone(ctx context.Context, policyService *policy.Policy, clusterName string, req CreateRequest, plan createPlan, hardwareOverride bool, tmpl catalog.Template, live cluster.TemplateVM) (*cluster.CloudInitLogin, error) {
+	// Run after planCreate so the check sees the resolved disk size: a forged
+	// request carrying both a profileId (whose DiskGB may be smaller than the
+	// template's) and a templateId would otherwise bypass this guard. The
+	// plan's diskGB is what applyPostCloneConfig uses for the resize decision.
+	if err := checkDiskReduction(plan.diskGB, tmpl); err != nil {
+		return nil, err
+	}
 
-	return result, nil
+	// Without an override the clone inherits the template's live hardware and
+	// NICs, so the same gates an own-VM clone passes apply to it.
+	if err := checkInheritedTemplate(ctx, policyService, clusterName, hardwareOverride, live); err != nil {
+		return nil, err
+	}
+
+	return resolveCloudInitLogin(req.CloudInit, live)
 }
 
 // refreshTemplateFromDiscovery is the clone-time freshness backstop. The stored row is the

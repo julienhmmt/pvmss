@@ -1,5 +1,19 @@
 # Changelog
 
+## Unreleased
+
+- Choose a user name, a password and SSH public keys when creating a VM from a
+  Linux template that has a cloud-init drive (#275).
+- Change that login later from the VM's **Overview** tab. It applies the next
+  time the VM is started or restarted from PVMSS (#275).
+- Give new VMs a fixed IP address. Administrators set one address range per
+  bridge and VLAN under **Bridges**; clones of Linux cloud-init templates get a
+  free address from it. Networks without a range keep DHCP. A duplicated VM no
+  longer starts with the fixed address of its source (#275).
+- Detect a template's cloud-init drive on any slot, not only `ide3`. Clones of
+  templates that keep it on another slot, such as `ide2`, are now full copies,
+  as `ide3` ones already were.
+
 ## 1.1.0 (2026-12-21)
 
 ### Upgrading from 1.0

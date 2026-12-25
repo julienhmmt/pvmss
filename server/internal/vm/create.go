@@ -136,6 +136,8 @@ type CreateRequest struct {
 	UEFI             *bool `json:"uefi,omitempty"`
 	TPM              bool  `json:"tpm,omitempty"`
 	StartAfterCreate bool  `json:"startAfterCreate,omitempty"`
+	// CloudInit sets the clone's first account. Template source only.
+	CloudInit *CloudInitRequest `json:"cloudInit,omitempty"`
 }
 
 // DiskRequest is one initial disk. Bus empty keeps the default (scsi) on the
@@ -169,6 +171,8 @@ type HardwareUpdater interface {
 	SetTags(ctx context.Context, node string, vmid int, tags []string) error
 	ResizeDisk(ctx context.Context, node string, vmid int, diskKey string, sizeGB int) error
 	AddDisk(ctx context.Context, node string, vmid int, bus, storage string, sizeGB int) (string, error)
+	SetCloudInitLogin(ctx context.Context, node string, vmid int, login cluster.CloudInitLogin) error
+	SetCloudInitAddress(ctx context.Context, node string, vmid int, address cluster.CloudInitAddress) error
 	Action(ctx context.Context, node string, vmid int, action string) error
 	Delete(ctx context.Context, node string, vmid int) error
 }
@@ -246,6 +250,10 @@ func Create(ctx context.Context, actor auth.Identity, clusterName string, req Cr
 
 	if sources > 1 {
 		return CreateResult{}, fmt.Errorf("%w: request carries more than one of iso, templateId", ErrInvalidSource)
+	}
+
+	if req.CloudInit != nil && req.TemplateID == 0 {
+		return CreateResult{}, fmt.Errorf("%w: it needs a template source", ErrInvalidCloudInit)
 	}
 
 	release, err := reserveCreate(ctx, policyService, clusterName, actor, req.Name)

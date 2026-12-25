@@ -19,7 +19,7 @@ French version: [README.fr.md](README.fr.md)
 2. [Quick start](#quick-start)
 3. [Proxmox setup](#proxmox-setup)
 4. [First sign-in](#first-sign-in)
-5. [VM templates carry the sign-in](#vm-templates-carry-the-sign-in)
+5. [VM templates and sign-in](#vm-templates-and-sign-in)
 6. [Going further](#going-further)
 7. [Coming from v0.3](#coming-from-v03)
 8. [Limitations](#limitations)
@@ -160,11 +160,11 @@ On `/login`, either:
 
 Then, from the Admin area: approve nodes, storages, ISOs, templates and bridges, create hardware profiles, and create your first self-service user. Password recovery and account rules: [docs/configuration.md](docs/configuration.md).
 
-## VM templates carry the sign-in
+## VM templates and sign-in
 
-PVMSS adds no SSH key and no password to the VMs it creates (cloud-init authoring was removed, see [cloud-init](docs/upgrade.md#cloud-init-and-vm-access)). A clone keeps exactly what its Proxmox template carries, so build every template you approve with the sign-in users need:
+When a Linux template has a cloud-init drive, users choose their own user name, password and SSH keys at creation. PVMSS writes them through the Proxmox API: nothing to install on the nodes. Otherwise a clone keeps exactly what its template carries (see [cloud-init](docs/upgrade.md#cloud-init-and-vm-access)). To prepare a template:
 
-1. In the template's **Cloud-Init** tab in Proxmox, set the user and an SSH public key or a password (or bake an account into the image).
+1. Install `cloud-init` in the image and add a **Cloud-Init** drive in Proxmox. For Windows, or as a fallback, set the account in the **Cloud-Init** tab or bake it into the image.
 2. Install and enable `qemu-guest-agent`, so VMs report their address.
 3. Convert it (`qm template <vmid>`) and approve it in **Admin > VM templates**.
 

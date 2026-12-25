@@ -7,6 +7,7 @@ export interface CloneVmAccepted {
 	name: string;
 	node: string;
 	upid: string;
+	warnings?: string[];
 }
 
 /** Proxmox/PVMSS VM names are DNS labels: lowercase, digits, hyphens, max 63. */

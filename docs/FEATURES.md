@@ -154,13 +154,13 @@ See [service token permissions](configuration.md).
 
 | Choice | Behavior |
 | --- | --- |
-| Sign-in | Clones inherit template credentials. ISO users create an account during installation. PVMSS adds no password or SSH key. See [cloud-init](upgrade.md#cloud-init-and-vm-access). |
+| Sign-in | Clones of a Linux template with a cloud-init drive accept a user name, a password and SSH public keys (`cloudInit` on `POST /api/v1/vms`), written through native Proxmox options before the first start. If that fails, the clone stays stopped with a warning. `PUT /api/v1/vms/{cluster}/{vmid}/cloudinit` changes the login of an existing VM, from its Overview tab, for the next start by Proxmox. Without them, clones inherit template credentials. ISO users create an account during installation. See [cloud-init](upgrade.md#cloud-init-and-vm-access). |
 | Placement | Ready nodes need approved storage, a bridge and a source. Offline nodes are disabled. Automatic placement scores total disk demand. Clones stay on the template node. |
 | Template | The wizard indicates linked or full copy. Inherit CPU and memory unless a profile overrides them. The boot disk can grow. If adding a disk fails, the clone stays stopped with a warning and remaining steps are skipped. A failed hardware, disk resize or start step keeps the clone and shows a warning. If the `pvmss` tag cannot be set, the clone stays stopped and the warning says to contact the administrator, because PVMSS cannot list it. |
 | Disks | Simple mode uses one boot disk. Detailed mode adds disks with individual bus, storage and size. Count inherited disks toward `maxDisksPerVM` (0 means unlimited) and all sizes toward `maxDiskPerVMGB`. Bus limits are VirtIO 16, SCSI 31, SATA 6 and IDE 2. |
 | ISO | Boot disk first, installer second. Linux is the default. Windows uses SATA and defaults to E1000. Windows 11 enables UEFI and TPM 2.0. UEFI starts with an empty key store. |
 | CPU | ISO installs prefer the highest common model across online nodes, in order `x86-64-v3`, `x86-64-v2-AES`, `host`. Unreadable flags default to `x86-64-v2-AES`. Clones retain the source model. |
-| Network | Choose bridges and VirtIO, E1000 or RTL8139 per NIC. VMXNet3 is also available when editing. The Proxmox firewall stays enabled and policy may impose an isolation VLAN. |
+| Network | Choose bridges and VirtIO, E1000 or RTL8139 per NIC. VMXNet3 is also available when editing. The Proxmox firewall stays enabled and policy may impose an isolation VLAN. A clone keeps its template's cards; if an [address range](#ip-address-ranges) covers the first one, a Linux cloud-init clone gets a free fixed address there. A full range refuses the creation (`no_free_address`). |
 
 ### Operate a single VM
 
@@ -445,6 +445,17 @@ linked and SSO accounts.
 - **Steps** 1. Click **Migrate...** on a VM. 2. The dialog runs the preflight and shows the current node, the mode (live if the VM runs, offline if stopped), any lock or blocker, local disks, and the candidate nodes. 3. Pick a target (candidates above a node cap carry a warning badge but stay selectable). 4. Click **Migrate...**, review the summary (VM, source, target, live or offline) and click **Confirm migration**. 5. The dialog shows progress and then the result, with Proxmox's reason on failure; the dialog can be closed and the task tray keeps following the task. 6. On success the node list reloads and the VM leaves this node.
 - **States** Skeleton while the preflight loads; inline alert with Retry when it fails; alerts for a lock or a live-migration blocker (target choice disabled); "no node can receive this VM" message when there is no candidate; approved nodes that are offline or refused by Proxmox listed as not available with the reason; inline alert when the start request is refused; `role="status"` progress text while the task runs; final success or error message from the task tray toast.
 - **Safety nets** Only administrators and operators can migrate. The POST is CSRF-protected and rate limited with the other admin writes. Only approved, online nodes accepted by Proxmox's own precheck are valid targets, and the server re-checks the target at start (same cluster, never the current node). A locked VM, or a running VM with local resources (PCI/USB passthrough), is refused with 409. Explicit confirmation step. One audit row (`vm.migrate`, source and target in the detail) is written only after Proxmox accepts the dispatch; a refused request writes a Warn log line, not an audit row. A failed task leaves the VM on its source node.
+
+### IP address ranges
+
+- **Audience** admin (read-only for auditors)
+- **Entry** Sidebar -> Administration -> Infrastructure -> Bridges, section **IP address ranges**
+- **Route** `/admin/bridges`
+- **API** `GET /api/v1/admin/ip-ranges?cluster=` → `PUT` or `DELETE /api/v1/admin/ip-ranges/{cluster}/{bridge}/{vlan}` (VLAN 0 = untagged)
+- **Steps** 1. Add a range: bridge, VLAN, first and last IPv4 address, prefix (16 to 30), and optionally the gateway and up to 3 DNS servers. 2. New clones of Linux cloud-init templates whose first card is on that network get the first free address. 3. The table shows addresses in use out of the total.
+- **States** Without a range the network uses DHCP. An inline alert reports a refused range or a failed load.
+- **Safety nets** One range per network. An address is reserved atomically before the clone starts and released when the creation fails or PVMSS deletes the VM. PVMSS skips addresses found in the cluster: fixed addresses in cloud-init options and those reported by guest agents. Addresses of VMs deleted directly in Proxmox come back after an hour, only while every node is online. If the address cannot be written, the VM stays stopped with a warning. Duplicating a VM that has a fixed address gives the copy another one, or DHCP without a range. Deleting a range leaves existing VMs alone. Every change is audited.
+- **Limits** PVMSS cannot see devices outside Proxmox, nor stopped VMs configured by hand. Changing a VM's bridge or VLAN does not change its address.
 
 ### Approve a catalog item
 

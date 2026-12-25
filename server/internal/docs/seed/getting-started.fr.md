@@ -46,12 +46,16 @@ une vue filtrée peut être mise en favori.
 
 ## Se connecter à sa VM
 
-PVMSS n'ajoute ni clé SSH ni mot de passe à votre VM :
+Les accès dépendent de la source :
 
-- **Template** - le système embarque les accès que votre équipe a intégrés au
-  template (une clé SSH ou un mot de passe). Demandez-les à votre
-  administrateur si vous ne les avez pas. L'onglet **Vue d'ensemble**
+- **Template** - si l'assistant affiche les champs **Connexion**, utilisez le
+  compte que vous y avez saisi. Le mot de passe fonctionne sur la console ; SSH
+  demande en général une clé. Sans ces champs, ou si vous les avez laissés
+  vides, le système embarque les accès que votre équipe a intégrés au
+  template : demandez-les à votre administrateur si vous ne les avez pas. L'onglet **Vue d'ensemble**
   de la VM affiche la commande SSH dès que la machine signale son adresse.
+  Pour changer ce compte plus tard, choisissez **Modifier la connexion** dans
+  cet onglet, puis redémarrez la VM depuis PVMSS.
 - **ISO** - vous installez le système vous-même depuis la console du
   navigateur et choisissez votre compte pendant l'installation.
 

@@ -5,6 +5,7 @@
 	import TextField from '#lib/shared/ui/TextField.svelte';
 	import Select from '#lib/shared/ui/Select.svelte';
 	import TemplatePicker from '../TemplatePicker.svelte';
+	import CloudInitLoginFields from '../CloudInitLoginFields.svelte';
 
 	interface Props {
 		showErrors?: boolean;
@@ -167,6 +168,7 @@
 
 	{#if form.sourceType === 'template'}
 		<TemplatePicker error={templateError} />
+		<CloudInitLoginFields {showErrors} />
 	{:else}
 		<FormField label={m['vms.create.iso']()} hint={m['common.optional']()}>
 			{#snippet children({ id, describedBy, invalid })}

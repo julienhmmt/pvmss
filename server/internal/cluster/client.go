@@ -68,9 +68,15 @@ type Client interface {
 	StorageFreeSpace(ctx context.Context, node, storage string) (int64, error)
 }
 
-// CloudInitReader reads per-VM cloud-init state and server-side snippet targets.
+// CloudInitReader reads per-VM cloud-init state.
 type CloudInitReader interface {
 	GetCloudInitConfig(ctx context.Context, node string, vmid int) (CloudInitConfig, error)
+}
+
+// CloudInitWriter changes the cloud-init account of an existing VM.
+type CloudInitWriter interface {
+	// UpdateCloudInitLogin replaces the user and the SSH keys. An empty password keeps the current one.
+	UpdateCloudInitLogin(ctx context.Context, node string, vmid int, login CloudInitLogin) error
 }
 
 // CloudInitIPMode identifies the network mode used by cloud-init.
@@ -95,6 +101,27 @@ type CloudInitConfig struct {
 	SearchDomain string
 	// Agent mirrors the VM config's agent flag for the password pre-flight; it is not exposed in the API DTO.
 	Agent bool
+	// PasswordSet reports a stored password, whose value Proxmox never returns.
+	PasswordSet bool
+	// LoginEditable reports a Linux VM whose cloud-init drive carries the native login options.
+	LoginEditable bool
+}
+
+// CloudInitLogin is the account cloud-init creates on the next boot. Callers
+// validate every field: Proxmox copies User and SSHKeys into YAML unescaped.
+type CloudInitLogin struct {
+	User     string
+	Password string
+	SSHKeys  []string
+}
+
+// CloudInitAddress is the network configuration of one card. An empty CIDR
+// means DHCP. Gateway and DNS are optional; DNS is a space-separated list.
+type CloudInitAddress struct {
+	NIC     int
+	CIDR    string
+	Gateway string
+	DNS     string
 }
 
 // ActionTasker returns the power-action task UPID so callers can observe success beyond queueing.
@@ -230,6 +257,9 @@ type NetworkInterface struct {
 	Firewall    bool     `json:"firewall"`
 	MTU         int      `json:"mtu"`
 	IPAddresses []string `json:"ipAddresses"`
+	// StaticIP is the fixed IPv4 address cloud-init gives this card, as
+	// address/prefix. Empty means DHCP or no cloud-init.
+	StaticIP string `json:"-"`
 }
 
 // MarshalJSON encodes unset IPAddresses as [] to match the frontend contract.
@@ -357,10 +387,16 @@ type TemplateVM struct {
 	Node             string
 	Name             string
 	CloudInitCapable bool
-	DiskStorage      string
-	DiskSizeGB       int
-	DiskBus          string
-	DiskUnreadable   bool
+	// CustomNetwork marks a template whose own network snippet replaces the
+	// native address options.
+	CustomNetwork bool
+	// CustomUserData marks a template whose own user-data snippet replaces the
+	// native login options.
+	CustomUserData bool
+	DiskStorage    string
+	DiskSizeGB     int
+	DiskBus        string
+	DiskUnreadable bool
 	// Hardware and NICs come from the template config so clone validation can enforce capacity and isolation.
 	Sockets     int
 	Cores       int

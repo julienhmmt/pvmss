@@ -107,7 +107,7 @@ func parseDisks(cfg proxmoxVMConfig) ([]Disk, int64) {
 			}
 
 			value, ok := cfg[key].(string)
-			if !ok || value == "" || value == proxmoxEmptyVolume {
+			if !ok || value == "" || value == proxmoxEmptyVolume || isCloudInitVolume(value) {
 				continue
 			}
 
@@ -247,13 +247,20 @@ var proxmoxNICModels = map[string]bool{
 func parseNetworkInterfaces(cfg proxmoxVMConfig) []NetworkInterface {
 	var nics []NetworkInterface
 
+	fixed := addressEditable(cfg)
+
 	for index := range NetworkSlots {
 		value, ok := cfg[fmt.Sprintf("net%d", index)].(string)
 		if !ok || value == "" {
 			continue
 		}
 
-		nics = append(nics, parseNetValue(index, value))
+		nic := parseNetValue(index, value)
+		if fixed {
+			nic.StaticIP = staticIPv4(cfg.str(fmt.Sprintf("ipconfig%d", index)))
+		}
+
+		nics = append(nics, nic)
 	}
 
 	return nics
