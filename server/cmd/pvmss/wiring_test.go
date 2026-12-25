@@ -2,13 +2,21 @@ package main
 
 import (
 	"context"
+	"log/slog"
 	"net/http"
 	"net/http/httptest"
+	"path/filepath"
+	"pvmss/server/internal/auth"
 	"pvmss/server/internal/cluster"
+	"pvmss/server/internal/config"
+	"pvmss/server/internal/inventory"
+	"pvmss/server/internal/policy"
 	"pvmss/server/internal/store"
+	"strings"
 	"sync"
 	"sync/atomic"
 	"testing"
+	"time"
 )
 
 func bodyHandler(body string) http.Handler {
@@ -94,5 +102,43 @@ func TestSetupRouterSwap_NoClusterAlwaysSetup(t *testing.T) {
 
 	if n := calls.Load(); n != 0 {
 		t.Fatalf("build calls = %d, want 0 without a cluster", n)
+	}
+}
+
+// A cluster removed while the swap builds must not leave the setup router in
+// place: buildRouter never falls back to it.
+func TestBuildRouter_WithoutClusterStillServesTheFullAPI(t *testing.T) {
+	t.Parallel()
+
+	cfg := config.Configuration{DBPath: filepath.Join(t.TempDir(), "router.db"), ClusterSource: cluster.SourceFake, SessionSecret: strings.Repeat("s", 40)}
+
+	st, err := store.Open(cfg)
+	if err != nil {
+		t.Fatalf("store.Open: %v", err)
+	}
+
+	t.Cleanup(func() { _ = st.Close() })
+
+	registry, err := cluster.NewRegistry(cfg.ClusterSource, nil)
+	if err != nil {
+		t.Fatalf("NewRegistry: %v", err)
+	}
+
+	sessions, err := auth.NewSessionManager(st, cfg.SessionSecret, false)
+	if err != nil {
+		t.Fatalf("NewSessionManager: %v", err)
+	}
+
+	router := buildRouter(routerDeps{
+		cfg: cfg, clusterRegistry: registry, inventoryRegistry: inventory.NewRegistry(registry, time.Minute, nil),
+		sessions: sessions, st: st, policy: policy.New(st, nil), webDir: t.TempDir(),
+		logger: slog.New(slog.DiscardHandler), logLevel: new(slog.LevelVar),
+	})
+
+	rec := httptest.NewRecorder()
+	router.ServeHTTP(rec, httptest.NewRequestWithContext(t.Context(), http.MethodGet, "/api/v1/vms", nil))
+
+	if rec.Code != http.StatusUnauthorized {
+		t.Fatalf("GET /api/v1/vms = %d, want 401 from the full router", rec.Code)
 	}
 }
