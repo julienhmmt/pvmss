@@ -176,9 +176,12 @@ func run() int {
 	deps.runPostCreate = func(job func(context.Context)) {
 		jobs.start(func() { job(postCreateCtx) })
 	}
-	handler := buildRouter(deps)
+	build := func() http.Handler { return buildRouter(deps) }
+	var handler http.Handler
 	if len(clusterRegistry.List()) == 0 {
-		handler = newSetupRouterSwap(handler, clusterRegistry, func() http.Handler { return buildRouter(deps) })
+		handler = newSetupRouterSwap(buildSetupRouter(deps), clusterRegistry, build)
+	} else {
+		handler = build()
 	}
 
 	// Discover cluster display names in the background so a down cluster
