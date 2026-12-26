@@ -2,6 +2,7 @@ package httpapi_test
 
 import (
 	"context"
+	"encoding/base64"
 	"encoding/json"
 	"log/slog"
 	"net/http"
@@ -14,6 +15,7 @@ import (
 	"pvmss/server/internal/inventory"
 	"pvmss/server/internal/pvemock"
 	"pvmss/server/internal/store"
+	"slices"
 	"testing"
 	"time"
 )
@@ -146,4 +148,42 @@ func TestVMCloudInit_PutLogin(t *testing.T) {
 	if err != nil || config.User != "alice" || len(config.SSHKeys) != 0 || !config.PasswordSet {
 		t.Errorf("config = %+v, err = %v, want user alice, no key, password kept", config, err)
 	}
+}
+
+// tenRSA4096Keys is the JSON list of the most keys a login may carry, about 7 KiB.
+func tenRSA4096Keys(t *testing.T) string {
+	t.Helper()
+
+	blob := append([]byte("\x00\x00\x00\x07ssh-rsa\x00\x00\x00\x03\x01\x00\x01\x00\x00\x02\x01\x00"), slices.Repeat([]byte{0xAB}, 512)...)
+	key := "ssh-rsa " + base64.StdEncoding.EncodeToString(blob) + " alice@workstation"
+
+	keys, err := json.Marshal(slices.Repeat([]string{key}, 10))
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	return string(keys)
+}
+
+//nolint:paralleltest // serial: shared fake VM and SQLite fixtures
+func TestCloudInitLogin_AcceptsTenRSAKeys(t *testing.T) {
+	login := `{"user":"alice","sshKeys":` + tenRSA4096Keys(t) + `}`
+
+	t.Run("change", func(t *testing.T) {
+		handler, authHandler, _ := newVMCloudInitHandler(t)
+		recorder := httptest.NewRecorder()
+		handler.ServeHTTP(recorder, cloudInitRequest(http.MethodPut, cloudInitConfigPath, login, aliceCookie(t, authHandler)))
+
+		if recorder.Code != http.StatusNoContent {
+			t.Fatalf("status = %d, want 204: %s", recorder.Code, recorder.Body.String())
+		}
+	})
+
+	// A login needs a template: this refusal comes after decoding, so it proves
+	// the body was read.
+	t.Run("create", func(t *testing.T) {
+		handler, authHandler, _ := newVMCreateHandler(t)
+		recorder := postVMCreate(t, handler, `{"cluster":"default","name":"web-05","profileId":"medium","cloudInit":`+login+`}`, aliceCookie(t, authHandler))
+		assertAPIError(t, recorder.Body.Bytes(), "invalid_cloudinit")
+	})
 }
