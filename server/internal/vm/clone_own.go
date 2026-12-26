@@ -61,6 +61,8 @@ func CloneOwn(ctx context.Context, actor auth.Identity, index inventory.LookupSo
 		return CreateResult{}, err
 	}
 
+	name = NormalizeName(name)
+
 	release, err := reserveCreate(ctx, policyService, clusterName, actor, name)
 	if err != nil {
 		return CreateResult{}, err

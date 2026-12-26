@@ -7,7 +7,7 @@ stricter limits.
 
 VM names are hostnames: lowercase, hyphenated, at most 63 characters, and
 unique within your pool. A descriptive name like `web-prod-01` is easier to find in the VM list and the
-activity log than `vm1`.
+activity log than `vm1`. PVMSS converts capital letters to lowercase.
 
 ## Sources
 

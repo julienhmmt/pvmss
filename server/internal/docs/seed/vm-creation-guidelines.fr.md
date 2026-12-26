@@ -7,7 +7,7 @@ administrateur peut imposer des limites plus strictes.
 
 Les noms de VM sont des noms d'hôte : minuscules, tirets, 63 caractères au
 plus, uniques dans votre pool. Un nom descriptif comme `web-prod-01` se retrouve plus facilement que `vm1`
-dans la liste des VM et le journal d'activité.
+dans la liste des VM et le journal d'activité. PVMSS convertit les majuscules en minuscules.
 
 ## Sources
 

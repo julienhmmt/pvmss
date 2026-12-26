@@ -10,6 +10,7 @@
 	import FormSection from '#lib/shared/ui/FormSection.svelte';
 	import TextField from '#lib/shared/ui/TextField.svelte';
 	import Select from '#lib/shared/ui/Select.svelte';
+	import { isValidVmName, normalizeVmName, willLowercaseVmName } from '#lib/features/vms/vm-name.js';
 	import TemplatePicker from './TemplatePicker.svelte';
 	import CloudInitLoginFields from './CloudInitLoginFields.svelte';
 	import QuotaHint from './QuotaHint.svelte';
@@ -68,17 +69,17 @@
 		[...new Set((form.catalog?.isos ?? []).map((iso) => iso.file))].map((file) => ({ value: file, label: file }))
 	);
 
-	const HOSTNAME_PATTERN = /^[a-z0-9]([a-z0-9-]{0,61}[a-z0-9])?$/;
-
 	const nameError = $derived(
 		form.name.trim() === ''
 			? m['vms.create.errorNameRequired']()
-			: !HOSTNAME_PATTERN.test(form.name.trim())
+			: !isValidVmName(form.name)
 				? m['vms.create.errorInvalidName']()
 				: form.machineNamed(form.name) !== null
 					? m['vms.create.errorNameTaken']()
 					: null
 	);
+
+	const nameWarning = $derived(willLowercaseVmName(form.name) ? m['vms.nameLowercased']({ name: normalizeVmName(form.name) }) : undefined);
 
 	const profileError = $derived(
 		form.catalog && form.profileId !== '' && form.catalog.profiles.some((profile) => profile.id === form.profileId)
@@ -281,7 +282,7 @@
 			{/if}
 
 			<FormSection step={form.simpleSource === 'template' ? 2 : 3} legend={m['vms.create.section.yours']()} description={m['vms.create.section.yoursHelp']()}>
-				<FormField label={m['vms.create.name']()} required hint={m['vms.create.nameHint']()} error={visibleNameError}>
+				<FormField label={m['vms.create.name']()} required hint={m['vms.create.nameHint']()} error={visibleNameError} warning={nameWarning}>
 					{#snippet children({ id, describedBy, invalid })}
 						<TextField {id} {describedBy} {invalid} bind:value={form.name} onblur={() => (nameTouched = true)} required maxlength={63} data-testid="vm-create-name" autocomplete="off" />
 					{/snippet}
@@ -339,7 +340,7 @@
 			</p>
 			<div>
 				{#if form.name.trim() !== ''}
-					<p class="break-all font-mono text-base font-semibold" data-testid="summary-name">{form.name.trim()}</p>
+					<p class="break-all font-mono text-base font-semibold" data-testid="summary-name">{isValidVmName(form.name) ? normalizeVmName(form.name) : form.name.trim()}</p>
 				{:else}
 					<p class="text-sm text-muted-foreground" data-testid="summary-name">{m['vms.create.summary.waitingForName']()}</p>
 				{/if}

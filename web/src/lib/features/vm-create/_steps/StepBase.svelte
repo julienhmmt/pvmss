@@ -4,6 +4,7 @@
 	import FormField from '#lib/shared/ui/FormField.svelte';
 	import TextField from '#lib/shared/ui/TextField.svelte';
 	import Select from '#lib/shared/ui/Select.svelte';
+	import { isValidVmName, normalizeVmName, willLowercaseVmName } from '#lib/features/vms/vm-name.js';
 	import TemplatePicker from '../TemplatePicker.svelte';
 	import CloudInitLoginFields from '../CloudInitLoginFields.svelte';
 
@@ -19,7 +20,6 @@
 	// from the approved catalog.
 	const form = getVmCreateContext();
 
-	const HOSTNAME_PATTERN = /^[a-z0-9]([a-z0-9-]{0,61}[a-z0-9])?$/;
 	let nameTouched = $state(false);
 	let nodeTouched = $state(false);
 
@@ -27,13 +27,15 @@
 	const rawNameError = $derived(
 		form.name.trim() === ''
 			? m['vms.create.errorNameRequired']()
-			: !HOSTNAME_PATTERN.test(form.name.trim())
+			: !isValidVmName(form.name)
 				? m['vms.create.errorInvalidName']()
 				: form.machineNamed(form.name) !== null
 					? m['vms.create.errorNameTaken']()
 					: null
 	);
 	const nameError = $derived(showErrors || nameTouched || form.name !== '' ? rawNameError : null);
+
+	const nameWarning = $derived(willLowercaseVmName(form.name) ? m['vms.nameLowercased']({ name: normalizeVmName(form.name) }) : undefined);
 
 	const catalogTags = $derived(form.catalog?.tags ?? []);
 	const selected = $derived(new Set(form.selectedTags()));
@@ -98,7 +100,7 @@
 </script>
 
 <div class="grid gap-4">
-	<FormField label={m['vms.create.name']()} required error={nameError}>
+	<FormField label={m['vms.create.name']()} required error={nameError} warning={nameWarning}>
 		{#snippet children({ id, describedBy, invalid })}
 			<TextField {id} {describedBy} {invalid} bind:value={form.name} onblur={() => (nameTouched = true)} required data-testid="vm-create-name" autocomplete="off" />
 		{/snippet}

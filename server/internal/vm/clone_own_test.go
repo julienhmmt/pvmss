@@ -359,7 +359,7 @@ func TestCloneOwn_NameTakenInPool(t *testing.T) {
 	fixture := newCloneFixture(t)
 	source := fixture.aliceSource(t)
 
-	_, err := vm.CloneOwn(context.Background(), aliceIdentity(), fixture.index, testClusterName, source.VMID, source.Name, fixture.deps())
+	_, err := vm.CloneOwn(context.Background(), aliceIdentity(), fixture.index, testClusterName, source.VMID, strings.ToUpper(source.Name), fixture.deps())
 	if !errors.Is(err, vm.ErrNameTaken) {
 		t.Fatalf("clone onto own name: err = %v, want ErrNameTaken", err)
 	}

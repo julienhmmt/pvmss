@@ -910,6 +910,7 @@
 	"vms.create.adminBlocked": "Administratoren können über das Self-Service-Portal keine VMs erstellen.",
 	"vms.create.errorNoPool": "Dieses Konto kann keine VMs besitzen.",
 	"vms.create.errorInvalidName": "Der Name muss ein gültiger Hostname sein (Kleinbuchstaben, Ziffern und Bindestriche, kein Bindestrich am Anfang oder Ende, max. 63 Zeichen).",
+	"vms.nameLowercased": "Großbuchstaben sind nicht zulässig: Der Name wird „{name}“.",
 	"vms.create.errorNameTaken": "Sie haben bereits eine Maschine mit diesem Namen. Wählen Sie einen anderen Namen.",
 	"vms.create.errorNameRequired": "Ein Name ist erforderlich.",
 	"vms.create.errorClusterRejected": "Der Cluster hat die Anfrage abgelehnt.",
