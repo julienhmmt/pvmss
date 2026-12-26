@@ -76,6 +76,10 @@ func (s *Server) createGuest(c call) (any, error) {
 		return nil, err
 	}
 
+	if g.Config[keySMBIOS] == "" {
+		g.Config[keySMBIOS] = newSMBIOS()
+	}
+
 	s.data.Guests[vmid] = g
 	started := c.Form.Get("start") == "1"
 
@@ -191,7 +195,8 @@ func (s *Server) cloneGuest(c call, source *Guest) (any, error) {
 }
 
 // cloneConfig copies a configuration with new volumes and MAC addresses. As in
-// Proxmox, meta is copied too: a clone carries the creation time of its source.
+// Proxmox, meta is copied too: a clone carries the creation time of its source,
+// and only its machine UUID is new.
 func (s *Server) cloneConfig(c call, source *Guest, vmid int) (map[string]string, error) {
 	target := c.Form.Get("storage")
 	if target != "" && s.storage(source.Node, target) == nil {
@@ -200,6 +205,7 @@ func (s *Server) cloneConfig(c call, source *Guest, vmid int) (map[string]string
 
 	config := maps.Clone(source.Config)
 	config[keyName] = c.Form.Get(keyName)
+	config[keySMBIOS] = newSMBIOS()
 
 	if config[keyName] == "" {
 		config[keyName] = "Copy-of-VM-" + source.Config[keyName]

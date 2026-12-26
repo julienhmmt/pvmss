@@ -126,39 +126,28 @@ func RemoveLease(ctx context.Context, st *store.Store, actor auth.Identity, clus
 	return nil
 }
 
-// ErrNoVMIdentity reports that the live VM config carries no creation identity.
-var ErrNoVMIdentity = errors.New("vm creation identity not found")
+// ErrNoVMIdentity reports that the live VM config carries no machine UUID.
+var ErrNoVMIdentity = errors.New("vm machine uuid not found")
 
-// metaFields splits the meta property, which Proxmox writes when it creates a VM.
-func metaFields(cfg map[string]string) map[string]string {
-	fields := map[string]string{}
+// machineIdentityPrefix sets machine UUIDs apart from the creation times that
+// PVMSS 1.1 bound to leases.
+const machineIdentityPrefix = "uuid:"
 
-	for part := range strings.SplitSeq(cfg["meta"], ",") {
-		key, value, ok := strings.Cut(part, "=")
-		if ok {
-			fields[strings.TrimSpace(key)] = strings.TrimSpace(value)
+// MachineIdentity returns the SMBIOS UUID of a VM from its flat config, or ""
+// without one. Proxmox draws a new UUID for every created or cloned VM. The
+// creation time does not identify a VM: a clone keeps the one of its source.
+func MachineIdentity(cfg map[string]string) string {
+	for part := range strings.SplitSeq(cfg["smbios1"], ",") {
+		key, value, _ := strings.Cut(part, "=")
+		if strings.TrimSpace(key) == "uuid" && strings.TrimSpace(value) != "" {
+			return machineIdentityPrefix + strings.ToLower(strings.TrimSpace(value))
 		}
 	}
 
-	return fields
+	return ""
 }
 
-// CreationIdentity extracts a VM's creation identity from its flat config: the
-// creation time from the meta property, or the vmgenid when that is absent.
-// Empty when the config has neither.
-func CreationIdentity(cfg map[string]string) string {
-	fields := metaFields(cfg)
-
-	for _, key := range []string{"creation-time", "ctime", "vmgenid"} {
-		if fields[key] != "" {
-			return fields[key]
-		}
-	}
-
-	return cfg["vmgenid"]
-}
-
-// BindLeaseIdentity records the VM's live creation identity on its lease. A
+// BindLeaseIdentity records the VM's live machine UUID on its lease. A
 // VM without a lease is a no-op. The identity is read from the current config.
 func BindLeaseIdentity(ctx context.Context, st *store.Store, reader cluster.SnapshotConfigReader, clusterName, node string, vmid int) error {
 	if _, err := st.GetVMLease(ctx, clusterName, vmid); errors.Is(err, store.ErrLeaseNotFound) {
@@ -172,7 +161,7 @@ func BindLeaseIdentity(ctx context.Context, st *store.Store, reader cluster.Snap
 		return fmt.Errorf("read vm config: %w", err)
 	}
 
-	identity := CreationIdentity(cfg)
+	identity := MachineIdentity(cfg)
 	if identity == "" {
 		return ErrNoVMIdentity
 	}

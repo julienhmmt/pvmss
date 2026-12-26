@@ -5,6 +5,7 @@ import (
 	"fmt"
 	"pvmss/server/internal/cluster"
 	"strconv"
+	"strings"
 	"time"
 )
 
@@ -61,11 +62,22 @@ func createdAt(ctx context.Context, deps MetricsDependencies, entity Entity) (ti
 		return time.Time{}, fmt.Errorf("read vm config: %w", err)
 	}
 
-	if seconds, err := strconv.ParseInt(metaFields(cfg)["ctime"], 10, 64); err == nil && seconds > since.Unix() {
+	if seconds, err := strconv.ParseInt(creationTime(cfg), 10, 64); err == nil && seconds > since.Unix() {
 		since = time.Unix(seconds, 0)
 	}
 
 	return since, nil
+}
+
+// creationTime reads the ctime of the meta property, in Unix seconds.
+func creationTime(cfg map[string]string) string {
+	for part := range strings.SplitSeq(cfg["meta"], ",") {
+		if value, ok := strings.CutPrefix(part, "ctime="); ok {
+			return value
+		}
+	}
+
+	return ""
 }
 
 // samplesSince keeps the points that cover only time after since. A point is

@@ -132,7 +132,7 @@ func TestSweep_IdentityMismatchDropsLease(t *testing.T) {
 		t.Fatal("Lookup: VM 101 missing from index")
 	}
 
-	stale := store.VMLease{Cluster: testClusterName, VMID: 101, ExpiresAt: now.Add(-leaseDayDuration), Pool: machine.Pool, Identity: "999-recycled"}
+	stale := store.VMLease{Cluster: testClusterName, VMID: 101, ExpiresAt: now.Add(-leaseDayDuration), Pool: machine.Pool, Identity: "uuid:999-recycled"}
 	if err := st.SetVMLease(context.Background(), stale); err != nil {
 		t.Fatalf("SetVMLease: %v", err)
 	}

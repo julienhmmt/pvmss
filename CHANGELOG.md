@@ -42,6 +42,11 @@
   name. Sign-in limits count an IPv6 client by its /64 (#273).
 - After a failed clone, PVMSS deletes the VM only if it still has the requested
   name, so a VM that took the same number is kept (#271).
+- An expired lease can no longer delete another VM. When a leased VM was deleted
+  in Proxmox and another clone of the same source took its number in the same
+  pool, PVMSS deleted the new one. It now compares the machine UUID and deletes
+  nothing in case of doubt. Leases created with 1.1 have no UUID: their VMs are
+  kept until someone extends the lease once (#321).
 - A VM that reuses the number of a deleted VM no longer shows that VM's metrics.
   Proxmox keeps them by number, so another user's CPU, memory, disk and network
   history could appear. The **Activity** tab of a duplicated VM starts at the

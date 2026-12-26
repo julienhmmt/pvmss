@@ -44,6 +44,11 @@ pveum role modify PVMSS_Service --append 1 -privs "Datastore.AllocateTemplate Sy
 New clones keep using DHCP until an
 administrator adds an [IP address range](FEATURES.md#ip-address-ranges).
 
+If VMs expire on your clusters, those created with 1.1 are no longer deleted at
+the end of their lease until someone extends it once. 1.1 did not record which
+machine the lease was for. The server log names them with the event
+`lease_identity_unknown`.
+
 The built-in documentation pages take the 1.2 text, except those you edited.
 Pages that were hidden or reordered in 1.0 or 1.1 count as edited and keep their
 old text. Reordering marks every page.
