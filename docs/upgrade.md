@@ -32,6 +32,34 @@ Coming from 1.0, read both sections below.
 3. Start 1.2. The new tables, `ip_ranges` and `ip_allocations`, are created at
    startup. Existing settings, accounts and VMs do not change.
 4. Sign in, check that each cluster is reachable, and open a VM console.
+5. Go through the four points below.
+
+### Check after the upgrade
+
+**Leases.** VMs whose lease started before the upgrade are **no longer deleted at
+expiry** until someone extends the lease once. Earlier versions did not record
+which machine the lease was for, so PVMSS keeps the VM. The daily check names
+each expired one in the server log with the event `lease_identity_unknown`.
+
+**Edited templates.** In 1.1, editing a template under **VM templates** changed
+only what PVMSS displayed. These values are still shown but are not in Proxmox:
+new VMs use the template's own settings. Open **Edit**, check the form, then
+**Save** to write them to Proxmox. The form says when this is needed.
+
+**Existing templates.** PVMSS does not convert them. A SeaBIOS template keeps
+SeaBIOS, and the graphical console does not adapt the keyboard for its VMs. For
+UEFI, q35 and the keyboard, build a new template under **Cloud images**, approve
+only that one, and delete the old one once no linked clone uses it. This also
+applies to templates built from a cloud image with a development version of 1.2.
+
+**VM charts.** Proxmox keeps metrics by VM number, and PVMSS now hides those older
+than the VM. From `pve-manager` 9.2.33 on, Proxmox writes a registration date in
+the VM's configuration the first time it changes. For a VM created before that
+Proxmox version, the earlier history disappears from PVMSS, once, if the VM is
+stopped at that moment or is later stopped, restarted or migrated. Proxmox still
+has it.
+
+### New features
 
 Existing features need no new Proxmox privilege. To build templates from cloud
 images, enable the **Import** content type on a storage. To let nodes download
@@ -41,13 +69,8 @@ these images, also run:
 pveum role modify PVMSS_Service --append 1 -privs "Datastore.AllocateTemplate Sys.AccessNetwork"
 ```
 
-New clones keep using DHCP until an
-administrator adds an [IP address range](FEATURES.md#ip-address-ranges).
-
-If VMs expire on your clusters, those created with 1.1 are no longer deleted at
-the end of their lease until someone extends it once. 1.1 did not record which
-machine the lease was for. The server log names them with the event
-`lease_identity_unknown`.
+New clones keep using DHCP until an administrator adds an
+[IP address range](FEATURES.md#ip-address-ranges).
 
 The built-in documentation pages take the 1.2 text, except those you edited.
 Pages that were hidden or reordered in 1.0 or 1.1 count as edited and keep their

@@ -494,7 +494,7 @@ remove it from the catalog. Existing Proxmox VMs keep the tag.
 - **API** `PUT /api/v1/admin/templates/{cluster}/{vmid}` · `POST /api/v1/admin/templates/{cluster}/{vmid}/destroy`. `DELETE /api/v1/admin/templates/{cluster}/{vmid}` only forgets an approval
 - **Steps** 1. **Edit** changes the name, sockets, cores, memory and description in Proxmox, for templates made by hand or from a cloud image. 2. **Delete** asks for the template's name, then deletes it and its disks from Proxmox.
 - **Safety nets** New VMs start from the new values; existing VMs keep theirs. Proxmox refuses to delete a template whose linked clones still use its disks, and PVMSS says so. The server only touches templates, never ordinary VMs, and refuses a deletion when the VMID now holds a template with another name. Both actions are in the audit log. Values above the limits in `/admin/policy` are accepted, but users then cannot create a VM with the template's own hardware.
-- **Upgrading** Values that 1.1 pinned in PVMSS are still shown with an **override** badge. Saving an edit writes the form to Proxmox and removes the pin.
+- **Upgrading** Values that 1.1 saved in PVMSS only are still shown in the list, and the edit form says they are not in Proxmox yet. Saving writes the form to Proxmox and removes them from PVMSS.
 
 ### Configure cluster TLS
 
@@ -544,7 +544,7 @@ remove it from the catalog. Existing Proxmox VMs keep the tag.
 - **API** `GET /api/v1/admin/policy` → `PUT /api/v1/admin/policy` (gabarit `leaseDays`)
 - **Steps** 1. Pick the cluster. 2. Enter the lease length in days (0 turns leases off, max 3650). 3. Save. 4. VMs created from now on get an expiry of that many days. Owners can extend up to that length at a time.
 - **States** A server error is shown on the field it names. Changing the value marks the form dirty.
-- **Safety nets** Validated on the server (400 `invalid_policy`). Each change writes an audit row (`gabarit.leaseDays`). Only VMs created while the length is above 0 get a lease: VMs created earlier have no lease and never expire. A lease is never added to an existing VM (no endpoint does it). The sweeper runs once at startup and then daily. It deletes a VM only if its machine UUID (SMBIOS) is the one bound to the lease, so a VM that reuses the number is kept. Leases created with PVMSS 1.1 hold no UUID: their VMs are kept, with a warning in the server log, until the lease is extended once.
+- **Safety nets** Validated on the server (400 `invalid_policy`). Each change writes an audit row (`gabarit.leaseDays`). Only VMs created while the length is above 0 get a lease: VMs created earlier have no lease and never expire. A lease is never added to an existing VM (no endpoint does it). The sweeper runs once at startup and then daily. It deletes a VM only if its machine UUID (SMBIOS) is the one bound to the lease, so a VM that reuses the number is kept. Leases created before PVMSS 1.2 hold no UUID: their VMs are kept, with a warning in the server log, until the lease is extended once.
 
 ### Export / import policy and node capacity
 
