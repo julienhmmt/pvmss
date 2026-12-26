@@ -13,6 +13,8 @@
 - Detect a template's cloud-init drive on any slot, not only `ide3`. Clones of
   templates that keep it on another slot, such as `ide2`, are now full copies,
   as `ide3` ones already were.
+- Upgrades now refresh the built-in documentation pages. Pages an administrator
+  edited keep their text.
 
 ## 1.1.0 (2026-12-21)
 

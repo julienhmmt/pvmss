@@ -154,3 +154,78 @@ func assertBuiltInAdminBilingual(t *testing.T, st *store.Store) {
 func storeRow(st *store.Store, id, lang string) (store.DocumentationPageRow, error) {
 	return st.GetDocumentationPage(context.Background(), id, lang)
 }
+
+// An installed page follows the build's text until an administrator edits it.
+//
+//nolint:paralleltest // owns a SQLite fixture
+func TestSeedDocumentationPages_RefreshesUneditedPages(t *testing.T) {
+	ctx := context.Background()
+	st := openSeedStore(t)
+
+	const oldStamp = "2026-01-01T00:00:00Z"
+	insertOld := func(id, updatedAt string) {
+		t.Helper()
+		if err := st.InsertDocumentationPage(ctx, store.DocumentationPageRow{
+			ID: id, Lang: "en", Title: "Old title", Category: "Old", BodyMD: "# Old text",
+			Audience: "user", Enabled: true, IsSystem: true, SortOrder: 42,
+			CreatedAt: oldStamp, UpdatedAt: updatedAt,
+		}); err != nil {
+			t.Fatalf("insert %s: %v", id, err)
+		}
+	}
+	insertOld("user-guide", oldStamp)
+	insertOld("admin-guide", oldStamp)
+	insertOld("getting-started", "2026-01-02T00:00:00Z") // edited
+
+	// Hiding and reordering are not edits: the text still follows the build.
+	if err := st.SetDocumentationPageEnabled(ctx, "admin-guide", "en", false); err != nil {
+		t.Fatalf("hide: %v", err)
+	}
+	if err := st.ReorderDocumentationPages(ctx, []string{"admin-guide", "getting-started", "user-guide"}); err != nil {
+		t.Fatalf("reorder: %v", err)
+	}
+
+	if err := seed.SeedDocumentationPages(ctx, st); err != nil {
+		t.Fatalf("seed: %v", err)
+	}
+
+	for _, want := range []struct {
+		id, title, audience string
+		enabled             bool
+		sortOrder           int
+	}{
+		{"user-guide", "User guide", "user", true, 2},
+		{"admin-guide", "Administrator guide", "admin", false, 0},
+	} {
+		got, err := storeRow(st, want.id, "en")
+		if err != nil {
+			t.Fatalf("read %s: %v", want.id, err)
+		}
+		if got.Title != want.title || got.Audience != want.audience || got.BodyMD == "# Old text" {
+			t.Errorf("%s was not refreshed: %q, %q", want.id, got.Title, got.Audience)
+		}
+		if got.Enabled != want.enabled || got.SortOrder != want.sortOrder {
+			t.Errorf("%s: enabled %v, order %d; want %v, %d", want.id, got.Enabled, got.SortOrder, want.enabled, want.sortOrder)
+		}
+		if got.CreatedAt != got.UpdatedAt || got.UpdatedAt == oldStamp {
+			t.Errorf("%s: dates %q, %q; want one new stamp", want.id, got.CreatedAt, got.UpdatedAt)
+		}
+	}
+
+	edited, err := storeRow(st, "getting-started", "en")
+	if err != nil {
+		t.Fatalf("read edited page: %v", err)
+	}
+	if edited.BodyMD != "# Old text" || edited.Title != "Old title" {
+		t.Errorf("an edited page was overwritten: %q", edited.Title)
+	}
+
+	// The same build changes nothing on its next start.
+	before, _ := storeRow(st, "user-guide", "en")
+	if err := seed.SeedDocumentationPages(ctx, st); err != nil {
+		t.Fatalf("second seed: %v", err)
+	}
+	if after, _ := storeRow(st, "user-guide", "en"); after != before {
+		t.Errorf("a restart rewrote an up-to-date page")
+	}
+}
