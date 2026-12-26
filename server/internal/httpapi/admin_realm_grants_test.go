@@ -234,3 +234,56 @@ func TestRealmClosedByDiscoveryIsAudited(t *testing.T) {
 		t.Fatalf("audit rows = %d, %v", rows, err)
 	}
 }
+
+//nolint:paralleltest // shared fake cluster
+func TestRealmReviewSuspendsApprovedGrantsAgain(t *testing.T) {
+	g := newGrantReview(t)
+
+	if code := g.call(g.admin.ServeRealmApprove, poolOK, confirmed).Code; code != http.StatusNoContent {
+		t.Fatalf("approval = %d", code)
+	}
+
+	sessions, err := auth.NewSessionManager(g.st, testSessionSecret, false)
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	login := httpapi.NewAuthWithRegistry(singleClientProvider(survivingACL{clustertest.For(t)}), g.st, sessions, "", slog.Default())
+	if res := serveJSON(login.Login, "/api/v1/auth/login", `{"username":"ok@corp","password":"secret"}`); res.Code != http.StatusOK {
+		t.Fatalf("login before review = %d %s", res.Code, res.Body.String())
+	}
+
+	res := g.call(g.admin.ServeRealmReview, "", "")
+	if res.Code != http.StatusOK || !strings.Contains(res.Body.String(), `"sessionsEnded":1`) {
+		t.Fatalf("review = %d %s", res.Code, res.Body.String())
+	}
+
+	if code := serveJSON(login.Login, "/api/v1/auth/login", `{"username":"ok@corp","password":"secret"}`).Code; code != http.StatusForbidden {
+		t.Errorf("login after review = %d", code)
+	}
+
+	if got := g.statuses()[poolOK]; got != statusPending {
+		t.Errorf("status after review = %q, want %q", got, statusPending)
+	}
+
+	var audited int
+
+	err = g.st.DB().QueryRowContext(t.Context(), "SELECT COUNT(*) FROM audit_log WHERE action = 'admin.clusters.realm_review'").Scan(&audited)
+	if err != nil || audited != 1 {
+		t.Errorf("audit rows = %d, %v", audited, err)
+	}
+
+	for _, realm := range []string{fakeRealmPVE, "unknown"} {
+		request := httptest.NewRequestWithContext(t.Context(), http.MethodPost, "/", nil)
+		request.SetPathValue("name", auditTestCluster)
+		request.SetPathValue("realm", realm)
+		request.AddCookie(g.cookie)
+
+		response := httptest.NewRecorder()
+		g.admin.ServeRealmReview(response, request)
+
+		if response.Code != http.StatusConflict {
+			t.Errorf("review of %s = %d %s", realm, response.Code, response.Body.String())
+		}
+	}
+}
