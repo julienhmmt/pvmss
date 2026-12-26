@@ -57,6 +57,7 @@
 - The admin node page shows shared directory storage as shared (#283).
 - `GET /api/v1/vms/{cluster}/{vmid}/audit` answers 400 to an invalid `page`
   instead of an empty list (#283).
+- The **Console** button no longer covers the status in the machine list (#315).
 
 ### Deployment
 

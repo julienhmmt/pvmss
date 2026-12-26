@@ -75,6 +75,24 @@ test.describe('T04 VM list', () => {
 		await expect(page).toHaveURL(/[?&]status=stopped/);
 	});
 
+	for (const locale of ['en', 'fr', 'de', 'it']) {
+		test(`the status never touches the row actions (${locale})`, async ({ page }) => {
+			await page.addInitScript((value) => localStorage.setItem('pvmss-locale', value), locale);
+			await signInAlice(page.request);
+			await page.goto('/vms?cluster=default');
+			const row = vmRows(page).filter({ hasText: 'web-01' });
+			await expect(row.getByTestId('vm-row-console')).toBeVisible();
+
+			for (const width of [390, 1080, 1199, 1200, 1256, 1440]) {
+				await page.setViewportSize({ width, height: 900 });
+				const status = (await row.getByTestId('vm-row-status').boundingBox())!;
+				const action = (await row.getByTestId('vm-row-console').boundingBox())!;
+				const apart = status.x + status.width + 8 <= action.x || status.y + status.height + 8 <= action.y;
+				expect(apart, `status and Console overlap at ${width}px`).toBe(true);
+			}
+		});
+	}
+
 	test('a stopped machine offers Start without a repeated hint; running ones never claim Connect', async ({ page }) => {
 		await signInAlice(page.request);
 		await page.goto('/vms?cluster=default');
