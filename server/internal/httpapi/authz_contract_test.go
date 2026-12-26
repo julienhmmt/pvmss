@@ -531,7 +531,7 @@ func newAuthzContractRouter(t *testing.T) (http.Handler, *httpapi.Auth) {
 	vmConsole := httpapi.NewVMConsole(httpapi.VMConsoleDeps{Source: projectionRegistry(projection), Auth: authHandler, Clients: singleClientProvider(consoleRelayStub{clustertest.For(t)}), Tickets: vm.NewConsoleTicketStore(), Store: st, Log: logger})
 	vmSerial := httpapi.NewVMSerialConsole(httpapi.VMConsoleDeps{Source: projectionRegistry(projection), Auth: authHandler, Clients: singleClientProvider(terminalRelayStub{clustertest.For(t)}), Tickets: vm.NewConsoleTicketStore(), Store: st, Log: logger})
 	vmSnapshots := httpapi.NewVMSnapshotsWithRegistry(httpapi.VMSnapshotsRegistryDeps{Source: projectionRegistry(projection), Auth: authHandler, Clients: singleClientProvider(clustertest.For(t)), Store: st, Policy: policyService, Log: logger})
-	vmMetrics := httpapi.NewVMMetricsWithRegistry(projectionRegistry(projection), authHandler, singleClientProvider(clustertest.For(t)), logger)
+	vmMetrics := httpapi.NewVMMetricsWithRegistry(projectionRegistry(projection), authHandler, singleClientProvider(clustertest.For(t)), st, logger)
 
 	adminCatalog := httpapi.NewAdminCatalogWithRegistry(authHandler, st, singleClientProvider(clustertest.For(t)), projectionRegistry(projection), logger)
 	adminPolicy := httpapi.NewAdminPolicyWithRegistry(authHandler, policyService, singleClientProvider(clustertest.For(t)), logger)

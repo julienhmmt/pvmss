@@ -123,6 +123,7 @@ type clusterCapabilities interface {
 	cluster.Creator
 	cluster.CloudInitReader
 	cluster.SnapshotReader
+	cluster.SnapshotConfigReader
 	cluster.SnapshotWriter
 	cluster.Migrator
 	cluster.ConsoleRelay
