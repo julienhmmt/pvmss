@@ -2,6 +2,7 @@ package pvemock
 
 import (
 	"maps"
+	"path"
 	"slices"
 	"strconv"
 	"strings"
@@ -9,11 +10,12 @@ import (
 )
 
 const (
-	version    = Version
-	kernel     = "6.17.4-2-pve"
-	bytesPerGB = 1 << 30
-	bytesPerMB = 1 << 20
-	contentISO = "iso"
+	version       = Version
+	kernel        = "6.17.4-2-pve"
+	bytesPerGB    = 1 << 30
+	bytesPerMB    = 1 << 20
+	contentISO    = "iso"
+	contentImport = "import"
 
 	statusRunning = "running"
 	statusStopped = "stopped"
@@ -35,6 +37,7 @@ func (s *Server) clusterRoutes() {
 	s.handle("GET /nodes/{node}/hardware/pci", s.nodePCI)
 	s.handle("GET /nodes/{node}/storage/{storage}/status", s.storageStatus)
 	s.handle("GET /nodes/{node}/storage/{storage}/content", s.storageContent, "content", "vmid")
+	s.handle("POST /nodes/{node}/storage/{storage}/download-url", s.downloadURL, "content", "filename", "url", "checksum", "checksum-algorithm", "verify-certificates")
 	s.handle("GET /nodes/{node}/tasks/{upid}/status", s.taskStatus)
 	s.handle("GET /nodes/{node}/tasks/{upid}/log", s.taskLog, "start", "limit")
 }
@@ -243,15 +246,46 @@ func (s *Server) storageContent(c call) (any, error) {
 	}
 
 	rows := []map[string]any{}
-	if content := c.Form.Get("content"); content != "" && content != contentISO {
-		return rows, nil
-	}
+	wanted := c.Form.Get("content")
 
-	for _, file := range slices.Sorted(maps.Keys(storage.ISOs)) {
-		rows = append(rows, map[string]any{"volid": storage.Name + ":iso/" + file, "content": contentISO, "format": contentISO, "size": storage.ISOs[file]})
+	for content, files := range map[string]map[string]int64{contentISO: storage.ISOs, contentImport: storage.Images} {
+		if wanted != "" && wanted != content {
+			continue
+		}
+
+		for _, file := range slices.Sorted(maps.Keys(files)) {
+			format := strings.TrimPrefix(path.Ext(file), ".")
+			rows = append(rows, map[string]any{"volid": storage.Name + ":" + content + "/" + file, "content": content, "format": format, "size": files[file]})
+		}
 	}
 
 	return rows, nil
+}
+
+// downloadURL adds a cloud image without fetching anything.
+func (s *Server) downloadURL(c call) (any, error) {
+	storage, err := s.requestStorage(c)
+	if err != nil {
+		return nil, err
+	}
+
+	content, file := c.Form.Get("content"), c.Form.Get("filename")
+
+	switch {
+	case content != contentImport:
+		return nil, badParam("content", "pvemock only downloads cloud images")
+	case !storage.holds(content):
+		return nil, dief("storage '%s' is not configured for content-type '%s'", storage.Name, content)
+	case !imageFile.MatchString(file):
+		return nil, badParam("filename", "invalid filename or wrong extension")
+	}
+
+	failure := ""
+	if _, exists := storage.Images[file]; exists {
+		failure = "refusing to override existing file '" + file + "'"
+	}
+
+	return s.startTask(c, storage.Node, "download", 0, failure, func() { storage.Images[file] = 600 * bytesPerMB }, nil), nil
 }
 
 func (st *Storage) holds(content string) bool {

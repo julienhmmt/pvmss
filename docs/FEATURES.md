@@ -457,6 +457,17 @@ linked and SSO accounts.
 - **Safety nets** One range per network. An address is reserved atomically before the clone starts and released when the creation fails or PVMSS deletes the VM. PVMSS skips addresses found in the cluster: fixed addresses in cloud-init options and those reported by guest agents. Addresses of VMs deleted directly in Proxmox come back after an hour, only while every node is online. If the address cannot be written, the VM stays stopped with a warning. Duplicating a VM that has a fixed address gives the copy another one, or DHCP without a range. Deleting a range leaves existing VMs alone. Every change is audited.
 - **Limits** PVMSS cannot see devices outside Proxmox, nor stopped VMs configured by hand. Changing a VM's bridge or VLAN does not change its address.
 
+### Build a template from a cloud image
+
+- **Audience** admin (auditors see the progress)
+- **Entry** Sidebar -> Administration -> VM templates, section **Create from a cloud image**
+- **Route** `/admin/templates`
+- **API** `GET /api/v1/admin/cloud-images?cluster=` (images, import storages, approved disk storages and bridges) → `POST /api/v1/admin/template-builds` (202) → `GET /api/v1/admin/template-builds?cluster=` (poll)
+- **Steps** 1. Choose an image on a Proxmox storage, or type an address and optionally its SHA-256 or SHA-512 checksum. 2. Choose the name, the disk storage and the bridge. 3. PVMSS has the node download the image if needed, creates a VM from it with a cloud-init drive, converts it to a template and approves it.
+- **States** An inline status follows the last build: downloading, copying, converting, then created, or failed with Proxmox's message. The page can be closed meanwhile.
+- **Safety nets** One build at a time per cluster. Only approved storages and bridges on the image's node are offered. An image already on the storage is never overwritten. Every start is audited.
+- **Limits** The storage needs the **Import** content type. Downloads need `Datastore.AllocateTemplate` and `Sys.AccessNetwork` on the service account. Accepted files: `.qcow2`, `.img` (saved as `.qcow2`), `.raw` and `.vmdk`. Progress is kept in memory: if PVMSS restarts, check the Proxmox task log, and delete a VM left unconverted. Most cloud images lack `qemu-guest-agent`.
+
 ### Approve a catalog item
 
 - **Audience** admin
@@ -539,6 +550,10 @@ The server derives the page ID from the original title. Renaming a page keeps
 its URL. **Save & View** opens the saved language. If saving fails, the
 editor keeps the draft and shows the error beside the save controls. Retry
 after correcting the problem.
+
+An upgrade refreshes the built-in pages at startup, except those an
+administrator saved from the editor. Turning a page off or moving it does not
+count as an edit, and both survive the refresh.
 
 ### Reorder documentation pages
 

@@ -250,8 +250,16 @@ When a Linux template has a cloud-init drive, users choose their own user name,
 password and SSH public keys when they create a VM. PVMSS writes them through
 the Proxmox API before the first start. Nothing is installed on the nodes.
 
-1. Build the template in Proxmox (for instance from a cloud image: import the
-   disk). `cloud-init` must be installed in the image. Add a **Cloud-Init**
+PVMSS can build the template from a cloud image: **VM templates > Create a
+template**. It approves the result. In Proxmox, first add **Import** to the
+content of a file-based storage such as `local`. Choose an image on that storage,
+or type its address so that the node downloads it, which needs two more
+privileges: see [Proxmox permissions](/docs/proxmox-permissions). Most cloud
+images lack `qemu-guest-agent`, so users install it in their VM.
+
+To prepare a template yourself:
+
+1. Build it in Proxmox. `cloud-init` must be installed in the image. Add a **Cloud-Init**
    drive, on any slot.
 2. Optionally set a user and an SSH public key or a password in the
    **Cloud-Init** tab: they apply when the user leaves the fields empty. Keys
@@ -278,7 +286,7 @@ the browser console.
 
 This page is one of several managed under **Documentation** (`/admin/docs`). Administrators can author, edit, toggle, and delete Markdown pages in English and French. Built-in pages are marked **system** and cannot be deleted, but their content may be edited. Drag a page's handle to reorder the list; reordering needs search, filters and sorting cleared. Each page has an audience of `user` (public) or `admin` (admin-only); admin-only pages are hidden from non-administrators in the public docs list and refused on direct access.
 
-Built-in pages are seeded once, when missing, and never overwritten on restart, so your edits survive upgrades. To pick up a newer built-in text after an upgrade, paste the new content from the release into the page.
+An upgrade brings built-in pages up to date, except those you edited: your text is never overwritten. To pick up the newer text of an edited page, paste the content from the release into it.
 
 ## Recovery (adopting a previous install)
 

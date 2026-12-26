@@ -259,8 +259,17 @@ leur nom d'utilisateur, leur mot de passe et leurs clés publiques SSH à la
 création de la VM. PVMSS les écrit par l'API Proxmox avant le premier
 démarrage. Rien n'est installé sur les nœuds.
 
-1. Construisez le template dans Proxmox (par exemple depuis une image cloud :
-   importez le disque). `cloud-init` doit être installé dans l'image. Ajoutez
+PVMSS peut construire le template depuis une image cloud : **Modèles de VM >
+Créer un modèle**. Il approuve le résultat. Dans Proxmox, ajoutez d'abord
+**Import** au contenu d'un stockage de fichiers comme `local`. Choisissez une
+image de ce stockage, ou saisissez son adresse pour que le nœud la télécharge,
+ce qui demande deux privilèges de plus : voir
+[Permissions Proxmox](/docs/proxmox-permissions). La plupart des images cloud
+n'ont pas `qemu-guest-agent` : les utilisateurs l'installent dans leur VM.
+
+Pour préparer un template vous-même :
+
+1. Construisez-le dans Proxmox. `cloud-init` doit être installé dans l'image. Ajoutez
    un lecteur **Cloud-Init**, sur n'importe quel emplacement.
 2. Si vous le souhaitez, renseignez un utilisateur et une clé SSH publique ou
    un mot de passe dans l'onglet **Cloud-Init** : ils s'appliquent quand
@@ -290,7 +299,7 @@ propre compte pendant l'installation, depuis la console du navigateur.
 
 Cette page fait partie de celles gérées sous **Documentation** (`/admin/docs`). Les administrateurs peuvent créer, modifier, activer/désactiver et supprimer des pages Markdown en anglais et en français. Les pages intégrées sont marquées **système** et ne peuvent pas être supprimées, mais leur contenu est modifiable. Glissez la poignée d'une page pour réordonner la liste ; le réordonnancement exige une recherche, des filtres et un tri vides. Chaque page a une audience `user` (publique) ou `admin` (administrateurs) ; les pages admin sont masquées aux non-administrateurs et refusées en accès direct.
 
-Les pages intégrées sont insérées une seule fois, si elles manquent, et jamais écrasées au redémarrage : vos modifications survivent aux mises à jour. Pour récupérer un texte intégré plus récent, collez le nouveau contenu de la release dans la page.
+Une mise à jour actualise les pages intégrées, sauf celles que vous avez modifiées : votre texte n'est jamais écrasé. Pour récupérer le nouveau texte d'une page modifiée, collez-y le contenu de la release.
 
 ## Récupération (adoption d'une installation précédente)
 

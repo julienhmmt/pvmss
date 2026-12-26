@@ -33,11 +33,20 @@ Coming from 1.0, read both sections below.
    startup. Existing settings, accounts and VMs do not change.
 4. Sign in, check that each cluster is reachable, and open a VM console.
 
-No Proxmox role needs a new privilege. New clones keep using DHCP until an
+Existing features need no new Proxmox privilege. To build templates from cloud
+images, enable the **Import** content type on a storage. To let nodes download
+these images, also run:
+
+```bash
+pveum role modify PVMSS_Service --append 1 -privs "Datastore.AllocateTemplate Sys.AccessNetwork"
+```
+
+New clones keep using DHCP until an
 administrator adds an [IP address range](FEATURES.md#ip-address-ranges).
 
-The built-in documentation pages are only written once, so that your edits are
-kept. An upgraded installation therefore keeps the 1.1 text of these pages.
+The built-in documentation pages take the 1.2 text, except those you edited.
+Pages that were hidden or reordered in 1.0 or 1.1 count as edited and keep their
+old text. Reordering marks every page.
 
 ### Going back to 1.1
 
@@ -95,8 +104,8 @@ and settings. Restoring SQLite does not undo changes made in Proxmox.
 
 ## Cloud-init and VM access
 
-PVMSS removed cloud-init authoring, cloud-image imports and console password
-resets in 2026. Users can set a user name, a password and SSH keys when they
+PVMSS removed custom cloud-init files and console password resets in 2026.
+Users can set a user name, a password and SSH keys when they
 clone a Linux template that has a cloud-init drive. PVMSS uses the native
 Proxmox options for this, never snippets or SSH access to the nodes. Other
 clones inherit template credentials. For ISO installs, create an account during

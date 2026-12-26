@@ -556,6 +556,7 @@ func newAuthzContractRouter(t *testing.T) (http.Handler, *httpapi.Auth) {
 	quotaRequests := httpapi.NewQuotaRequests(authHandler, policyService, st, logger)
 
 	mux := httpapi.NewRouter(httpapi.RouterConfig{
+		RateLimitMax:     1000, // one session calls every admin route
 		Health:           health,
 		ClusterNodes:     clusterNodes,
 		ClusterRefresh:   clusterRefresh,

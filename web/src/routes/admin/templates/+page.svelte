@@ -5,6 +5,7 @@
 		type AdminTemplate,
 		type AdminTemplatePatch
 	} from '#lib/features/admin-catalog/admin-catalog.svelte.js';
+	import CloudImageCard from '#lib/features/admin-catalog/CloudImageCard.svelte';
 	import CatalogListStates from '#lib/features/admin-catalog/CatalogListStates.svelte';
 	import CatalogToolbar from '#lib/features/admin-catalog/CatalogToolbar.svelte';
 	import RemoveApprovalDialog from '#lib/features/admin-catalog/RemoveApprovalDialog.svelte';
@@ -94,6 +95,8 @@
 		/>
 	{/snippet}
 </PageHeader>
+
+<CloudImageCard cluster={store.cluster} onBuilt={() => void store.loadTemplates()} />
 
 <CatalogListStates
 	loading={store.loading}

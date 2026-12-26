@@ -54,6 +54,8 @@ var (
 	netModel    = regexp.MustCompile(`^(virtio|e1000e?|rtl8139|vmxnet3)(=.*)?$`)
 	macAddress  = regexp.MustCompile(`^(\w+)=[0-9A-Fa-f:]+`)
 	diskVolume  = regexp.MustCompile(`vm-\d+-(disk-\d+|cloudinit)`)
+	imageFile   = regexp.MustCompile(`^[a-zA-Z0-9_.-]+\.(ova|qcow2|raw|vmdk)$`)
+	importFrom  = regexp.MustCompile(`,import-from=([^:,]+):import/([^,]+)`)
 	dnsName     = regexp.MustCompile(`^[A-Za-z0-9]([A-Za-z0-9-]*[A-Za-z0-9])?(\.[A-Za-z0-9]([A-Za-z0-9-]*[A-Za-z0-9])?)*$`)
 	diskSize    = regexp.MustCompile(`size=(\d+)([KMGT])`)
 	resizeValue = regexp.MustCompile(`^(\+?)(\d+)G$`)
@@ -319,13 +321,26 @@ func (s *Server) diskValue(g *Guest, config map[string]string, key, value string
 		return value, nil // an existing volume
 	}
 
+	return s.newVolume(g, storage, config, key, rest, options)
+}
+
+// newVolume allocates a disk of size GB, or copies the cloud image named by import-from.
+func (s *Server) newVolume(g *Guest, storage *Storage, config map[string]string, key, size, options string) (string, error) {
 	if !storage.holds("images") {
-		return "", dief("storage '%s' does not support content-type 'images'", name)
+		return "", dief("storage '%s' does not support content-type 'images'", storage.Name)
 	}
 
-	text := "size=" + rest + "G"
+	text := "size=" + size + "G"
 	if key == "efidisk0" || key == "tpmstate0" {
 		text = "size=4M"
+	}
+
+	if match := importFrom.FindStringSubmatch("," + options); match != nil {
+		if source := s.storage(g.Node, match[1]); source == nil || source.Images[match[2]] == 0 || size != "0" {
+			return "", badParam(key, "unable to import '"+match[2]+"'")
+		}
+
+		options, text = strings.TrimPrefix(strings.Replace(","+options, match[0], "", 1), ","), "size=3G"
 	}
 
 	return joinOptions(storage.volume(g.VMID, freeDiskIndex(g.VMID, config)), options, text), nil

@@ -10,9 +10,15 @@
 - The built-in demo cluster is gone. PVMSS refuses to start with
   `PVMSS_CLUSTER_SOURCE=fake`. Deployments that use `proxmox` need no change.
   To try PVMSS without Proxmox, run `make demo` from a clone of the repository.
+- Building a template by downloading a cloud image needs two more privileges on
+  the service account. Everything else works with the existing role.
 
 ### Creating machines
 
+- Build a template from a cloud image under **VM templates**, from an image on a
+  Proxmox storage or an address the node downloads. The new template is approved
+  at once. Downloads need `Datastore.AllocateTemplate` and `Sys.AccessNetwork`
+  on the service account (#275).
 - Choose a user name, a password and SSH public keys when creating a VM from a
   Linux template that has a cloud-init drive (#275).
 - Change that login later from the VM's **Overview** tab. It applies the next
@@ -43,6 +49,8 @@
   output (#268).
 - Several graphical consoles of one VM can open at the same instant (#305).
 - A VM starts again when a CPU or memory change fails (#270).
+- A deleted VM leaves the list at once, and a deletion that fails in Proxmox is
+  reported as an error. Its pool can be deleted right after its last VM (#307).
 - One offline node no longer makes the whole cluster unreachable. Its VMs stay
   listed with their last known settings (#290).
 - Back, Forward and signing in again return to the tab named in the URL (#291).
@@ -56,6 +64,8 @@
   `oci://ghcr.io/julienhmmt/charts/pvmss`. The `.tgz` is attached to each
   release for installs without internet access (#267).
 - `PVMSS_CLUSTER_SOURCE` is no longer required (#298).
+- Upgrades refresh the built-in documentation pages. Pages an administrator
+  edited keep their text (#309).
 
 ## 1.1.0 (2026-12-21)
 
