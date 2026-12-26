@@ -26,7 +26,8 @@
   (#310).
 - Edit a template's name, CPU, memory and description from **VM templates**. The
   change is made in Proxmox and applies to new VMs only. It replaces the values
-  that 1.1 pinned in PVMSS without changing the template. Operators can edit
+  that 1.1 pinned in PVMSS without changing the template, and the "override"
+  badge is gone. Disk storage and bus are no longer typed by hand. Operators can edit
   templates too; only administrators can delete one from Proxmox. Auditors no
   longer see template details (#323).
 - Bridge choices show the bridge's Proxmox comment (#310).

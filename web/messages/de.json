@@ -1247,7 +1247,7 @@
 	"admin.templates.editTitle": "Vorlage {vmid} bearbeiten",
 	"admin.templates.updateError": "Vorlage konnte nicht aktualisiert werden",
 	"admin.templates.updateSuccess": "Vorlage {vmid} aktualisiert",
-	"admin.templates.overrideBadge": "überschrieben",
+	"admin.templates.pinnedHint": "Einige dieser Werte wurden in einer früheren PVMSS-Version eingegeben und stehen noch nicht in Proxmox. Speichern Sie, um sie dort zu übernehmen.",
 	"admin.templates.editHint": "Änderungen erfolgen in Proxmox und gelten für neue VMs. Bestehende VMs ändern sich nicht.",
 	"admin.templates.moreActions": "Weitere Aktionen für {name}",
 	"admin.templates.deleteTitle": "Vorlage {name} ({vmid}) löschen?",

@@ -94,9 +94,6 @@
 						{:else if tmpl.diskUnreadable}
 							<Pill tone="off" dot={false} label={m['admin.templates.unreadableBadge']()} data-testid="template-unreadable-badge" />
 						{/if}
-						{#if tmpl.overrideDiscovery}
-							<Pill tone="off" dot={false} label={m['admin.templates.overrideBadge']()} data-testid="template-override-badge" />
-						{/if}
 						<TemplateHealthBadges warnings={templateWarnings(tmpl)} />
 					</span>
 					{#if tmpl.description !== ''}

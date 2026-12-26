@@ -41,6 +41,16 @@ describe('TemplatesTable inline edit', () => {
 		document.body.replaceChildren();
 	});
 
+	it('says when the values are only in PVMSS, in the form and nowhere else', () => {
+		for (const overrideDiscovery of [false, true]) {
+			document.body.replaceChildren();
+			mount(TemplatesTable, { target: document.body, props: { ...props(9000), templates: [{ ...tmpl, overrideDiscovery }] } });
+			flushSync();
+			expect(document.querySelector('[data-testid="template-pinned-hint"]') !== null).toBe(overrideDiscovery);
+			expect(document.querySelector('[data-testid="template-row"]')?.textContent).not.toContain('override');
+		}
+	});
+
 	it('expands the edit form under the row instead of a dialog', () => {
 		mount(TemplatesTable, { target: document.body, props: props(9000) });
 		flushSync();

@@ -1247,7 +1247,7 @@
 	"admin.templates.editTitle": "Modifier le modèle {vmid}",
 	"admin.templates.updateError": "Échec de la mise à jour du modèle",
 	"admin.templates.updateSuccess": "Modèle {vmid} mis à jour",
-	"admin.templates.overrideBadge": "remplacement",
+	"admin.templates.pinnedHint": "Certaines de ces valeurs ont été saisies dans une version précédente de PVMSS et ne sont pas encore dans Proxmox. Enregistrez pour les y écrire.",
 	"admin.templates.editHint": "Les changements s'appliquent dans Proxmox et servent aux prochaines VM. Les VM déjà créées ne changent pas.",
 	"admin.templates.moreActions": "Autres actions pour {name}",
 	"admin.templates.deleteTitle": "Supprimer le modèle {name} ({vmid}) ?",

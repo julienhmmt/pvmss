@@ -1247,7 +1247,7 @@
 	"admin.templates.editTitle": "Edit template {vmid}",
 	"admin.templates.updateError": "failed to update template",
 	"admin.templates.updateSuccess": "Template {vmid} updated",
-	"admin.templates.overrideBadge": "override",
+	"admin.templates.pinnedHint": "Some of these values were typed in an earlier version of PVMSS and are not in Proxmox yet. Save to write them there.",
 	"admin.templates.editHint": "Changes are made in Proxmox and apply to new VMs. Existing VMs do not change.",
 	"admin.templates.moreActions": "More actions for {name}",
 	"admin.templates.deleteTitle": "Delete template {name} ({vmid})?",

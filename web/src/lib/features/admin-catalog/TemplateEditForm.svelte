@@ -33,6 +33,9 @@
 
 <h3 class="text-sm font-semibold">{m['admin.templates.editTitle']({ vmid: template.vmid })}</h3>
 <p class="mt-1 text-sm text-muted-foreground">{m['admin.templates.editHint']()}</p>
+{#if initial.overrideDiscovery}
+	<p class="mt-1 text-sm text-muted-foreground" data-testid="template-pinned-hint">{m['admin.templates.pinnedHint']()}</p>
+{/if}
 <form class="mt-4 grid gap-4 sm:grid-cols-2 lg:grid-cols-4" onsubmit={save}>
 	<FormField label={m['admin.templates.fieldName']()} required>
 		{#snippet children({ id, describedBy, invalid })}
