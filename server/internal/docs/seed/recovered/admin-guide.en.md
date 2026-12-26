@@ -10,8 +10,8 @@ in the account row and save. This signs the account out on all devices.
 Existing accounts keep the `admin` role by default.
 
 - `admin` manages the portal. Only the owner manages local accounts.
-- `operator` provides VM support, including power actions, consoles, hardware, snapshots and migration, and decides quota requests. Operators cannot create, clone or delete VMs.
-- `auditor` reads VM and administration data and exports the audit log. Consoles, database exports and secret reveal are blocked.
+- `operator` provides VM support, including power actions, consoles, hardware, snapshots and migration, edits templates and decides quota requests. Operators cannot create, clone or delete VMs, nor approve or delete templates.
+- `auditor` reads VM and administration data and exports the audit log. Consoles, template details, database exports and secret reveal are blocked.
 
 ## First steps
 
@@ -136,7 +136,7 @@ The **Resources** and **Provisioning** groups of the admin nav control what VM c
 
 - **Storages** (`/admin/storages`) - approve the storage backends that may host VM disks, grouped by node, with usage bars. A shared storage (Ceph, NFS, CephFS) is approved once per cluster.
 - **ISOs** (`/admin/isos`) - approve the ISO images users may boot from.
-- **VM templates** (`/admin/templates`) - approve the Proxmox templates users may clone, with optional per-template overrides. A clone stays on the template's node; the wizard warns when the target storage forces a full copy. Users set their own sign-in when the template has a cloud-init drive.
+- **VM templates** (`/admin/templates`) - approve the Proxmox templates users may clone, and edit their name, CPU, memory and description. Edits are made in Proxmox and apply to new VMs only. Administrators can also delete a template from Proxmox, which cannot be undone; Proxmox refuses while linked clones use its disks. A clone stays on the template's node; the wizard warns when the target storage forces a full copy. Users set their own sign-in when the template has a cloud-init drive.
 - **Bridges** (`/admin/bridges`) - approve the network bridges (VMBR) available for VM network cards. Open vSwitch bridges are not listed.
 - **Profiles** (`/admin/profiles`) - define pre-approved hardware profiles (sockets, cores, memory, disk, bus), so users can pick a known-good shape instead of free-typing values. The create/edit dialog has an **Expert mode** button that swaps the form for a validated JSON editor holding one profile; field names match the export file and enable/disable stays in the list.
 - **Tags** (`/admin/tags`) - manage the labels users can attach to VMs, with a color each. A tag is immutable once created (only its color changes); the `pvmss` tag is reserved and cannot be deleted.

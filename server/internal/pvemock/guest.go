@@ -39,6 +39,8 @@ type Guest struct {
 	Started   time.Time
 	Config    map[string]string
 	Snapshots []Snapshot
+
+	base int // template whose disks this linked clone shares, or 0
 }
 
 // destroyedGuest is the last guest destroyed under a VMID. Proxmox keeps the

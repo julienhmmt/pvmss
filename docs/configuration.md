@@ -103,8 +103,8 @@ accounts or reveal configuration secrets.
 | Role | Access | Limits |
 | --- | --- | --- |
 | `admin` | Full administration, including VM deletion | Account management requires ownership. Self-service VM creation requires a pool user |
-| `operator` | Existing VMs, power, consoles, hardware, snapshots, migration and quota decisions | No VM creation, cloning, deletion, direct policy edits or platform settings |
-| `auditor` | VM inventory, administrative records and audit CSV export | No resource changes, console, configuration reveal or database export |
+| `operator` | Existing VMs, power, consoles, hardware, snapshots, migration, template details and edits, and quota decisions | No VM creation, cloning, deletion, template approval or deletion, direct policy edits or platform settings |
+| `auditor` | VM inventory, administrative records and audit CSV export | No resource changes, template details, console, configuration reveal or database export |
 
 An operator can remove disks and roll back snapshots. Quota approvals can
 override a pending request, including granting unlimited capacity (`-1`).

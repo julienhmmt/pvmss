@@ -818,61 +818,66 @@ describe('AdminCatalogStore', () => {
 			expect(store.toggleError).not.toBeNull();
 		});
 
-		it('updateTemplate PUTs the patch and marks the row as overrideDiscovery', async () => {
-			const fetchMock = vi.fn().mockImplementation((url: string) => {
-				if (url.includes('/auth/clusters')) {
-					return Promise.resolve(jsonResponse(200, [{ name: 'default', displayName: 'Default' }]));
-				}
-				return Promise.resolve(jsonResponse(200, {
-					vmid: 9000, node: 'pve-node-02', name: 'debian-12-cloud', 
-					diskStorage: 'local', diskSizeGB: 4, diskBus: 'virtio', enabled: true, missing: false,
-					diskUnreadable: false, overrideDiscovery: true
-				}));
-			});
+		const patch = { name: 'debian-13', description: 'New', sockets: 1, cores: 4, memoryMB: 4096 };
+
+		it('updateTemplate PUTs the settings and shows them', async () => {
+			const fetchMock = vi.fn().mockResolvedValue(new Response(null, { status: 204 }));
 			vi.stubGlobal('fetch', fetchMock);
 			const store = new AdminCatalogStore();
 			store.cluster = 'default';
 			store.templates = templates;
 
-			await store.updateTemplate(9000, {
-				node: 'pve-node-02', name: 'debian-12-cloud', 
-				diskStorage: 'local', diskSizeGB: 4, diskBus: 'virtio', description: ''
-			});
+			await store.updateTemplate(9000, patch);
 
-			const updated = store.templates.find((t) => t.vmid === 9000);
-			expect(updated?.diskStorage).toBe('local');
-			expect(updated?.diskSizeGB).toBe(4);
-			expect(updated?.diskBus).toBe('virtio');
-			expect(updated?.overrideDiscovery).toBe(true);
-
-			const calls = fetchMock.mock.calls as [string, RequestInit?][];
-			const [url, init] = calls.at(-1)!;
+			expect(store.templates.find((t) => t.vmid === 9000)).toMatchObject(patch);
+			const [url, init] = (fetchMock.mock.calls as [string, RequestInit?][]).at(-1)!;
 			expect(url).toBe('/api/v1/admin/templates/default/9000');
 			expect(init?.method).toBe('PUT');
+			expect(JSON.parse(init?.body as string)).toEqual(patch);
 		});
 
 		it('updateTemplate failure keeps the row unchanged and sets toggleError', async () => {
-			vi.stubGlobal(
-				'fetch',
-				vi.fn().mockImplementation((url: string) => {
-					if (url.includes('/auth/clusters')) {
-						return Promise.resolve(jsonResponse(200, [{ name: 'default', displayName: 'Default' }]));
-					}
-					return Promise.resolve(jsonResponse(500, { message: 'boom' }));
-				})
-			);
+			vi.stubGlobal('fetch', vi.fn().mockResolvedValue(jsonResponse(500, { message: 'boom' })));
 			const store = new AdminCatalogStore();
 			store.templates = templates;
 
-			await expect(store.updateTemplate(9000, {
-				node: 'pve-node-02', name: 'debian-12-cloud', 
-				diskStorage: 'local', diskSizeGB: 4, diskBus: 'virtio', description: ''
-			})).rejects.toBeTruthy();
+			await expect(store.updateTemplate(9000, patch)).rejects.toBeTruthy();
 
-			const unchanged = store.templates.find((t) => t.vmid === 9000);
-			expect(unchanged?.diskStorage).toBe('local-lvm');
-			expect(unchanged?.overrideDiscovery).toBe(false);
+			expect(store.templates).toEqual(templates);
 			expect(store.toggleError).not.toBeNull();
+		});
+
+		it('destroyTemplate sends the confirmed name and drops the row only on success', async () => {
+			const fetchMock = vi
+				.fn()
+				.mockResolvedValueOnce(jsonResponse(409, { code: 'template_in_use', message: 'in use' }))
+				.mockResolvedValue(new Response(null, { status: 204 }));
+			vi.stubGlobal('fetch', fetchMock);
+			const store = new AdminCatalogStore();
+			store.cluster = 'default';
+			store.templates = templates;
+
+			await expect(store.destroyTemplate(9000, 'debian-12-cloud')).rejects.toMatchObject({ code: 'template_in_use' });
+			expect(store.templates).toHaveLength(3);
+
+			await store.destroyTemplate(9000, 'debian-12-cloud');
+			expect(store.templates.map((t) => t.vmid)).not.toContain(9000);
+			const [url, init] = (fetchMock.mock.calls as [string, RequestInit?][]).at(-1)!;
+			expect(url).toBe('/api/v1/admin/templates/default/9000/destroy');
+			expect(JSON.parse(init?.body as string)).toEqual({ name: 'debian-12-cloud' });
+		});
+
+		it('loadTemplates leaves the nodes out for operators', async () => {
+			const fetchMock = vi.fn().mockImplementation((url: string) =>
+				Promise.resolve(jsonResponse(200, url.includes('/auth/clusters') ? [{ name: 'default', displayName: 'Default' }] : url.includes('/templates') ? templates : []))
+			);
+			vi.stubGlobal('fetch', fetchMock);
+			const store = new AdminCatalogStore();
+
+			await store.loadTemplates({ withNodes: false });
+
+			expect(store.filteredTemplates).toHaveLength(3);
+			expect(fetchMock.mock.calls.some(([url]) => String(url).includes('/admin/nodes'))).toBe(false);
 		});
 
 		it('resetTemplateFilters clears all filters and sort', () => {

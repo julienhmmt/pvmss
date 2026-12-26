@@ -172,7 +172,7 @@ var createErrors = errorTable{
 	{err: policy.ErrQuotaExceeded, status: http.StatusBadRequest, code: "quota_exceeded"},
 	{err: policy.ErrGabaritExceeded, status: http.StatusBadRequest, code: "gabarit_exceeded"},
 	{err: policy.ErrNodeCapacityExceeded, status: http.StatusBadRequest, code: "capacity_exceeded"},
-	{err: vm.ErrInvalidName, status: http.StatusBadRequest, code: "invalid_name", message: msgInvalidVMName},
+	invalidVMName,
 	{err: vm.ErrNameTaken, status: http.StatusBadRequest, code: "name_taken"},
 	{err: vm.ErrOutOfRange, status: http.StatusBadRequest, code: "out_of_range"},
 	{err: vm.ErrNotApproved, status: http.StatusBadRequest, code: "not_approved"},

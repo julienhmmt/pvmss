@@ -57,3 +57,44 @@ func TestProxmox_Snapshot_ConfigWinsOverLaggingResources(t *testing.T) {
 		t.Errorf("tags = %v, want [pvmss lagcheck] (config value)", vm.Tags)
 	}
 }
+
+// The same lag applies to templates: right after a rename, the list and the
+// lookup must already carry the new name.
+func TestProxmox_Templates_ConfigNameWinsOverLaggingResources(t *testing.T) {
+	t.Parallel()
+
+	srv := newProxmoxTestServer(t, func(mux *http.ServeMux) {
+		mux.HandleFunc("GET /api2/json/cluster/resources", func(w http.ResponseWriter, _ *http.Request) {
+			writeJSONFixture(t, w, `{"data":[
+				{"type":"qemu","node":"pve1","vmid":9000,"name":"before","template":1},
+				{"type":"qemu","node":"pve1","vmid":9001,"name":"unnamed","template":1}
+			]}`)
+		})
+		mux.HandleFunc("GET /api2/json/nodes/pve1/qemu/9000/config", func(w http.ResponseWriter, _ *http.Request) {
+			writeJSONFixture(t, w, `{"data":{"name":"after","template":1}}`)
+		})
+		mux.HandleFunc("GET /api2/json/nodes/pve1/qemu/9001/config", func(w http.ResponseWriter, _ *http.Request) {
+			writeJSONFixture(t, w, `{"data":{"template":1}}`)
+		})
+	})
+
+	p := Proxmox{BaseURL: srv.URL, APITokenName: testTokenName, APITokenValue: testTokenVal}
+
+	templates, err := p.ListTemplates(context.Background())
+	if err != nil {
+		t.Fatalf("ListTemplates: %v", err)
+	}
+
+	if len(templates) != 2 || templates[0].Name != "after" || templates[1].Name != "unnamed" {
+		t.Errorf("templates = %+v, want the names after and unnamed", templates)
+	}
+
+	live, err := p.TemplateByVMID(context.Background(), 9000)
+	if err != nil {
+		t.Fatalf("TemplateByVMID: %v", err)
+	}
+
+	if live.Name != "after" {
+		t.Errorf("name = %q, want after", live.Name)
+	}
+}

@@ -142,18 +142,15 @@ func DeleteTemplate(ctx context.Context, st *store.Store, cluster string, vmid i
 	return err
 }
 
-// UpdateTemplate overrides an approved template's editable fields and pins the
-// row against discovery-wins write-back. Returns
-// ErrTemplateNotFound when the cluster has no approval for the vmid. The
-// override is a human mutation, so the caller (HTTP handler) audits it; this
-// function only persists. DiskSizeGB must be >= 0; the HTTP handler validates
-// the upper bound against the gabarit.
-func UpdateTemplate(ctx context.Context, st *store.Store, cluster string, vmid int, values store.TemplateValues) error {
-	values.OverrideDiscovery = true
-
-	err := st.UpdateTemplate(ctx, cluster, vmid, values)
+// UnpinTemplate makes an approval follow Proxmox again. Earlier versions pinned
+// values in PVMSS; once the template itself is edited they would hide the edit.
+// A template without an approval row needs nothing.
+func UnpinTemplate(ctx context.Context, st *store.Store, clusterName string, live cluster.TemplateVM) error {
+	err := st.UpdateTemplate(ctx, clusterName, live.VMID, store.TemplateValues{
+		Node: live.Node, Name: live.Name, DiskStorage: live.DiskStorage, DiskSizeGB: live.DiskSizeGB, DiskBus: live.DiskBus,
+	})
 	if errors.Is(err, sql.ErrNoRows) {
-		return ErrTemplateNotFound
+		return nil
 	}
 
 	return err

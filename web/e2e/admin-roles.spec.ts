@@ -39,6 +39,19 @@ test('operators support existing machines and lose access when reassigned to aud
 		await staff.goto('/admin/quota-requests');
 		await expect(staff.getByRole('heading', { level: 1 })).toBeVisible();
 
+		// Operators see a template's details and edit it, but never delete it.
+		await staff.goto('/admin/templates');
+		await expect(staff.getByTestId('template-row').first()).toBeVisible();
+		await expect(staff.getByTestId('template-more')).toHaveCount(0);
+		await expect(staff.getByRole('switch')).toHaveCount(0);
+		const template = staff.getByTestId('template-row').filter({ hasText: '9001' });
+		await template.getByTestId('template-details-toggle').click();
+		await expect(staff.getByTestId('template-details')).toBeVisible();
+		await template.getByTestId('template-edit').click();
+		await staff.locator('#template-edit-9001').getByLabel('Description').fill('Edited by support');
+		await staff.getByTestId('template-save').click();
+		await expect(template.getByTestId('template-description')).toHaveText('Edited by support');
+
 		await page.context().addCookies((await request.storageState()).cookies);
 		await page.goto('/admin/settings?tab=accounts');
 		const row = page.getByRole('row').filter({ hasText: username });
@@ -60,6 +73,9 @@ test('operators support existing machines and lose access when reassigned to aud
 		await staff.goto('/admin');
 		await expect(staff.getByTestId('dashboard-refreshed-at')).toBeVisible();
 		await expect(staff.getByTestId('dashboard-create-user')).toHaveCount(0);
+		await staff.goto('/admin/templates');
+		await expect(staff.getByTestId('template-row').first()).toBeVisible();
+		await expect(staff.locator('[data-testid="template-details-toggle"], [data-testid="template-edit"], [data-testid="template-more"]')).toHaveCount(0);
 		await staff.goto('/admin/settings?tab=database');
 		await expect(staff.locator('#panel-audit')).toBeVisible();
 		await expect(staff.locator('#tab-accounts, #tab-database, #tab-logging')).toHaveCount(0);

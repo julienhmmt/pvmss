@@ -252,7 +252,7 @@ var actionErrors = errorTable{
 
 // patchErrors are the refusals of a rename or a new description.
 var patchErrors = errorTable{
-	{err: vm.ErrInvalidName, status: http.StatusBadRequest, code: "invalid_name", message: msgInvalidVMName},
+	invalidVMName,
 	{err: vm.ErrNameTaken, status: http.StatusBadRequest, code: "name_taken"},
 	{err: vm.ErrEmptyPatch, status: http.StatusBadRequest, code: codeInvalidRequest, message: "at least one of name or description is required"},
 	{err: vm.ErrDescriptionTooLong, status: http.StatusBadRequest, code: codeInvalidRequest, message: fmt.Sprintf("description exceeds %d characters", vm.MaxDescriptionLength)},

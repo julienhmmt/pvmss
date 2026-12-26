@@ -7,6 +7,8 @@ it('filters direct links and saved destinations after a role change', () => {
 		expect(canVisit(role, '/admin/vms/one/100')).toBe(true);
 	}
 	expect(canVisit('operator', '/admin/settings?tab=accounts')).toBe(false);
+	expect(canVisit('operator', '/admin/templates')).toBe(true);
+	expect(canVisit('operator', '/admin/cloud-images')).toBe(false);
 	expect(canVisit('operator', '/vms/one/100/console')).toBe(true);
 	expect(canVisit('auditor', '/vms/one/100/console?type=serial')).toBe(false);
 	expect(canVisit('admin', '/admin/settings')).toBe(true);

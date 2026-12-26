@@ -5,19 +5,23 @@ import (
 	"errors"
 	"fmt"
 	"net/http"
+	"pvmss/server/internal/auth"
 	"pvmss/server/internal/catalog"
 	"pvmss/server/internal/cluster"
-	"pvmss/server/internal/store"
+	"pvmss/server/internal/vm"
 	"strconv"
 	"strings"
 	"unicode/utf8"
 )
 
-// maxTemplateDescriptionRunes bounds the admin-pinned template description.
-const maxTemplateDescriptionRunes = 1000
+// maxTemplateDescriptionRunes is Proxmox's own limit on a description.
+const maxTemplateDescriptionRunes = 8192
+
+// maxTemplateUpdateBytes leaves room for the longest description, JSON escapes included.
+const maxTemplateUpdateBytes = 64 << 10
 
 // errTemplateDescriptionTooLong is returned for a description over the limit.
-var errTemplateDescriptionTooLong = errors.New("description must be at most 1000 characters")
+var errTemplateDescriptionTooLong = errors.New("description must be at most 8192 characters")
 
 // normalizeTemplateDescription trims the admin's description and enforces the
 // rune-count limit (runes, not bytes, so accented text is not penalised).
@@ -88,6 +92,13 @@ func templateDTOFromApproval(tmpl catalog.TemplateApproval) adminTemplateDTO {
 	}
 }
 
+// hideDetails keeps what the list shows and drops the rest: auditors do not
+// see the details of a template.
+func (d *adminTemplateDTO) hideDetails() {
+	d.OSType, d.Tags, d.CloudInitCapable = "", []string{}, false
+	d.DiskCount, d.DiskTotalGB, d.NetworkInterfaces = 0, 0, []cluster.NetworkInterface{}
+}
+
 // ServeTemplates handles GET /api/v1/admin/templates.
 func (h *AdminCatalog) ServeTemplates(w http.ResponseWriter, r *http.Request) {
 	clusterName, ok := requireCluster(w, queryCluster(r), h.clusters)
@@ -108,9 +119,18 @@ func (h *AdminCatalog) ServeTemplates(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
+	identity, err := h.auth.Principal(r)
+	if err != nil {
+		writeAPIError(w, http.StatusUnauthorized, "unauthenticated", msgAuthRequired)
+		return
+	}
+
 	dto := make([]adminTemplateDTO, len(templates))
 	for i, tmpl := range templates {
 		dto[i] = templateDTOFromApproval(tmpl)
+		if identity.Role == auth.RoleAuditor {
+			dto[i].hideDetails()
+		}
 	}
 
 	writeJSON(w, http.StatusOK, dto)
@@ -209,48 +229,68 @@ func (h *AdminCatalog) ServeTemplateDelete(w http.ResponseWriter, r *http.Reques
 	w.WriteHeader(http.StatusNoContent)
 }
 
-// templateUpdateRequest is the body of PUT /api/v1/admin/templates/{cluster}/{vmid}
-// (override_discovery flag). The cluster is taken from the path to match the
-// delete handler's convention; the body carries the editable field values.
+// templateUpdateRequest is the body of PUT /api/v1/admin/templates/{cluster}/{vmid}.
 type templateUpdateRequest struct {
-	Node        string `json:"node"`
 	Name        string `json:"name"`
-	DiskStorage string `json:"diskStorage"`
-	DiskSizeGB  int    `json:"diskSizeGB"`
-	DiskBus     string `json:"diskBus"`
 	Description string `json:"description"`
+	Sockets     int    `json:"sockets"`
+	Cores       int    `json:"cores"`
+	MemoryMB    int    `json:"memoryMB"`
 }
 
-// ServeTemplateUpdate handles PUT /api/v1/admin/templates/{cluster}/{vmid}.
-// Overrides the discovered template field values and pins the row against
-// discovery-wins write-back. The create path still enforces the
-// gabarit on clones, so an override above the gabarit simply means clones
-// from this template are rejected at create time - the admin owns that.
-func (h *AdminCatalog) ServeTemplateUpdate(w http.ResponseWriter, r *http.Request) {
-	clusterName := r.PathValue("cluster")
-
+// templateTarget reads the {cluster} and {vmid} of a template route.
+func (h *AdminCatalog) templateTarget(w http.ResponseWriter, r *http.Request) (string, int, vm.TemplateClient, bool) {
 	vmid, err := strconv.Atoi(r.PathValue("vmid"))
 	if err != nil || vmid <= 0 {
 		writeAPIError(w, http.StatusBadRequest, "invalid_request", "template vmid is required")
 
+		return "", 0, nil, false
+	}
+
+	clusterName := r.PathValue("cluster")
+
+	client, err := resolveCapability[vm.TemplateClient](h.clients, clusterName, "TemplateWriter")
+	if err != nil {
+		writeAPIError(w, http.StatusNotFound, "not_found", msgClusterNotFound)
+
+		return "", 0, nil, false
+	}
+
+	return clusterName, vmid, client, true
+}
+
+// templateErrors answers a refused change of a template.
+var templateErrors = errorTable{
+	invalidVMName,
+	{err: vm.ErrOutOfRange, status: http.StatusBadRequest, code: "invalid_hardware"},
+	{err: cluster.ErrNotFound, status: http.StatusNotFound, code: "not_found", message: "template not found in cluster"},
+	{err: catalog.ErrTemplateUnreadable, status: http.StatusConflict, code: "template_unreadable", message: "the template's configuration could not be read"},
+	{err: vm.ErrTemplateChanged, status: http.StatusConflict, code: "template_changed"},
+	{err: cluster.ErrTemplateInUse, status: http.StatusConflict, code: "template_in_use", message: cluster.ErrTemplateInUse.Error(), log: "template delete refused"},
+	{err: cluster.ErrTaskFailed, status: http.StatusBadGateway, code: "template_task_failed", message: "the Proxmox task failed, see its log in Proxmox", log: "template task failed"},
+}
+
+func writeTemplateError(w http.ResponseWriter, err error, failure string) {
+	if templateErrors.write(w, err) || writeClusterRejection(w, err) {
+		return
+	}
+
+	writeAdminFailure(w, failure, err)
+}
+
+// ServeTemplateUpdate handles PUT /api/v1/admin/templates/{cluster}/{vmid}. It
+// changes the template in Proxmox: new clones start from the new values and
+// existing VMs keep theirs. Like Proxmox, it accepts more than the policy
+// allows users: creating a VM from such a template is then refused.
+func (h *AdminCatalog) ServeTemplateUpdate(w http.ResponseWriter, r *http.Request) {
+	clusterName, vmid, client, ok := h.templateTarget(w, r)
+	if !ok {
 		return
 	}
 
 	var req templateUpdateRequest
-	if err := decodeJSON(w, r, &req); err != nil {
+	if err := decodeJSONLimit(w, r, &req, maxTemplateUpdateBytes); err != nil {
 		writeAPIError(w, http.StatusBadRequest, "invalid_request", msgInvalidRequestBody)
-
-		return
-	}
-
-	if req.Node == "" || req.DiskStorage == "" || req.DiskBus == "" {
-		writeAPIError(w, http.StatusBadRequest, "invalid_request", "node, diskStorage, and diskBus are required")
-
-		return
-	}
-
-	if req.DiskSizeGB < 0 {
-		writeAPIError(w, http.StatusBadRequest, "invalid_request", "diskSizeGB must not be negative")
 
 		return
 	}
@@ -262,33 +302,51 @@ func (h *AdminCatalog) ServeTemplateUpdate(w http.ResponseWriter, r *http.Reques
 		return
 	}
 
-	values := store.TemplateValues{
-		Node: req.Node, Name: req.Name,
-		DiskStorage: req.DiskStorage, DiskSizeGB: req.DiskSizeGB, DiskBus: req.DiskBus,
-		Description: description,
-	}
-	if err := catalog.UpdateTemplate(r.Context(), h.store, clusterName, vmid, values); err != nil {
-		if errors.Is(err, catalog.ErrTemplateNotFound) {
-			writeAPIError(w, http.StatusNotFound, "not_found", fmt.Sprintf("template vmid %d not found on cluster %q", vmid, clusterName))
-
-			return
-		}
-
-		writeAdminFailure(w, "admin update template failed", err)
+	settings := cluster.TemplateSettings{Name: req.Name, Description: description, Sockets: req.Sockets, Cores: req.Cores, MemoryMB: req.MemoryMB}
+	if err := vm.UpdateTemplate(r.Context(), h.store, client, clusterName, vmid, settings); err != nil {
+		writeTemplateError(w, err, "admin update template failed")
 
 		return
 	}
 
 	h.auth.recordAdminAction(r, h.store, "admin.templates.update", "template", strconv.Itoa(vmid),
-		fmt.Sprintf("overrode template vmid %d on cluster %s: node=%s name=%q disk=%dGB@%s bus=%s",
-			vmid, clusterName, req.Node, req.Name, req.DiskSizeGB, req.DiskStorage, req.DiskBus),
+		fmt.Sprintf("updated template vmid %d on cluster %s: name=%q sockets=%d cores=%d memory=%dMB", vmid, clusterName, req.Name, req.Sockets, req.Cores, req.MemoryMB),
 		[]any{map[string]any{
-			auditKeyCluster: clusterName, "vmid": vmid, auditKeyNode: req.Node, "name": req.Name,
-			"diskStorage": req.DiskStorage, "diskSizeGB": req.DiskSizeGB, "diskBus": req.DiskBus,
+			auditKeyCluster: clusterName, auditKeyVMID: vmid, auditKeyName: req.Name,
+			"sockets": req.Sockets, "cores": req.Cores, "memoryMB": req.MemoryMB, "description": description,
 		}})
-	writeJSON(w, http.StatusOK, adminTemplateDTO{
-		VMID: vmid, Node: req.Node, Name: req.Name,
-		DiskStorage: req.DiskStorage, DiskSizeGB: req.DiskSizeGB, DiskBus: req.DiskBus,
-		OverrideDiscovery: true, Description: description,
-	})
+	w.WriteHeader(http.StatusNoContent)
+}
+
+// templateDestroyRequest carries the name the administrator confirmed.
+type templateDestroyRequest struct {
+	Name string `json:"name"`
+}
+
+// ServeTemplateDestroy handles POST /api/v1/admin/templates/{cluster}/{vmid}/destroy.
+// Unlike DELETE, which only forgets an approval, it deletes the template and
+// its disks from Proxmox.
+func (h *AdminCatalog) ServeTemplateDestroy(w http.ResponseWriter, r *http.Request) {
+	clusterName, vmid, client, ok := h.templateTarget(w, r)
+	if !ok {
+		return
+	}
+
+	var req templateDestroyRequest
+	if err := decodeJSON(w, r, &req); err != nil {
+		writeAPIError(w, http.StatusBadRequest, "invalid_request", msgInvalidRequestBody)
+
+		return
+	}
+
+	if err := vm.DestroyTemplate(r.Context(), h.store, client, clusterName, vmid, req.Name); err != nil {
+		writeTemplateError(w, err, "admin destroy template failed")
+
+		return
+	}
+
+	h.auth.recordAdminAction(r, h.store, "admin.templates.destroy", "template", strconv.Itoa(vmid),
+		fmt.Sprintf("deleted template %q vmid %d from cluster %s", req.Name, vmid, clusterName),
+		[]any{map[string]any{auditKeyCluster: clusterName, auditKeyVMID: vmid, auditKeyName: req.Name}})
+	w.WriteHeader(http.StatusNoContent)
 }

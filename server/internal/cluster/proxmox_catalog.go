@@ -1,6 +1,7 @@
 package cluster
 
 import (
+	"cmp"
 	"context"
 	"errors"
 	"fmt"
@@ -225,7 +226,8 @@ func proxmoxReadTemplate(ctx context.Context, rest proxmoxRESTClient, row proxmo
 		return TemplateVM{VMID: row.VMID, Node: row.Node, Name: row.Name, DiskUnreadable: true}
 	}
 
-	return templateFromConfig(row.VMID, row.Node, row.Name, cfg)
+	// /cluster/resources keeps the old name for a few seconds after a rename.
+	return templateFromConfig(row.VMID, row.Node, cmp.Or(cfg.str("name"), row.Name), cfg)
 }
 
 // StorageFreeSpace returns the available bytes on a storage backend on a node.

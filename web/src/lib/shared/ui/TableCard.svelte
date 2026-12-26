@@ -25,7 +25,7 @@
 			{@render toolbar()}
 		</div>
 	{/if}
-	<div class="overflow-x-auto">
+	<div class="@container overflow-x-auto">
 		{@render children()}
 	</div>
 	{@render footer?.()}
