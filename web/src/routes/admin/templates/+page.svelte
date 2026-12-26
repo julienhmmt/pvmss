@@ -119,7 +119,7 @@
 	loadedLabel={m['admin.templates.templatesLoaded']({ count: store.filteredTemplates.length })}
 	emptyTitle={m['admin.templates.emptyTitle']()}
 	emptyDescription=""
-	emptyActionLabel={m['admin.templates.emptyAction']()}
+	emptyActionLabel={session?.role === 'operator' ? '' : m['admin.templates.emptyAction']()}
 	noMatchTitle={m['admin.templates.noMatchTitle']()}
 	noMatchDescription={m['admin.templates.noMatchDescription']()}
 	resetLabel={m['admin.templates.resetFilters']()}

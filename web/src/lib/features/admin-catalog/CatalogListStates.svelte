@@ -81,9 +81,11 @@
 	{#if totalCount === 0}
 		<EmptyState title={emptyTitle} description={emptyDescription}>
 			{#snippet actions()}
-				<Button variant="secondary" size="sm" onclick={() => goto(resolve('/admin/clusters'))}>
-					{emptyActionLabel}
-				</Button>
+				{#if emptyActionLabel}
+					<Button variant="secondary" size="sm" onclick={() => goto(resolve('/admin/clusters'))}>
+						{emptyActionLabel}
+					</Button>
+				{/if}
 			{/snippet}
 		</EmptyState>
 	{:else if filteredCount === 0}

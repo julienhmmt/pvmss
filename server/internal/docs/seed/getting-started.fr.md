@@ -27,7 +27,7 @@ Si Proxmox demande un code TOTP, saisissez le code actuel de votre application d
 
 ## Retrouver ses VM
 
-Une fois connecté, vous arrivez sur la page **Mes VM**. Elle liste toutes les
+Une fois connecté, vous arrivez sur la page **Mes machines**. Elle liste toutes les
 machines virtuelles de votre pool sur le cluster auquel vous êtes connecté. La
 barre latérale affiche le nombre de machines et d'activités en cours, et
 l'indicateur de quota se trouve sous la liste. Utilisez la
@@ -37,7 +37,7 @@ une vue filtrée peut être mise en favori.
 
 ## Créer une VM
 
-1. Ouvrez **Créer une VM** depuis la page **Mes VM**.
+1. Ouvrez **Créer une VM** depuis la page **Mes machines**.
 2. Choisissez une source : une ISO ou un template Proxmox.
 3. Choisissez un profil matériel ou saisissez des valeurs personnalisées ; le
    nœud est choisi pour vous sauf en mode Détaillé.

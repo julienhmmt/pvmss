@@ -72,6 +72,6 @@ programme d'installation n'a pas de pilotes VirtIO.
 
 ## Après la création
 
-Les nouvelles VM apparaissent dans **Mes VM** dès la fin de la tâche de
+Les nouvelles VM apparaissent dans **Mes machines** dès la fin de la tâche de
 création. Le premier démarrage peut prendre une minute ; la console affiche
 la sortie de démarrage en direct.
