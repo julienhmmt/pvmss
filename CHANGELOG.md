@@ -12,8 +12,8 @@
   available in Detailed mode.
 - The admin dashboard shows one unadopted-machines alert per cluster instead of
   one per node, and no longer cuts the quick action titles.
-- Stopped machines are readable on the dashboard, and the machine list and pages
-  fit narrow phones.
+- Stopped machines are readable on the dashboard, and the home page, the machine
+  list and the machine pages fit narrow phones.
 - French uses one word per thing: instantané, étiquette, pont, en marche.
 
 ## 1.2.0 (2026-12-26)
