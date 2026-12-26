@@ -19,6 +19,9 @@
   as `ide3` ones already were.
 - Upgrades now refresh the built-in documentation pages. Pages an administrator
   edited keep their text.
+- Deleting a VM waits for Proxmox to finish. The VM no longer stays in the list
+  for up to 30 seconds, and a deletion that fails in Proxmox is reported instead
+  of being shown as done.
 
 ## 1.1.0 (2026-12-21)
 
