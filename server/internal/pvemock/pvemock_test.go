@@ -13,6 +13,7 @@ import (
 	"pvmss/server/internal/pvemock"
 	"pvmss/server/internal/store"
 	"slices"
+	"strconv"
 	"strings"
 	"testing"
 	"time"
@@ -298,6 +299,10 @@ func TestCloneAndMigrate(t *testing.T) {
 		t.Errorf("clone config = %v", config)
 	}
 
+	if !strings.HasSuffix(config["meta"], "ctime="+strconv.Itoa(pvemock.CreationTime)) {
+		t.Errorf("clone meta = %q, want the creation time of the template", config["meta"])
+	}
+
 	// Guest 116 only uses shared storage; 100 has local disks.
 	check, err := client.MigrationPrecheck(ctx, node, 116)
 	must(t, err)
@@ -363,6 +368,27 @@ func TestSnapshots(t *testing.T) {
 
 	if len(list) != 0 {
 		t.Errorf("snapshots left: %+v", list)
+	}
+}
+
+// Proxmox keeps the metrics of a destroyed guest under its VMID.
+func TestMetricsSurviveDestroy(t *testing.T) {
+	t.Parallel()
+
+	_, client := connect(t)
+	ctx := t.Context()
+
+	must(t, client.Delete(ctx, node, 104))
+
+	upid, err := client.CloneVM(ctx, cluster.CloneSpec{SourceNode: pvemock.Node02, SourceVMID: 9000, NewVMID: 104, Name: "reused", Full: true})
+	must(t, err)
+	finish(t, client, upid)
+
+	history, err := client.GetMetricsHistory(ctx, pvemock.Node02, 104, cluster.MetricsTimeframeHour)
+	must(t, err)
+
+	if history[0].MemoryUsed == 0 {
+		t.Error("the metrics of the destroyed guest are gone")
 	}
 }
 

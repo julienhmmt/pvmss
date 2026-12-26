@@ -96,7 +96,10 @@ func (s *Server) deleteGuest(c call, g *Guest) (any, error) {
 		return nil, dief("VM %d is running - destroy failed", g.VMID)
 	}
 
-	return s.startTask(c, g.Node, "qmdestroy", g.VMID, "", func() { delete(s.data.Guests, g.VMID) }, nil), nil
+	return s.startTask(c, g.Node, "qmdestroy", g.VMID, "", func() {
+		delete(s.data.Guests, g.VMID)
+		s.destroyed[g.VMID] = destroyedGuest{guest: g, at: time.Now()}
+	}, nil), nil
 }
 
 // power starts the worker of a status action. As in Proxmox, some refusals are
@@ -187,7 +190,8 @@ func (s *Server) cloneGuest(c call, source *Guest) (any, error) {
 	return s.startTask(c, source.Node, "qmclone", source.VMID, "", func() { g.Lock, g.Config = "", config }, func() { delete(s.data.Guests, vmid) }), nil
 }
 
-// cloneConfig copies a configuration with new volumes and MAC addresses.
+// cloneConfig copies a configuration with new volumes and MAC addresses. As in
+// Proxmox, meta is copied too: a clone carries the creation time of its source.
 func (s *Server) cloneConfig(c call, source *Guest, vmid int) (map[string]string, error) {
 	target := c.Form.Get("storage")
 	if target != "" && s.storage(source.Node, target) == nil {
@@ -195,7 +199,6 @@ func (s *Server) cloneConfig(c call, source *Guest, vmid int) (map[string]string
 	}
 
 	config := maps.Clone(source.Config)
-	config[keyMeta] = metaOf(time.Now().Unix())
 	config[keyName] = c.Form.Get(keyName)
 
 	if config[keyName] == "" {

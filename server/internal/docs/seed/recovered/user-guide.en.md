@@ -83,7 +83,7 @@ sub-sections below: Summary, Disks, Network, Hardware, Snapshots), and
 - **Duplicate** - clone the VM under a new name, on the same node.
 - **Delete** - permanently delete the VM (confirmation dialog).
 - **Lease** - when your cluster enables leases, the expiry date shows under the header and **Extend lease** pushes it out (capped at the cluster's lease length).
-- **Metrics** - CPU, memory, disk, and network history over the last hour, day, or week.
+- **Metrics** - CPU, memory, disk, and network history over the last hour, day, or week, from the creation of the VM.
 
 Prefer **Shutdown** over **Force stop**. If shutdown does nothing, the QEMU guest
 agent is probably missing inside the VM: install it, or use **Force stop**.

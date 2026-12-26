@@ -87,7 +87,7 @@ une action d'alimentation.
 - **Dupliquer** - clone la VM sous un nouveau nom, sur le même nœud.
 - **Supprimer** - supprime définitivement la VM (boîte de confirmation).
 - **Bail** - quand le cluster active les baux, la date d'expiration s'affiche sous l'en-tête et **Prolonger le bail** la repousse (plafonnée à la durée de bail du cluster).
-- **Métriques** - historique CPU, mémoire, disque et réseau sur la dernière heure, le dernier jour ou la dernière semaine.
+- **Métriques** - historique CPU, mémoire, disque et réseau sur la dernière heure, le dernier jour ou la dernière semaine, à partir de la création de la VM.
 
 Préférez **Éteindre** à **Forcer l'arrêt**. Si l'extinction ne fait rien, l'agent
 QEMU manque probablement dans la VM : installez-le, ou utilisez **Forcer l'arrêt**.

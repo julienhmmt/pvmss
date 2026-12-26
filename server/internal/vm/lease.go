@@ -129,10 +129,8 @@ func RemoveLease(ctx context.Context, st *store.Store, actor auth.Identity, clus
 // ErrNoVMIdentity reports that the live VM config carries no creation identity.
 var ErrNoVMIdentity = errors.New("vm creation identity not found")
 
-// CreationIdentity extracts a VM's creation identity from its flat config: the
-// creation time from the meta property, or the vmgenid when that is absent.
-// Empty when the config has neither.
-func CreationIdentity(cfg map[string]string) string {
+// metaFields splits the meta property, which Proxmox writes when it creates a VM.
+func metaFields(cfg map[string]string) map[string]string {
 	fields := map[string]string{}
 
 	for part := range strings.SplitSeq(cfg["meta"], ",") {
@@ -141,6 +139,15 @@ func CreationIdentity(cfg map[string]string) string {
 			fields[strings.TrimSpace(key)] = strings.TrimSpace(value)
 		}
 	}
+
+	return fields
+}
+
+// CreationIdentity extracts a VM's creation identity from its flat config: the
+// creation time from the meta property, or the vmgenid when that is absent.
+// Empty when the config has neither.
+func CreationIdentity(cfg map[string]string) string {
+	fields := metaFields(cfg)
 
 	for _, key := range []string{"creation-time", "ctime", "vmgenid"} {
 		if fields[key] != "" {

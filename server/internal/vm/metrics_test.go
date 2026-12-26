@@ -7,6 +7,7 @@ import (
 	"pvmss/server/internal/cluster"
 	"pvmss/server/internal/pvemock"
 	"pvmss/server/internal/vm"
+	"strconv"
 	"testing"
 	"time"
 )
@@ -41,7 +42,7 @@ func TestGetMetricsHistory_HappyPath(t *testing.T) {
 	reader := &fakeMetricsHistoryReader{samples: want}
 
 	got, err := vm.GetMetricsHistory(context.Background(), vm.MetricsDependencies{
-		Index: idx, Actor: alice, ClusterName: testClusterName, VMID: 100, Reader: reader,
+		Index: idx, Actor: alice, ClusterName: testClusterName, VMID: 100, Reader: reader, Config: fakeConfigReader{}, Audit: fakeIncarnation{},
 	}, cluster.MetricsTimeframeHour)
 	if err != nil {
 		t.Fatalf("GetMetricsHistory: %v", err)
@@ -71,7 +72,7 @@ func assertGetMetricsHistoryError(t *testing.T, actor auth.Identity, vmid int, t
 	reader := &fakeMetricsHistoryReader{samples: []cluster.MetricsSample{{}}}
 
 	_, err := vm.GetMetricsHistory(context.Background(), vm.MetricsDependencies{
-		Index: idx, Actor: actor, ClusterName: testClusterName, VMID: vmid, Reader: reader,
+		Index: idx, Actor: actor, ClusterName: testClusterName, VMID: vmid, Reader: reader, Config: fakeConfigReader{}, Audit: fakeIncarnation{},
 	}, tf)
 	if !errors.Is(err, wantErr) {
 		t.Fatalf("err = %v, want %v", err, wantErr)
@@ -104,7 +105,7 @@ func TestGetMetricsHistory_NilIndexReturnsNotFound(t *testing.T) {
 	reader := &fakeMetricsHistoryReader{samples: []cluster.MetricsSample{{}}}
 
 	_, err := vm.GetMetricsHistory(context.Background(), vm.MetricsDependencies{
-		Index: nil, Actor: alice, ClusterName: testClusterName, VMID: 100, Reader: reader,
+		Index: nil, Actor: alice, ClusterName: testClusterName, VMID: 100, Reader: reader, Config: fakeConfigReader{}, Audit: fakeIncarnation{},
 	}, cluster.MetricsTimeframeWeek)
 	if !errors.Is(err, vm.ErrNotFound) {
 		t.Fatalf("err = %v, want ErrNotFound", err)
@@ -121,7 +122,7 @@ func TestGetMetricsHistory_ReaderErrorWraps(t *testing.T) {
 	reader := &fakeMetricsHistoryReader{err: readerErr}
 
 	_, err := vm.GetMetricsHistory(context.Background(), vm.MetricsDependencies{
-		Index: idx, Actor: alice, ClusterName: testClusterName, VMID: 100, Reader: reader,
+		Index: idx, Actor: alice, ClusterName: testClusterName, VMID: 100, Reader: reader, Config: fakeConfigReader{}, Audit: fakeIncarnation{},
 	}, cluster.MetricsTimeframeHour)
 	if err == nil {
 		t.Fatal("expected error, got nil")
@@ -161,7 +162,7 @@ func TestGetMetricsHistory_TableDriven(t *testing.T) {
 			reader := &fakeMetricsHistoryReader{samples: []cluster.MetricsSample{{CPUPercent: 1}}}
 
 			_, err := vm.GetMetricsHistory(context.Background(), vm.MetricsDependencies{
-				Index: idx, Actor: tc.actor, ClusterName: testClusterName, VMID: tc.vmid, Reader: reader,
+				Index: idx, Actor: tc.actor, ClusterName: testClusterName, VMID: tc.vmid, Reader: reader, Config: fakeConfigReader{}, Audit: fakeIncarnation{},
 			}, tc.timeframe)
 
 			if tc.wantErr != nil {
@@ -180,5 +181,78 @@ func TestGetMetricsHistory_TableDriven(t *testing.T) {
 				t.Fatalf("timeframe = %q, want %q", reader.gotTF, tc.timeframe)
 			}
 		})
+	}
+}
+
+type fakeConfigReader struct {
+	meta string
+	err  error
+}
+
+func (f fakeConfigReader) SnapshotConfig(context.Context, string, int, string) (map[string]string, error) {
+	return map[string]string{metaKey: f.meta}, f.err
+}
+
+type fakeIncarnation struct{ start time.Time }
+
+func (f fakeIncarnation) VMIncarnationStart(context.Context, string, int) (time.Time, error) {
+	return f.start, nil
+}
+
+// Proxmox keeps metrics by VMID: a VM must not show those of the VM that had
+// its number before.
+func TestGetMetricsHistory_DropsPreviousVM(t *testing.T) {
+	t.Parallel()
+
+	created := time.Unix(1_800_000_000, 0)
+	meta := func(at time.Time) string { return "creation-qemu=9.0.2,ctime=" + strconv.FormatInt(at.Unix(), 10) }
+
+	cases := map[string]struct {
+		config fakeConfigReader
+		audit  fakeIncarnation
+	}{
+		"created outside PVMSS":            {config: fakeConfigReader{meta: meta(created)}},
+		"clone with its source's creation": {config: fakeConfigReader{meta: meta(created.Add(-24 * time.Hour))}, audit: fakeIncarnation{start: created}},
+		"config without a creation time":   {audit: fakeIncarnation{start: created}},
+	}
+
+	for name, tc := range cases {
+		t.Run(name, func(t *testing.T) {
+			t.Parallel()
+
+			// The point 10 minutes after the creation averages 30 minutes, so
+			// 20 of them belong to the previous VM.
+			reader := &fakeMetricsHistoryReader{}
+			for _, minutes := range []int{-50, -20, 10, 40, 70} {
+				reader.samples = append(reader.samples, cluster.MetricsSample{Timestamp: created.Add(time.Duration(minutes) * time.Minute)})
+			}
+
+			got, err := vm.GetMetricsHistory(context.Background(), vm.MetricsDependencies{
+				Index: buildResolveIndex(t), Actor: aliceIdentity(), ClusterName: testClusterName, VMID: 100,
+				Reader: reader, Config: tc.config, Audit: tc.audit,
+			}, cluster.MetricsTimeframeDay)
+			if err != nil {
+				t.Fatalf("GetMetricsHistory: %v", err)
+			}
+
+			if len(got) != 2 || !got[0].Timestamp.Equal(created.Add(40*time.Minute)) {
+				t.Fatalf("samples = %+v, want the 2 points from 40 minutes on", got)
+			}
+		})
+	}
+}
+
+// Without the creation time, old points could belong to someone else.
+func TestGetMetricsHistory_ConfigErrorHidesHistory(t *testing.T) {
+	t.Parallel()
+
+	configErr := errors.New("config unreadable")
+
+	got, err := vm.GetMetricsHistory(context.Background(), vm.MetricsDependencies{
+		Index: buildResolveIndex(t), Actor: aliceIdentity(), ClusterName: testClusterName, VMID: 100,
+		Reader: &fakeMetricsHistoryReader{samples: []cluster.MetricsSample{{}}}, Config: fakeConfigReader{err: configErr}, Audit: fakeIncarnation{},
+	}, cluster.MetricsTimeframeHour)
+	if !errors.Is(err, configErr) || got != nil {
+		t.Fatalf("got %v, %v, want the config error", got, err)
 	}
 }
