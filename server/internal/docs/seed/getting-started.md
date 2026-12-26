@@ -24,7 +24,7 @@ If Proxmox asks for TOTP, enter the current code from your authenticator app. Yo
 
 ## Finding your VMs
 
-Once signed in, you land on the **My VMs** page. It lists every virtual machine
+Once signed in, you land on the **My machines** page. It lists every virtual machine
 your pool owns on the cluster you signed in to. The sidebar shows the machine
 and activity counts, and the allowance meter sits under the list. Use the search box to filter by name,
 VMID, or tag. To see another cluster, sign in to it.
@@ -32,7 +32,7 @@ Filters are kept in the URL, so a filtered view can be bookmarked.
 
 ## Creating a VM
 
-1. Open **Create a VM** from the **My VMs** page.
+1. Open **Create a VM** from the **My machines** page.
 2. Pick a source: an ISO or a Proxmox template.
 3. Pick a hardware profile or enter custom values; the node is chosen for
    you unless you switch to Detailed mode.

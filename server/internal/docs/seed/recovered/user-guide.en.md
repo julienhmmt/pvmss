@@ -7,15 +7,13 @@ Proxmox VE, without using the Proxmox interface directly.
 ## Quick start
 
 1. **Log in** on the [login page](/login): pick your cluster, then enter the credentials your administrator gave you - or click "Continue with SSO" when the cluster offers single sign-on.
-2. **Find your VMs** on the My VMs page; search by name, VMID, or tag.
+2. **Find your VMs** on the **My machines** page; search by name, VMID, or tag.
 3. **Create a VM** with the "Create a VM" button, then fill in the required parameters.
 4. **Open the console** once the VM is created and started, through the integrated noVNC or serial client.
 
 ## Home
 
-After you sign in you land on **My VMs**. Your quota usage is shown as the
-allowance meter under the machine list; the sidebar counts your machines and
-running tasks. Every long operation (create, delete,
+After you sign in you land on the **Dashboard**. **My machines** lists your VMs and shows your quota usage under the list; the sidebar counts your machines and running tasks. Every long operation (create, delete,
 snapshot…) appears in the task tray at the top so you can navigate away while
 it runs.
 
@@ -51,13 +49,13 @@ any Proxmox call is made.
 - **ISO install** - install the system from the browser console and create
   your own account during the installation.
 
-Once the VM runs and its guest agent reports an address, the **General
-information** tab shows the SSH command. The browser console works in every
+Once the VM runs and its guest agent reports an address, the **Overview**
+tab shows the SSH command. The browser console works in every
 case.
 
 ## Finding a virtual machine
 
-**My VMs** lists your machines with VMID, name, cluster, node, tags, status,
+**My machines** lists your VMs with VMID, name, cluster, node, tags, status,
 and quick actions (console, details). Search, filters, and sort order are
 kept in the URL so a view can be bookmarked or shared. Select several rows to
 run a **bulk power action**; each VM reports its own success or error.
@@ -69,16 +67,17 @@ exist on different clusters without conflict.
 
 ## Managing a virtual machine
 
-The VM details page has three tabs: **General information** (SSH command,
-console, metrics, allocated resources), **Configuration** (with the
-sub-sections below: Summary, Disks, Network, Hardware, Snapshots), and
-**Activity**. The header carries the status pill and one power action.
+The VM details page has six tabs: **Overview** (how to connect, metrics,
+allocated resources, description), **Disks** (with the CD-ROM drive),
+**Network**, **Hardware**, **Snapshots** and **Activity**. The header carries
+the status pill, the console button, one power button and a menu with the other
+actions.
 
-### General information and Summary
+### Overview and actions
 
 - **Start**, **Shutdown** (graceful, guest agent / ACPI), **Reboot**, **Force stop** (hard power off), **Reset**, **Pause**, **Resume**.
 - **Console** - open the graphical console.
-- **Boot from CD-ROM** once - restart on the mounted ISO for a single boot.
+- **Boot from CD-ROM** once (**Disks** tab) - restart on the mounted ISO for a single boot.
 - **Rename** and edit the **description** (Markdown is rendered).
 - **Duplicate** - clone the VM under a new name, on the same node.
 - **Delete** - permanently delete the VM (confirmation dialog).
@@ -91,7 +90,7 @@ agent is probably missing inside the VM: install it, or use **Force stop**.
 ### Disks
 
 Add a disk on an approved storage, grow an existing disk, or detach one. Bus
-slots are limited per VM.
+slots are limited per VM. You can also load or eject an ISO in the CD-ROM drive.
 
 ### Network
 
@@ -99,8 +98,8 @@ Edit each network card: bridge, model, VLAN tag, and rate limit (Mbps).
 
 ### Hardware
 
-Change sockets, cores, and memory within policy limits, set tags from the
-curated picker, and load or eject an ISO in the CD-ROM drive.
+Change sockets, cores, and memory within policy limits, and set tags from
+the curated picker.
 
 ### Snapshots
 

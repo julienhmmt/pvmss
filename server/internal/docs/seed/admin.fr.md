@@ -84,7 +84,7 @@ avant l'enregistrement. L'activation reste dans la liste des profils.
 ## Migrer une VM
 
 Dans **Infrastructure > Nœuds**, ouvrez un nœud : chaque VM gérée par PVMSS a
-un bouton **Migrer...**. La fenêtre vérifie où la VM peut aller, vous choisissez
+un bouton **Migrer...**. Les opérateurs passent par **Migrer** dans le menu d'actions de la VM. La fenêtre vérifie où la VM peut aller, vous choisissez
 un nœud cible, relisez le résumé puis confirmez. La migration s'exécute comme
 une tâche Proxmox, suivie dans le tiroir des tâches (vous pouvez fermer la
 fenêtre entre-temps), et la VM quitte la liste du nœud source une fois
@@ -92,7 +92,7 @@ terminée. Une VM en marche migre à chaud, une VM arrêtée à froid.
 
 Limites :
 
-- Réservé aux administrateurs, une VM à la fois, au sein d'un seul cluster.
+- Réservé aux administrateurs et opérateurs, une VM à la fois, au sein d'un seul cluster.
 - Uniquement les VM gérées par PVMSS (étiquette `pvmss`).
 - Les cibles sont les nœuds approuvés, en ligne et acceptés par Proxmox pour
   cette VM.

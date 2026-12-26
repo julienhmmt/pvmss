@@ -79,7 +79,7 @@ checks the PVMSS rules before saving. Enable/disable stays in the profile list.
 ## Migrating a VM
 
 On **Infrastructure > Nodes**, open a node: every PVMSS-managed VM has a
-**Migrate...** button. The dialog checks where the VM can go, you pick a
+**Migrate...** button. Operators use **Migrate** in the VM's action menu. The dialog checks where the VM can go, you pick a
 target node, review the summary and confirm. The migration runs as a Proxmox
 task, followed in the task tray (you can close the dialog meanwhile), and the
 VM leaves the source node's list when it completes. A running VM migrates
@@ -87,7 +87,7 @@ live, a stopped one offline.
 
 Limits:
 
-- Administrators only, one VM at a time, within one cluster.
+- Administrators and operators only, one VM at a time, within one cluster.
 - Only PVMSS-managed VMs (tagged `pvmss`).
 - Targets are approved, online nodes that Proxmox accepts for that VM.
 - There is no target-storage picker: local disks are carried by Proxmox
