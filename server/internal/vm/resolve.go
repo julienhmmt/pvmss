@@ -62,6 +62,8 @@ type Entity struct {
 	// HasSerial is true when the VM carries a serial port (serial0), so the
 	// PVMSS Text/serial console is reachable. Mirrors cluster.VM.HasSerial.
 	HasSerial bool
+	// Keyboard mirrors cluster.VM.Keyboard.
+	Keyboard string
 	// Agent mirrors cluster.VM.Agent - the config's guest-agent flag - so
 	// the detail endpoint can explain absent live IPs without probing a
 	// channel that is configured off.
@@ -130,6 +132,7 @@ func Resolve(source inventory.LookupSource, actor auth.Identity, clusterName str
 		CDROM:             machine.CDROM,
 		NetworkInterfaces: cluster.CloneNetworkInterfaces(machine.NetworkInterfaces),
 		HasSerial:         machine.HasSerial,
+		Keyboard:          machine.Keyboard,
 		Agent:             machine.Agent,
 	}, nil
 }

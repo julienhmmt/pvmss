@@ -137,6 +137,11 @@ export class ConsoleStore {
 		}
 	}
 
+	/** Sends one key to the remote VM. No-op if not connected. */
+	sendKey(keysym: number, code: string, down: boolean): void {
+		this.#rfb?.sendKey(keysym, code, down);
+	}
+
 	/** Pastes text from the local clipboard into the remote VM. */
 	pasteToVM(text: string): void {
 		if (this.#rfb !== null && this.state === 'connected' && text !== '') {

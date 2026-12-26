@@ -162,7 +162,7 @@ Ensuite, depuis l'espace Admin : approuvez nœuds, stockages, ISO, templates et 
 
 ## Modèles de VM et accès
 
-Quand un template Linux a un lecteur cloud-init, les utilisateurs choisissent leur nom d'utilisateur, leur mot de passe et leurs clés SSH à la création. PVMSS les écrit par l'API Proxmox : rien à installer sur les nœuds. Sinon, un clone garde exactement ce que porte son template (voir [cloud-init](docs/upgrade.md#cloud-init-and-vm-access)). Le plus rapide est **Admin > Modèles de VM > Créer un modèle**, à partir d'une image cloud publiée par Debian, Ubuntu et d'autres (voir [images cloud](#images-cloud)). Pour en préparer un vous-même :
+Quand un template Linux a un lecteur cloud-init, les utilisateurs choisissent leur nom d'utilisateur, leur mot de passe et leurs clés SSH à la création. PVMSS les écrit par l'API Proxmox : rien à installer sur les nœuds. Sinon, un clone garde exactement ce que porte son template (voir [cloud-init](docs/upgrade.md#cloud-init-and-vm-access)). Le plus rapide est **Admin > Images cloud > Créer un modèle**, à partir d'une image cloud publiée par Debian, Ubuntu et d'autres (voir [images cloud](#images-cloud)). Pour en préparer un vous-même :
 
 1. Installez `cloud-init` dans l'image et ajoutez un lecteur **Cloud-Init** dans Proxmox. Pour Windows, ou en secours, définissez le compte dans l'onglet **Cloud-Init** ou intégrez-le à l'image.
 2. Installez et activez `qemu-guest-agent`, pour que les VM remontent leur adresse.

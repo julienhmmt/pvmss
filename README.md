@@ -162,7 +162,7 @@ Then, from the Admin area: approve nodes, storages, ISOs, templates and bridges,
 
 ## VM templates and sign-in
 
-When a Linux template has a cloud-init drive, users choose their own user name, password and SSH keys at creation. PVMSS writes them through the Proxmox API: nothing to install on the nodes. Otherwise a clone keeps exactly what its template carries (see [cloud-init](docs/upgrade.md#cloud-init-and-vm-access)). The quickest way to get such a template is **Admin > VM templates > Create a template**, from a cloud image published by Debian, Ubuntu and others (see [cloud images](#cloud-images)). To prepare one yourself:
+When a Linux template has a cloud-init drive, users choose their own user name, password and SSH keys at creation. PVMSS writes them through the Proxmox API: nothing to install on the nodes. Otherwise a clone keeps exactly what its template carries (see [cloud-init](docs/upgrade.md#cloud-init-and-vm-access)). The quickest way to get such a template is **Admin > Cloud images > Create a template**, from a cloud image published by Debian, Ubuntu and others (see [cloud images](#cloud-images)). To prepare one yourself:
 
 1. Install `cloud-init` in the image and add a **Cloud-Init** drive in Proxmox. For Windows, or as a fallback, set the account in the **Cloud-Init** tab or bake it into the image.
 2. Install and enable `qemu-guest-agent`, so VMs report their address.

@@ -11,10 +11,14 @@ import (
 // cannot hold up the create. Expiry takes the same fallback as any read error.
 const hostCPUFlagsTimeout = 5 * time.Second
 
+type hostCPUReader interface {
+	HostCPUFlags(ctx context.Context) ([][]string, error)
+}
+
 // resolveCPUType picks the CPU model for a new VM from the cluster's host
 // flags. It never fails the create: unreadable flags fall back to
 // cluster.CPUTypeV2AES.
-func resolveCPUType(ctx context.Context, creator cluster.Creator, clusterName string) string {
+func resolveCPUType(ctx context.Context, creator hostCPUReader, clusterName string) string {
 	flagsCtx, cancel := context.WithTimeout(ctx, hostCPUFlagsTimeout)
 	defer cancel()
 

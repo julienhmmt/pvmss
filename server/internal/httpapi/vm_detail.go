@@ -226,6 +226,7 @@ type vmDetailDTO struct {
 	BootOrder         []string                   `json:"bootOrder,omitempty"`
 	NetworkInterfaces []cluster.NetworkInterface `json:"networkInterfaces"`
 	HasSerial         bool                       `json:"hasSerial"`
+	Keyboard          string                     `json:"keyboard,omitempty"`
 	UptimeSeconds     int64                      `json:"uptimeSeconds,omitempty"`
 	Description       string                     `json:"description,omitempty"`
 	DescriptionHTML   string                     `json:"descriptionHtml,omitempty"`

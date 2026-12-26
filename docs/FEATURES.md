@@ -228,6 +228,7 @@ Admins can exempt a VM from expiry through the API with
 - **Route** `/vms/[cluster]/[vmid]/console`
 - **API** `POST /api/v1/vms/{cluster}/{vmid}/vnc-ticket` → `GET /api/v1/vms/{cluster}/{vmid}/console/websocket`
 - **Steps** 1. Request a short-lived VNC ticket. 2. Upgrade to a WebSocket proxied to Proxmox. 3. The same `VmActionBar` power actions are available on the console page (delete stays details-only). A **serial** client (xterm.js) runs the parallel path `POST …/serial-ticket` → `GET …/serial/websocket`; `POST …/serial` adds a serial port to a VM that has none.
+- **Keyboard** Templates built from a cloud image carry `keyboard: en-us`, because their guest starts with a US layout. For their VMs the graphical console sends the US keys that produce each typed character. A select above the console switches to key positions, for a guest set to the user's own layout; the browser remembers it per VM. Accented letters cannot be typed on a US layout. Other VMs keep noVNC's behavior.
 - **States** Connection failure surfaces as a console error, not a blank frame
 - **Safety nets** Tickets are per-VM, single-use, and issued only after the ownership check; CSWSH origin check on the upgrade; dev note - the Vite dev server must run under Node, not bun, or the WebSocket breaks with a 1006
 
@@ -460,13 +461,13 @@ linked and SSO accounts.
 ### Build a template from a cloud image
 
 - **Audience** admin (auditors see the progress)
-- **Entry** Sidebar -> Administration -> VM templates, section **Create from a cloud image**
-- **Route** `/admin/templates`
+- **Entry** Sidebar -> Administration -> Catalog -> Cloud images
+- **Route** `/admin/cloud-images`, form at `/admin/cloud-images/new`
 - **API** `GET /api/v1/admin/cloud-images?cluster=` (images, import storages, approved disk storages and bridges) → `POST /api/v1/admin/template-builds` (202) → `GET /api/v1/admin/template-builds?cluster=` (poll)
-- **Steps** 1. Choose an image on a Proxmox storage, or type an address and optionally its SHA-256 or SHA-512 checksum. 2. Choose the name, the disk storage and the bridge. 3. PVMSS has the node download the image if needed, creates a VM from it with a cloud-init drive, converts it to a template and approves it.
-- **States** An inline status follows the last build: downloading, copying, converting, then created, or failed with Proxmox's message. The page can be closed meanwhile.
+- **Steps** 1. Choose an image on a Proxmox storage, or type an address and optionally its SHA-256 or SHA-512 checksum. 2. Choose the name, the disk storage and the bridge, then the hardware: vCPU (2), memory (2048 MB), disk (10 GB), UEFI with q35 (on). 3. PVMSS has the node download the image if needed, creates a VM from it with a cloud-init drive, enlarges the disk, converts it to a template and approves it.
+- **States** **Recent templates** follows the builds: downloading, copying, converting, then created, or failed with Proxmox's message. The page can be closed meanwhile.
 - **Safety nets** One build at a time per cluster. Only approved storages and bridges on the image's node are offered. An image already on the storage is never overwritten. Every start is audited.
-- **Limits** The storage needs the **Import** content type. Downloads need `Datastore.AllocateTemplate` and `Sys.AccessNetwork` on the service account. Accepted files: `.qcow2`, `.img` (saved as `.qcow2`), `.raw` and `.vmdk`. Progress is kept in memory: if PVMSS restarts, check the Proxmox task log, and delete a VM left unconverted. Most cloud images lack `qemu-guest-agent`.
+- **Limits** The storage needs the **Import** content type. Downloads need `Datastore.AllocateTemplate` and `Sys.AccessNetwork` on the service account. An image larger than the disk asked for keeps its size. Accepted files: `.qcow2`, `.img` (saved as `.qcow2`), `.raw` and `.vmdk`. Progress is kept in memory: if PVMSS restarts, check the Proxmox task log, and delete a VM left unconverted. Most cloud images lack `qemu-guest-agent`.
 
 ### Approve a catalog item
 

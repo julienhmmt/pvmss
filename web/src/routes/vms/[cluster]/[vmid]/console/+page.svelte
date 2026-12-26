@@ -9,6 +9,8 @@
 	import VmConsole from '#lib/features/vm-console/VmConsole.svelte';
 	import VmSerialConsole from '#lib/features/vm-console/VmSerialConsole.svelte';
 	import ConsoleToolbar from '#lib/features/vm-console/ConsoleToolbar.svelte';
+	import { readGuestKeyboard, saveGuestKeyboard, US_KEYBOARD, type GuestKeyboard } from '#lib/features/vm-console/keyboard.js';
+	import Select from '#lib/shared/ui/Select.svelte';
 	import { setVmDetailContext } from '#lib/features/vms/detail.svelte.js';
 	import VmActionBar from '#lib/features/vms/VmActionBar.svelte';
 	import Pill from '#lib/shared/ui/Pill.svelte';
@@ -35,6 +37,14 @@
 	});
 
 	let mode = $state<ConsoleMode>('graphical');
+
+	let guestKeyboard = $state<GuestKeyboard>(readGuestKeyboard(cluster, vmid));
+	const usKeyboard = $derived(vmStore.entity?.keyboard === US_KEYBOARD);
+
+	function setGuestKeyboard(value: string): void {
+		guestKeyboard = value === 'physical' ? 'physical' : 'translate';
+		saveGuestKeyboard(cluster, vmid, guestKeyboard);
+	}
 
 	const stateLabels: Record<string, () => string> = {
 		idle: () => m['vms.console.state.idle'](),
@@ -177,6 +187,23 @@
 	{/if}
 	</div>
 
+	{#if mode === 'graphical' && usKeyboard}
+		<div class="mt-2 flex flex-wrap items-center gap-x-3 gap-y-1.5" data-testid="vm-console-keyboard">
+			<label for="vm-console-keyboard-select" class="text-sm font-medium">{m['vms.console.keyboard.label']()}</label>
+			<Select
+				id="vm-console-keyboard-select"
+				class="w-full sm:w-auto"
+				bind:value={() => guestKeyboard, setGuestKeyboard}
+				describedBy="vm-console-keyboard-hint"
+				options={[
+					{ value: 'translate', label: m['vms.console.keyboard.translate']() },
+					{ value: 'physical', label: m['vms.console.keyboard.physical']() }
+				]}
+			/>
+			<p id="vm-console-keyboard-hint" class="max-w-prose text-xs text-muted-foreground">{m['vms.console.keyboard.hint']()}</p>
+		</div>
+	{/if}
+
 	{#if mode === 'text'}
 		{#if vmStore.entity && vmStore.entity.hasSerial === false}
 			<div class="flex flex-wrap items-center gap-3 rounded-xl border border-border bg-muted/40 p-3 text-sm" data-testid="vm-serial-console-enable">
@@ -205,7 +232,7 @@
 	<div class="mt-3 min-h-0 flex-1 overflow-hidden">
 		<svelte:boundary>
 			{#if mode === 'graphical'}
-				<VmConsole />
+				<VmConsole keyboard={usKeyboard ? guestKeyboard : null} />
 			{:else}
 				<VmSerialConsole />
 			{/if}

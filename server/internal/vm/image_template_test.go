@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"log/slog"
+	"net/url"
 	"pvmss/server/internal/cluster"
 	"pvmss/server/internal/clustertest"
 	"pvmss/server/internal/config"
@@ -20,7 +21,7 @@ const demoCloudImage = "debian-13-genericcloud-amd64.qcow2"
 func imageRequest() vm.ImageTemplateRequest {
 	return vm.ImageTemplateRequest{
 		Cluster: clustertest.Name, Node: pvemock.Node01, Name: "debian-13", ImageStorage: pvemock.StorageLocal,
-		File: demoCloudImage, DiskStorage: pvemock.StorageLocalLVM, Bridge: "vmbr0",
+		File: demoCloudImage, DiskStorage: pvemock.StorageLocalLVM, Bridge: "vmbr0", UEFI: true,
 	}
 }
 
@@ -77,7 +78,7 @@ func TestTemplateBuilds_FromStoredImage(t *testing.T) {
 	}
 
 	template, err := pve.TemplateByVMID(ctx, build.VMID)
-	if err != nil || !vm.SupportsCloudInitLogin(template) || template.DiskStorage != pvemock.StorageLocalLVM || template.DiskSizeGB != 3 {
+	if err != nil || !vm.SupportsCloudInitLogin(template) || template.DiskStorage != pvemock.StorageLocalLVM || template.DiskSizeGB != vm.DefaultImageDiskGB {
 		t.Errorf("template = %+v, %v", template, err)
 	}
 
@@ -86,9 +87,53 @@ func TestTemplateBuilds_FromStoredImage(t *testing.T) {
 		t.Errorf("approved = %+v, %v", approved, err)
 	}
 
-	disk := pve.WritesTo(build.VMID)[0].Form.Get("scsi0")
-	if want := "local-lvm:0,import-from=local:import/" + demoCloudImage + ",discard=on,iothread=1"; disk != want {
-		t.Errorf("scsi0 = %q, want %q", disk, want)
+	checkImageForm(t, pve.WritesTo(build.VMID)[0].Form)
+}
+
+// checkImageForm checks the hardware of a template built with the defaults.
+func checkImageForm(t *testing.T, form url.Values) {
+	t.Helper()
+
+	for key, want := range map[string]string{
+		"scsi0": "local-lvm:0,import-from=local:import/" + demoCloudImage + ",discard=on,iothread=1",
+		"bios":  "ovmf", "machine": "q35", "efidisk0": "local-lvm:1,efitype=4m,pre-enrolled-keys=0",
+		"cores": "2", "memory": "2048", "keyboard": "en-us",
+	} {
+		if got := form.Get(key); got != want {
+			t.Errorf("%s = %q, want %q", key, got, want)
+		}
+	}
+}
+
+func TestTemplateBuilds_Hardware(t *testing.T) {
+	t.Parallel()
+
+	builds, _, pve := newTemplateBuilds(t)
+
+	req := imageRequest()
+	req.CPUCores = vm.MaxCPUCores + 1
+
+	if _, err := builds.Start(context.Background(), pve, req); !errors.Is(err, vm.ErrOutOfRange) {
+		t.Errorf("too many cores = %v, want ErrOutOfRange", err)
+	}
+
+	// The image is larger than the disk asked for: it keeps its size.
+	req.CPUCores, req.MemoryMB, req.DiskGB, req.UEFI = 4, 4096, 1, false
+
+	if _, err := builds.Start(context.Background(), pve, req); err != nil {
+		t.Fatal(err)
+	}
+
+	build := awaitBuild(t, builds)
+
+	template, err := pve.TemplateByVMID(context.Background(), build.VMID)
+	if err != nil || template.DiskSizeGB != 3 {
+		t.Errorf("template = %+v, %v", template, err)
+	}
+
+	form := pve.WritesTo(build.VMID)[0].Form
+	if form.Get("cores") != "4" || form.Get("memory") != "4096" || form.Has("bios") || form.Has("efidisk0") {
+		t.Errorf("form = %v", form)
 	}
 }
 

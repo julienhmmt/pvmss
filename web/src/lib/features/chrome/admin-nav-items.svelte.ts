@@ -131,8 +131,7 @@ export const ADMIN_NAV_GROUPS: readonly AdminNavGroup[] = [
 		icon: 'catalog',
 		items: [
 			{ href: resolve('/admin/isos'), label: () => m['chrome.adminNav.isos']() },
-			// Cloud images (.img) are disabled for now: they do not work reliably yet.
-			// { href: resolve('/admin/images'), label: () => m['chrome.adminNav.images']() },
+			{ href: resolve('/admin/cloud-images'), label: () => m['chrome.adminNav.cloudImages'](), exact: false },
 			{ href: resolve('/admin/templates'), label: () => m['chrome.adminNav.templates']() },
 			{ href: resolve('/admin/profiles'), label: () => m['chrome.adminNav.profiles']() },
 			{ href: resolve('/admin/tags'), label: () => m['chrome.adminNav.tags']() }

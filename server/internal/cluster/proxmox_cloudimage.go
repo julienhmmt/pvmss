@@ -24,6 +24,10 @@ type ImageTemplater interface {
 	DownloadCloudImage(ctx context.Context, download CloudImageDownload) (string, error)
 	// CreateImageVM creates a stopped VM whose disk is a copy of an image. It returns the task UPID.
 	CreateImageVM(ctx context.Context, spec ImageVMSpec) (string, error)
+	// GrowDisk enlarges a disk to sizeGB. A larger disk is left as it is.
+	GrowDisk(ctx context.Context, node string, vmid int, diskKey string, sizeGB int) error
+	// HostCPUFlags returns one cpuinfo flag list per online node.
+	HostCPUFlags(ctx context.Context) ([][]string, error)
 	// ConvertToTemplate returns the task UPID, empty when Proxmox converted the VM at once.
 	ConvertToTemplate(ctx context.Context, node string, vmid int) (string, error)
 }
@@ -46,13 +50,19 @@ type ImageVMSpec struct {
 	ImageFile    string
 	DiskStorage  string
 	Bridge       string
+	CPUType      string
+	CPUCores     int
+	MemoryMB     int
+	UEFI         bool
 }
 
-// The hardware of a new template. Users pick their own size at creation.
-const (
-	imageTemplateMemoryMB = 2048
-	imageTemplateCores    = 2
-)
+// ImageDiskKey is the disk copied from the cloud image.
+const ImageDiskKey = "scsi0"
+
+// KeyboardUS is the layout cloud images start with. Setting it on the VM makes
+// QEMU read typed characters as US keys, whatever layout the datacenter
+// defaults to: the console relies on it to translate the user's keyboard.
+const KeyboardUS = "en-us"
 
 // IsImportStorage reports whether a storage can hold cloud images.
 func IsImportStorage(storage Storage) bool {
@@ -124,19 +134,24 @@ func (p Proxmox) CreateImageVM(ctx context.Context, spec ImageVMSpec) (string, e
 	form := url.Values{
 		"vmid":    {strconv.Itoa(spec.VMID)},
 		"name":    {spec.Name},
-		"memory":  {strconv.Itoa(imageTemplateMemoryMB)},
-		"cores":   {strconv.Itoa(imageTemplateCores)},
-		"cpu":     {CPUTypeV2AES},
+		"memory":  {strconv.Itoa(spec.MemoryMB)},
+		"cores":   {strconv.Itoa(spec.CPUCores)},
+		"cpu":     {spec.CPUType},
 		"ostype":  {"l26"},
 		"agent":   {"1"},
 		"serial0": {"socket"}, // many cloud images need a serial port to boot
 		"scsihw":  {scsiController},
-		"scsi0": {fmt.Sprintf("%s:0,import-from=%s:%s/%s,discard=on,iothread=1",
+		ImageDiskKey: {fmt.Sprintf("%s:0,import-from=%s:%s/%s,discard=on,iothread=1",
 			spec.DiskStorage, spec.ImageStorage, storageContentImport, spec.ImageFile)},
 		cloudInitDiskKey: {spec.DiskStorage + ":cloudinit"},
-		"boot":           {"order=scsi0"},
+		"boot":           {"order=" + ImageDiskKey},
 		"net0":           {encodeNetValue(NetworkInterface{Model: "virtio", Bridge: spec.Bridge, Firewall: true})},
 		"ipconfig0":      {"ip=dhcp"},
+		"keyboard":       {KeyboardUS},
+	}
+
+	if spec.UEFI {
+		setUEFIFormKeys(form, VMSpec{BIOS: biosOVMF, Disks: []DiskSpec{{Storage: spec.DiskStorage}}})
 	}
 
 	var upid string
@@ -145,6 +160,20 @@ func (p Proxmox) CreateImageVM(ctx context.Context, spec ImageVMSpec) (string, e
 	}
 
 	return upid, nil
+}
+
+// GrowDisk implements ImageTemplater.
+func (p Proxmox) GrowDisk(ctx context.Context, node string, vmid int, diskKey string, sizeGB int) error {
+	cfg, err := fetchVMConfig(ctx, p.rest(), node, vmid)
+	if err != nil {
+		return err
+	}
+
+	if _, current, _ := parseDiskValue(cfg.str(diskKey)); current >= sizeGB {
+		return nil
+	}
+
+	return p.ResizeDisk(ctx, node, vmid, diskKey, sizeGB)
 }
 
 // ConvertToTemplate implements ImageTemplater.

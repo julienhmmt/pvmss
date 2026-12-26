@@ -1,6 +1,7 @@
 <script lang="ts">
 	import { onMount, onDestroy } from 'svelte';
 	import { getConsoleContext } from './console.svelte';
+	import { attachGuestKeyboard, type GuestKeyboard } from './keyboard';
 	import { m } from '#lib/paraglide/messages.js';
 	import Button from '#lib/shared/ui/Button.svelte';
 
@@ -24,12 +25,20 @@
 		throw new Error('test-boundary: forced render-time error');
 	}
 
+	/** Keyboard of the guest when it differs from what noVNC assumes; null leaves keys to noVNC. */
+	let { keyboard = null }: { keyboard?: GuestKeyboard | null } = $props();
+
 	const store = getConsoleContext();
 
 	let container: HTMLDivElement;
 
 	onMount(() => {
 		void store.connect(container);
+	});
+
+	$effect(() => {
+		if (keyboard === null) return;
+		return attachGuestKeyboard(container, keyboard, (keysym, code, down) => store.sendKey(keysym, code, down));
 	});
 
 	onDestroy(() => {

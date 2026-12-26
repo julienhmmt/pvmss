@@ -259,13 +259,21 @@ leur nom d'utilisateur, leur mot de passe et leurs clés publiques SSH à la
 création de la VM. PVMSS les écrit par l'API Proxmox avant le premier
 démarrage. Rien n'est installé sur les nœuds.
 
-PVMSS peut construire le template depuis une image cloud : **Modèles de VM >
+PVMSS peut construire le template depuis une image cloud : **Images cloud >
 Créer un modèle**. Il approuve le résultat. Dans Proxmox, ajoutez d'abord
 **Import** au contenu d'un stockage de fichiers comme `local`. Choisissez une
 image de ce stockage, ou saisissez son adresse pour que le nœud la télécharge,
 ce qui demande deux privilèges de plus : voir
-[Permissions Proxmox](/docs/proxmox-permissions). La plupart des images cloud
+[Permissions Proxmox](/docs/proxmox-permissions). Le template reçoit le même
+matériel que les autres machines (UEFI, q35). Choisissez ses vCPU, sa mémoire et
+la taille de son disque ; les utilisateurs peuvent en prendre d'autres. La plupart des images cloud
 n'ont pas `qemu-guest-agent` : les utilisateurs l'installent dans leur VM.
+
+Ces images démarrent avec un clavier QWERTY. Dans la console graphique, PVMSS
+traduit ce que l'utilisateur tape sur le sien, sauf les lettres accentuées. Qui
+change la disposition dans la VM choisit **Machine réglée sur mon clavier**
+au-dessus de la console. Les templates construits avec une version antérieure
+sont à reconstruire.
 
 Pour préparer un template vous-même :
 

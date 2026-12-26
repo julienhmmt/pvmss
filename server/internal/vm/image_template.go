@@ -1,6 +1,7 @@
 package vm
 
 import (
+	"cmp"
 	"context"
 	"errors"
 	"fmt"
@@ -75,7 +76,19 @@ type ImageTemplateRequest struct {
 	Checksum     string
 	DiskStorage  string
 	Bridge       string
+	// Zero sizes take the defaults below. An image larger than DiskGB keeps its size.
+	CPUCores int
+	MemoryMB int
+	DiskGB   int
+	UEFI     bool
 }
+
+// Default hardware of a template built from a cloud image.
+const (
+	DefaultImageCPUCores = 2
+	DefaultImageMemoryMB = 2048
+	DefaultImageDiskGB   = 10
+)
 
 // ImageTemplateClient is what a build needs from a cluster.
 type ImageTemplateClient interface {
@@ -172,6 +185,14 @@ func (b *TemplateBuilds) update(build *TemplateBuild, change func(*TemplateBuild
 
 func (b *TemplateBuilds) checkRequest(ctx context.Context, client ImageTemplateClient, req *ImageTemplateRequest) error {
 	if err := ValidateName(req.Name); err != nil {
+		return err
+	}
+
+	req.CPUCores = cmp.Or(req.CPUCores, DefaultImageCPUCores)
+	req.MemoryMB = cmp.Or(req.MemoryMB, DefaultImageMemoryMB)
+	req.DiskGB = cmp.Or(req.DiskGB, DefaultImageDiskGB)
+
+	if err := checkTechnicalRange(1, req.CPUCores, req.MemoryMB, req.DiskGB); err != nil {
 		return err
 	}
 
@@ -307,12 +328,7 @@ func (b *TemplateBuilds) build(ctx context.Context, client ImageTemplateClient, 
 
 	b.update(build, func(row *TemplateBuild) { row.VMID, row.Step = vmid, BuildConverting })
 
-	upid, err := client.ConvertToTemplate(ctx, req.Node, vmid)
-	if err == nil && upid != "" {
-		err = WaitCreateTask(ctx, client, upid)
-	}
-
-	if err != nil {
+	if err := finishTemplate(ctx, client, req, vmid); err != nil {
 		return vmid, fmt.Errorf("VM %d was created but is not a template yet: %w", vmid, err)
 	}
 
@@ -323,9 +339,25 @@ func (b *TemplateBuilds) build(ctx context.Context, client ImageTemplateClient, 
 	return vmid, nil
 }
 
+// finishTemplate enlarges the disk, which a template no longer allows, then converts the VM.
+func finishTemplate(ctx context.Context, client ImageTemplateClient, req ImageTemplateRequest, vmid int) error {
+	if err := client.GrowDisk(ctx, req.Node, vmid, cluster.ImageDiskKey, req.DiskGB); err != nil {
+		return err
+	}
+
+	upid, err := client.ConvertToTemplate(ctx, req.Node, vmid)
+	if err != nil || upid == "" {
+		return err
+	}
+
+	return WaitCreateTask(ctx, client, upid)
+}
+
 // importImage creates the VM. Proxmox does not reserve VMIDs, so a taken one is
 // replaced; it removes the VM itself when the import fails.
 func importImage(ctx context.Context, client ImageTemplateClient, req ImageTemplateRequest) (int, error) {
+	cpuType := resolveCPUType(ctx, client, req.Cluster)
+
 	for attempt := 1; ; attempt++ {
 		vmid, err := client.NextVMID(ctx)
 		if err != nil {
@@ -335,6 +367,7 @@ func importImage(ctx context.Context, client ImageTemplateClient, req ImageTempl
 		upid, err := client.CreateImageVM(ctx, cluster.ImageVMSpec{
 			VMID: vmid, Node: req.Node, Name: req.Name,
 			ImageStorage: req.ImageStorage, ImageFile: req.File, DiskStorage: req.DiskStorage, Bridge: req.Bridge,
+			CPUType: cpuType, CPUCores: req.CPUCores, MemoryMB: req.MemoryMB, UEFI: req.UEFI,
 		})
 		if errors.Is(err, cluster.ErrVMIDTaken) && attempt < 3 {
 			continue

@@ -39,6 +39,8 @@ export interface VmDetailEntity {
 	bootOrder?: string[];
 	networkInterfaces?: VmNetworkInterface[];
 	hasSerial?: boolean;
+	/** Keyboard layout of the VM's display in Proxmox. Absent: the datacenter's default. */
+	keyboard?: string;
 	/** Why live per-NIC IPs are present or absent on a running VM: the
 	 *  guest-agent channel is "disabled" in the VM config, "unreachable"
 	 *  (enabled but the agent did not answer), or "ok" (answered - IPs may

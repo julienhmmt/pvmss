@@ -44,6 +44,10 @@ export interface TemplateBuildInput {
 	checksum: string;
 	diskStorage: string;
 	bridge: string;
+	cpuCores: number;
+	memoryMB: number;
+	diskGB: number;
+	uefi: boolean;
 }
 
 export function fetchCloudImageOptions(cluster: string): Promise<CloudImageOptions> {

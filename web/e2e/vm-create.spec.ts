@@ -407,14 +407,19 @@ test.describe('T06 VM creation', () => {
 		const bridge = { name: 'vmbr0', node: 'pve-node-01' };
 		await toggle('storages', storage, true);
 		await toggle('bridges', bridge, true);
-		await page.goto('/admin/templates');
-		await page.getByTestId('cloud-image-add').click();
-		const dialog = page.getByRole('dialog');
-		await expect(dialog.getByLabel('Cloud image')).toContainText('debian-13-genericcloud-amd64.qcow2');
+		await page.goto('/admin/cloud-images');
+		await page
+			.getByTestId('cloud-image-row')
+			.filter({ hasText: 'debian-13-genericcloud-amd64.qcow2' })
+			.getByTestId('cloud-image-add')
+			.click();
+		await expect(page.getByLabel('Source')).toContainText('debian-13-genericcloud-amd64.qcow2');
 		const name = `e2e-image-${Date.now() % 100000}`;
-		await dialog.getByLabel('Template name').fill(name);
+		await page.getByLabel('Template name').fill(name);
 		await page.getByTestId('cloud-image-start').click();
-		await expect(page.getByTestId('cloud-image-build')).toContainText('template created and approved', { timeout: 30_000 });
+		const row = page.getByTestId('cloud-image-build').filter({ hasText: name });
+		await expect(row).toContainText('Created and approved', { timeout: 30_000 });
+		await page.goto('/admin/templates');
 		await expect(page.getByTestId('template-name').filter({ hasText: name })).toBeVisible();
 		const [build] = (await (await page.request.get('/api/v1/admin/template-builds?cluster=default')).json()) as [{ vmid: number }];
 		await toggle('storages', storage, false);

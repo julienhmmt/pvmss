@@ -307,6 +307,8 @@ type VM struct {
 	Description string
 	// HasSerial reports whether the VM carries serial0.
 	HasSerial bool
+	// Keyboard is the VNC layout set on the VM, empty for the datacenter default.
+	Keyboard string
 	// Agent reports whether the QEMU guest agent channel is enabled.
 	Agent bool
 }

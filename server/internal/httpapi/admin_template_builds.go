@@ -55,6 +55,11 @@ type templateBuildRequest struct {
 	Checksum     string `json:"checksum"`
 	DiskStorage  string `json:"diskStorage"`
 	Bridge       string `json:"bridge"`
+	CPUCores     int    `json:"cpuCores"`
+	MemoryMB     int    `json:"memoryMB"`
+	DiskGB       int    `json:"diskGB"`
+	// UEFI defaults to true, as for other machines.
+	UEFI *bool `json:"uefi"`
 }
 
 func newTemplateBuildDTO(build vm.TemplateBuild) templateBuildDTO {
@@ -185,6 +190,7 @@ func (h *AdminCatalog) ServeTemplateBuildCreate(w http.ResponseWriter, r *http.R
 	build, err := h.builds.Start(r.Context(), client, vm.ImageTemplateRequest{
 		Cluster: clusterName, Node: body.Node, Name: body.Name, ImageStorage: body.ImageStorage, File: body.File,
 		URL: body.URL, Checksum: body.Checksum, DiskStorage: body.DiskStorage, Bridge: body.Bridge,
+		CPUCores: body.CPUCores, MemoryMB: body.MemoryMB, DiskGB: body.DiskGB, UEFI: body.UEFI == nil || *body.UEFI,
 	})
 	if err != nil {
 		writeTemplateBuildError(w, err)
@@ -201,6 +207,8 @@ func writeTemplateBuildError(w http.ResponseWriter, err error) {
 	switch {
 	case errors.Is(err, vm.ErrInvalidName):
 		writeAPIError(w, http.StatusBadRequest, "invalid_name", msgInvalidVMName)
+	case errors.Is(err, vm.ErrOutOfRange):
+		writeAPIError(w, http.StatusBadRequest, "invalid_hardware", err.Error())
 	case errors.Is(err, vm.ErrInvalidImage):
 		writeAPIError(w, http.StatusBadRequest, "invalid_image", err.Error())
 	case errors.Is(err, vm.ErrImageTarget):
