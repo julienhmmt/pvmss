@@ -21,9 +21,8 @@ English version: [README.md](README.md)
 4. [Première connexion](#première-connexion)
 5. [Modèles de VM et accès](#modèles-de-vm-et-accès)
 6. [Aller plus loin](#aller-plus-loin)
-7. [Venir de la v0.3](#venir-de-la-v03)
-8. [Limites connues](#limites-connues)
-9. [Licence](#licence)
+7. [Limites connues](#limites-connues)
+8. [Licence](#licence)
 
 ## Ce que fait PVMSS
 
@@ -190,14 +189,10 @@ pveum role modify PVMSS_Service --append 1 -privs "Datastore.AllocateTemplate Sy
 
 **PVMSS 1.2.0** prend en charge une seule réplique. Toute
 rupture de compatibilité de `/api/v1/*` ou des [variables d’environnement](docs/configuration.md)
-exige une nouvelle version majeure. Utilisez une nouvelle base SQLite.
-Consultez le [guide d’installation](docs/upgrade.md) et le [journal des modifications](CHANGELOG.md).
+exige une nouvelle version majeure. Avant une mise à jour, sauvegardez la base SQLite.
+Consultez le [guide de mise à jour](docs/upgrade.md) et le [journal des modifications](CHANGELOG.md).
 
 **Derrière un reverse proxy** : les consoles de VM sont des WebSockets. Chaque saut doit relayer l'upgrade WebSocket et garder les connexions inactives ouvertes pendant toute une session console. Une console noire ou une erreur `1006` signifie que le WebSocket n'a jamais atteint PVMSS ; des recettes HAProxy, nginx, Caddy, Traefik et Kubernetes sont dans [docs/tls.md](docs/tls.md).
-
-## Venir de la v0.3
-
-La v1.0 ne reprend pas une installation v0.3 : déployez-la sur une base neuve. Vos VM restent dans Proxmox.
 
 ## Limites connues
 

@@ -107,37 +107,12 @@ No Proxmox ACL changes are needed. See [local roles](configuration.md#local-admi
 **Going back to 1.0.** Restore the backup made before the upgrade. 1.0 ignores
 restricted roles and treats every local administrator as a full admin.
 
-## From 0.3.0 or a pre-1.0 development build
-
-Install 1.x alongside the old installation with a fresh database. Existing
-VMs stay in Proxmox. PVMSS cannot import the old database.
-
-1. Stop the old instance. Back up the SQLite file, including any
-   remaining WAL and SHM files. Save the previous image reference, settings
-   and secrets separately for rollback.
-2. Choose a new volume or an unused `PVMSS_DB_PATH`. Leave
-   `PVMSS_DB_RESET_ON_INCOMPATIBLE=false`. PVMSS creates the full schema
-   in one transaction. It refuses incompatible databases. Development Compose
-   enables automatic quarantine and can move an incompatible file aside.
-3. Configure [the environment](configuration.md) and start one replica.
-   Seed the first cluster with the three Proxmox variables or complete `/setup`.
-4. Recreate policies, catalog approvals and accounts. Review existing pools
-   and tags in `/admin/recovery` before adopting them. This reads Proxmox.
-   It cannot restore local settings, documentation edits or audit history.
-5. Check cluster connectivity and VM visibility as an administrator and a
-   pool user. Restart with the same volume and verify the settings persist.
-
-To roll back, stop 1.x and start the previous image with its own database
-and settings. Restoring SQLite does not undo changes made in Proxmox.
-
 ## Cloud-init and VM access
 
-PVMSS removed custom cloud-init files and console password resets in 2026.
-Users can set a user name, a password and SSH keys when they
-clone a Linux template that has a cloud-init drive. PVMSS uses the native
-Proxmox options for this, never snippets or SSH access to the nodes. Other
-clones inherit template credentials. For ISO installs, create an account during
-installation.
+Users can set a user name, a password and SSH keys when they clone a Linux
+template that has a cloud-init drive. PVMSS uses the native Proxmox options for
+this, never snippets or SSH access to the nodes. Other clones inherit template
+credentials. For ISO installs, create an account during installation.
 
 The Overview tab displays the SSH username from the VM's live configuration
 (`GET /api/v1/vms/{cluster}/{vmid}/cloudinit`) and can change the login (`PUT`
@@ -147,7 +122,3 @@ change. It never removes an old account or a key already installed in the guest.
 
 Where an administrator defined an [IP address range](FEATURES.md#ip-address-ranges),
 a clone also gets a fixed address through `ipconfigN`. Every other card uses DHCP.
-
-Check each node for legacy `pvmss-*.yml` snippets. PVMSS no longer tracks
-these files or warns about them when deleting a VM. **Before removing a file
-manually, verify that no VM or template still references it.**

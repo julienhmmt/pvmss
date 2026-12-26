@@ -3,9 +3,9 @@
 Environment variables only, validated at startup by
 `server/internal/config/load.go` (fails fast).
 
-For 1.2.0, use one replica and a fresh SQLite file. The server initializes
-the complete schema on first start. See [installation and recovery](upgrade.md)
-before switching an existing deployment.
+For 1.2.0, use one replica. The server creates the SQLite database on first
+start and upgrades that of an earlier 1.x release. Before an upgrade, back it up
+and read the [upgrade guide](upgrade.md).
 
 **Required:**
 
