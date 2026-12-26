@@ -58,6 +58,8 @@ func (table errorTable) write(w http.ResponseWriter, err error) bool {
 const msgInvalidVMName = "name must be a valid hostname (lowercase alphanumeric and hyphen, no leading/trailing hyphen, max 63 chars)"
 
 var (
+	// invalidVMName is shared by the operations that name a VM or a template.
+	invalidVMName = errorAnswer{err: vm.ErrInvalidName, status: http.StatusBadRequest, code: "invalid_name", message: msgInvalidVMName}
 	// policyUnavailable is shared by the operations that read the policy.
 	policyUnavailable = errorAnswer{err: policy.ErrUnavailable, status: http.StatusServiceUnavailable, code: "policy_unavailable", message: msgPolicyUnavailable}
 	// clusterVMMissing: the inventory knows the VM but Proxmox does not.

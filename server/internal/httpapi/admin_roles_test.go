@@ -166,6 +166,7 @@ GET /api/v1/docs
 GET /api/v1/docs/{id}
 GET /api/v1/cluster/nodes
 GET /api/v1/admin/quota-requests
+GET /api/v1/admin/templates
 GET /api/v1/vms
 POST /api/v1/vms/status
 GET /api/v1/vms/{cluster}/{vmid}
@@ -178,6 +179,7 @@ GET /api/v1/vms/{cluster}/{vmid}/metrics/history
 GET /api/v1/vms/{cluster}/{vmid}/metrics/stream`,
 		"operator": `POST /api/v1/admin/quota-requests/{id}/approve
 POST /api/v1/admin/quota-requests/{id}/deny
+PUT /api/v1/admin/templates/{cluster}/{vmid}
 GET /api/v1/admin/vms/{cluster}/{vmid}/migrate
 POST /api/v1/admin/vms/{cluster}/{vmid}/migrate
 GET /api/v1/tasks/{upid}
@@ -228,7 +230,6 @@ GET /api/v1/admin/storages
 GET /api/v1/admin/bridges
 GET /api/v1/admin/ip-ranges
 GET /api/v1/admin/isos
-GET /api/v1/admin/templates
 GET /api/v1/admin/template-builds
 GET /api/v1/admin/profiles
 GET /api/v1/admin/tags`,

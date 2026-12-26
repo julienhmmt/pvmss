@@ -53,20 +53,21 @@ func allowsRole(role auth.AdminRole, pattern string) bool {
 		"GET /api/v1/vms/{cluster}/{vmid}/hardware-options", "GET /api/v1/vms/{cluster}/{vmid}/audit",
 		"GET /api/v1/vms/{cluster}/{vmid}/snapshots", "GET /api/v1/vms/{cluster}/{vmid}/snapshots/{name}/config",
 		"GET /api/v1/vms/{cluster}/{vmid}/metrics/history", "GET /api/v1/vms/{cluster}/{vmid}/metrics/stream",
-		"GET /api/v1/admin/quota-requests":
+		"GET /api/v1/admin/quota-requests", "GET /api/v1/admin/templates":
 		return role == auth.RoleAuditor || role == auth.RoleOperator
 	case "GET /api/v1/admin/appinfo", "GET /api/v1/admin/audit", "GET /api/v1/admin/audit/export", "GET /api/v1/admin/audit/config",
 		"GET /api/v1/admin/audit/prune-preview", "GET /api/v1/admin/dashboard", "GET /api/v1/admin/docs",
 		"GET /api/v1/admin/nodes", "GET /api/v1/admin/nodes/{cluster}/{name}", "GET /api/v1/admin/nodes/{cluster}/{name}/health",
 		"GET /api/v1/admin/nodes/{cluster}/{name}/network", "GET /api/v1/admin/nodes/{cluster}/{name}/pci",
 		"GET /api/v1/admin/storages", "GET /api/v1/admin/bridges", "GET /api/v1/admin/ip-ranges", "GET /api/v1/admin/isos",
-		"GET /api/v1/admin/templates", "GET /api/v1/admin/template-builds", "GET /api/v1/admin/profiles", "GET /api/v1/admin/tags",
+		"GET /api/v1/admin/template-builds", "GET /api/v1/admin/profiles", "GET /api/v1/admin/tags",
 		"GET /api/v1/admin/policy", "GET /api/v1/admin/policy/nodes", "GET /api/v1/admin/quota-overrides",
 		"GET /api/v1/admin/pools", "GET /api/v1/admin/pools/{name}", "GET /api/v1/admin/recovery",
 		"GET /api/v1/admin/clusters", "GET /api/v1/admin/clusters/{name}", "GET /api/v1/admin/clusters/{name}/tests",
 		"GET /api/v1/admin/ops/log-level":
 		return role == auth.RoleAuditor
 	case "POST /api/v1/admin/quota-requests/{id}/approve", "POST /api/v1/admin/quota-requests/{id}/deny",
+		"PUT /api/v1/admin/templates/{cluster}/{vmid}",
 		"GET /api/v1/admin/vms/{cluster}/{vmid}/migrate", "POST /api/v1/admin/vms/{cluster}/{vmid}/migrate",
 		"POST /api/v1/vms/bulk-action", "POST /api/v1/vms/{cluster}/{vmid}/actions",
 		"PATCH /api/v1/vms/{cluster}/{vmid}", "POST /api/v1/vms/{cluster}/{vmid}/disks",

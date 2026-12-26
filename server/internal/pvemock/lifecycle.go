@@ -96,7 +96,15 @@ func (s *Server) deleteGuest(c call, g *Guest) (any, error) {
 		return nil, dief("VM %d is running - destroy failed", g.VMID)
 	}
 
-	return s.startTask(c, g.Node, "qmdestroy", g.VMID, "", func() { delete(s.data.Guests, g.VMID) }, nil), nil
+	failure := ""
+
+	for _, clone := range s.data.Guests {
+		if clone.base == g.VMID {
+			failure = "base volume '" + g.Config["scsi0"] + "' is still in use by linked cloned"
+		}
+	}
+
+	return s.startTask(c, g.Node, "qmdestroy", g.VMID, failure, func() { delete(s.data.Guests, g.VMID) }, nil), nil
 }
 
 // power starts the worker of a status action. As in Proxmox, some refusals are
@@ -182,9 +190,25 @@ func (s *Server) cloneGuest(c call, source *Guest) (any, error) {
 	}
 
 	g := &Guest{VMID: vmid, Node: source.Node, Pool: c.Form.Get("pool"), Lock: "clone", Config: map[string]string{keyName: config[keyName]}}
+	if !full && s.sharesBaseDisks(source) {
+		g.base = source.VMID
+	}
+
 	s.data.Guests[vmid] = g
 
 	return s.startTask(c, source.Node, "qmclone", source.VMID, "", func() { g.Lock, g.Config = "", config }, func() { delete(s.data.Guests, vmid) }), nil
+}
+
+// sharesBaseDisks reports whether linked clones of a template need its disks.
+// LVM-thin clones are independent snapshots.
+func (s *Server) sharesBaseDisks(template *Guest) bool {
+	for name := range template.guestStorages() {
+		if storage := s.storage(template.Node, name); storage != nil && storage.Type != "lvmthin" {
+			return true
+		}
+	}
+
+	return false
 }
 
 // cloneConfig copies a configuration with new volumes and MAC addresses.

@@ -1,4 +1,5 @@
 <script lang="ts">
+	/** Edits the template itself, in Proxmox. */
 	import type { AdminTemplate, AdminTemplatePatch } from './admin-catalog.svelte';
 	import { m } from '#lib/paraglide/messages.js';
 	import Button from '#lib/shared/ui/Button.svelte';
@@ -17,51 +18,49 @@
 	let { template, saving, onClose, onSave }: Props = $props();
 	// This form intentionally captures the server snapshot when the keyed form mounts.
 	// svelte-ignore state_referenced_locally
-	let values = $state<AdminTemplatePatch>({
-		node: template.node,
-		name: template.name,
-		diskStorage: template.diskStorage,
-		diskSizeGB: template.diskSizeGB,
-		diskBus: template.diskBus,
-		description: template.description
-	});
+	const initial = template;
+	let name = $state(initial.name);
+	let description = $state(initial.description.trim());
+	let sockets = $state<string | number>(initial.sockets);
+	let cores = $state<string | number>(initial.cores);
+	let memoryMB = $state<string | number>(initial.memoryMB);
+
+	function save(event: SubmitEvent): void {
+		event.preventDefault();
+		onSave({ name: name.trim(), description, sockets: Number(sockets), cores: Number(cores), memoryMB: Number(memoryMB) });
+	}
 </script>
 
 <h3 class="text-sm font-semibold">{m['admin.templates.editTitle']({ vmid: template.vmid })}</h3>
-<p class="mt-1 text-sm text-muted-foreground">{m['admin.templates.overrideHint']()}</p>
-<form class="mt-4 grid gap-4 sm:grid-cols-2 lg:grid-cols-5" onsubmit={(event) => { event.preventDefault(); onSave({ ...values }); }}>
-	<FormField label={m['admin.templates.fieldNode']()} required>
-		{#snippet children({ id, describedBy, invalid })}
-			<TextField {id} {describedBy} {invalid} bind:value={values.node} required />
-		{/snippet}
-	</FormField>
+<p class="mt-1 text-sm text-muted-foreground">{m['admin.templates.editHint']()}</p>
+<form class="mt-4 grid gap-4 sm:grid-cols-2 lg:grid-cols-4" onsubmit={save}>
 	<FormField label={m['admin.templates.fieldName']()} required>
 		{#snippet children({ id, describedBy, invalid })}
-			<TextField {id} {describedBy} {invalid} bind:value={values.name} required />
+			<TextField {id} {describedBy} {invalid} maxLength={63} bind:value={name} required />
 		{/snippet}
 	</FormField>
-	<FormField label={m['admin.templates.fieldDiskStorage']()} required>
+	<FormField label={m['admin.profiles.sockets']()} required>
 		{#snippet children({ id, describedBy, invalid })}
-			<TextField {id} {describedBy} {invalid} bind:value={values.diskStorage} required />
+			<TextField {id} {describedBy} {invalid} type="number" min={1} bind:value={sockets} required />
 		{/snippet}
 	</FormField>
-	<FormField label={m['admin.templates.fieldDiskSizeGB']()} required>
+	<FormField label={m['vms.hardware.cores']()} required>
 		{#snippet children({ id, describedBy, invalid })}
-			<TextField {id} {describedBy} {invalid} type="number" min={0} bind:value={values.diskSizeGB} required />
+			<TextField {id} {describedBy} {invalid} type="number" min={1} max={32} bind:value={cores} required />
 		{/snippet}
 	</FormField>
-	<FormField label={m['admin.templates.fieldDiskBus']()} required>
+	<FormField label={m['admin.profiles.memoryMb']()} required>
 		{#snippet children({ id, describedBy, invalid })}
-			<TextField {id} {describedBy} {invalid} bind:value={values.diskBus} required />
+			<TextField {id} {describedBy} {invalid} type="number" min={128} max={65536} bind:value={memoryMB} required />
 		{/snippet}
 	</FormField>
-	<FormField label={m['admin.templates.description']()} hint={m['admin.templates.fieldDescriptionHint']()} class="sm:col-span-2 lg:col-span-5">
+	<FormField label={m['admin.templates.description']()} hint={m['admin.templates.fieldDescriptionHint']()} class="sm:col-span-2 lg:col-span-4">
 		{#snippet children({ id, describedBy, invalid })}
-			<Textarea {id} {describedBy} {invalid} rows={3} maxLength={TEMPLATE_DESCRIPTION_MAX} showCount bind:value={values.description} />
+			<Textarea {id} {describedBy} {invalid} rows={3} maxLength={TEMPLATE_DESCRIPTION_MAX} showCount bind:value={description} />
 		{/snippet}
 	</FormField>
-	<div class="flex justify-end gap-2 sm:col-span-2 lg:col-span-5">
+	<div class="flex justify-end gap-2 sm:col-span-2 lg:col-span-4">
 		<Button variant="secondary" onclick={onClose}>{m['policy.cancel']()}</Button>
-		<Button type="submit" disabled={saving}>{saving ? m['policy.saving']() : m['common.save']()}</Button>
+		<Button type="submit" disabled={saving} data-testid="template-save">{saving ? m['policy.saving']() : m['common.save']()}</Button>
 	</div>
 </form>

@@ -10,8 +10,8 @@ export const TEMPLATE_TABLE_COLUMNS = 8;
 
 const MB_PER_GB = 1024;
 
-/** Longest admin-pinned description; mirrors the server limit. */
-export const TEMPLATE_DESCRIPTION_MAX = 1000;
+/** Longest description Proxmox accepts; mirrors the server limit. */
+export const TEMPLATE_DESCRIPTION_MAX = 8192;
 
 /**
  * Characters that fit the row's clipped description (text-xs in a max-w-xs

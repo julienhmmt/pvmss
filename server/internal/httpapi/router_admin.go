@@ -100,6 +100,7 @@ func registerAdminCatalogRoutes(mux routeRegistrar, adminProtect adminRouteProte
 	mux.Handle("POST /api/v1/admin/templates/toggle", adminProtect(http.HandlerFunc(h.ServeTemplateToggle)))
 	mux.Handle("PUT /api/v1/admin/templates/{cluster}/{vmid}", adminProtect(http.HandlerFunc(h.ServeTemplateUpdate)))
 	mux.Handle("DELETE /api/v1/admin/templates/{cluster}/{vmid}", adminProtect(http.HandlerFunc(h.ServeTemplateDelete)))
+	mux.Handle("POST /api/v1/admin/templates/{cluster}/{vmid}/destroy", adminProtect(http.HandlerFunc(h.ServeTemplateDestroy)))
 	mux.Handle("GET /api/v1/admin/profiles", adminProtect(http.HandlerFunc(h.ServeProfiles)))
 	mux.Handle("POST /api/v1/admin/profiles", adminProtect(http.HandlerFunc(h.ServeProfileCreate)))
 	mux.Handle("PUT /api/v1/admin/profiles/order", adminProtect(http.HandlerFunc(h.ServeProfileReorder)))

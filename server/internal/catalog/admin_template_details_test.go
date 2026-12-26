@@ -80,8 +80,8 @@ func TestAdminListTemplates_DescriptionPinWins(t *testing.T) {
 		t.Fatalf("InsertTemplate: %v", err)
 	}
 
-	pin := store.TemplateValues{Node: node01, Name: "tmpl", DiskStorage: storageLocalLVM, DiskSizeGB: 8, DiskBus: testProfileBus, Description: "admin text"}
-	if err := catalog.UpdateTemplate(ctx, st, "default", detailsVMIDPinned, pin); err != nil {
+	pin := store.TemplateValues{OverrideDiscovery: true, Node: node01, Name: "tmpl", DiskStorage: storageLocalLVM, DiskSizeGB: 8, DiskBus: testProfileBus, Description: "admin text"}
+	if err := st.UpdateTemplate(ctx, "default", detailsVMIDPinned, pin); err != nil {
 		t.Fatalf("UpdateTemplate: %v", err)
 	}
 

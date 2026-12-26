@@ -311,7 +311,7 @@ A signed-in user without the required permission receives 403. Navigation comes 
 | -------------- | ---------------------------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | Dashboard | `/admin` | Overview (`GET /api/v1/admin/dashboard`), with an onboarding checklist until the catalog, a profile and a user (or SSO) exist - steps can also be marked done by hand, individually or all at once (`PUT /api/v1/admin/onboarding`) |
 | Infrastructure | `/admin/nodes`, `/admin/clusters`, `/admin/vms` | Approve nodes; cluster CRUD with connection tests and the latest 100 results per cluster; every PVMSS machine of every user and pool with power actions |
-| Resources | `/admin/storages`, `/admin/isos`, `/admin/templates`, `/admin/bridges` | Toggle what users may pick; remove orphaned approvals for every discovered kind. Templates also show CPU, memory, disk and NIC details, a health badge per warning, and an optional admin-pinned description (never written to Proxmox) |
+| Resources | `/admin/storages`, `/admin/isos`, `/admin/templates`, `/admin/bridges` | Toggle what users may pick; remove orphaned approvals for every discovered kind. Templates also show CPU, memory, disk and NIC details and a health badge per warning, and can be edited or deleted (see [below](#edit-or-delete-a-template)) |
 | Provisioning | `/admin/profiles`, `/admin/tags` | CRUD for hardware profiles (label, sizing, bus, optional description) and curated tags |
 | Policy | `/admin/pools`, `/admin/policy`, `/admin/policy/nodes`, `/admin/quota-requests` | PVMSS sign-in users with dedicated VM pools and cascade delete; quotas, gabarit limits (a new cluster starts at 1 socket, 4 cores, 16 GB memory, 256 GB per disk, 2 disks and 2 network cards per VM) and per-pool overrides; per-node capacity; pending quota increase requests |
 | System | `/admin/appinfo`, `/admin/docs`, `/admin/recovery`, `/admin/settings` | App info; documentation CMS; recovery assistant; audit log with retention (`GET/PUT /api/v1/admin/audit/config`, `GET …/audit/prune-preview`); DB export/import |
@@ -483,6 +483,16 @@ Clean up stale approvals after discovery. Templates flag unapproved storage,
 missing descriptions and absent guest agents. Bridges exclude OVS.
 At `/admin/tags`, the system tag is reserved. Confirm a custom tag's name to
 remove it from the catalog. Existing Proxmox VMs keep the tag.
+
+### Edit or delete a template
+
+- **Audience** Administrator; Operator for details and edits only. An auditor sees the list without the details
+- **Entry** Administration -> Catalog -> VM templates
+- **Route** `/admin/templates`
+- **API** `PUT /api/v1/admin/templates/{cluster}/{vmid}` · `POST /api/v1/admin/templates/{cluster}/{vmid}/destroy`. `DELETE /api/v1/admin/templates/{cluster}/{vmid}` only forgets an approval
+- **Steps** 1. **Edit** changes the name, sockets, cores, memory and description in Proxmox, for templates made by hand or from a cloud image. 2. **Delete** asks for the template's name, then deletes it and its disks from Proxmox.
+- **Safety nets** New VMs start from the new values; existing VMs keep theirs. Proxmox refuses to delete a template whose linked clones still use its disks, and PVMSS says so. The server only touches templates, never ordinary VMs, and refuses a deletion when the VMID now holds a template with another name. Both actions are in the audit log. Values above the limits in `/admin/policy` are accepted, but users then cannot create a VM with the template's own hardware.
+- **Upgrading** Values that 1.1 pinned in PVMSS are still shown with an **override** badge. Saving an edit writes the form to Proxmox and removes the pin.
 
 ### Configure cluster TLS
 

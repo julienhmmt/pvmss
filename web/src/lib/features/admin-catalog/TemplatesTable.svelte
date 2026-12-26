@@ -2,6 +2,7 @@
 	import { getSessionContext } from '#lib/features/auth/session.svelte.js';
 	import type { AdminTemplate, AdminTemplatePatch, TemplateSortColumn } from './admin-catalog.svelte';
 	import EmptyState from '#lib/shared/ui/EmptyState.svelte';
+	import Menu from '#lib/shared/ui/Menu.svelte';
 	import Pill from '#lib/shared/ui/Pill.svelte';
 	import TableHeader from '#lib/shared/ui/TableHeader.svelte';
 	import Button from '#lib/shared/ui/Button.svelte';
@@ -13,14 +14,17 @@
 	import { m } from '#lib/paraglide/messages.js';
 
 	const session = getSessionContext();
+	/** Auditors get the list only. Operators edit; administrators also delete. */
 	const auditor = $derived(session?.role === 'auditor');
-
+	const canDelete = $derived(!session?.restricted);
 
 	interface Props {
 		templates: AdminTemplate[];
 		toggling: string | null;
 		onToggle: (vmid: number, enabled: boolean) => void;
 		onRemove: (vmid: number) => void;
+		/** Deletes the template itself from Proxmox. */
+		onDelete: (template: AdminTemplate) => void;
 		onEdit: (template: AdminTemplate) => void;
 		/** The row whose edit form is expanded under it, if any. */
 		editingVmid: number | null;
@@ -37,6 +41,7 @@
 		toggling,
 		onToggle,
 		onRemove,
+		onDelete,
 		onEdit,
 		editingVmid,
 		saving,
@@ -55,6 +60,7 @@
 	}
 </script>
 
+<!-- The panels under a row fit the visible width, even when the table scrolls. -->
 <table class="pv-table pv-responsive-table">
 	<caption class="sr-only">{m['admin.templates.heading']()}</caption>
 	<thead>
@@ -94,7 +100,7 @@
 						<TemplateHealthBadges warnings={templateWarnings(tmpl)} />
 					</span>
 					{#if tmpl.description !== ''}
-						<span class="block max-w-xs truncate text-xs text-muted-foreground" title={tmpl.description} data-testid="template-description">
+						<span class="block max-w-48 truncate text-xs text-muted-foreground" title={tmpl.description} data-testid="template-description">
 							{tmpl.description}
 						</span>
 					{/if}
@@ -105,7 +111,10 @@
 				</td>
 				<td class="whitespace-nowrap tabular-nums" data-label={m['common.memory']()}>{formatMemory(tmpl.memoryMB)}</td>
 				<td class="whitespace-nowrap" data-label={m['admin.templates.disk']()}>
-					{tmpl.diskSizeGB} GB · {tmpl.diskStorage}
+					<div>
+						<span class="block">{tmpl.diskSizeGB} GB</span>
+						<span class="block text-xs text-muted-foreground">{tmpl.diskStorage}</span>
+					</div>
 				</td>
 				<td data-label={m['admin.catalog.statusColumn']()}>
 					<ApprovalCell
@@ -118,8 +127,8 @@
 					/>
 				</td>
 				<td class="whitespace-nowrap" data-label={m['common.actions']()}>
-					<div class="flex flex-wrap items-center justify-end gap-2">
-						{#if !tmpl.missing}
+					<div class="flex items-center justify-end gap-2">
+						{#if !tmpl.missing && !auditor}
 							<Button
 								variant="secondary"
 								size="sm"
@@ -128,9 +137,9 @@
 								onclick={() => toggleDetails(tmpl.vmid)}
 								data-testid="template-details-toggle"
 							>
-								{detailsVmid === tmpl.vmid ? m['admin.templates.hideDetails']() : m['admin.templates.details']()}
+								{m['admin.templates.details']()}
 							</Button>
-							{#if !auditor}
+							{#if !tmpl.diskUnreadable}
 								<Button
 									variant="secondary"
 									size="sm"
@@ -143,34 +152,40 @@
 								</Button>
 							{/if}
 						{/if}
-						{#if !auditor}
+						{#if canDelete}
 							{#if tmpl.missing}
-								<Button
-									variant="ghost"
-									size="sm"
-									onclick={() => onRemove(tmpl.vmid)}
-									data-testid="template-remove"
-								>
+								<Button variant="ghost" size="sm" onclick={() => onRemove(tmpl.vmid)} data-testid="template-remove">
 									{m['admin.templates.remove']()}
 								</Button>
+							{:else}
+								<Menu
+									label={m['admin.templates.moreActions']({ name: tmpl.name })}
+									size="sm"
+									testId="template-more"
+									items={[{ label: m['common.delete'](), destructive: true, onclick: () => onDelete(tmpl), testId: 'template-delete' }]}
+								/>
 							{/if}
 						{/if}
 					</div>
 				</td>
 			</tr>
-			{#if detailsVmid === tmpl.vmid}
+			{#if detailsVmid === tmpl.vmid && !auditor}
 				<tr id="template-details-{tmpl.vmid}">
 					<td colspan={TEMPLATE_TABLE_COLUMNS}>
-						<TemplateDetailsRow template={tmpl} />
+						<div class="sticky left-4 w-[calc(100cqw-2rem)]">
+							<TemplateDetailsRow template={tmpl} />
+						</div>
 					</td>
 				</tr>
 			{/if}
 			{#if editingVmid === tmpl.vmid}
 				<tr id="template-edit-{tmpl.vmid}" class="bg-muted/40">
 					<td colspan={TEMPLATE_TABLE_COLUMNS} class="px-4 py-4">
-						{#key `${tmpl.vmid}:${tmpl.node}:${tmpl.diskStorage}:${tmpl.diskSizeGB}:${tmpl.diskBus}`}
-							<TemplateEditForm template={tmpl} {saving} onClose={onCancelEdit} {onSave} />
-						{/key}
+						<div class="sticky left-4 w-[calc(100cqw-2rem)]">
+							{#key tmpl.vmid}
+								<TemplateEditForm template={tmpl} {saving} onClose={onCancelEdit} {onSave} />
+							{/key}
+						</div>
 					</td>
 				</tr>
 			{/if}

@@ -46,6 +46,7 @@ func TestRegisterAdminRoutes_AllGroupsRegistered(t *testing.T) {
 		"POST /api/v1/admin/templates/toggle",
 		"PUT /api/v1/admin/templates/{cluster}/{vmid}",
 		"DELETE /api/v1/admin/templates/{cluster}/{vmid}",
+		"POST /api/v1/admin/templates/{cluster}/{vmid}/destroy",
 		"GET /api/v1/admin/policy",
 		"PUT /api/v1/admin/policy",
 		"GET /api/v1/admin/policy/nodes",

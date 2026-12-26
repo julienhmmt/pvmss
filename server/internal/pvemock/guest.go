@@ -38,6 +38,8 @@ type Guest struct {
 	Started   time.Time
 	Config    map[string]string
 	Snapshots []Snapshot
+
+	base int // template whose disks this linked clone shares, or 0
 }
 
 // Snapshot is a saved guest configuration.

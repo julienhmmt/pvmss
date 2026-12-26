@@ -90,14 +90,33 @@ func (p Proxmox) Delete(ctx context.Context, node string, vmid int) error {
 		fmt.Sprintf("/nodes/%s/qemu/%d", url.PathEscape(node), vmid), url.Values{"purge": {"1"}}, "destroy task", &upid)
 	if err == nil {
 		err = p.waitTask(ctx, upid, deleteTaskTimeout)
-		if err != nil && !errors.Is(err, errTaskFailed) {
+		if err != nil && !errors.Is(err, ErrTaskFailed) {
 			return nil // Proxmox accepted the destroy; only its outcome is unknown.
 		}
 	}
 
-	if err != nil && strings.Contains(err.Error(), "is running") {
+	switch {
+	case err != nil && strings.Contains(err.Error(), "is running"):
 		return fmt.Errorf("%w: %w", ErrVMRunning, err)
+	case err != nil && strings.Contains(err.Error(), "still in use by linked"):
+		return fmt.Errorf("%w: %w", ErrTemplateInUse, err)
 	}
+
+	return err
+}
+
+// UpdateTemplate implements TemplateWriter in one request, so a refused value changes nothing.
+func (p Proxmox) UpdateTemplate(ctx context.Context, node string, vmid int, settings TemplateSettings) error {
+	form := hardwareForm(settings.Sockets, settings.Cores, settings.MemoryMB)
+	form.Set("name", settings.Name)
+
+	if settings.Description == "" {
+		form.Set(actionDelete, "description")
+	} else {
+		form.Set("description", settings.Description)
+	}
+
+	_, err := p.rest().do(ctx, http.MethodPut, vmConfigPath(node, vmid), form)
 
 	return err
 }
@@ -203,8 +222,8 @@ const resizeTaskTimeout = 60 * time.Second
 // taskPollInterval is how often waitTask re-reads a task; a var for tests.
 var taskPollInterval = 500 * time.Millisecond
 
-// errTaskFailed tells a task that ended in error from one whose outcome is unknown.
-var errTaskFailed = errors.New("failed")
+// ErrTaskFailed tells a task that ended in error from one whose outcome is unknown.
+var ErrTaskFailed = errors.New("failed")
 
 // waitTask polls a Proxmox task until it ends; a failed task is an error.
 func (p Proxmox) waitTask(ctx context.Context, upid string, timeout time.Duration) error {
@@ -221,7 +240,7 @@ func (p Proxmox) waitTask(ctx context.Context, upid string, timeout time.Duratio
 		case TaskOK:
 			return nil
 		case TaskError:
-			return fmt.Errorf("task %s %w: %s", upid, errTaskFailed, status.ExitMessage)
+			return fmt.Errorf("task %s %w: %s", upid, ErrTaskFailed, status.ExitMessage)
 		case TaskRunning:
 		}
 
@@ -335,14 +354,18 @@ func (p Proxmox) UpdateNetwork(ctx context.Context, node string, vmid int, inter
 	return err
 }
 
-// UpdateHardware always writes tags, even empty, rather than treating empty as unchanged.
-func (p Proxmox) UpdateHardware(ctx context.Context, node string, vmid, sockets, cores, memoryMB int, tags []string) error {
-	form := url.Values{
+func hardwareForm(sockets, cores, memoryMB int) url.Values {
+	return url.Values{
 		"sockets": {strconv.Itoa(sockets)},
 		"cores":   {strconv.Itoa(cores)},
 		"memory":  {strconv.Itoa(memoryMB)},
-		"tags":    {strings.Join(tags, ";")},
 	}
+}
+
+// UpdateHardware always writes tags, even empty, rather than treating empty as unchanged.
+func (p Proxmox) UpdateHardware(ctx context.Context, node string, vmid, sockets, cores, memoryMB int, tags []string) error {
+	form := hardwareForm(sockets, cores, memoryMB)
+	form.Set("tags", strings.Join(tags, ";"))
 
 	_, err := p.rest().do(ctx, http.MethodPut, vmConfigPath(node, vmid), form)
 

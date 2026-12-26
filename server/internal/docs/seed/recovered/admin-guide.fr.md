@@ -11,8 +11,8 @@ sélectionnez le rôle dans la ligne du compte et enregistrez. Cette modificatio
 ferme les sessions sur tous les appareils. Les comptes existants conservent le rôle `admin`.
 
 - `admin` gère le portail. Seul le propriétaire gère les comptes locaux.
-- `operator` assure le support des VM existantes (alimentation, consoles, matériel, instantanés et migration) et traite les demandes de quota. Il ne peut ni créer, ni cloner, ni supprimer une VM.
-- `auditor` consulte les VM et les données d'administration et exporte le journal d'audit. Les consoles, l'export de la base et les secrets restent inaccessibles.
+- `operator` assure le support des VM existantes (alimentation, consoles, matériel, instantanés et migration), modifie les templates et traite les demandes de quota. Il ne peut ni créer, ni cloner, ni supprimer une VM, ni approuver ou supprimer un template.
+- `auditor` consulte les VM et les données d'administration et exporte le journal d'audit. Les consoles, les détails des templates, l'export de la base et les secrets restent inaccessibles.
 
 ## Premiers pas
 
@@ -143,7 +143,7 @@ Les groupes **Ressources** et **Provisionnement** du menu admin contrôlent ce q
 
 - **Stockages** (`/admin/storages`) - approuver les stockages pouvant héberger des disques de VM, regroupés par nœud, avec barres d'usage. Un stockage partagé (Ceph, NFS, CephFS) est approuvé une seule fois par cluster.
 - **ISO** (`/admin/isos`) - approuver les images ISO de démarrage.
-- **Templates de VM** (`/admin/templates`) - approuver les templates Proxmox clonables, avec surcharges optionnelles par template. Un clone reste sur le nœud du template ; l'assistant prévient quand le stockage cible impose une copie complète. Les utilisateurs définissent leurs propres accès quand le template a un lecteur cloud-init.
+- **Templates de VM** (`/admin/templates`) - approuver les templates Proxmox clonables et modifier leur nom, CPU, mémoire et description. Les changements sont faits dans Proxmox et ne concernent que les nouvelles VM. Un administrateur peut aussi supprimer un template de Proxmox, définitivement ; Proxmox refuse tant que des clones liés utilisent ses disques. Un clone reste sur le nœud du template ; l'assistant prévient quand le stockage cible impose une copie complète. Les utilisateurs définissent leurs propres accès quand le template a un lecteur cloud-init.
 - **Bridges** (`/admin/bridges`) - approuver les bridges réseau (VMBR) pour les cartes réseau. Les bridges Open vSwitch ne sont pas listés.
 - **Profils** (`/admin/profiles`) - définir des profils matériels pré-approuvés (sockets, cœurs, mémoire, disque, bus). La fenêtre de création ou d'édition propose un bouton **mode expert** qui remplace le formulaire par un éditeur JSON validé pour un seul profil ; les noms de champs correspondent au fichier d'export et l'activation reste dans la liste.
 - **Tags** (`/admin/tags`) - gérer les étiquettes attachables aux VM, chacune avec une couleur. Un tag est immuable une fois créé (seule sa couleur change) ; le tag `pvmss` est réservé et ne peut pas être supprimé.

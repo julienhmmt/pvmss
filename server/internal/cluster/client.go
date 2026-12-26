@@ -38,6 +38,8 @@ var (
 	ErrVMRunning = errors.New("vm is running")
 	// ErrVMIDTaken reports a VMID collision; nextid is not reserved, so callers retry with a fresh id.
 	ErrVMIDTaken = errors.New("vmid already taken")
+	// ErrTemplateInUse means linked clones still need the template's disks.
+	ErrTemplateInUse = errors.New("template is still in use by linked clones")
 )
 
 // Client is the contract for reading cluster data, with identical behavior across implementations.
@@ -66,6 +68,22 @@ type Client interface {
 	DeleteUser(ctx context.Context, username string) error
 	// StorageFreeSpace returns available bytes for the create path's pre-allocation disk-space check.
 	StorageFreeSpace(ctx context.Context, node, storage string) (int64, error)
+}
+
+// TemplateSettings are the values of a template that clones start from.
+type TemplateSettings struct {
+	Name        string
+	Description string
+	Sockets     int
+	Cores       int
+	MemoryMB    int
+}
+
+// TemplateWriter changes and destroys templates. Callers check first that the VMID is a template.
+type TemplateWriter interface {
+	UpdateTemplate(ctx context.Context, node string, vmid int, settings TemplateSettings) error
+	// Delete returns ErrTemplateInUse when linked clones depend on the template.
+	Delete(ctx context.Context, node string, vmid int) error
 }
 
 // CloudInitReader reads per-VM cloud-init state.
