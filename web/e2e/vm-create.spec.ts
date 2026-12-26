@@ -392,6 +392,44 @@ test.describe('T06 VM creation', () => {
 		await expect(page.getByTestId('ip-range-row')).toHaveCount(0);
 	});
 
+	test('a template built from a cloud image is offered to users', async ({ page }) => {
+		const admin = await page.request.post('/api/v1/auth/admin-login', { data: { password: 'pvmss-e2e-admin' } });
+		expect(admin.status()).toBe(200);
+		// The image is on the first node, where the catalog spec approves nothing.
+		const toggle = async (kind: string, item: object, enabled: boolean): Promise<void> => {
+			const response = await page.request.post(`/api/v1/admin/${kind}/toggle`, {
+				headers: await csrfHeaders(page.request),
+				data: { cluster: 'default', ...item, enabled }
+			});
+			expect(response.status(), await response.text()).toBe(200);
+		};
+		const storage = { name: 'local-lvm', node: 'pve-node-01' };
+		const bridge = { name: 'vmbr0', node: 'pve-node-01' };
+		await toggle('storages', storage, true);
+		await toggle('bridges', bridge, true);
+		await page.goto('/admin/templates');
+		await page.getByTestId('cloud-image-add').click();
+		const dialog = page.getByRole('dialog');
+		await expect(dialog.getByLabel('Cloud image')).toContainText('debian-13-genericcloud-amd64.qcow2');
+		const name = `e2e-image-${Date.now() % 100000}`;
+		await dialog.getByLabel('Template name').fill(name);
+		await page.getByTestId('cloud-image-start').click();
+		await expect(page.getByTestId('cloud-image-build')).toContainText('template created and approved', { timeout: 30_000 });
+		await expect(page.getByTestId('template-name').filter({ hasText: name })).toBeVisible();
+		const [build] = (await (await page.request.get('/api/v1/admin/template-builds?cluster=default')).json()) as [{ vmid: number }];
+		await toggle('storages', storage, false);
+		await toggle('bridges', bridge, false);
+
+		await signInAlice(page.request);
+		await page.goto('/vms/create');
+		await page.getByRole('button', { name: /Simple/ }).click();
+		await page.getByRole('radio', { name: /Ready-made system/ }).check({ force: true });
+		await expect(page.getByLabel('Template').locator('option', { hasText: name })).toHaveCount(1);
+
+		await page.request.post('/api/v1/auth/admin-login', { data: { password: 'pvmss-e2e-admin' } });
+		await toggle('templates', { vmid: build.vmid }, false);
+	});
+
 	test('admin cannot create a VM: the self-service portal requires a pool', async ({ page }) => {
 		const login = await page.request.post('/api/v1/auth/admin-login', {
 			data: { password: 'pvmss-e2e-admin' }

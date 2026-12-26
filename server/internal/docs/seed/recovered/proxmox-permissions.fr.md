@@ -55,6 +55,15 @@ rôle `PVMSSUser` comme ci-dessus : PVMSS ne le crée que s'il manque, ce qui
 demanderait le privilège très large `Sys.Modify`. Sans `Audit`, les lectures d'adresses échouent avec
 `cluster_permission_denied`.
 
+Pour que PVMSS fasse télécharger des images cloud par un nœud, ajoutez deux
+privilèges. Ils permettent d'écrire des ISO, des templates de conteneur et des
+images disque sur les stockages, et de faire ouvrir n'importe quelle adresse
+aux nœuds. Les images déjà sur un stockage n'en ont pas besoin.
+
+```bash
+pveum role modify PVMSS_Service --append 1 -privs "Datastore.AllocateTemplate Sys.AccessNetwork"
+```
+
 ## Administrateurs (PVMSS_Admin)
 
 ```bash

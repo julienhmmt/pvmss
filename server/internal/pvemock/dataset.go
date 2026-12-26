@@ -76,6 +76,7 @@ type Storage struct {
 	Shared                    bool
 	Total, Used               int64
 	ISOs                      map[string]int64 // file name -> bytes
+	Images                    map[string]int64 // cloud images, file name -> bytes
 }
 
 // User is a Proxmox account.
@@ -178,11 +179,16 @@ func sharedStorages(nodes ...string) []Storage {
 		Node02: {"rocky-9-generic-x86_64.iso": 1476395008},
 	}
 
+	images := map[string]map[string]int64{
+		Node01: {"debian-13-genericcloud-amd64.qcow2": 339214336},
+		Node02: {},
+	}
+
 	var storages []Storage
 
 	for _, node := range nodes {
 		storages = append(storages,
-			Storage{Name: StorageLocal, Node: node, Type: "dir", Content: "images,iso,vztmpl,backup,snippets", Total: 2048 * bytesPerGB, Used: 820 * bytesPerGB, ISOs: isos[node]},
+			Storage{Name: StorageLocal, Node: node, Type: "dir", Content: "images,iso,vztmpl,backup,snippets,import", Total: 2048 * bytesPerGB, Used: 820 * bytesPerGB, ISOs: isos[node], Images: images[node]},
 			Storage{Name: StorageLocalLVM, Node: node, Type: "lvmthin", Content: "images,rootdir", Total: 512 * bytesPerGB, Used: 205 * bytesPerGB},
 			Storage{Name: StorageCeph, Node: node, Type: "rbd", Content: "images,rootdir", Shared: true, Total: 1024 * bytesPerGB, Used: 307 * bytesPerGB},
 		)

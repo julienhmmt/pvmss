@@ -34,6 +34,10 @@ Give each Linux template a **Cloud-Init** drive in Proxmox, with `cloud-init`
 installed in the image. Users then choose their own user name, password and SSH
 keys when they create a VM. Setup steps: [Administrator guide](/docs/admin-guide).
 
+The quickest way to get one is **VM templates > Create a template**, from a
+cloud image published by Debian, Ubuntu and others. In Proxmox, first add
+**Import** to the content of a storage such as `local`.
+
 To give these VMs a fixed IP address, add one range per network under
 **Bridges**, section **IP address ranges**. PVMSS takes a free address from it at
 each creation and releases it when the VM is deleted. It cannot see devices

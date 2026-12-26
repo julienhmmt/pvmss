@@ -229,6 +229,7 @@ GET /api/v1/admin/bridges
 GET /api/v1/admin/ip-ranges
 GET /api/v1/admin/isos
 GET /api/v1/admin/templates
+GET /api/v1/admin/template-builds
 GET /api/v1/admin/profiles
 GET /api/v1/admin/tags`,
 	} {

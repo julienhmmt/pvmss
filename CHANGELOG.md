@@ -10,6 +10,10 @@
   bridge and VLAN under **Bridges**; clones of Linux cloud-init templates get a
   free address from it. Networks without a range keep DHCP. A duplicated VM no
   longer starts with the fixed address of its source (#275).
+- Build a template from a cloud image under **VM templates**, from an image on a
+  Proxmox storage or an address the node downloads. The new template is approved
+  at once. Downloads need two more privileges on the service account:
+  `Datastore.AllocateTemplate` and `Sys.AccessNetwork` (#275).
 - Detect a template's cloud-init drive on any slot, not only `ide3`. Clones of
   templates that keep it on another slot, such as `ide2`, are now full copies,
   as `ide3` ones already were.
