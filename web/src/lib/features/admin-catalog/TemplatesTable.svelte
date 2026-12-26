@@ -1,4 +1,5 @@
 <script lang="ts">
+	import { formatGB } from '#lib/shared/format-bytes.js';
 	import { getSessionContext } from '#lib/features/auth/session.svelte.js';
 	import type { AdminTemplate, AdminTemplatePatch, TemplateSortColumn } from './admin-catalog.svelte';
 	import EmptyState from '#lib/shared/ui/EmptyState.svelte';
@@ -109,7 +110,7 @@
 				<td class="whitespace-nowrap tabular-nums" data-label={m['common.memory']()}>{formatMemory(tmpl.memoryMB)}</td>
 				<td class="whitespace-nowrap" data-label={m['admin.templates.disk']()}>
 					<div>
-						<span class="block">{tmpl.diskSizeGB} GB</span>
+						<span class="block">{formatGB(tmpl.diskSizeGB)}</span>
 						<span class="block text-xs text-muted-foreground">{tmpl.diskStorage}</span>
 					</div>
 				</td>

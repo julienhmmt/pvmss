@@ -1,8 +1,9 @@
 <script lang="ts">
 	/**
-	 * Confirmation for deleting a machine straight from the list. Same two
-	 * steps as the detail page's DeleteVmDialog: a running VM is refused by
-	 * the server (vm_running) and needs a second, explicit force-stop confirm.
+	 * Confirmation for deleting a machine straight from the list. Like the
+	 * detail page's DeleteVmDialog: a VM that is not stopped shows the
+	 * force-stop warning from the start. If the listed status was stale, the
+	 * server refuses (vm_running) and the same warning asks for a second confirm.
 	 */
 	import { getVmListContext, type VmListItem } from './list.svelte';
 	import Alert from '#lib/shared/ui/Alert.svelte';
@@ -21,15 +22,16 @@
 	const store = getVmListContext();
 	const toast = getToastContext();
 
-	let needsForceStop = $state(false);
+	let refusedRunning = $state(false);
 	let inFlight = $state(false);
 	let error = $state<string | null>(null);
 
 	const open = $derived(machine !== null);
+	const needsForceStop = $derived(refusedRunning || (machine !== null && machine.status !== 'stopped'));
 
 	function close(): void {
 		machine = null;
-		needsForceStop = false;
+		refusedRunning = false;
 		error = null;
 	}
 
@@ -44,7 +46,7 @@
 			toast.success(m['toast.vmDeleted']({ name: target.name }));
 			close();
 		} else if (result.code === 'vm_running' && !needsForceStop) {
-			needsForceStop = true;
+			refusedRunning = true;
 		} else {
 			error = result.error ?? null;
 			toast.error(m['toast.vmDeleteFailed']({ error: result.error ?? '' }));

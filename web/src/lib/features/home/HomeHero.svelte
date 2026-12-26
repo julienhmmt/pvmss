@@ -7,7 +7,7 @@
 	const badges = [() => m['home.hero.badge.1'](), () => m['home.hero.badge.2'](), () => m['home.hero.badge.3']()];
 </script>
 
-<section class="relative isolate mx-auto mt-2 grid w-full max-w-6xl items-center gap-14 overflow-hidden rounded-2xl border border-border bg-card px-6 pt-10 pb-12 sm:px-10 lg:grid-cols-[1.05fr_1fr] lg:pt-16 lg:pb-16">
+<section class="relative isolate mx-auto mt-2 grid w-full max-w-6xl grid-cols-1 items-center gap-14 overflow-hidden rounded-2xl border border-border bg-card px-6 pt-10 pb-12 sm:px-10 lg:grid-cols-[1.05fr_1fr] lg:pt-16 lg:pb-16">
 	<CinematicBackdrop />
 	<div class="fade-in flex flex-col items-center text-center lg:items-start lg:text-left">
 		<p class="text-sm font-semibold text-primary">{m['shell.title']()}</p>

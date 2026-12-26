@@ -1,4 +1,5 @@
 <script lang="ts">
+	import { formatGB } from '#lib/shared/format-bytes.js';
 	import { SvelteSet } from 'svelte/reactivity';
 	import type { NodeCapacity, NodeCapacityExportSection, NodeCapacityImportOutcome } from './policyNodes.svelte';
 	import Alert from '#lib/shared/ui/Alert.svelte';
@@ -54,7 +55,7 @@
 		{#each failures as f (f.node)}<Alert>{f.node}: {f.error ?? f.result}</Alert>{/each}
 		{#if source}
 			<p class="text-sm text-muted-foreground">
-				{source.maxVms} VM, {source.maxVcpus} vCPU, {source.maxRamGb} GB RAM, {source.maxDiskGb} GB
+				{source.maxVms} VM, {source.maxVcpus} vCPU, {formatGB(source.maxRamGb)} RAM, {formatGB(source.maxDiskGb)}
 			</p>
 		{/if}
 		<fieldset>

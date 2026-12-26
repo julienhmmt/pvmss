@@ -259,6 +259,7 @@
 	</div>
 {:else if store.error}
 	<Alert data-testid="vm-detail-error">{store.error}</Alert>
+	<Button class="mt-4" variant="secondary" onclick={() => void store.load()} data-testid="vm-detail-retry">{m['common.retry']()}</Button>
 {:else if store.entity}
 	{const entity = $derived(store.entity)}
 	<header class="mb-6 border-b border-border pb-6" data-testid="vm-detail-header">
@@ -418,8 +419,8 @@
 	<Tabs {tabs} look="folder" bind:active={() => activeTab, selectTab} />
 
 	<div id="panel-overview" role="tabpanel" aria-labelledby="tab-overview" hidden={activeTab !== 'overview'} class="pv-tabpanel">
-		<div class="grid content-start gap-5 lg:grid-cols-[minmax(0,1fr)_300px]">
-			<div class="grid content-start gap-5">
+		<div class="grid grid-cols-1 content-start gap-5 lg:grid-cols-[minmax(0,1fr)_300px]">
+			<div class="grid grid-cols-1 content-start gap-5">
 				<VmConnectTab {status} onStart={readOnly ? undefined : () => void power('start')} />
 				{#if !readOnly && !session.restricted}<VmLoginCard />{/if}
 				<VmMetricsRow />

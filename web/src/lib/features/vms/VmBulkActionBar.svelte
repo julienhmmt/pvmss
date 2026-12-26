@@ -1,4 +1,5 @@
 <script lang="ts">
+	import { ApiRequestError } from '#lib/shared/api/client.js';
 	import {
 		bulkConfirmationKind,
 		getVmBulkContext,
@@ -93,7 +94,7 @@
 			await bulk.submitBulkAction(action);
 			announceBulkEjections();
 		} catch (err) {
-			submitError = err instanceof Error ? err.message : m['vms.bulk.errorDefault']();
+			submitError = err instanceof ApiRequestError ? err.message : m['vms.bulk.errorDefault']();
 		}
 	}
 

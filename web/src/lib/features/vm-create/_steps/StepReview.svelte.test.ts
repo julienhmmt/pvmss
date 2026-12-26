@@ -49,7 +49,7 @@ describe('StepReview', () => {
 		});
 		expect(summary()).toContain('web-03');
 		expect(summary()).toContain('vmbr2 · virtio');
-		expect(summary()).toContain('4 GiB');
+		expect(summary()).toContain('4 Go');
 		expect(document.querySelector('[data-testid="review-request"]')).toBeNull();
 
 		document.querySelector<HTMLButtonElement>('[role="switch"]')?.click();

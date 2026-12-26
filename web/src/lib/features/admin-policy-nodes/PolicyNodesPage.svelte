@@ -1,4 +1,5 @@
 <script lang="ts">
+	import { sizeUnit } from '#lib/shared/format-bytes.js';
 	import { getSessionContext } from '#lib/features/auth/session.svelte.js';
 	import CapacityCell from './CapacityCell.svelte';
 	import NodeCapacityForm from './NodeCapacityForm.svelte';
@@ -244,8 +245,8 @@
 							</th>
 							<td data-label={m['policy.colVms']()}><CapacityCell used={node.usedVms} cap={node.maxVms} /></td>
 							<td data-label={m['policy.colVcpus']()}><CapacityCell used={node.usedVcpus} cap={node.maxVcpus} unit="vCPU" /></td>
-							<td data-label={m['policy.colRam']()}><CapacityCell used={node.usedRamGb} cap={node.maxRamGb} unit="GB" /></td>
-							<td data-label={m['policy.colDisk']()}><CapacityCell used={node.usedDiskGb} cap={node.maxDiskGb} unit="GB" /></td>
+							<td data-label={m['policy.colRam']()}><CapacityCell used={node.usedRamGb} cap={node.maxRamGb} unit={sizeUnit('GB')} /></td>
+							<td data-label={m['policy.colDisk']()}><CapacityCell used={node.usedDiskGb} cap={node.maxDiskGb} unit={sizeUnit('GB')} /></td>
 							<td data-label={m['policy.realLoad']()}><NodeLoadCell {node} /></td>
 							<td data-label={m['policy.actions']()} class="relative z-10 text-right">
 								<!-- Wrap so a narrow column stacks the buttons instead of pushing Edit off-screen; Edit comes first as the main action. -->

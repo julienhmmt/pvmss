@@ -1,5 +1,21 @@
 # Changelog
 
+## Unreleased
+
+- When the machine list cannot be loaded, the sidebar says so and offers a retry
+  instead of "No VMs yet", the dashboard shows a translated message, and a
+  machine's page has a retry button.
+- Deleting a machine that runs warns about the forced stop before the first click.
+- Sizes use one unit family everywhere: GB, or Go in French. They were a mix of
+  GiB, Gio, GB and Go. The values do not change.
+- Simple mode no longer asks about UEFI and always uses it. SeaBIOS stays
+  available in Detailed mode.
+- The admin dashboard shows one unadopted-machines alert per cluster instead of
+  one per node, and no longer cuts the quick action titles.
+- Stopped machines are readable on the dashboard, and the home page, the machine
+  list and the machine pages fit narrow phones.
+- French uses one word per thing: instantané, étiquette, pont, en marche.
+
 ## 1.2.0 (2026-12-26)
 
 ### Upgrading from 1.1

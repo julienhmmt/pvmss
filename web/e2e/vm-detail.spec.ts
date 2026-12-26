@@ -155,7 +155,7 @@ test.describe('T05 VM detail & actions (closes S01)', () => {
 		await expect(page).toHaveURL(/\/vms$/);
 	});
 
-	test('delete a running VM prompts for force-stop, then confirms and deletes', async ({ page }) => {
+	test('delete a running VM warns about the force-stop first, then deletes', async ({ page }) => {
 		await signInAlice(page.request);
 		const vm = await createVm(page.request, 'detail-e2e-run', { start: true });
 		await page.goto(`/vms/default/${vm.vmid}`);
@@ -164,13 +164,10 @@ test.describe('T05 VM detail & actions (closes S01)', () => {
 		await page.getByTestId('vm-menu-delete').click();
 		await expect(page.getByRole('dialog')).toBeVisible();
 
-		// First confirm - the server reports the VM is running.
-		await page.getByTestId('vm-delete-confirm').click();
-
-		// The dialog switches to the force-stop warning step.
+		// The page knows the VM is running: the warning is there before any click.
 		await expect(page.getByTestId('vm-delete-running-warning')).toBeVisible();
 
-		// Second confirm - force-stops and deletes.
+		// One confirm force-stops and deletes.
 		await page.getByTestId('vm-delete-confirm').click();
 
 		// After delete, navigates back to the list.

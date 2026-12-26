@@ -1,4 +1,5 @@
 <script lang="ts">
+	import { formatGB } from '#lib/shared/format-bytes.js';
 	import FilePicker from '#lib/shared/ui/FilePicker.svelte';
 	import { SvelteSet } from 'svelte/reactivity';
 	import {
@@ -169,7 +170,7 @@
 										<input type="checkbox" checked={chosenItems.has(`${s}:${i}`)} onchange={() => toggle(`${s}:${i}`)} />
 										<span>{item.node}</span>
 										<span class="text-xs text-muted-foreground">
-											{item.maxVms} VM, {item.maxVcpus} vCPU, {item.maxRamGb} GB RAM, {item.maxDiskGb} GB
+											{item.maxVms} VM, {item.maxVcpus} vCPU, {formatGB(item.maxRamGb)} RAM, {formatGB(item.maxDiskGb)}
 										</span>
 									</label>
 								</li>

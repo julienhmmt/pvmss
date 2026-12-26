@@ -60,6 +60,9 @@ the VM stops at the UEFI shell with no way back. If you need Secure Boot - for
 a Windows 11 guest, say - enable it in Proxmox itself, where you can verify
 that the specific ISO is signed.
 
+Simple mode always uses UEFI. To start with SeaBIOS instead, for an old system,
+use Detailed mode.
+
 Enable **TPM 2.0** for guests that require it (Windows 11).
 
 The **OS** field (ISO installs only) sets the guest family. Choosing **Windows 11**
@@ -69,5 +72,5 @@ card, because Windows Setup has no VirtIO drivers.
 
 ## After creation
 
-New VMs appear in **My VMs** as soon as the create task finishes. The first
+New VMs appear in **My machines** as soon as the create task finishes. The first
 boot may take a minute; the console shows live boot output.

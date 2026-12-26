@@ -29,9 +29,9 @@ describe('rowHint and rowAction', () => {
 
 describe('compactBytes', () => {
 	it.each([
-		[8 * 1024 ** 3, '8 GiB'],
-		[1.5 * 1024 ** 3, '1.5 GiB'],
-		[512 * 1024 ** 2, '512 MiB']
+		[8 * 1024 ** 3, '8 GB'],
+		[1.5 * 1024 ** 3, '1.5 GB'],
+		[512 * 1024 ** 2, '512 MB']
 	])('%d -> %s', (bytes, text) => {
 		expect(compactBytes(bytes)).toBe(text);
 	});

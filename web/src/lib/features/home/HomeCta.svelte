@@ -19,7 +19,7 @@
 
 <section class="flex flex-col items-center gap-4 lg:items-start">
 	{#if !session.principal}
-		<div class="flex gap-3">
+		<div class="flex flex-wrap justify-center gap-3 lg:justify-start">
 			<ButtonLink href={resolve('/login')}>
 				{m['home.cta.login']()}
 			</ButtonLink>

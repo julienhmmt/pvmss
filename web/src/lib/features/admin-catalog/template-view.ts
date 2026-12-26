@@ -3,6 +3,7 @@
  * row can carry, the CPU and memory figures, and the sort. Kept out of the
  * store and the components so it is unit-testable on its own.
  */
+import { formatGB, formatMB } from '#lib/shared/format-bytes.js';
 import type { AdminTemplate, TemplateSortColumn } from './admin-catalog.svelte';
 
 /** Number of table columns: VMID, Name, Node, CPU, Memory, Disk, status, actions. */
@@ -49,9 +50,9 @@ export function templateVCPUs(tmpl: AdminTemplate): number {
 
 /** Memory in GB when it is a whole or large-enough figure, else MB. */
 export function formatMemory(memoryMB: number): string {
-	if (memoryMB >= MB_PER_GB) return `${Number((memoryMB / MB_PER_GB).toFixed(1))} GB`;
+	if (memoryMB >= MB_PER_GB) return formatGB(memoryMB / MB_PER_GB);
 
-	return `${memoryMB} MB`;
+	return formatMB(memoryMB);
 }
 
 export function sortTemplates(

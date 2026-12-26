@@ -107,7 +107,7 @@ func (h *VMCloudInit) putLogin(w http.ResponseWriter, r *http.Request, actor aut
 	}
 
 	var request vm.CloudInitRequest
-	if err := decodeJSON(w, r, &request); err != nil {
+	if err := decodeJSONLimit(w, r, &request, maxLoginRequestBytes); err != nil {
 		writeAPIError(w, http.StatusBadRequest, "invalid_request", msgInvalidRequestBody)
 		return
 	}

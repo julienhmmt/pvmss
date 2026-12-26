@@ -7,15 +7,13 @@ hébergées sur Proxmox VE, sans passer par l'interface Proxmox.
 ## Démarrage rapide
 
 1. **Connectez-vous** sur la [page de connexion](/login) : choisissez votre cluster puis saisissez les identifiants fournis par votre administrateur - ou cliquez sur « Continuer avec le SSO » quand le cluster propose l'authentification unique.
-2. **Retrouvez vos VM** sur la page Mes VM ; recherchez par nom, VMID ou tag.
+2. **Retrouvez vos VM** sur la page **Mes machines** ; recherchez par nom, VMID ou tag.
 3. **Créez une VM** avec le bouton « Créer une VM », puis renseignez les paramètres.
 4. **Ouvrez la console** une fois la VM créée et démarrée, via le client noVNC ou série intégré.
 
 ## Accueil
 
-Après connexion, vous arrivez sur **Mes VM**. Votre consommation de quota est
-affichée par l'indicateur sous la liste des machines ; la barre latérale
-compte vos machines et tâches en cours. Chaque opération
+Après connexion, vous arrivez sur le **Tableau de bord**. **Mes machines** liste vos VM et affiche votre consommation de quota sous la liste ; la barre latérale compte vos machines et tâches en cours. Chaque opération
 longue (création, suppression, snapshot…) apparaît dans le tiroir des tâches
 en haut de page : vous pouvez naviguer pendant qu'elle s'exécute.
 
@@ -54,12 +52,12 @@ tout appel à Proxmox.
   et créez votre propre compte pendant l'installation.
 
 Une fois la VM démarrée et son adresse signalée par l'agent invité, l'onglet
-**Informations générales** affiche la commande SSH. La console du navigateur
+**Vue d'ensemble** affiche la commande SSH. La console du navigateur
 fonctionne dans tous les cas.
 
 ## Retrouver une machine virtuelle
 
-**Mes VM** liste vos machines avec VMID, nom, cluster, nœud, tags, statut et
+**Mes machines** liste vos VM avec VMID, nom, cluster, nœud, tags, statut et
 actions rapides (console, détails). Recherche, filtres et tri sont conservés
 dans l'URL pour mettre une vue en favori ou la partager. Sélectionnez
 plusieurs lignes pour lancer une **action d'alimentation groupée** ; chaque
@@ -72,17 +70,17 @@ même VMID peut exister sur des clusters différents sans conflit.
 
 ## Gérer une machine virtuelle
 
-La page de détail d'une VM comporte trois onglets : **Informations
-générales** (commande SSH, console, métriques, ressources allouées),
-**Configuration** (avec les sous-sections ci-dessous : Résumé, Disques,
-Réseau, Matériel, Snapshots) et **Activité**. L'en-tête porte le statut et
-une action d'alimentation.
+La page de détail d'une VM comporte six onglets : **Vue d'ensemble**
+(connexion, métriques, ressources allouées, description), **Disques** (avec le
+lecteur CD-ROM), **Réseau**, **Matériel**, **Instantanés** et **Activité**.
+L'en-tête porte le statut, le bouton de console, un bouton d'alimentation et un
+menu avec les autres actions.
 
-### Informations générales et Résumé
+### Vue d'ensemble et actions
 
 - **Démarrer**, **Éteindre** (arrêt propre, agent invité / ACPI), **Redémarrer**, **Forcer l'arrêt** (coupure forcée), **Réinitialiser**, **Mettre en pause**, **Reprendre**.
 - **Console** - ouvre la console graphique.
-- **Démarrer sur le CD-ROM** une fois - redémarre sur l'ISO montée pour un seul démarrage.
+- **Démarrer sur le CD-ROM** une fois (onglet **Disques**) - redémarre sur l'ISO montée pour un seul démarrage.
 - **Renommer** et modifier la **description** (le Markdown est rendu).
 - **Dupliquer** - clone la VM sous un nouveau nom, sur le même nœud.
 - **Supprimer** - supprime définitivement la VM (boîte de confirmation).

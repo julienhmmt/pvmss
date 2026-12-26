@@ -47,7 +47,7 @@ func (h *Auth) guardRoles(mux *http.ServeMux) http.Handler {
 func allowsRole(role auth.AdminRole, pattern string) bool {
 	switch pattern {
 	case "GET /api/v1/setup", "GET /api/v1/auth/me", "POST /api/v1/auth/logout", "POST /api/v1/auth/password",
-		"GET /api/v1/auth/clusters", "GET /api/v1/public/version", "GET /api/v1/docs", "GET /api/v1/docs/{id}",
+		"GET /api/v1/auth/clusters", "GET /api/v1/public/version", "POST /api/v1/client-errors", "POST /api/v1/traces", "GET /api/v1/docs", "GET /api/v1/docs/{id}",
 		"GET /api/v1/cluster/nodes", "GET /api/v1/vms", "POST /api/v1/vms/status",
 		"GET /api/v1/vms/{cluster}/{vmid}", "GET /api/v1/vms/{cluster}/{vmid}/status",
 		"GET /api/v1/vms/{cluster}/{vmid}/hardware-options", "GET /api/v1/vms/{cluster}/{vmid}/audit",
@@ -60,7 +60,7 @@ func allowsRole(role auth.AdminRole, pattern string) bool {
 		"GET /api/v1/admin/nodes", "GET /api/v1/admin/nodes/{cluster}/{name}", "GET /api/v1/admin/nodes/{cluster}/{name}/health",
 		"GET /api/v1/admin/nodes/{cluster}/{name}/network", "GET /api/v1/admin/nodes/{cluster}/{name}/pci",
 		"GET /api/v1/admin/storages", "GET /api/v1/admin/bridges", "GET /api/v1/admin/ip-ranges", "GET /api/v1/admin/isos",
-		"GET /api/v1/admin/template-builds", "GET /api/v1/admin/profiles", "GET /api/v1/admin/tags",
+		"GET /api/v1/admin/template-builds", "GET /api/v1/admin/cloud-images", "GET /api/v1/admin/profiles", "GET /api/v1/admin/tags",
 		"GET /api/v1/admin/policy", "GET /api/v1/admin/policy/nodes", "GET /api/v1/admin/quota-overrides",
 		"GET /api/v1/admin/pools", "GET /api/v1/admin/pools/{name}", "GET /api/v1/admin/recovery",
 		"GET /api/v1/admin/clusters", "GET /api/v1/admin/clusters/{name}", "GET /api/v1/admin/clusters/{name}/tests",

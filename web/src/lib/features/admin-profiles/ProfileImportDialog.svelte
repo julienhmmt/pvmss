@@ -1,4 +1,5 @@
 <script lang="ts">
+	import { formatGB, formatMB } from '#lib/shared/format-bytes.js';
 	import FilePicker from '#lib/shared/ui/FilePicker.svelte';
 	import { SvelteSet } from 'svelte/reactivity';
 	import { parseProfileExport, vcpuTotal, type ProfileExportItem, type ProfileImportOutcome } from './profiles.svelte';
@@ -155,7 +156,7 @@
 								<label class="flex items-center gap-2 text-sm">
 									<input type="checkbox" checked={chosenItems.has(i)} onchange={() => toggle(chosenItems, i)} />
 									<span>{item.label}</span>
-									<span class="text-xs text-muted-foreground">{vcpuTotal(item)} vCPU, {item.memoryMB} MB, {item.diskGB} GB</span>
+									<span class="text-xs text-muted-foreground">{vcpuTotal(item)} vCPU, {formatMB(item.memoryMB)}, {formatGB(item.diskGB)}</span>
 								</label>
 							</li>
 						{/each}

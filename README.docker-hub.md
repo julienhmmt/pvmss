@@ -16,13 +16,14 @@ The complete, route-by-route inventory lives in [docs/FEATURES.md](https://githu
 - **Create VM wizard**: Simple (single-page) and Detailed (5-step) modes from approved **ISOs** or **Proxmox templates** (linked or full clone). Choose hardware profiles or custom CPU/RAM/disk, auto-placement with capacity scoring, multi-NIC (bridge + model), UEFI (no Secure Boot) / TPM 2.0, Windows-ready defaults (SATA disk, e1000 NIC), curated tags, and CD-ROM boot priority. Out of quota? Send a quota request from the same page.
 - **Operate a VM**: 7 power actions (`start`, `shutdown`, `stop`, `reboot`, `reset`, `pause`, `resume`), rename, Markdown description, delete; disk add/grow/detach; NIC edit (bridge, model, VLAN, rate limit); CPU/RAM/tags/CD-ROM; snapshots (create/rollback/delete, optional RAM) plus a daily/weekly automatic schedule with retention; duplicate a VM into a full clone; lease expiry and extension on lease-enabled clusters; historical (hour/day/week) and live streaming metrics; per-VM activity log with CSV export.
 - **Consoles**: Built-in noVNC graphical console and serial (xterm.js) console, both WebSocket-proxied through PVMSS with single-use tickets.
-- **Activity & nodes**: Track running and recent operations across your VMs (`/activity`) and inspect live node capacity (`/nodes`). A command palette (Cmd/Ctrl+K) jumps to any page, machine or documentation article.
+- **Activity**: Track running and recent operations across your VMs (`/activity`). A command palette (Cmd/Ctrl+K) jumps to any page, machine or documentation article.
 - **Profile & preferences**: Manage your password, theme, and language (**English**, **French**, **German** and **Italian**), with built-in user documentation (`/docs`).
 
 ### For administrators
 
 - **Dual admin sign-in**: Sign in with a Proxmox account holding `Permissions.Modify` on `/` (`Administrator` / `PVMSS_Admin`; `PVEAdmin` lacks it), or with a PVMSS local administrator account (bootstrap owner via `ADMIN_PASSWORD_HASH` plus DB-managed local admin accounts) that works even when clusters are unreachable.
 - **Multi-cluster management**: Connect multiple Proxmox environments (CA, pinned fingerprints, mutual TLS), test connectivity with history, monitor health, switch VM creation on or off per cluster, rename a cluster id, and adopt pools/tags a previous PVMSS install left on a cluster (**Admin > Recovery**).
+- **Cloud images**: Build a VM template from a cloud image (Debian, Ubuntu and others) without leaving PVMSS, and give clones a fixed IP address from a range set per bridge and VLAN.
 - **Catalog curation**: Approve nodes, storages, ISOs, VM templates, and network bridges; manage hardware profiles and curated tags; reconcile stale approvals against live cluster discovery.
 - **User pool provisioning**: Create a self-service user (Proxmox user + resource pool + ACL) in one step, reset their password, disable their account in PVMSS only, or delete everything in cascade.
 - **Live VM migration**: Migrate a PVMSS-managed VM to another approved online node in the same cluster with preflight checks and task tracking.
@@ -77,7 +78,7 @@ The server validates all environment variables at startup and refuses to start i
 | `PVMSS_PORT`               | TCP port the HTTP server listens on (`1`–`65535`)                                          | ✅            | -                |
 | `PVMSS_DB_PATH`            | Path to the SQLite database file (preset to `/data/pvmss.db` in the Docker image)          | ✅            | `/data/pvmss.db` |
 | `SESSION_SECRET`           | 32+ byte secret to sign/encrypt sessions (`openssl rand -hex 32`)                          | ✅            | -                |
-| `PVMSS_CLUSTER_SOURCE`     | Always `proxmox`. Required by 1.1.0 and older only                                         | ✅            | -                |
+| `PVMSS_CLUSTER_SOURCE`     | Always `proxmox`. Required by 1.1.0 and older only                                         | ❌            | -                |
 | `LOG_LEVEL`                | `debug`, `info`, `warn`, or `error` (**lowercase only**)                                   | ✅            | -                |
 | `LOG_FORMAT`               | `console` (human-readable) or `json` (log aggregators)                                     | ✅            | -                |
 | `LOG_OUTPUT`               | `stdout`, `stderr`, or a writable file path                                                | ✅            | -                |

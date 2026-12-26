@@ -83,6 +83,8 @@
 	let machinesVms = $state.raw<VmListItem[]>([]);
 	let machinesLoading = $state.raw(false);
 	let machinesLoaded = $state.raw(false);
+	/** The last load failed: say so, an empty list would read as "no machines". */
+	let machinesFailed = $state.raw(false);
 
 	// Pinned machines stay in the drawer even when it is closed, and lead it when open.
 	const pinUser = $derived(session.principal?.username ?? '');
@@ -113,8 +115,11 @@
 			machinesVms = items;
 			machineCount = Math.max(0, result.total - (result.items.length - items.length)); // same total: no separate count request
 			machinesLoaded = true;
+			machinesFailed = false;
 		} catch {
 			machinesVms = [];
+			machinesLoaded = false;
+			machinesFailed = true;
 		} finally {
 			machinesLoading = false;
 		}
@@ -299,6 +304,13 @@
 						<ul id="sidebar-machines-drawer" class="ml-5 flex flex-col gap-0.5 border-l border-sidebar-border py-1 pl-2">
 							{#if machinesLoading && drawerVms.length === 0}
 								<li class="px-2.5 py-1.5 text-xs text-muted-foreground-subtle">{m['common.loading']()}</li>
+							{:else if machinesFailed && drawerVms.length === 0}
+								<li class="flex flex-wrap items-center gap-x-2 px-2.5 py-1.5 text-xs text-muted-foreground" data-testid="sidebar-machines-error">
+									{m['chrome.sidebar.machinesError']()}
+									<button type="button" class="rounded font-medium text-primary hover:underline pv-focus" onclick={() => void loadMachines()} data-testid="sidebar-machines-retry">
+										{m['common.retry']()}
+									</button>
+								</li>
 							{:else if drawerVms.length === 0}
 								<li class="px-2.5 py-1.5 text-xs text-muted-foreground-subtle">{m['chrome.sidebar.machinesEmpty']()}</li>
 							{:else}

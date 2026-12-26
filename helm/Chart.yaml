@@ -38,10 +38,16 @@ annotations:
   # Tag URLs: image names change with each version, tags do not move.
   artifacthub.io/screenshots: |
     - title: Home
-      url: https://raw.githubusercontent.com/julienhmmt/pvmss/v1.1.0/img/pvmss-v1.1.0-index-en-light.webp
+      url: https://raw.githubusercontent.com/julienhmmt/pvmss/v1.2.0/img/pvmss-v1.2.0-index-en-light.webp
     - title: My machines
-      url: https://raw.githubusercontent.com/julienhmmt/pvmss/v1.1.0/img/pvmss-v1.1.0-my-vms-en-light.webp
+      url: https://raw.githubusercontent.com/julienhmmt/pvmss/v1.2.0/img/pvmss-v1.2.0-my-vms-en-light.webp
+    - title: Create a machine
+      url: https://raw.githubusercontent.com/julienhmmt/pvmss/v1.2.0/img/pvmss-v1.2.0-vm-create-en-light.webp
     - title: Machine details
-      url: https://raw.githubusercontent.com/julienhmmt/pvmss/v1.1.0/img/pvmss-v1.1.0-vm-details-en-light.webp
+      url: https://raw.githubusercontent.com/julienhmmt/pvmss/v1.2.0/img/pvmss-v1.2.0-vm-details-en-light.webp
     - title: Administration
-      url: https://raw.githubusercontent.com/julienhmmt/pvmss/v1.1.0/img/pvmss-v1.1.0-admin-en-light.webp
+      url: https://raw.githubusercontent.com/julienhmmt/pvmss/v1.2.0/img/pvmss-v1.2.0-admin-en-light.webp
+    - title: Cloud images
+      url: https://raw.githubusercontent.com/julienhmmt/pvmss/v1.2.0/img/pvmss-v1.2.0-cloud-images-en-light.webp
+    - title: VM templates
+      url: https://raw.githubusercontent.com/julienhmmt/pvmss/v1.2.0/img/pvmss-v1.2.0-templates-en-light.webp

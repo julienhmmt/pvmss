@@ -5,7 +5,7 @@
 | Access | [First setup](#first-run-setup) · [Sign in](#sign-in) · [SSO](#sign-in-with-sso) · [Local administrators](#manage-local-administrators) |
 | Machines | [Dashboard](#dashboard) · [Browse](#browse-my-vms) · [Create](#create-a-vm) · [Operate](#operate-a-single-vm) · [Console](#open-the-console) |
 | Maintenance | [Snapshots](#schedule-automatic-snapshots) · [Leases](#extend-a-vm-lease) · [Activity](#follow-activity) · [Quota](#request-a-quota-increase) |
-| Infrastructure | [Nodes](#browse-nodes) · [Administration](#administration) · [Clusters](#cluster-management) · [Catalog](#approve-a-catalog-item) · [Migration](#migrate-a-vm-to-another-node) |
+| Infrastructure | [Administration](#administration) · [Clusters](#cluster-management) · [Catalog](#approve-a-catalog-item) · [Migration](#migrate-a-vm-to-another-node) |
 | Support | [Documentation](#documentation) · [Users](#manage-pvmss-users) · [Settings](#audit-and-settings) · [Recovery](#adopt-leftovers-from-a-previous-install) |
 
 ## Authentication
@@ -158,7 +158,7 @@ See [service token permissions](configuration.md).
 | Placement | Ready nodes need approved storage, a bridge and a source. Offline nodes are disabled. Automatic placement scores total disk demand. Clones stay on the template node. |
 | Template | The list separates templates with a cloud-init drive (cloud images), where users choose their own account, from the others. A template prepared by hand with that drive is listed with the cloud images. PVMSS picks the copy type, not the user: a full copy when the template has a cloud-init drive or when the target storage differs from the template's, a linked clone otherwise. The wizard says when the storage causes a full copy. Inherit CPU and memory unless a profile overrides them. The boot disk can grow. If adding a disk fails, the clone stays stopped with a warning and remaining steps are skipped. A failed hardware, disk resize or start step keeps the clone and shows a warning. If the `pvmss` tag cannot be set, the clone stays stopped and the warning says to contact the administrator, because PVMSS cannot list it. |
 | Disks | Simple mode uses one boot disk. Detailed mode adds disks with individual bus, storage and size. Count inherited disks toward `maxDisksPerVM` (0 means unlimited) and all sizes toward `maxDiskPerVMGB`. Bus limits are VirtIO 16, SCSI 31, SATA 6 and IDE 2. |
-| ISO | Boot disk first, installer second. Linux is the default. Windows uses SATA and defaults to E1000. Windows 11 enables UEFI and TPM 2.0. UEFI starts with an empty key store. |
+| ISO | Boot disk first, installer second. Linux is the default. Windows uses SATA and defaults to E1000. Windows 11 enables UEFI and TPM 2.0. UEFI starts with an empty key store. Simple mode always uses UEFI; only Detailed mode offers SeaBIOS. |
 | CPU | ISO installs prefer the highest common model across online nodes, in order `x86-64-v3`, `x86-64-v2-AES`, `host`. Unreadable flags default to `x86-64-v2-AES`. Clones retain the source model. |
 | Network | Choose bridges and VirtIO, E1000 or RTL8139 per NIC. VMXNet3 is also available when editing. The Proxmox firewall stays enabled and policy may impose an isolation VLAN. A clone keeps its template's cards; if an [address range](#ip-address-ranges) covers the first one, a Linux cloud-init clone gets a free fixed address there. A full range refuses the creation (`no_free_address`). |
 
@@ -277,18 +277,6 @@ after confirmation for running VMs. TPM or Secure Boot blocks the switch.
 - **Steps** 1. Open the create page while the pool allowance is used up. 2. Choose "Request an increase". 3. Enter the number of machines needed (above the current allowance) and a one-line reason. 4. Send. The button becomes a "Request pending" chip. 5. After an admin decides, the next visit shows "Approved" or "Declined"; a declined request can be filed again.
 - **States** Loading: nothing until the latest request is read. Pending: chip with the requested number. Approved or declined: one line with the outcome. Error: the dialog shows the server message and Send stays disabled until the form is valid.
 - **Safety nets** Cluster and pool come from the session, never from the request body. One open request per user and pool (database index). Reason required, 500 characters maximum. Requested number above the current allowance and at most 100000. Rate limited with the VM write limiter and CSRF protected.
-
-## Cluster visibility
-
-### Browse nodes
-
-- **Audience** end user
-- **Entry** Sidebar → Nodes
-- **Route** `/nodes`
-- **API** `GET /api/v1/cluster/nodes`, `POST /api/v1/cluster/refresh`
-- **Steps** 1. Read node capacity and status from the cached inventory. 2. Optionally force a refresh.
-- **States** Data is served from the inventory cache, refreshed in the background every `PVMSS_INVENTORY_REFRESH_INTERVAL` (default 30s)
-- **Safety nets** Manual refresh is throttled by `PVMSS_INVENTORY_MANUAL_REFRESH_MIN_INTERVAL` (default 5s) so a click loop cannot hammer Proxmox
 
 ## Documentation
 
