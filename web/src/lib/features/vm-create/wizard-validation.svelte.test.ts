@@ -60,6 +60,27 @@ describe('Create VM wizard validation timing (Ticket 09)', () => {
 		expect(document.body.textContent).toContain(m['vms.create.errorNameTaken']());
 	});
 
+	it('accepts capital letters, says they are converted and sends lowercase', async () => {
+		const fetchMock = vi.fn().mockResolvedValue(new Response('{}', { status: 500 }));
+		vi.stubGlobal('fetch', fetchMock);
+		storeInstance = new VmCreateStore();
+		storeInstance.catalog = baseCatalog();
+		storeInstance.mode = 'simple';
+		storeInstance.profileId = 'small';
+		storeInstance.name = 'Web-01';
+
+		mount(SimpleWizard, { target: document.body });
+
+		expect(document.body.textContent).toContain(m['vms.nameLowercased']({ name: 'web-01' }));
+		expect(document.querySelectorAll('[aria-invalid="true"]')).toHaveLength(0);
+
+		document.querySelector<HTMLButtonElement>('[data-testid="vm-create-submit"]')!.click();
+		await vi.waitFor(() => expect(fetchMock).toHaveBeenCalled());
+
+		const init = fetchMock.mock.calls[0]?.[1] as RequestInit;
+		expect(JSON.parse(init.body as string)).toMatchObject({ name: 'web-01' });
+	});
+
 	it('SimpleWizard shows no validation errors on initial mount before user interaction', () => {
 		storeInstance = new VmCreateStore();
 		storeInstance.catalog = baseCatalog();

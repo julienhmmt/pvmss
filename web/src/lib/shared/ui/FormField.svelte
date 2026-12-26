@@ -29,6 +29,8 @@
 		hint?: string | undefined;
 		/** Error message; when set, the control is marked invalid and the message is associated. */
 		error?: string | null;
+		/** Notice about an accepted value; the control stays valid. Hidden while an error shows. */
+		warning?: string | undefined;
 		/** Explicit id for the control. If omitted, one is generated. */
 		id?: string;
 		/** Extra classes on the wrapper. */
@@ -43,6 +45,7 @@
 		optional = false,
 		hint,
 		error = null,
+		warning,
 		id,
 		class: klass = '',
 		children
@@ -52,10 +55,11 @@
 	const fieldId = $derived(id ?? generatedId);
 	const hintId = $derived(`${fieldId}-hint`);
 	const errorId = $derived(`${fieldId}-error`);
+	const warningId = $derived(`${fieldId}-warning`);
 	// Both are announced when both exist - a hint stays useful after a field
 	// goes invalid (it usually says what a valid value looks like).
 	const describedBy: string | undefined = $derived(
-		error && hint ? `${errorId} ${hintId}` : error ? errorId : hint ? hintId : undefined
+		[error ? errorId : warning ? warningId : '', hint ? hintId : ''].filter(Boolean).join(' ') || undefined
 	);
 	const invalid: boolean = $derived(Boolean(error));
 </script>
@@ -89,5 +93,7 @@
 			</svg>
 			<span>{error}</span>
 		</p>
+	{:else if warning}
+		<p id={warningId} role="status" class="text-xs font-medium text-warning-soft-foreground">{warning}</p>
 	{/if}
 </div>

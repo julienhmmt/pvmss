@@ -915,6 +915,7 @@
 	"vms.create.adminBlocked": "Les administrateurs ne peuvent pas créer de VM via le portail libre-service.",
 	"vms.create.errorNoPool": "Ce compte ne peut pas posséder de VM.",
 	"vms.create.errorInvalidName": "Le nom doit être un nom d'hôte valide (minuscules alphanumériques et tirets, sans tiret en début ou fin, 63 caractères max).",
+	"vms.nameLowercased": "Les majuscules ne sont pas acceptées : le nom sera « {name} ».",
 	"vms.create.errorNameTaken": "Vous avez déjà une machine portant ce nom. Choisissez-en un autre.",
 	"vms.create.errorNameRequired": "Le nom est requis.",
 	"vms.create.errorClusterRejected": "Le cluster a rejeté la requête.",

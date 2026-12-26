@@ -256,6 +256,8 @@ func Create(ctx context.Context, actor auth.Identity, clusterName string, req Cr
 		return CreateResult{}, fmt.Errorf("%w: it needs a template source", ErrInvalidCloudInit)
 	}
 
+	req.Name = NormalizeName(req.Name)
+
 	release, err := reserveCreate(ctx, policyService, clusterName, actor, req.Name)
 	if err != nil {
 		return CreateResult{}, err

@@ -39,6 +39,8 @@
 - Detect a template's cloud-init drive on any slot, not only `ide3`. Clones of
   templates that keep it on another slot, such as `ide2`, are now full copies,
   as `ide3` ones already were.
+- Convert capital letters in a VM name to lowercase instead of refusing them, when
+  creating, renaming or duplicating a VM (#313).
 - Show a warning when a clone succeeds but its tag, CPU, memory, disk resize or
   start fails. Before, the failure was only in the server log (#271).
 

@@ -186,7 +186,8 @@ Dialogs: `DeleteVmDialog`, `CreateSnapshotDialog`, `RollbackSnapshotDialog`,
 dialog is a bug.
 
 Rename validates as a hostname (lowercase, ≤63 chars, `hostnameRe` in
-`vm/actions.go`) because the name becomes a DNS label on the guest.
+`vm/actions.go`) because the name becomes a DNS label on the guest. Create,
+rename and duplicate convert capital letters to lowercase first, and the form says so.
 
 ### Duplicate a VM
 

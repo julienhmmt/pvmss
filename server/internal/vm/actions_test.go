@@ -10,6 +10,7 @@ import (
 	"pvmss/server/internal/inventory"
 	"pvmss/server/internal/pvemock"
 	"pvmss/server/internal/vm"
+	"slices"
 	"strings"
 	"sync"
 	"testing"
@@ -410,13 +411,32 @@ func TestPatch_NotFound(t *testing.T) {
 }
 
 //nolint:paralleltest // serial: shared fake VM fixture
+func TestPatch_RenameLowercasesName(t *testing.T) {
+	fake := actionsIndex(t)
+	deps := vm.WriteDeps{Index: buildResolveIndex(t), Actor: aliceIdentity(), ClusterName: testClusterName, VMID: 101, Writer: fake, Audit: noopAudit{}, Refresher: noopRefresher{}}
+
+	if err := vm.Patch(context.Background(), deps, "Web-Renamed", ""); err != nil {
+		t.Fatalf("Patch: %v", err)
+	}
+
+	snapshot, err := fake.Snapshot(context.Background())
+	if err != nil {
+		t.Fatalf("Snapshot: %v", err)
+	}
+
+	if !slices.ContainsFunc(snapshot.VMs, func(machine cluster.VM) bool { return machine.VMID == 101 && machine.Name == "web-renamed" }) {
+		t.Fatal("VM 101 is not named web-renamed")
+	}
+}
+
+//nolint:paralleltest // serial: shared fake VM fixture
 func TestPatch_RenameOntoSiblingNameRefused(t *testing.T) {
 	idx := buildResolveIndex(t)
 	fake := actionsIndex(t)
 	service := policyWithStaticProjection(bulkTestStore(t), inventory.NewProjectionFromIndex(idx), fake)
 
 	// web-02 (101) is a sibling in alice's pool: web-01 (100) may not take it.
-	err := vm.Patch(context.Background(), vm.WriteDeps{Index: idx, Actor: aliceIdentity(), ClusterName: testClusterName, VMID: 100, Writer: fake, Audit: noopAudit{}, Refresher: noopRefresher{}, Policy: service}, "web-02", "")
+	err := vm.Patch(context.Background(), vm.WriteDeps{Index: idx, Actor: aliceIdentity(), ClusterName: testClusterName, VMID: 100, Writer: fake, Audit: noopAudit{}, Refresher: noopRefresher{}, Policy: service}, "Web-02", "")
 	if !errors.Is(err, vm.ErrNameTaken) {
 		t.Fatalf("err = %v, want ErrNameTaken", err)
 	}
