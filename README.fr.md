@@ -8,8 +8,8 @@ English version: [README.md](README.md)
 
 <!-- markdownlint-disable MD033 -->
 <picture>
-  <source media="(prefers-color-scheme: dark)" srcset="img/pvmss-v1.1.0-index-fr-dark.webp">
-  <img src="img/pvmss-v1.1.0-index-fr-light.webp" alt="Page d'accueil PVMSS avec présentation des VM et des principales fonctionnalités" width="900">
+  <source media="(prefers-color-scheme: dark)" srcset="img/pvmss-v1.2.0-index-fr-dark.webp">
+  <img src="img/pvmss-v1.2.0-index-fr-light.webp" alt="Page d'accueil PVMSS avec présentation des VM et des principales fonctionnalités" width="900">
 </picture>
 <!-- markdownlint-enable MD033 -->
 
@@ -31,7 +31,7 @@ PVMSS est une application web (API REST Go + SPA SvelteKit) qui passe par l'API 
 **Pour les utilisateurs**
 
 - Connexion avec ses identifiants Proxmox ou en SSO (le realm OpenID Proxmox du cluster, voir [docs/oidc.md](docs/oidc.md)). Un **tableau de bord** affiche votre quota, l'état de votre parc et vos machines épinglées ; **Mes machines** liste toutes les VM avec statut en direct, filtres partageables par lien, actions d'alimentation groupées et une console sur chaque ligne.
-- **Création de VM** depuis une ISO approuvée ou un template Proxmox, en mode simple (une page) ou détaillé (cinq étapes) : profils matériels, placement automatique, multi-NIC, UEFI/TPM, valeurs par défaut adaptées à Windows, tags curés. Quota atteint ? Envoyez une demande de quota depuis la même page.
+- **Création de VM** depuis une ISO approuvée ou un template Proxmox, en mode simple (une page) ou détaillé (cinq étapes) : profils matériels, placement automatique, multi-NIC, UEFI/TPM, valeurs par défaut adaptées à Windows, tags curés. Sur les templates Linux dotés d'un lecteur cloud-init, choisissez votre nom d'utilisateur, votre mot de passe et vos clés SSH. Quota atteint ? Envoyez une demande de quota depuis la même page.
 - **Exploitation d'une VM** : alimentation, disques, cartes réseau, CPU/RAM, snapshots (manuels et planifiés), duplication, baux, métriques, et un journal d'activité exportable en CSV.
 - **Consoles** : noVNC et série dans le navigateur, relayées par PVMSS.
 - **Partout** : une palette de commandes (Cmd/Ctrl+K), une page d'activité, thèmes clair/sombre, et une interface pensée pour le clavier et visant le niveau WCAG 2.1 AA.
@@ -39,6 +39,7 @@ PVMSS est une application web (API REST Go + SPA SvelteKit) qui passe par l'API 
 **Pour les administrateurs**
 
 - Plusieurs clusters Proxmox, avec tests de connexion et historique, TLS mutuel, et création de VM activable ou non par cluster ; un catalogue approuvé (nœuds, stockages, ISO, templates, bridges), des tags, et des profils matériels réordonnables et exportables/importables en JSON entre clusters.
+- Images cloud : transformez une image publiée par Debian, Ubuntu et d'autres en template approuvé, puis modifiez ou supprimez les templates depuis PVMSS. Une plage d'adresses fixes par bridge et VLAN.
 - Utilisateurs libre-service (utilisateur Proxmox + pool + ACL en une étape), réinitialisation de mot de passe, désactivation de compte, quotas avec dérogations par pool, plafonds de capacité par nœud, et boîte de demandes de quota.
 - Un tableau de bord avec liste de démarrage et alertes à traiter, des pages de détail de nœud, une vue de toutes les machines, la migration entre nœuds, et un assistant de récupération qui reprend les pools et tags laissés par une installation précédente.
 - Journal d'audit exportable en CSV, export/import de la base, comptes administrateurs locaux, et éditeur de documentation intégrée.
@@ -48,21 +49,36 @@ L'inventaire complet, route par route, est dans [docs/FEATURES.md](docs/FEATURES
 
 <!-- markdownlint-disable MD033 -->
 <picture>
-  <source media="(prefers-color-scheme: dark)" srcset="img/pvmss-v1.1.0-my-vms-fr-dark.webp">
-  <img src="img/pvmss-v1.1.0-my-vms-fr-light.webp" alt="Mes machines avec les filtres, les ressources et les actions disponibles" width="900">
+  <source media="(prefers-color-scheme: dark)" srcset="img/pvmss-v1.2.0-my-vms-fr-dark.webp">
+  <img src="img/pvmss-v1.2.0-my-vms-fr-light.webp" alt="Mes machines avec les filtres, les ressources, le statut et les actions disponibles" width="900">
 </picture>
 
 <details>
-<summary>Détails d’une VM et tableau de bord administrateur (données de démonstration)</summary>
+<summary>Création d'une VM, détails d'une VM et administration (données de démonstration)</summary>
 
 <picture>
-  <source media="(prefers-color-scheme: dark)" srcset="img/pvmss-v1.1.0-vm-details-fr-dark.webp">
-  <img src="img/pvmss-v1.1.0-vm-details-fr-light.webp" alt="Connexion SSH et graphiques de performances de la VM web-01" width="900">
+  <source media="(prefers-color-scheme: dark)" srcset="img/pvmss-v1.2.0-vm-create-fr-dark.webp">
+  <img src="img/pvmss-v1.2.0-vm-create-fr-light.webp" alt="Création d'une VM depuis un template Debian avec un nom d'utilisateur et une clé SSH" width="900">
 </picture>
 
 <picture>
-  <source media="(prefers-color-scheme: dark)" srcset="img/pvmss-v1.1.0-admin-fr-dark.webp">
-  <img src="img/pvmss-v1.1.0-admin-fr-light.webp" alt="Tableau de bord administrateur avec les VM les plus chargées et la capacité des nœuds" width="900">
+  <source media="(prefers-color-scheme: dark)" srcset="img/pvmss-v1.2.0-vm-details-fr-dark.webp">
+  <img src="img/pvmss-v1.2.0-vm-details-fr-light.webp" alt="Connexion SSH, compte de connexion et graphiques de performances de la VM web-01" width="900">
+</picture>
+
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="img/pvmss-v1.2.0-admin-fr-dark.webp">
+  <img src="img/pvmss-v1.2.0-admin-fr-light.webp" alt="Tableau de bord administrateur avec les VM les plus chargées et la capacité des nœuds" width="900">
+</picture>
+
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="img/pvmss-v1.2.0-cloud-images-fr-dark.webp">
+  <img src="img/pvmss-v1.2.0-cloud-images-fr-light.webp" alt="Page Images cloud avec les images trouvées sur les stockages et les templates créés à partir d'elles" width="900">
+</picture>
+
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="img/pvmss-v1.2.0-templates-fr-dark.webp">
+  <img src="img/pvmss-v1.2.0-templates-fr-light.webp" alt="Templates de VM avec leur taille, leur nœud, l'activation au catalogue et la modification" width="900">
 </picture>
 
 </details>
