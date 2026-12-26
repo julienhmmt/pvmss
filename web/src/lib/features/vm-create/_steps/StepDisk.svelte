@@ -1,4 +1,5 @@
 <script lang="ts">
+	import { formatGB } from '#lib/shared/format-bytes.js';
 	import { getVmCreateContext, gabaritCeiling, DISK_BUSES } from '../create.svelte';
 	import { m } from '#lib/paraglide/messages.js';
 	import Button from '#lib/shared/ui/Button.svelte';
@@ -108,7 +109,7 @@
 				</div>
 				<div>
 					<dt class="text-xs text-muted-foreground">{m['vms.create.templateMinimumSize']()}</dt>
-					<dd class="mt-0.5 font-medium text-foreground">{selectedTemplate.diskSizeGB} GB</dd>
+					<dd class="mt-0.5 font-medium text-foreground">{formatGB(selectedTemplate.diskSizeGB)}</dd>
 				</div>
 				<div>
 					<dt class="text-xs text-muted-foreground">{m['vms.create.fieldLabel.diskCount']()}</dt>

@@ -1,5 +1,6 @@
+import { m } from '#lib/paraglide/messages.js';
 import { describe, it, expect } from 'vitest';
-import { alertHref, alertMessage, hasActionableAlerts, usageTone, type DashboardAlert } from './dashboard-alerts';
+import { alertHref, alertMessage, groupAlerts, hasActionableAlerts, usageTone, type DashboardAlert } from './dashboard-alerts';
 
 const alert = (kind: DashboardAlert['kind'], extra: Partial<DashboardAlert> = {}): DashboardAlert => ({
 	kind,
@@ -14,6 +15,21 @@ describe('dashboard alerts', () => {
 		expect(hasActionableAlerts([alert('node_cpu', { severity: 'info' })])).toBe(false);
 		expect(hasActionableAlerts([alert('node_cpu', { severity: 'info' }), alert('node_cpu')])).toBe(true);
 		expect(hasActionableAlerts([alert('cluster_unreachable', { severity: 'critical' })])).toBe(true);
+	});
+
+	it('groups the unadopted machines per cluster and leaves the other alerts alone', () => {
+		const offline = alert('node_offline', { subject: 'n3' });
+		const grouped = groupAlerts([
+			alert('node_unadopted_vms', { subject: 'n1', used: 3 }),
+			offline,
+			alert('node_unadopted_vms', { subject: 'n2', used: 1 }),
+			alert('node_unadopted_vms', { subject: 'n1', used: 2, cluster: 'west' })
+		]);
+		expect(grouped).toHaveLength(3);
+		expect(grouped[0]).toMatchObject({ used: 4, nodes: 2, cluster: 'east' });
+		expect(alertMessage(grouped[0]!)).toBe(m['admin.dashboard.alert.nodesUnadoptedVMs']({ nodes: 2, count: 4 }));
+		expect(grouped[1]).toBe(offline);
+		expect(alertMessage(grouped[2]!)).toContain('n1');
 	});
 
 	it('sends each alert to the page where it is fixed', () => {

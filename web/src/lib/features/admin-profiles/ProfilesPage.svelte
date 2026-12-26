@@ -1,4 +1,5 @@
 <script lang="ts">
+	import { formatGB, formatMB } from '#lib/shared/format-bytes.js';
 	import { getSessionContext } from '#lib/features/auth/session.svelte.js';
 	import {
 		buildProfileDraftJson,
@@ -344,8 +345,8 @@
 								{vcpuTotal(profile)}
 								<span class="block text-xs text-muted-foreground">{m['admin.profiles.sockets']()}: {profile.sockets ?? 1} · {m['admin.profiles.vcpuCores']()}: {profile.cpuCores}</span>
 							</td>
-							<td data-label={m['common.memory']()}>{profile.memoryMB} MB</td>
-							<td data-label={m['admin.profiles.disk']()}>{profile.diskGB} GB</td>
+							<td data-label={m['common.memory']()}>{formatMB(profile.memoryMB)}</td>
+							<td data-label={m['admin.profiles.disk']()}>{formatGB(profile.diskGB)}</td>
 							<td data-label={m['admin.profiles.bus']()}>{profile.bus}</td>
 							<td data-label={m['admin.profiles.enabledStatus']()}>
 								<span class="inline-flex items-center gap-2">

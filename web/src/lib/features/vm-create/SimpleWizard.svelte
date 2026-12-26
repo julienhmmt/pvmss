@@ -1,4 +1,5 @@
 <script lang="ts">
+	import { formatGB } from '#lib/shared/format-bytes.js';
 	import { tick } from 'svelte';
 	import { getVmCreateContext, memoryLabel, type OSType, type SimpleSource } from './create.svelte';
 	import { getTaskTrayContext } from '#lib/features/tasks/tasks.svelte.js';
@@ -145,10 +146,10 @@
 	const summaryStorage = $derived(
 		form.simpleSource === 'template'
 			? selectedTemplate
-				? `${selectedTemplate.diskSizeGB} GB`
+				? formatGB(selectedTemplate.diskSizeGB)
 				: null
 			: selectedProfile
-				? `${selectedProfile.diskGB} GB`
+				? formatGB(selectedProfile.diskGB)
 				: null
 	);
 	const quota = $derived(form.catalog?.quota ?? null);
@@ -315,14 +316,6 @@
 			<CloudInitLoginFields step={3} showErrors={submitted} />
 
 			<FormSection legend={m['vms.create.section.options']()} variant="panel">
-				{#if form.simpleSource !== 'template'}
-					<Checkbox
-						label={m['vms.create.uefi']()}
-						hint={m['vms.create.uefiHint']()}
-						checked={form.uefi}
-						onToggle={(checked) => (form.uefi = checked)}
-					/>
-				{/if}
 				<Checkbox label={m['vms.create.startAfterCreate']()} checked={form.startAfterCreate} onToggle={(checked) => (form.startAfterCreate = checked)} />
 			</FormSection>
 

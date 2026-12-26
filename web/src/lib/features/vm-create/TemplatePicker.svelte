@@ -3,6 +3,7 @@
 	 * TemplatePicker - approved templates, cloud images apart from the others.
 	 * Used by both the simple wizard and the detailed wizard's Base step.
 	 */
+	import { formatGB } from '#lib/shared/format-bytes.js';
 	import { getVmCreateContext } from './create.svelte';
 	import { m } from '#lib/paraglide/messages.js';
 	import FormField from '#lib/shared/ui/FormField.svelte';
@@ -71,7 +72,7 @@
 
 	function templateLabel(tmpl: (typeof templates)[number]): string {
 		const name = tmpl.name !== '' ? tmpl.name : `VMID ${tmpl.vmid}`;
-		return `${name} · ${tmpl.diskSizeGB} GB${severalNodes ? ` · ${tmpl.node}` : ''}`;
+		return `${name} · ${formatGB(tmpl.diskSizeGB)}${severalNodes ? ` · ${tmpl.node}` : ''}`;
 	}
 </script>
 

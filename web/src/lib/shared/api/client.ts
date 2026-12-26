@@ -83,7 +83,9 @@ async function request<T>(path: string, options: RequestInit = {}): Promise<T> {
 	if (!response.ok) {
 		let envelope: ErrorEnvelope = { code: 'unknown_error', message: 'request failed' };
 		try {
-			envelope = (await response.json()) as ErrorEnvelope;
+			// A proxy in front of PVMSS can answer JSON of its own: without a code it is not our envelope.
+			const body = (await response.json()) as Partial<ErrorEnvelope> | null;
+			if (typeof body?.code === 'string') envelope = { ...body, code: body.code, message: body.message ?? '' };
 		} catch {
 			// Body wasn't JSON (or was empty) - keep the generic envelope.
 		}

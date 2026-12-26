@@ -174,7 +174,7 @@
 					<action.icon class="h-5 w-5" />
 				</span>
 				<span class="flex min-w-0 flex-col">
-					<span class="truncate text-sm font-semibold text-foreground">{action.label}</span>
+					<span class="text-sm font-semibold text-foreground">{action.label}</span>
 					<span class="line-clamp-2 text-xs {action.alert ? 'font-medium text-foreground' : 'text-muted-foreground'}">{action.hint}</span>
 				</span>
 			</a>

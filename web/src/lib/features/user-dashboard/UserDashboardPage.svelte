@@ -52,7 +52,7 @@
 	<li>
 		<a
 			{href}
-			class="flex items-center gap-3 px-5 py-2.5 text-sm transition-colors hover:bg-accent pv-focus {greyed ? 'opacity-60' : ''}"
+			class="flex items-center gap-3 px-5 py-2.5 text-sm transition-colors hover:bg-accent pv-focus"
 			data-testid={greyed ? 'dashboard-fleet-vm-off' : 'dashboard-fleet-vm-on'}
 		>
 			<span

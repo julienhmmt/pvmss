@@ -62,6 +62,9 @@ la VM s'arrête sur le shell UEFI, sans retour possible. Si vous avez besoin de
 Secure Boot - pour un invité Windows 11 par exemple - activez-le dans Proxmox,
 où vous pouvez vérifier que l'ISO concernée est bien signée.
 
+Le mode Simple utilise toujours l'UEFI. Pour démarrer avec SeaBIOS, par exemple
+pour un ancien système, utilisez le mode Détaillé.
+
 Activez le **TPM 2.0** pour les invités qui l'exigent (Windows 11).
 
 Le champ **OS** (installations depuis ISO uniquement) définit la famille du

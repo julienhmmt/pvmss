@@ -1,3 +1,4 @@
+import { sizeUnit } from '#lib/shared/format-bytes.js';
 import { get } from '#lib/shared/api/client.js';
 import { compactBytes } from './machine-row.js';
 
@@ -93,14 +94,14 @@ export function formatMetricPercent(v: number | null): string {
 	return v == null ? '-' : `${Math.round(v)}%`;
 }
 
-/** Throughput tick label ("512 MiB/s", "40 KiB/s"), '-' when the series has no value. */
+/** Throughput tick label ("512 MB/s", "40 KB/s"), '-' when the series has no value. */
 export function formatMetricRate(v: number | null): string {
 	if (v == null) return '-';
 	const kib = Math.round(v / 1024);
-	return kib < 1024 ? `${kib} KiB/s` : `${compactBytes(v)}/s`;
+	return kib < 1024 ? `${kib} ${sizeUnit('KB')}/s` : `${compactBytes(v)}/s`;
 }
 
-/** Absolute byte tick label ("16 GiB"), '-' when the series has no value. */
+/** Absolute byte tick label ("16 GB"), '-' when the series has no value. */
 export function formatMetricSize(v: number | null): string {
 	return v == null ? '-' : compactBytes(v);
 }

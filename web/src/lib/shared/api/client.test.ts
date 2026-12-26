@@ -41,6 +41,12 @@ describe('get', () => {
 		});
 	});
 
+	it('falls back to the generic message for JSON that is not our envelope', async () => {
+		await setLocale('en', { reload: false });
+		vi.stubGlobal('fetch', vi.fn().mockResolvedValue(jsonResponse(502, { error: 'bad gateway' })));
+		await expect(get('/api/v1/foo')).rejects.toMatchObject({ code: 'unknown_error', message: m['error.generic']() });
+	});
+
 	it('throws ApiRequestError on non-2xx', async () => {
 		vi.stubGlobal('fetch', vi.fn().mockResolvedValue(jsonResponse(404, { code: 'not_found', message: 'gone' })));
 		await expect(get('/api/v1/foo')).rejects.toThrow(ApiRequestError);

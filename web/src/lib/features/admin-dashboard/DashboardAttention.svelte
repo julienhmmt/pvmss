@@ -7,7 +7,7 @@
 	 */
 	import Card from '#lib/shared/ui/Card.svelte';
 	import { m } from '#lib/paraglide/messages.js';
-	import { alertHref, alertMessage, type DashboardAlert } from './dashboard-alerts';
+	import { alertHref, alertMessage, groupAlerts, type DashboardAlert } from './dashboard-alerts';
 
 	interface Props {
 		alerts: DashboardAlert[];
@@ -35,7 +35,7 @@
 
 <Card pad="none" title={m['admin.dashboard.attentionTitle']()} titleId="dashboard-attention-heading">
 	<ul class="divide-y divide-border" aria-labelledby="dashboard-attention-heading">
-		{#each alerts as alert (`${alert.kind}/${alert.cluster}/${alert.subject ?? ''}`)}
+		{#each groupAlerts(alerts) as alert (`${alert.kind}/${alert.cluster}/${alert.subject ?? ''}`)}
 			<li>
 				<a
 					href={alertHref(alert)}

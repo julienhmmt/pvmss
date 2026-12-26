@@ -139,7 +139,7 @@ describe('StepBase template picker grouping (issue 04)', () => {
 		const groups = [...document.querySelectorAll('optgroup')];
 		expect(groups.map((g) => g.label)).toEqual([m['vms.create.templateGroup.cloud'](), m['vms.create.templateGroup.other']()]);
 		const labels = groups.flatMap((g) => [...g.querySelectorAll('option')].map((o) => o.textContent ?? ''));
-		expect(labels.some((l) => l.includes('debian-12-cloud') && l.includes('8 GB') && l.includes('pve-node-02'))).toBe(true);
+		expect(labels.some((l) => l.includes('debian-12-cloud') && l.includes('8 Go') && l.includes('pve-node-02'))).toBe(true);
 		document.body.innerHTML = '';
 	});
 });
