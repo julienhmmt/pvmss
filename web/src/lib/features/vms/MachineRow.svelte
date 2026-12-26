@@ -65,12 +65,13 @@
 				aria-label={m['vms.list.selectRow']({ name: machine.name })}
 			/>
 		{/if}
-		<!-- The 4-col grid needs ~568px for its fixed tracks plus a usable
-		     name column; with the 236px sidebar, main px-11 and row px-4
-		     that only fits at ~1080px viewport. Below that the compact
-		     stacked layout keeps the name readable instead of truncating
-		     it to a few characters. -->
-		<div class="grid min-w-0 flex-1 grid-cols-[minmax(0,1fr)_auto] items-center gap-x-4 gap-y-2 min-[1080px]:grid-cols-[minmax(0,1fr)_11rem_9rem_12.5rem]">
+		<!-- The actions track holds Console + details + delete in every
+		     locale (277px at most, in French and German); keep the header
+		     grid in MachineList in sync. With the 236px sidebar, main
+		     px-11 and row px-4, the name column only stays usable from
+		     ~1200px viewport. Below that the compact stacked layout keeps
+		     the name readable instead of truncating it. -->
+		<div class="grid min-w-0 flex-1 grid-cols-[minmax(0,1fr)_auto] items-center gap-x-4 gap-y-2 min-[1200px]:grid-cols-[minmax(0,1fr)_11rem_9rem_18rem]">
 			<div class="flex min-w-0 items-center gap-3">
 				<span class="max-[369px]:hidden"><OsMark ostype={machine.ostype} /></span>
 				<div class="min-w-0 flex-1">
@@ -97,21 +98,21 @@
 					<p class="truncate font-mono text-xs tabular-nums text-muted-foreground-subtle">
 						VM {machine.vmid}{#if visibleTags(machine).length > 0}&nbsp;· {visibleTags(machine).join(' · ')}{/if}
 					</p>
-					<!-- The wide resources column hides below 1080px; this compact
+					<!-- The wide resources column hides below 1200px; this compact
 					     line keeps size on the row where the list has to answer
 					     "which machine is it / is it big enough" on a phone. -->
-					<p class="mt-0.5 font-mono text-xs tabular-nums text-muted-foreground min-[1080px]:hidden">
+					<p class="mt-0.5 font-mono text-xs tabular-nums text-muted-foreground min-[1200px]:hidden">
 						{m['vms.list.resourcesCompute']({ cpu: machine.cpuCores, memory: compactBytes(machine.memoryTotal) })}
 					</p>
 				</div>
 			</div>
-			<p class="whitespace-nowrap font-mono text-xs tabular-nums text-muted-foreground max-[1079px]:hidden">
+			<p class="whitespace-nowrap font-mono text-xs tabular-nums text-muted-foreground max-[1200px]:hidden">
 				{m['vms.list.resourcesCompute']({ cpu: machine.cpuCores, memory: compactBytes(machine.memoryTotal) })}
 			</p>
-			<div class="max-[1079px]:order-3">
+			<div class="w-fit max-[1200px]:order-3" data-testid="vm-row-status">
 				<MachineStatusPill {status} pending={busy || status === 'provisioning'} />
 			</div>
-			<div class="relative z-10 flex justify-end gap-2 max-[1079px]:order-4 max-[1079px]:col-span-2 max-[1079px]:justify-start max-[1079px]:pl-[50px] max-[369px]:pl-0">
+			<div class="relative z-10 flex justify-end gap-2 max-[1200px]:order-4 max-[1200px]:col-span-2 max-[1200px]:justify-start max-[1200px]:pl-[50px] max-[369px]:pl-0">
 				{#if status === 'running' && !busy}
 					<ButtonLink
 						variant="secondary"
