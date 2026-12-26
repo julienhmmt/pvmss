@@ -858,6 +858,10 @@ func decodeJSON(w http.ResponseWriter, r *http.Request, dest any) error {
 	return decodeJSONLimit(w, r, dest, 4096)
 }
 
+// maxLoginRequestBytes fits a cloud-init login with every SSH key it may carry:
+// 10 keys of 4 KiB (see vm/cloudinit_login.go).
+const maxLoginRequestBytes = 64 << 10
+
 func decodeJSONLimit(w http.ResponseWriter, r *http.Request, dest any, maxBytes int64) error {
 	defer func() { _ = r.Body.Close() }()
 
