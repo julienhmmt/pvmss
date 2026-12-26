@@ -18,6 +18,7 @@ type MetricsDependencies struct {
 
 	Reader cluster.MetricsHistoryReader
 	Config cluster.SnapshotConfigReader
+	Status cluster.VMStatusReader
 	Audit  IncarnationReader
 }
 
@@ -48,9 +49,12 @@ func GetMetricsHistory(ctx context.Context, deps MetricsDependencies, timeframe 
 	return samplesSince(samples, since), nil
 }
 
+// identityMargin absorbs the clock difference between PVMSS and the node.
+const identityMargin = 5 * time.Minute
+
 // createdAt is the latest known start of the VM. Proxmox records a creation
 // time in the config, but a clone keeps the one of its source, hence the audit
-// log. Zero when neither source knows.
+// log and rtime. Zero when no source knows.
 func createdAt(ctx context.Context, deps MetricsDependencies, entity Entity) (time.Time, error) {
 	since, err := deps.Audit.VMIncarnationStart(ctx, deps.ClusterName, entity.VMID)
 	if err != nil {
@@ -62,18 +66,46 @@ func createdAt(ctx context.Context, deps MetricsDependencies, entity Entity) (ti
 		return time.Time{}, fmt.Errorf("read vm config: %w", err)
 	}
 
-	if seconds, err := strconv.ParseInt(creationTime(cfg), 10, 64); err == nil && seconds > since.Unix() {
+	if seconds, err := strconv.ParseInt(metaField(cfg, "ctime"), 10, 64); err == nil && seconds > since.Unix() {
 		since = time.Unix(seconds, 0)
 	}
 
-	return since, nil
+	return registeredAt(ctx, deps, entity, metaField(cfg, "rtime"), since)
 }
 
-// creationTime reads the ctime of the meta property, in Unix seconds.
-func creationTime(cfg map[string]string) string {
+// registeredAt moves since to rtime, the time in milliseconds at which Proxmox
+// (pve-manager 9.2.33 and later) registered the VM: new for a clone or a restore
+// to a free VMID, kept by a migration inside the cluster. A VM older than that
+// feature gets its rtime with its first config write, so rtime does not count
+// when the VM was already running before it.
+func registeredAt(ctx context.Context, deps MetricsDependencies, entity Entity, rtime string, since time.Time) (time.Time, error) {
+	millis, err := strconv.ParseInt(rtime, 10, 64)
+	if err != nil {
+		return since, nil //nolint:nilerr // no usable rtime: older Proxmox
+	}
+
+	registered := time.UnixMilli(millis)
+	if !registered.After(since) {
+		return since, nil
+	}
+
+	live, err := deps.Status.VMStatus(ctx, entity.Node, entity.VMID)
+	if err != nil {
+		return time.Time{}, fmt.Errorf("read vm status: %w", err)
+	}
+
+	if live.Uptime > 0 && time.Now().Add(identityMargin-live.Uptime).Before(registered) {
+		return since, nil
+	}
+
+	return registered, nil
+}
+
+// metaField reads one field of the meta property, empty when it is absent.
+func metaField(cfg map[string]string, name string) string {
 	for part := range strings.SplitSeq(cfg["meta"], ",") {
-		if value, ok := strings.CutPrefix(part, "ctime="); ok {
-			return value
+		if key, value, ok := strings.Cut(part, "="); ok && strings.TrimSpace(key) == name {
+			return strings.TrimSpace(value)
 		}
 	}
 

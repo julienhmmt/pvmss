@@ -244,7 +244,7 @@ after confirmation for running VMs. TPM or Secure Boot blocks the switch.
 - **Steps** 1. Row loads history for the default "hour" range on mount. 2. User toggles hour/day/week; each toggle re-fetches and re-renders only the four charts.
 - **States** Skeleton cards while loading; an inline error banner on fetch failure; a single muted note ("History is recorded while the machine runs.") while the machine is not running; charts render via hand-rolled SVG (`LineChart.svelte`), no charting library
 - **Safety nets** Resolved and ownership-checked the same way as every other VM read (`vm.Resolve()`); a stale in-flight response from a prior range switch is discarded, never overwrites the current one
-- **Reused VMIDs** Proxmox keeps metrics by VMID, so points older than the VM (its config creation time, or its last create, clone or delete in the audit log) are dropped on the server
+- **Reused VMIDs** Proxmox keeps metrics by VMID, so points older than the VM (the latest of its config creation time, its registration time (`rtime`, Proxmox VE 9.2.33 and later) and its last create, clone or delete in the audit log) are dropped on the server. A VM older than `rtime` gets one with its first config change after the Proxmox upgrade: its history is kept if it was already running then, otherwise it restarts from that change, once
 
 ### Follow activity
 
