@@ -5,7 +5,7 @@ colors:
   primary: "oklch(53% 0.155 51deg)"
   primary-solid: "oklch(56% 0.16 51deg)"
   primary-foreground: "oklch(98.5% 0.012 80deg)"
-  primary-dark: "oklch(72% 0.17 51deg)"
+  primary-dark: "oklch(74% 0.165 53deg)"
   background: "#f7f6f4"
   foreground: "#1c1a19"
   card: "#ffffff"
@@ -19,8 +19,9 @@ colors:
   warning: "oklch(78% 0.14 88deg)"
   info: "oklch(58% 0.1 240deg)"
   sidebar: "#ffffff"
-  background-dark: "oklch(17% 0.006 49deg)"
-  card-dark: "oklch(21% 0.006 56deg)"
+  background-dark: "oklch(17.5% 0.011 64deg)"
+  card-dark: "oklch(23.5% 0.013 64deg)"
+  popover-dark: "oklch(28% 0.014 64deg)"
 typography:
   heading:
     fontFamily: "'Archivo Variable', sans-serif"
@@ -120,13 +121,15 @@ stylesheet. User-selected tag colors are stored data and can vary.
 | Labeled action | `--primary-solid` and `--primary-foreground` | Primary buttons and identity tiles. Keep labels fully opaque in both themes. |
 | Selection | `--ink` and `--ink-foreground` | Step indicators and selected badges beside actions. The pair inverts in dark mode. |
 | Surfaces | `--background`, `--card`, `--muted` | Warm paper, cards and neutral hover or secondary fills. |
+| Floating surfaces | `--popover` | Menus and tooltips. Hover rows use `--accent`. |
 | Supporting text | `--muted-foreground`, `--muted-foreground-subtle` | Check captions on both the page and the card. Use the stronger token if contrast falls short. |
 
 ### Semantic
 
 Use success, warning, destructive and info tokens for state. Pair each soft
 background with its matching foreground and border. Include a label or icon
-so color never carries the meaning alone. Keep brand orange in the 51° hue
+so color never carries the meaning alone. Use `--destructive` for error text,
+icons and dots, and `--destructive-solid` for fills under a label. Keep brand orange in the 51° hue
 family and reserve tinted brand backgrounds for public illustrations.
 
 ## 2. Typography
@@ -144,6 +147,10 @@ Use 1px warm borders and `--border-subtle` between rows.
 
 Keep buttons flat at rest. Use `.shadow-card` for cards, `.shadow-raised`
 for raised surfaces and `.shadow-overlay` for menus and dialogs.
+
+In dark mode, lightness shows height: background, sidebar, card, then popover.
+Keep each step lighter than the one below it. Tint dark neutrals toward the
+brand hue and keep borders opaque.
 
 ## 4. Motion
 
