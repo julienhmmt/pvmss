@@ -23,6 +23,7 @@ L'inventaire complet, route par route, est dans [docs/FEATURES.md](https://githu
 
 - **Double connexion admin** : compte Proxmox détenant `Permissions.Modify` sur `/` (`Administrator` / `PVMSS_Admin` ; `PVEAdmin` ne l'a pas), ou compte administrateur local PVMSS (propriétaire d'amorçage via `ADMIN_PASSWORD_HASH` plus comptes locaux en base), qui fonctionne même si les clusters sont injoignables.
 - **Gestion multi-cluster** : connectez plusieurs environnements Proxmox (CA, empreintes épinglées, TLS mutuel), testez la connectivité avec historique, surveillez la santé, activez ou non la création de VM par cluster, renommez l'id d'un cluster et reprenez les pools/tags laissés par une installation PVMSS précédente (**Admin > Recovery**).
+- **Images cloud** : créez un modèle de VM à partir d'une image cloud (Debian, Ubuntu, etc.) sans quitter PVMSS, et attribuez aux clones une adresse IP fixe prise dans une plage définie par bridge et VLAN.
 - **Catalogue** : approuvez nœuds, stockages, ISO, templates de VM et bridges ; gérez les profils matériels et les tags curés ; réconciliez les approbations périmées avec la découverte du cluster.
 - **Provisionnement des pools** : créez un utilisateur libre-service (utilisateur Proxmox + pool + ACL) en une étape, réinitialisez son mot de passe, désactivez son compte dans PVMSS uniquement, ou supprimez tout en cascade.
 - **Migration de VM à chaud** : migrez une VM gérée par PVMSS vers un autre nœud en ligne approuvé du même cluster, avec contrôles préalables et suivi de la tâche.

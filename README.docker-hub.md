@@ -23,6 +23,7 @@ The complete, route-by-route inventory lives in [docs/FEATURES.md](https://githu
 
 - **Dual admin sign-in**: Sign in with a Proxmox account holding `Permissions.Modify` on `/` (`Administrator` / `PVMSS_Admin`; `PVEAdmin` lacks it), or with a PVMSS local administrator account (bootstrap owner via `ADMIN_PASSWORD_HASH` plus DB-managed local admin accounts) that works even when clusters are unreachable.
 - **Multi-cluster management**: Connect multiple Proxmox environments (CA, pinned fingerprints, mutual TLS), test connectivity with history, monitor health, switch VM creation on or off per cluster, rename a cluster id, and adopt pools/tags a previous PVMSS install left on a cluster (**Admin > Recovery**).
+- **Cloud images**: Build a VM template from a cloud image (Debian, Ubuntu and others) without leaving PVMSS, and give clones a fixed IP address from a range set per bridge and VLAN.
 - **Catalog curation**: Approve nodes, storages, ISOs, VM templates, and network bridges; manage hardware profiles and curated tags; reconcile stale approvals against live cluster discovery.
 - **User pool provisioning**: Create a self-service user (Proxmox user + resource pool + ACL) in one step, reset their password, disable their account in PVMSS only, or delete everything in cascade.
 - **Live VM migration**: Migrate a PVMSS-managed VM to another approved online node in the same cluster with preflight checks and task tracking.
