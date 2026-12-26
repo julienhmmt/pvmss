@@ -292,6 +292,17 @@ func registered(meta string, at time.Time) string {
 	return fmt.Sprintf("%s,rtime=%d,uid=%s", meta, at.UnixMilli(), strings.ToLower(rand.Text()[:20]))
 }
 
+// MachineUUID is the SMBIOS UUID of a seeded guest.
+func MachineUUID(vmid int) string { return fmt.Sprintf("00000000-0000-4000-8000-%012d", vmid) }
+
+// newSMBIOS is the smbios1 property Proxmox writes for a new or cloned guest.
+func newSMBIOS() string {
+	id := make([]byte, 16)
+	_, _ = rand.Read(id)
+
+	return fmt.Sprintf("uuid=%x-%x-%x-%x-%x", id[:4], id[4:6], id[6:8], id[8:10], id[10:])
+}
+
 func (seed guestSeed) guest() *Guest {
 	ostype := seed.ostype
 	if ostype == "" {
@@ -308,7 +319,7 @@ func (seed guestSeed) guest() *Guest {
 		"ostype": ostype, "scsihw": "virtio-scsi-single", "cpu": "x86-64-v2-AES", "serial0": "socket",
 		"scsi0": fmt.Sprintf("%s,discard=on,iothread=1,size=%dG", volume, seed.diskGB),
 		"net0":  fmt.Sprintf("virtio=BC:24:11:00:%02X:%02X,bridge=vmbr0,firewall=1", seed.vmid>>8, seed.vmid&0xFF),
-		"boot":  "order=scsi0", keyAgent: "1", keyMeta: metaOf(time.Unix(CreationTime, 0)),
+		"boot":  "order=scsi0", keyAgent: "1", keyMeta: metaOf(time.Unix(CreationTime, 0)), keySMBIOS: "uuid=" + MachineUUID(seed.vmid),
 	}
 	if seed.tags != "" {
 		config[keyTags] = seed.tags

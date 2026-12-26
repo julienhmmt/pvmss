@@ -5,6 +5,7 @@ import (
 	"fmt"
 	"pvmss/server/internal/cluster"
 	"strconv"
+	"strings"
 	"time"
 )
 
@@ -65,12 +66,11 @@ func createdAt(ctx context.Context, deps MetricsDependencies, entity Entity) (ti
 		return time.Time{}, fmt.Errorf("read vm config: %w", err)
 	}
 
-	fields := metaFields(cfg)
-	if seconds, err := strconv.ParseInt(fields["ctime"], 10, 64); err == nil && seconds > since.Unix() {
+	if seconds, err := strconv.ParseInt(metaField(cfg, "ctime"), 10, 64); err == nil && seconds > since.Unix() {
 		since = time.Unix(seconds, 0)
 	}
 
-	return registeredAt(ctx, deps, entity, fields["rtime"], since)
+	return registeredAt(ctx, deps, entity, metaField(cfg, "rtime"), since)
 }
 
 // registeredAt moves since to rtime, the time in milliseconds at which Proxmox
@@ -99,6 +99,17 @@ func registeredAt(ctx context.Context, deps MetricsDependencies, entity Entity, 
 	}
 
 	return registered, nil
+}
+
+// metaField reads one field of the meta property, empty when it is absent.
+func metaField(cfg map[string]string, name string) string {
+	for part := range strings.SplitSeq(cfg["meta"], ",") {
+		if key, value, ok := strings.Cut(part, "="); ok && strings.TrimSpace(key) == name {
+			return strings.TrimSpace(value)
+		}
+	}
+
+	return ""
 }
 
 // samplesSince keeps the points that cover only time after since. A point is
