@@ -217,7 +217,7 @@ describe('StepDisk multi-disk (template source)', () => {
 		expect(boot).not.toBeNull();
 		expect(document.querySelector('[data-testid="template-boot-bus"]')?.textContent).toBe('virtio');
 		expect(boot?.textContent).toContain('local-lvm');
-		expect(boot?.textContent).toContain('8 GB');
+		expect(boot?.textContent).toContain('8 Go');
 		expect(boot?.textContent).toContain('3');
 		expect(boot?.querySelector('input, select')).toBeNull();
 	});

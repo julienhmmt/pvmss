@@ -32,10 +32,4 @@ export function rowAction(status: MachineDisplayStatus): 'start' | 'details' {
 	return status === 'stopped' ? 'start' : 'details';
 }
 
-/** "8 GiB", "1.5 GiB", "512 MiB" - the list's resource line has no room for
- *  formatBytes' fixed decimal. */
-export function compactBytes(bytes: number): string {
-	const gib = bytes / 1024 ** 3;
-	if (gib >= 1) return `${Number.isInteger(gib) ? gib : gib.toFixed(1)} GiB`;
-	return `${Math.round(bytes / 1024 ** 2)} MiB`;
-}
+export { compactBytes } from '#lib/shared/format-bytes.js';

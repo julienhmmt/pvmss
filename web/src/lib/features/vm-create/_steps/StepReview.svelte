@@ -1,4 +1,5 @@
 <script lang="ts">
+	import { formatGB } from '#lib/shared/format-bytes.js';
 	import { getVmCreateContext, memoryLabel } from '../create.svelte';
 	import Alert from '#lib/shared/ui/Alert.svelte';
 	import Switch from '#lib/shared/ui/Switch.svelte';
@@ -76,12 +77,12 @@
 				rows: [
 					{
 						label: m['vms.create.bootDisk'](),
-						value: `${template?.diskBus ?? req.disk?.bus ?? m['common.dash']()} · ${req.disk?.storage ?? m['common.dash']()} · ${req.disk?.sizeGB ?? m['common.dash']()} GB`,
+						value: `${template?.diskBus ?? req.disk?.bus ?? m['common.dash']()} · ${req.disk?.storage ?? m['common.dash']()} · ${req.disk?.sizeGB === undefined ? m['common.dash']() : formatGB(req.disk.sizeGB)}`,
 						mono: true
 					},
 					...(req.disks ?? []).map((disk, index) => ({
 						label: m['vms.create.diskLabel']({ index: (template?.diskCount ?? 1) + index + 1 }),
-						value: `${disk.bus ?? m['common.dash']()} · ${disk.storage ?? m['common.dash']()} · ${disk.sizeGB ?? m['common.dash']()} GB`,
+						value: `${disk.bus ?? m['common.dash']()} · ${disk.storage ?? m['common.dash']()} · ${disk.sizeGB === undefined ? m['common.dash']() : formatGB(disk.sizeGB)}`,
 						mono: true
 					}))
 				]

@@ -1,3 +1,4 @@
+import { formatGB, formatMB } from '#lib/shared/format-bytes.js';
 import { normalizeVmName } from '#lib/features/vms/vm-name.js';
 import { getContext, setContext } from 'svelte';
 import { get, post, ApiRequestError } from '#lib/shared/api/client.js';
@@ -79,9 +80,8 @@ export interface CatalogGabarit {
 }
 
 /** Memory for display: whole gigabytes as GB, anything else in MB. */
-// Proxmox memory is MiB, so the units are binary - as everywhere else in the UI.
 export function memoryLabel(memoryMB: number): string {
-	return memoryMB >= 1024 && memoryMB % 1024 === 0 ? `${memoryMB / 1024} GiB` : `${memoryMB} MiB`;
+	return memoryMB >= 1024 && memoryMB % 1024 === 0 ? formatGB(memoryMB / 1024) : formatMB(memoryMB);
 }
 
 /** The effective UI ceiling for a gabarit field: 0 means no cap (the server
@@ -793,8 +793,10 @@ export class VmCreateStore {
 				return request;
 			}
 			request.ostype = this.ostype;
-			request.uefi = this.uefi;
-			if (this.uefi && this.tpm) request.tpm = true;
+			// Firmware is a detailed-mode choice: a value set there must not follow
+			// the user here, where no control shows it. Windows 11 needs the TPM.
+			request.uefi = true;
+			if (this.ostype === 'win11') request.tpm = true;
 			if (this.profileId !== '') request.profileId = this.profileId;
 			const pinnedNode = this.nodeAdjusted ? this.effectiveNode() : '';
 			if (pinnedNode !== '') request.node = pinnedNode;

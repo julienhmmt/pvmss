@@ -21,6 +21,8 @@ export interface DashboardAlert {
 	percent?: number;
 	used?: number;
 	limit?: number;
+	/** How many nodes a grouped node_unadopted_vms row stands for. */
+	nodes?: number;
 	/** First missing readiness code of a node_incomplete alert. */
 	detail?: string;
 }
@@ -28,6 +30,22 @@ export interface DashboardAlert {
 /** Whether any alert needs action; info-only lists hide the attention panel. */
 export function hasActionableAlerts(alerts: readonly DashboardAlert[]): boolean {
 	return alerts.some((alert) => alert.severity !== 'info');
+}
+
+/** One row per cluster for the unadopted machines instead of one per node: the
+ * rows all lead to the same page and would bury the outages. Order is kept. */
+export function groupAlerts(alerts: readonly DashboardAlert[]): DashboardAlert[] {
+	const grouped: DashboardAlert[] = [];
+	for (const alert of alerts) {
+		const index =
+			alert.kind === 'node_unadopted_vms'
+				? grouped.findIndex((other) => other.kind === alert.kind && (other.clusterKey ?? other.cluster) === (alert.clusterKey ?? alert.cluster))
+				: -1;
+		const first = grouped[index];
+		if (first === undefined) grouped.push(alert);
+		else grouped[index] = { ...first, used: (first.used ?? 0) + (alert.used ?? 0), nodes: (first.nodes ?? 1) + 1 };
+	}
+	return grouped;
 }
 
 export function withQuery(path: string, query: Record<string, string>): string {
@@ -84,6 +102,7 @@ export function alertMessage(alert: DashboardAlert): string {
 		case 'node_incomplete':
 			return m['admin.dashboard.alert.nodeIncomplete']({ subject });
 		case 'node_unadopted_vms':
+			if (alert.nodes !== undefined) return m['admin.dashboard.alert.nodesUnadoptedVMs']({ nodes: alert.nodes, count: alert.used ?? 0 });
 			return m['admin.dashboard.alert.nodeUnadoptedVMs']({ subject, count: alert.used ?? 0 });
 		case 'node_cpu':
 			return m['admin.dashboard.alert.nodeCpu']({ subject, percent });

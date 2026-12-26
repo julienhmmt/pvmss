@@ -332,13 +332,16 @@ describe('VmCreateStore OS type selector', () => {
 		expect(store.buildRequest().ostype).toBe('l26');
 	});
 
-	it('simple mode sends tpm once win11 is picked, unless uefi is unticked', () => {
+	it('simple mode always uses uefi and sends tpm for win11, whatever detailed mode left behind', () => {
 		const store = new VmCreateStore();
 		store.mode = 'simple';
 		store.simpleSource = 'profile';
 		store.setOSType('win11');
 		expect(store.buildRequest().tpm).toBe(true);
 		store.uefi = false;
+		store.tpm = false;
+		expect(store.buildRequest()).toMatchObject({ uefi: true, tpm: true });
+		store.setOSType('l26');
 		expect(store.buildRequest().tpm).toBeUndefined();
 	});
 

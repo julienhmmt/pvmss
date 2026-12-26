@@ -4,7 +4,8 @@
  * breakdown and the pinned-machines row. No server endpoint of its own -
  * the payload is assembled client-side, mirroring the activity page.
  */
-import { get } from '#lib/shared/api/client.js';
+import { ApiRequestError, get } from '#lib/shared/api/client.js';
+import { m } from '#lib/paraglide/messages.js';
 import { pinKey } from '#lib/features/chrome/pinned-vms.js';
 import type { VmListItem, VmListResult, VmQuota } from '#lib/features/vms/list.svelte.js';
 
@@ -70,7 +71,7 @@ export class UserDashboardStore {
 			this.quota = result.quota;
 			this.loaded = true;
 		} catch (cause) {
-			this.error = cause instanceof Error ? cause.message : String(cause);
+			this.error = cause instanceof ApiRequestError ? cause.message : m['vms.list.errorLoading']();
 		} finally {
 			this.loading = false;
 		}

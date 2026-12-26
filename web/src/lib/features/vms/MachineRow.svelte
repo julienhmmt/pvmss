@@ -112,7 +112,7 @@
 			<div class="w-fit max-[1200px]:order-3" data-testid="vm-row-status">
 				<MachineStatusPill {status} pending={busy || status === 'provisioning'} />
 			</div>
-			<div class="relative z-10 flex justify-end gap-2 max-[1200px]:order-4 max-[1200px]:col-span-2 max-[1200px]:justify-start max-[1200px]:pl-[50px] max-[369px]:pl-0">
+			<div class="relative z-10 flex flex-wrap justify-end gap-2 max-[1200px]:order-4 max-[1200px]:col-span-2 max-[1200px]:justify-start max-[1200px]:pl-[50px] max-[439px]:pl-0">
 				{#if status === 'running' && !busy}
 					<ButtonLink
 						variant="secondary"
@@ -150,7 +150,7 @@
 					<Button
 						variant="ghost"
 						size="sm"
-						class="text-destructive hover:text-destructive"
+						class="text-destructive-soft-foreground! hover:text-destructive-soft-foreground!"
 						aria-label={m['vms.list.actionDeleteFor']({ name: machine.name })}
 						onclick={() => onDelete(machine)}
 						data-testid="vm-row-delete"

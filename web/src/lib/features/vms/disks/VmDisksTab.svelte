@@ -1,4 +1,5 @@
 <script lang="ts">
+	import { formatGB } from '#lib/shared/format-bytes.js';
 	import { getVmDetailContext, type VmDisk } from '../detail.svelte';
 	import AddDiskDialog from './AddDiskDialog.svelte';
 	import ResizeDiskDialog from './ResizeDiskDialog.svelte';
@@ -84,7 +85,7 @@
 							<td class="font-mono text-muted-foreground" data-label={m['vms.disks.tableStorage']()}>
 								{disk.storage}
 							</td>
-							<td class="font-mono" data-label={m['vms.disks.tableSize']()}>{disk.sizeGB} GB</td>
+							<td class="font-mono" data-label={m['vms.disks.tableSize']()}>{formatGB(disk.sizeGB)}</td>
 							{#if !readOnly}
 								<td data-label={m['common.actions']()}>
 									<div class="flex flex-wrap items-center gap-2">

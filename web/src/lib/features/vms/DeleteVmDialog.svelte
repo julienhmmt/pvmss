@@ -15,16 +15,18 @@
 
 	let { open = $bindable(false) }: Props = $props();
 
-	/** True once the server reported the VM is running and the user must
-	 * explicitly confirm a force-stop before the destroy proceeds. */
-	let needsForceStop = $state(false);
+	/** True once the server reported the VM is running although the page
+	 * showed it stopped. */
+	let refusedRunning = $state(false);
+	/** The user must explicitly confirm a force-stop before the destroy. */
+	const needsForceStop = $derived(refusedRunning || (store.entity !== null && store.entity.status !== 'stopped'));
 
 	function close(): void {
 		open = false;
 	}
 
 	$effect(() => {
-		if (!open) needsForceStop = false;
+		if (!open) refusedRunning = false;
 	});
 
 	async function confirm(): Promise<void> {
@@ -34,7 +36,7 @@
 			if (store.deleteErrorCode === 'vm_running' && !needsForceStop) {
 				// The VM is running - switch to the force-stop confirmation step
 				// rather than showing a generic error toast.
-				needsForceStop = true;
+				refusedRunning = true;
 				return;
 			}
 			toast.error(m['toast.vmDeleteFailed']({ error: store.deleteError }));
