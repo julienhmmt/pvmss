@@ -56,6 +56,12 @@ Every VM that keeps the template's sign-in shares it. Hand it to your users,
 or keep one template per team. ISO installs are unaffected: users create
 their own account during the installation, from the browser console.
 
+You can delete a cloud image template without affecting the VMs made from it:
+each one has its own full copy of the disk. A VM made from another template, on
+the same storage, shares the template's disk: Proxmox refuses to delete that
+template while the VM exists. Details:
+[VM creation guidelines](/docs/vm-creation-guidelines).
+
 ## Resources and provisioning
 
 The **Infrastructure** and **Catalog** groups let you approve or hide the

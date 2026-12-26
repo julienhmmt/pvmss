@@ -61,6 +61,12 @@ Toutes les VM qui gardent les accès du modèle les partagent. Transmettez-les
 une ISO ne sont pas concernées : l'utilisateur crée son propre compte pendant
 l'installation, depuis la console du navigateur.
 
+Vous pouvez supprimer un modèle d'image cloud sans toucher aux VM qui en sont
+issues : chacune a sa propre copie complète du disque. Une VM issue d'un autre
+modèle, sur le même stockage, partage le disque du modèle : Proxmox refuse de
+supprimer ce modèle tant que la VM existe. Détails :
+[Règles de création de VM](/docs/vm-creation-guidelines).
+
 ## Ressources et provisionnement
 
 Les groupes **Infrastructure** et **Catalogue** permettent d'approuver ou masquer les stockages, bridges, ISO et modèles de VM que la création de VM peut
