@@ -150,6 +150,12 @@ The chart is pushed only if `jhmmt/pvmss:X.Y.Z` is on Docker Hub, and a
 published chart version is never replaced. To publish the chart without a tag,
 run the `chart` workflow by hand from `main`.
 
+### Development image
+
+To test `main` before a release, run the `dev-image` workflow by hand from `main`.
+It pushes `jhmmt/pvmss:dev` and replaces the previous one. It never touches
+`latest` or a version tag. The image shows the version in `VERSION`, not "dev".
+
 ### Artifact Hub
 
 Artifact Hub reads the chart from `oci://ghcr.io/julienhmmt/charts/pvmss`; the
