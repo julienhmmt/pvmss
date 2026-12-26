@@ -152,6 +152,10 @@ func (p Proxmox) CreateImageVM(ctx context.Context, spec ImageVMSpec) (string, e
 
 	if spec.UEFI {
 		setUEFIFormKeys(form, VMSpec{BIOS: biosOVMF, Disks: []DiskSpec{{Storage: spec.DiskStorage}}})
+		// Debian's cloud kernel has no display driver and keeps the firmware's
+		// resolution. GRUB changes it on the default display, whose console then
+		// stays black.
+		form.Set("vga", "virtio")
 	}
 
 	var upid string

@@ -97,7 +97,7 @@ func checkImageForm(t *testing.T, form url.Values) {
 	for key, want := range map[string]string{
 		"scsi0": "local-lvm:0,import-from=local:import/" + demoCloudImage + ",discard=on,iothread=1",
 		"bios":  "ovmf", "machine": "q35", "efidisk0": "local-lvm:1,efitype=4m,pre-enrolled-keys=0",
-		"cores": "2", "memory": "2048", "keyboard": "en-us",
+		"cores": "2", "memory": "2048", "keyboard": "en-us", "vga": "virtio",
 	} {
 		if got := form.Get(key); got != want {
 			t.Errorf("%s = %q, want %q", key, got, want)
@@ -132,7 +132,7 @@ func TestTemplateBuilds_Hardware(t *testing.T) {
 	}
 
 	form := pve.WritesTo(build.VMID)[0].Form
-	if form.Get("cores") != "4" || form.Get("memory") != "4096" || form.Has("bios") || form.Has("efidisk0") {
+	if form.Get("cores") != "4" || form.Get("memory") != "4096" || form.Has("bios") || form.Has("efidisk0") || form.Has("vga") {
 		t.Errorf("form = %v", form)
 	}
 }
