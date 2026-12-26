@@ -271,8 +271,8 @@ n'ont pas `qemu-guest-agent` : les utilisateurs l'installent dans leur VM.
 
 Ces images démarrent avec un clavier QWERTY. Dans la console graphique, PVMSS
 traduit ce que l'utilisateur tape sur le sien, sauf les lettres accentuées. Qui
-change la disposition dans la VM choisit **Machine réglée sur mon clavier**
-au-dessus de la console. Les templates construits avec une version antérieure
+change la disposition dans la VM ouvre **Les touches ne correspondent pas ?**
+au-dessus de la console et arrête l'adaptation. Les templates construits avec une version antérieure
 sont à reconstruire.
 
 Pour préparer un template vous-même :

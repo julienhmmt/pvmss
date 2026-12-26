@@ -10,7 +10,6 @@
 	import VmSerialConsole from '#lib/features/vm-console/VmSerialConsole.svelte';
 	import ConsoleToolbar from '#lib/features/vm-console/ConsoleToolbar.svelte';
 	import { readGuestKeyboard, saveGuestKeyboard, US_KEYBOARD, type GuestKeyboard } from '#lib/features/vm-console/keyboard.js';
-	import Select from '#lib/shared/ui/Select.svelte';
 	import { setVmDetailContext } from '#lib/features/vms/detail.svelte.js';
 	import VmActionBar from '#lib/features/vms/VmActionBar.svelte';
 	import Pill from '#lib/shared/ui/Pill.svelte';
@@ -41,8 +40,8 @@
 	let guestKeyboard = $state<GuestKeyboard>(readGuestKeyboard(cluster, vmid));
 	const usKeyboard = $derived(vmStore.entity?.keyboard === US_KEYBOARD);
 
-	function setGuestKeyboard(value: string): void {
-		guestKeyboard = value === 'physical' ? 'physical' : 'translate';
+	function toggleGuestKeyboard(): void {
+		guestKeyboard = guestKeyboard === 'physical' ? 'translate' : 'physical';
 		saveGuestKeyboard(cluster, vmid, guestKeyboard);
 		// The choice is made to type: give the keyboard back to the machine.
 		store.focus();
@@ -190,20 +189,18 @@
 	</div>
 
 	{#if mode === 'graphical' && usKeyboard}
-		<div class="mt-2 flex flex-wrap items-center gap-x-3 gap-y-1.5" data-testid="vm-console-keyboard">
-			<label for="vm-console-keyboard-select" class="text-sm font-medium">{m['vms.console.keyboard.label']()}</label>
-			<Select
-				id="vm-console-keyboard-select"
-				class="w-full sm:w-auto"
-				bind:value={() => guestKeyboard, setGuestKeyboard}
-				describedBy="vm-console-keyboard-hint"
-				options={[
-					{ value: 'translate', label: m['vms.console.keyboard.translate']() },
-					{ value: 'physical', label: m['vms.console.keyboard.physical']() }
-				]}
-			/>
-			<p id="vm-console-keyboard-hint" class="text-xs text-muted-foreground">{guestKeyboard === 'physical' ? m['vms.console.keyboard.physicalHint']() : m['vms.console.keyboard.translateHint']()}</p>
-		</div>
+		<!-- Typing just works: this only helps whoever changed the layout in the guest. -->
+		<details class="mt-2 text-xs text-muted-foreground" data-testid="vm-console-keyboard">
+			<summary class="pv-focus w-fit cursor-pointer rounded-control hover:text-foreground">{m['vms.console.keyboard.help']()}</summary>
+			<div class="mt-1.5 flex flex-wrap items-center gap-x-3 gap-y-1.5">
+				<p role="status">
+					{guestKeyboard === 'physical' ? m['vms.console.keyboard.stopped']() : m['vms.console.keyboard.active']()}
+				</p>
+				<Button variant="secondary" size="sm" onclick={toggleGuestKeyboard} data-testid="vm-console-keyboard-toggle">
+					{guestKeyboard === 'physical' ? m['vms.console.keyboard.resume']() : m['vms.console.keyboard.stop']()}
+				</Button>
+			</div>
+		</details>
 	{/if}
 
 	{#if mode === 'text'}

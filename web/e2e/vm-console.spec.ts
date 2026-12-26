@@ -232,4 +232,26 @@ test.describe('T10 VM console VNC', () => {
 		// off the failure, the rest of the page stays intact.
 		await expect(page.getByTestId('vm-console-title')).toContainText('VM 100 Console');
 	});
+
+	test('a machine with a US keyboard asks nothing, and the adaptation can be stopped', async ({ page }) => {
+		await signInAlice(page.request);
+		await page.route(/\/api\/v1\/vms\/default\/100$/, async (route) => {
+			const response = await route.fetch();
+			await route.fulfill({ response, json: { ...((await response.json()) as Record<string, unknown>), keyboard: 'en-us' } });
+		});
+		await page.goto('/vms/default/100/console');
+		const toggle = page.getByTestId('vm-console-keyboard-toggle');
+		await expect(page.getByTestId('vm-console-keyboard')).toBeVisible();
+		await expect(toggle).toBeHidden();
+
+		await page.getByText('Wrong characters when you type?').click();
+		await toggle.click();
+		await expect(toggle).toHaveText('Adapt again');
+
+		// The browser remembers it for this machine.
+		await page.reload();
+		await page.getByText('Wrong characters when you type?').click();
+		await toggle.click();
+		await expect(toggle).toHaveText('Stop adapting');
+	});
 });

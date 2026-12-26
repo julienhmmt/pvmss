@@ -261,8 +261,8 @@ images lack `qemu-guest-agent`, so users install it in their VM.
 
 These images start with a US keyboard. In the graphical console, PVMSS
 translates what users type on theirs, accented letters excepted. A user who
-changes the layout inside the VM selects **Machine set to my keyboard** above the
-console. Templates built with an earlier version must be built again.
+changes the layout inside the VM opens **Wrong characters when you type?** above the
+console and stops this. Templates built with an earlier version must be built again.
 
 To prepare a template yourself:
 

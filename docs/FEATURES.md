@@ -228,7 +228,7 @@ Admins can exempt a VM from expiry through the API with
 - **Route** `/vms/[cluster]/[vmid]/console`
 - **API** `POST /api/v1/vms/{cluster}/{vmid}/vnc-ticket` → `GET /api/v1/vms/{cluster}/{vmid}/console/websocket`
 - **Steps** 1. Request a short-lived VNC ticket. 2. Upgrade to a WebSocket proxied to Proxmox. 3. The same `VmActionBar` power actions are available on the console page (delete stays details-only). A **serial** client (xterm.js) runs the parallel path `POST …/serial-ticket` → `GET …/serial/websocket`; `POST …/serial` adds a serial port to a VM that has none.
-- **Keyboard** Templates built from a cloud image carry `keyboard: en-us`, because their guest starts with a US layout. For their VMs the graphical console sends the US keys that produce each typed character. A select above the console switches to key positions, for a guest set to the user's own layout; the browser remembers it per VM. Accented letters cannot be typed on a US layout. Other VMs keep noVNC's behavior.
+- **Keyboard** Templates built from a cloud image carry `keyboard: en-us`, because their guest starts with a US layout. For their VMs the graphical console sends the US keys that produce each typed character. This needs no choice. **Wrong characters when you type?** above the console explains it and stops it, for a guest whose layout the user changed; the browser remembers it per VM. Accented letters cannot be typed on a US layout. Other VMs keep noVNC's behavior.
 - **States** Connection failure surfaces as a console error, not a blank frame
 - **Safety nets** Tickets are per-VM, single-use, and issued only after the ownership check; CSWSH origin check on the upgrade; dev note - the Vite dev server must run under Node, not bun, or the WebSocket breaks with a 1006
 
