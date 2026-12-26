@@ -86,6 +86,13 @@ test.describe('T05 VM detail & actions (closes S01)', () => {
 		await expect(page.getByTestId('vm-metrics-charts')).toBeVisible({ timeout: 10000 });
 		await expect(page.getByTestId('line-chart')).toHaveCount(4);
 
+		// Pointing at one chart reads the same moment on all four.
+		await page.getByTestId('line-chart').first().hover();
+		await expect(page.getByTestId('vm-metrics-cpu-peak')).not.toContainText('peak');
+		await expect(page.getByTestId('vm-metrics-net-peak')).not.toContainText('peak');
+		await page.locator('#metrics-heading').hover();
+		await expect(page.getByTestId('vm-metrics-cpu-peak')).toContainText('peak');
+
 		// Default range is "hour" - pressed state reflects it.
 		await expect(page.getByTestId('vm-metrics-range-hour')).toHaveAttribute('aria-pressed', 'true');
 
@@ -213,14 +220,14 @@ test.describe('T05 VM detail & actions (closes S01)', () => {
 		await expect(page.getByTestId('vm-metrics-charts')).toBeVisible({ timeout: 10000 });
 		await expect(page.getByTestId('line-chart')).toHaveCount(4);
 
-		const cpuChart = page.getByTestId('line-chart').first();
-		const cpuPath = cpuChart.locator('path');
+		// The filled area comes first, the line last.
+		const cpuPath = page.getByTestId('line-chart').first().locator('path').last();
 		const initialPath = await cpuPath.getAttribute('d');
 
 		// The running VM opens an SSE stream; within a few seconds a live tick
 		// arrives and the SVG path changes.
 		await expect
-			.poll(async () => cpuChart.getAttribute('d'), {
+			.poll(async () => cpuPath.getAttribute('d'), {
 				timeout: 10000,
 				message: 'expected the CPU chart to receive a live tick'
 			})

@@ -241,8 +241,8 @@ after confirmation for running VMs. TPM or Secure Boot blocks the switch.
 - **Entry** `VmMetricsRow` in the detail page's Overview tab
 - **Route** `/vms/[cluster]/[vmid]`
 - **API** `GET /api/v1/vms/{cluster}/{vmid}/metrics/history?range=hour\|day\|week`
-- **Steps** 1. Row loads history for the default "hour" range on mount. 2. User toggles hour/day/week; each toggle re-fetches and re-renders only the four charts.
-- **States** Skeleton cards while loading; an inline error banner on fetch failure; a single muted note ("History is recorded while the machine runs.") while the machine is not running; charts render via hand-rolled SVG (`LineChart.svelte`), no charting library
+- **Steps** 1. Row loads history for the default "hour" range on mount. 2. User toggles hour/day/week; each toggle re-fetches and re-renders only the four charts. 3. Pointing at a chart shows the value and time of that moment on all four.
+- **States** Skeleton cards while loading; an inline error banner on fetch failure; a single muted note ("History is recorded while the machine runs.") while the machine is not running; charts render via hand-rolled SVG (`LineChart.svelte`), no charting library. Two charts per row when the card is wide enough, else one
 - **Safety nets** Resolved and ownership-checked the same way as every other VM read (`vm.Resolve()`); a stale in-flight response from a prior range switch is discarded, never overwrites the current one
 
 ### Follow activity

@@ -45,6 +45,9 @@
 
 ### Fixes
 
+- The history charts of a VM keep their proportions and line up at every width.
+  They start at zero, follow the real time of each sample and show the value
+  under the pointer. Rates below 1 MiB/s are shown in KiB/s (#317).
 - Text consoles work with a real Proxmox server. They closed on the first
   output (#268).
 - Several graphical consoles of one VM can open at the same instant (#305).
