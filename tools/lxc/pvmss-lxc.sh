@@ -57,7 +57,7 @@ Options:
   --bridge NAME         bridge for eth0, DHCP (default: vmbr0)
   --memory MB           RAM in MB (default: 512)
   --disk GB             root disk in GB (default: 4)
-  --version TAG         release tag, e.g. v1.1.0 (default: latest release)
+  --version TAG         release tag, e.g. v1.2.0 (default: latest release)
   --pve-url URL         Proxmox API URL PVMSS will use (asked if omitted)
   --token-name NAME     Proxmox API token id, user@realm!name (asked if omitted)
   --token-file FILE     read the token secret from FILE (first line).
@@ -141,7 +141,7 @@ validate_args() {
 	if [ -n "$VERSION" ]; then
 		case "$VERSION" in
 		v[0-9]*.[0-9]*.[0-9]*) ;;
-		*) die "--version must look like v1.1.0" ;;
+		*) die "--version must look like v1.2.0" ;;
 		esac
 	fi
 }

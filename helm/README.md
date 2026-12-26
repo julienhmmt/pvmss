@@ -36,7 +36,7 @@ ingress:
 Then install the chart:
 
 ```bash
-helm install pvmss oci://ghcr.io/julienhmmt/charts/pvmss --version 1.1.0 \
+helm install pvmss oci://ghcr.io/julienhmmt/charts/pvmss --version 1.2.0 \
   -n pvmss --create-namespace -f my-values.yaml
 ```
 
@@ -48,7 +48,7 @@ Each [GitHub release](https://github.com/julienhmmt/pvmss/releases) after 1.1.0
 has the packaged chart attached. You can also download it from the registry:
 
 ```bash
-helm pull oci://ghcr.io/julienhmmt/charts/pvmss --version 1.1.0
+helm pull oci://ghcr.io/julienhmmt/charts/pvmss --version 1.2.0
 ```
 
 Copy the `.tgz` file and the `jhmmt/pvmss` image to the isolated network, set
