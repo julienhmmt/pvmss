@@ -17,12 +17,18 @@
 
 	const initial = $derived.by(() => {
 		const wanted = page.url.searchParams;
-		return (store.options?.images ?? []).findIndex(
-			(image) => image.node === wanted.get('node') && image.storage === wanted.get('storage') && image.file === wanted.get('file')
+		return (store.options?.images ?? []).find(
+			(image) => image.nodes.includes(wanted.get('node') ?? '') && image.storage === wanted.get('storage') && image.file === wanted.get('file')
 		);
 	});
 
+	// The form names the cluster when there are several: it is chosen on the list.
+	const clusterName = $derived(
+		store.clusterOptions.length > 1 ? store.clusterOptions.find((option) => option.name === store.cluster)?.displayName : undefined
+	);
+
 	onMount(() => void store.load());
+	$effect(() => store.follow());
 
 	function started(name: string): void {
 		toast.success(m['admin.cloudImages.started']({ name }));
@@ -35,7 +41,7 @@
 </svelte:head>
 
 <div class="mx-auto max-w-reading">
-	<PageHeader title={m['admin.cloudImages.newHeading']()} back={{ href: listHref, label: m['admin.cloudImages.heading']() }} />
+	<PageHeader title={m['admin.cloudImages.newHeading']()} {...clusterName === undefined ? {} : { eyebrow: clusterName }} back={{ href: listHref, label: m['admin.cloudImages.heading']() }} />
 
 	{#if store.error}
 		<Alert>{store.error}</Alert>
@@ -48,6 +54,6 @@
 		{#if store.running}
 			<Alert tone="info" role="status" class="mb-4">{m['admin.cloudImages.busy']()}</Alert>
 		{/if}
-		<CloudImageForm cluster={store.cluster} options={store.options} {initial} cancelHref={listHref} onStarted={started} />
+		<CloudImageForm cluster={store.cluster} options={store.options} {initial} busy={store.running} cancelHref={listHref} onStarted={started} />
 	{/if}
 </div>

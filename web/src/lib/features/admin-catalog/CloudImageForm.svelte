@@ -5,11 +5,15 @@
 	 * create a machine; the hardware here is what they start from.
 	 */
 	import {
+		canHostTemplate,
 		startTemplateBuild,
+		storageLocation,
 		suggestTemplateName,
+		type CloudImage,
 		type CloudImageOptions,
-		type NodeResource
+		type ImportStorage
 	} from './template-builds';
+	import { resolve } from '$app/paths';
 	import { ApiRequestError } from '#lib/shared/api/client.js';
 	import { formatBytes } from '#lib/shared/format-bytes.js';
 	import Alert from '#lib/shared/ui/Alert.svelte';
@@ -28,23 +32,27 @@
 	interface Props {
 		cluster: string;
 		options: CloudImageOptions;
-		/** Index in `options.images` of the image to start with; -1 to download one. */
-		initial: number;
+		/** Image to start with; none to download one. */
+		initial: CloudImage | undefined;
+		/** A build is running on the cluster: only one at a time. */
+		busy: boolean;
 		cancelHref: string;
 		onStarted: (name: string) => void;
 	}
 
-	let { cluster, options, initial, cancelHref, onStarted }: Props = $props();
+	let { cluster, options, initial, busy, cancelHref, onStarted }: Props = $props();
 
-	/** Index of an image in `options.images`, or DOWNLOAD. */
+	// Keys, not positions: the lists change when a build ends while the form is open.
+	/** Key of an image, or DOWNLOAD. */
 	// svelte-ignore state_referenced_locally
-	let source = $state(initial >= 0 ? String(initial) : DOWNLOAD);
-	/** Index of a storage in `options.importStorages`. */
-	let target = $state('0');
+	let source = $state(initial ? imageKey(initial) : DOWNLOAD);
+	// svelte-ignore state_referenced_locally
+	let target = $state(storageKey(options.importStorages.find((storage) => storage.nodes.some(hostable)) ?? options.importStorages[0]));
+	let chosenNode = $state('');
+	let chosenStorage = $state('');
+	let chosenBridge = $state('');
 	let url = $state('');
 	let checksum = $state('');
-	let diskStorage = $state('');
-	let bridge = $state('');
 	let cpuCores = $state<string | number>(2);
 	let memoryMB = $state<string | number>(2048);
 	let diskGB = $state<string | number>(10);
@@ -52,29 +60,36 @@
 	let starting = $state(false);
 	let startError = $state<string | null>(null);
 
-	const image = $derived(source === DOWNLOAD ? undefined : options.images[Number(source)]);
-	const importStorage = $derived(options.importStorages[Number(target)]);
-	const node = $derived(source === DOWNLOAD ? importStorage?.node : image?.node);
-	const diskStorages = $derived(namesOn(options.diskStorages, node));
-	const bridges = $derived(namesOn(options.bridges, node));
-	const unapproved = $derived(node !== undefined && (diskStorages.length === 0 || bridges.length === 0));
+	const image = $derived(source === DOWNLOAD ? undefined : options.images.find((item) => imageKey(item) === source));
+	const importStorage = $derived(options.importStorages.find((item) => storageKey(item) === target));
+	/** Nodes that see the image: the template goes on one of them. */
+	const nodes = $derived((source === DOWNLOAD ? importStorage?.nodes : image?.nodes) ?? []);
+	// A choice holds as long as it is still offered.
+	const node = $derived(nodes.includes(chosenNode) ? chosenNode : (nodes.find(hostable) ?? nodes[0] ?? ''));
+	const host = $derived(options.nodes.find((item) => item.name === node));
+	const unapproved = $derived(!canHostTemplate(host));
+	const diskStorage = $derived(host?.diskStorages.includes(chosenStorage) ? chosenStorage : (host?.diskStorages[0] ?? ''));
+	const bridge = $derived(host?.bridges.some((item) => item.name === chosenBridge) ? chosenBridge : (host?.bridges[0]?.name ?? ''));
 
 	// Follows the image until the administrator types a name.
-	let name = $derived(suggestTemplateName(source === DOWNLOAD ? url : (image?.file ?? '')));
+	const suggestedName = $derived(suggestTemplateName(source === DOWNLOAD ? url : (image?.file ?? '')));
+	let name = $derived(suggestedName);
 
-	function namesOn(resources: NodeResource[], wanted: string | undefined): string[] {
-		return resources.filter((resource) => resource.node === wanted).map((resource) => resource.name);
+	function imageKey(item: CloudImage): string {
+		return JSON.stringify([item.storage, item.shared ? '' : item.nodes[0], item.file]);
 	}
 
-	// Another node has other storages and bridges.
-	$effect(() => {
-		if (!diskStorages.includes(diskStorage)) diskStorage = diskStorages[0] ?? '';
-		if (!bridges.includes(bridge)) bridge = bridges[0] ?? '';
-	});
+	function storageKey(item: ImportStorage | undefined): string {
+		return item ? JSON.stringify([item.name, item.shared ? '' : item.nodes[0]]) : '';
+	}
+
+	function hostable(name: string): boolean {
+		return canHostTemplate(options.nodes.find((item) => item.name === name));
+	}
 
 	async function start(event: SubmitEvent): Promise<void> {
 		event.preventDefault();
-		if (starting || node === undefined) return;
+		if (starting || busy || unapproved) return;
 		starting = true;
 		startError = null;
 		try {
@@ -111,9 +126,9 @@
 						{describedBy}
 						bind:value={source}
 						options={[
-							...options.images.map((item, index) => ({
-								value: String(index),
-								label: `${item.file} (${formatBytes(item.sizeBytes)}, ${item.node} / ${item.storage})`
+							...options.images.map((item) => ({
+								value: imageKey(item),
+								label: `${item.file} - ${formatBytes(item.sizeBytes)} - ${storageLocation(item.storage, item.nodes)}`
 							})),
 							{ value: DOWNLOAD, label: m['admin.cloudImages.download']() }
 						]}
@@ -136,13 +151,13 @@
 					{/snippet}
 				</FormField>
 				<div class="grid gap-4 sm:grid-cols-2">
-					<FormField label={m['admin.cloudImages.target']()} hint={m['admin.cloudImages.targetHint']()} required>
+					<FormField label={m['admin.cloudImages.target']()} required>
 						{#snippet children({ id, describedBy })}
 							<Select
 								{id}
 								{describedBy}
 								bind:value={target}
-								options={options.importStorages.map((item, index) => ({ value: String(index), label: `${item.node} / ${item.name}` }))}
+								options={options.importStorages.map((item) => ({ value: storageKey(item), label: storageLocation(item.name, item.nodes) }))}
 								required
 							/>
 						{/snippet}
@@ -162,18 +177,38 @@
 					<TextField {id} {describedBy} bind:value={name} maxLength={63} autocomplete="off" required />
 				{/snippet}
 			</FormField>
+			{#if options.nodes.length > 1}
+				<FormField label={m['admin.cloudImages.node']()} hint={m['admin.cloudImages.nodeHint']()} required>
+					{#snippet children({ id, describedBy })}
+						<Select {id} {describedBy} bind:value={() => node, (value) => (chosenNode = value)} options={nodes} required />
+					{/snippet}
+				</FormField>
+			{/if}
 			{#if unapproved}
-				<Alert tone="warning" role="status">{m['admin.cloudImages.unapproved']({ node: node ?? '' })}</Alert>
+				<Alert tone="warning" role="status">
+					<p>{m['admin.cloudImages.unapproved']({ node })}</p>
+					<p class="mt-1 flex flex-wrap gap-x-4">
+						<a class="underline underline-offset-2" href={resolve('/admin/nodes')}>{m['chrome.adminNav.nodes']()}</a>
+						<a class="underline underline-offset-2" href={resolve('/admin/storages')}>{m['chrome.adminNav.storages']()}</a>
+						<a class="underline underline-offset-2" href={resolve('/admin/bridges')}>{m['chrome.adminNav.bridges']()}</a>
+					</p>
+				</Alert>
 			{:else}
 				<div class="grid gap-4 sm:grid-cols-2">
 					<FormField label={m['admin.cloudImages.diskStorage']()} required>
 						{#snippet children({ id, describedBy })}
-							<Select {id} {describedBy} bind:value={diskStorage} options={diskStorages} required />
+							<Select {id} {describedBy} bind:value={() => diskStorage, (value) => (chosenStorage = value)} options={host?.diskStorages ?? []} required />
 						{/snippet}
 					</FormField>
 					<FormField label={m['admin.cloudImages.bridge']()} required>
 						{#snippet children({ id, describedBy })}
-							<Select {id} {describedBy} bind:value={bridge} options={bridges} required />
+							<Select
+								{id}
+								{describedBy}
+								bind:value={() => bridge, (value) => (chosenBridge = value)}
+								options={(host?.bridges ?? []).map((item) => ({ value: item.name, label: item.comment ? `${item.name} - ${item.comment}` : item.name }))}
+								required
+							/>
 						{/snippet}
 					</FormField>
 				</div>
@@ -206,7 +241,7 @@
 		{/if}
 		<div class="flex flex-wrap justify-end gap-2 border-t border-border pt-5">
 			<ButtonLink href={cancelHref} variant="ghost">{m['common.cancel']()}</ButtonLink>
-			<Button type="submit" loading={starting} disabled={unapproved} data-testid="cloud-image-start">{m['admin.cloudImages.start']()}</Button>
+			<Button type="submit" loading={starting} disabled={unapproved || busy} data-testid="cloud-image-start">{m['admin.cloudImages.start']()}</Button>
 		</div>
 	</form>
 </Card>

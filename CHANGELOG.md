@@ -20,7 +20,11 @@
   at once. Downloads need `Datastore.AllocateTemplate` and `Sys.AccessNetwork`
   on the service account (#275).
 - Templates built from a cloud image use UEFI and q35, like other machines.
-  Choose their vCPU, memory and disk size (#310).
+  Choose their vCPU, memory, disk size and node (#310).
+- Search cloud images by name and filter them by storage or node (#310).
+- Cloud images are listed apart from the other templates when creating a VM
+  (#310).
+- Bridge choices show the bridge's Proxmox comment (#310).
 - Type on your own keyboard in the graphical console of machines created from a
   cloud image, which start with a US layout. Accented letters do not go through
   (#311).

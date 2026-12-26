@@ -1,6 +1,6 @@
 <script lang="ts">
 	/**
-	 * TemplatePicker - grouped select for approved Proxmox templates.
+	 * TemplatePicker - approved templates, cloud images apart from the others.
 	 * Used by both the simple wizard and the detailed wizard's Base step.
 	 */
 	import { getVmCreateContext } from './create.svelte';
@@ -50,21 +50,28 @@
 		}
 	}
 
-	// Issue 04: carry the node as `group` so Select emits one <optgroup> per
-	// node (sorted), and carry the facts that matter in the label.
+	// The two groups differ in what comes next: the user sets their own account,
+	// or uses the one their team put in. PVMSS does not record how a template was
+	// made, so a hand-made one with a cloud-init drive joins the cloud images.
+	const severalNodes = $derived(new Set(templates.map((tmpl) => tmpl.node)).size > 1);
 	const options = $derived(
 		[...templates]
-			.sort((a, b) => a.node.localeCompare(b.node))
+			.sort(
+				(a, b) =>
+					Number(b.cloudInitCapable === true) - Number(a.cloudInitCapable === true) ||
+					a.name.localeCompare(b.name) ||
+					a.node.localeCompare(b.node)
+			)
 			.map((tmpl) => ({
 				value: String(tmpl.vmid),
 				label: templateLabel(tmpl),
-				group: tmpl.node
+				group: tmpl.cloudInitCapable ? m['vms.create.templateGroup.cloud']() : m['vms.create.templateGroup.other']()
 			}))
 	);
 
 	function templateLabel(tmpl: (typeof templates)[number]): string {
 		const name = tmpl.name !== '' ? tmpl.name : `VMID ${tmpl.vmid}`;
-		return `${name} · ${tmpl.diskSizeGB} GB`;
+		return `${name} · ${tmpl.diskSizeGB} GB${severalNodes ? ` · ${tmpl.node}` : ''}`;
 	}
 </script>
 

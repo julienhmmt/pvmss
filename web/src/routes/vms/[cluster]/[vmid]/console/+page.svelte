@@ -44,6 +44,8 @@
 	function setGuestKeyboard(value: string): void {
 		guestKeyboard = value === 'physical' ? 'physical' : 'translate';
 		saveGuestKeyboard(cluster, vmid, guestKeyboard);
+		// The choice is made to type: give the keyboard back to the machine.
+		store.focus();
 	}
 
 	const stateLabels: Record<string, () => string> = {
@@ -200,7 +202,7 @@
 					{ value: 'physical', label: m['vms.console.keyboard.physical']() }
 				]}
 			/>
-			<p id="vm-console-keyboard-hint" class="max-w-prose text-xs text-muted-foreground">{m['vms.console.keyboard.hint']()}</p>
+			<p id="vm-console-keyboard-hint" class="text-xs text-muted-foreground">{guestKeyboard === 'physical' ? m['vms.console.keyboard.physicalHint']() : m['vms.console.keyboard.translateHint']()}</p>
 		</div>
 	{/if}
 

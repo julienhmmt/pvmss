@@ -395,7 +395,8 @@ test.describe('T06 VM creation', () => {
 	test('a template built from a cloud image is offered to users', async ({ page }) => {
 		const admin = await page.request.post('/api/v1/auth/admin-login', { data: { password: 'pvmss-e2e-admin' } });
 		expect(admin.status()).toBe(200);
-		// The image is on the first node, where the catalog spec approves nothing.
+		// The image is on the first node. Its approvals are shared server state:
+		// give them back as they were for the later specs.
 		const toggle = async (kind: string, item: object, enabled: boolean): Promise<void> => {
 			const response = await page.request.post(`/api/v1/admin/${kind}/toggle`, {
 				headers: await csrfHeaders(page.request),
@@ -405,15 +406,26 @@ test.describe('T06 VM creation', () => {
 		};
 		const storage = { name: 'local-lvm', node: 'pve-node-01' };
 		const bridge = { name: 'vmbr0', node: 'pve-node-01' };
+		const before = (await (await page.request.get('/api/v1/admin/cloud-images?cluster=default')).json()) as {
+			nodes: { name: string; approved: boolean; diskStorages: string[]; bridges: { name: string }[] }[];
+		};
+		const first = before.nodes.find((node) => node.name === 'pve-node-01');
+		const node = { name: 'pve-node-01' };
+		await toggle('nodes', node, true);
 		await toggle('storages', storage, true);
 		await toggle('bridges', bridge, true);
 		await page.goto('/admin/cloud-images');
+		// Shared by two nodes, listed once.
+		await page.getByTestId('cloud-image-search').fill('ubuntu');
+		await expect(page.getByTestId('cloud-image-row')).toHaveText(/pve-node-01\s*pve-node-02/);
+		await page.getByTestId('cloud-image-reset-filters').click();
 		await page
 			.getByTestId('cloud-image-row')
 			.filter({ hasText: 'debian-13-genericcloud-amd64.qcow2' })
 			.getByTestId('cloud-image-add')
 			.click();
 		await expect(page.getByLabel('Source')).toContainText('debian-13-genericcloud-amd64.qcow2');
+		await expect(page.getByLabel('Template node')).toHaveValue('pve-node-01');
 		const name = `e2e-image-${Date.now() % 100000}`;
 		await page.getByLabel('Template name').fill(name);
 		await page.getByTestId('cloud-image-start').click();
@@ -422,17 +434,18 @@ test.describe('T06 VM creation', () => {
 		await page.goto('/admin/templates');
 		await expect(page.getByTestId('template-name').filter({ hasText: name })).toBeVisible();
 		const [build] = (await (await page.request.get('/api/v1/admin/template-builds?cluster=default')).json()) as [{ vmid: number }];
-		await toggle('storages', storage, false);
-		await toggle('bridges', bridge, false);
+		await toggle('storages', storage, first?.diskStorages.includes(storage.name) ?? false);
+		await toggle('bridges', bridge, first?.bridges.some((item) => item.name === bridge.name) ?? false);
 
 		await signInAlice(page.request);
 		await page.goto('/vms/create');
 		await page.getByRole('button', { name: /Simple/ }).click();
 		await page.getByRole('radio', { name: /Ready-made system/ }).check({ force: true });
-		await expect(page.getByLabel('Template').locator('option', { hasText: name })).toHaveCount(1);
+		await expect(page.getByLabel('Template').locator('optgroup[label^="Cloud images"] option', { hasText: name })).toHaveCount(1);
 
 		await page.request.post('/api/v1/auth/admin-login', { data: { password: 'pvmss-e2e-admin' } });
 		await toggle('templates', { vmid: build.vmid }, false);
+		await toggle('nodes', node, first?.approved ?? false);
 	});
 
 	test('admin cannot create a VM: the self-service portal requires a pool', async ({ page }) => {

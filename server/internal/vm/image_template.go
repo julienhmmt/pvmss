@@ -33,8 +33,8 @@ var (
 	ErrInvalidImage = errors.New("invalid cloud image")
 	// ErrImageExists means a file with this name is already on the storage.
 	ErrImageExists = errors.New("this image is already on the storage")
-	// ErrImageTarget means the disk storage or the bridge is not approved on the node.
-	ErrImageTarget = errors.New("the disk storage and the bridge must be approved on the node of the image")
+	// ErrImageTarget means users could not create machines from the template: they stay on its node.
+	ErrImageTarget = errors.New("the node, its disk storage and its bridge must be approved")
 	// ErrBuildRunning means the cluster is already building a template.
 	ErrBuildRunning = errors.New("a template is already being created on this cluster")
 )
@@ -245,18 +245,12 @@ func normalizeImage(req *ImageTemplateRequest) error {
 }
 
 func (b *TemplateBuilds) checkImageTarget(ctx context.Context, req ImageTemplateRequest) error {
-	storages, err := b.store.CatalogStoragesEnabled(ctx, req.Cluster)
+	approved, err := catalog.ApprovedResources(ctx, b.store, req.Cluster)
 	if err != nil {
 		return err
 	}
 
-	bridges, err := b.store.CatalogBridgesEnabled(ctx, req.Cluster)
-	if err != nil {
-		return err
-	}
-
-	if !slices.Contains(storages, store.CatalogStorageEnabled{Name: req.DiskStorage, Node: req.Node, Enabled: true}) ||
-		!slices.Contains(bridges, store.CatalogBridgeEnabled{Name: req.Bridge, Node: req.Node, Enabled: true}) {
+	if !approved.HasNode(req.Node) || !approved.HasStorage(req.DiskStorage, req.Node) || !approved.HasBridge(req.Bridge, req.Node) {
 		return ErrImageTarget
 	}
 

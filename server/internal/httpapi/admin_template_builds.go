@@ -5,33 +5,48 @@ import (
 	"errors"
 	"fmt"
 	"net/http"
+	"pvmss/server/internal/catalog"
 	"pvmss/server/internal/cluster"
-	"pvmss/server/internal/store"
 	"pvmss/server/internal/vm"
 	"slices"
 	"time"
 )
 
-type nodeResourceDTO struct {
-	Node string `json:"node"`
-	Name string `json:"name"`
+// cloudImageDTO is one image. On a shared storage every node sees the same file.
+type cloudImageDTO struct {
+	Storage   string   `json:"storage"`
+	Shared    bool     `json:"shared"`
+	Nodes     []string `json:"nodes"`
+	File      string   `json:"file"`
+	SizeBytes int64    `json:"sizeBytes"`
 }
 
-type cloudImageDTO struct {
-	Node      string `json:"node"`
-	Storage   string `json:"storage"`
-	File      string `json:"file"`
-	SizeBytes int64  `json:"sizeBytes"`
+type importStorageDTO struct {
+	Name   string   `json:"name"`
+	Shared bool     `json:"shared"`
+	Nodes  []string `json:"nodes"`
+}
+
+type imageBridgeDTO struct {
+	Name    string `json:"name"`
+	Comment string `json:"comment"`
+}
+
+// imageNodeDTO is what a template can use on a node: its approved resources.
+type imageNodeDTO struct {
+	Name         string           `json:"name"`
+	Online       bool             `json:"online"`
+	Approved     bool             `json:"approved"`
+	DiskStorages []string         `json:"diskStorages"`
+	Bridges      []imageBridgeDTO `json:"bridges"`
 }
 
 // cloudImageOptionsDTO is what a template can be built from and on.
 type cloudImageOptionsDTO struct {
 	Images []cloudImageDTO `json:"images"`
 	// ImportStorages accept downloaded images.
-	ImportStorages []nodeResourceDTO `json:"importStorages"`
-	// DiskStorages and Bridges are the approved ones.
-	DiskStorages []nodeResourceDTO `json:"diskStorages"`
-	Bridges      []nodeResourceDTO `json:"bridges"`
+	ImportStorages []importStorageDTO `json:"importStorages"`
+	Nodes          []imageNodeDTO     `json:"nodes"`
 }
 
 type templateBuildDTO struct {
@@ -94,60 +109,125 @@ func (h *AdminCatalog) ServeCloudImages(w http.ResponseWriter, r *http.Request) 
 		return
 	}
 
-	storages, err := h.store.CatalogStoragesEnabled(r.Context(), clusterName)
+	bridges, err := client.ListBridges(r.Context())
 	if err != nil {
-		writeAdminFailure(w, "admin list approved storages failed", err)
+		writeAdminFailure(w, "admin list bridges failed", err)
 		return
 	}
 
-	bridges, err := h.store.CatalogBridgesEnabled(r.Context(), clusterName)
+	approved, err := catalog.ApprovedResources(r.Context(), h.store, clusterName)
 	if err != nil {
-		writeAdminFailure(w, "admin list approved bridges failed", err)
+		writeAdminFailure(w, "admin list approved resources failed", err)
 		return
 	}
 
-	writeJSON(w, http.StatusOK, newCloudImageOptions(images, topology.Storages, storages, bridges))
+	importStorages := newImportStorages(topology)
+	writeJSON(w, http.StatusOK, cloudImageOptionsDTO{
+		Images:         newCloudImages(images, importStorages),
+		ImportStorages: importStorages,
+		Nodes:          newImageNodes(topology, bridges, approved),
+	})
 }
 
-func newCloudImageOptions(images []cluster.ISOImage, discovered []cluster.Storage, storages []store.CatalogStorageEnabled, bridges []store.CatalogBridgeEnabled) cloudImageOptionsDTO {
-	options := cloudImageOptionsDTO{
-		Images: make([]cloudImageDTO, 0, len(images)), ImportStorages: []nodeResourceDTO{}, DiskStorages: []nodeResourceDTO{}, Bridges: []nodeResourceDTO{},
+// newImportStorages lists the storages of online nodes that accept images. A
+// shared storage gives one row, a local one gives a row per node.
+func newImportStorages(topology cluster.Snapshot) []importStorageDTO {
+	online := make(map[string]bool, len(topology.Nodes))
+	for _, node := range topology.Nodes {
+		online[node.Name] = node.Status == cluster.NodeOnline
 	}
 
-	for _, image := range images {
-		options.Images = append(options.Images, cloudImageDTO{Node: image.Node, Storage: image.Storage, File: image.File, SizeBytes: image.SizeBytes})
-	}
+	rows := []importStorageDTO{}
 
-	for _, storage := range discovered {
-		if cluster.IsImportStorage(storage) {
-			options.ImportStorages = append(options.ImportStorages, nodeResourceDTO{Node: storage.Node, Name: storage.Name})
+	for _, storage := range topology.Storages {
+		if !online[storage.Node] || !cluster.IsImportStorage(storage) {
+			continue
 		}
-	}
 
-	for _, storage := range storages {
-		if storage.Enabled {
-			options.DiskStorages = append(options.DiskStorages, nodeResourceDTO{Node: storage.Node, Name: storage.Name})
+		shared := cluster.IsSharedStorage(storage)
+		if i := slices.IndexFunc(rows, func(row importStorageDTO) bool { return shared && row.Shared && row.Name == storage.Name }); i >= 0 {
+			rows[i].Nodes = append(rows[i].Nodes, storage.Node)
+			continue
 		}
+
+		rows = append(rows, importStorageDTO{Name: storage.Name, Shared: shared, Nodes: []string{storage.Node}})
 	}
 
-	for _, bridge := range bridges {
-		if bridge.Enabled {
-			options.Bridges = append(options.Bridges, nodeResourceDTO{Node: bridge.Node, Name: bridge.Name})
-		}
+	for _, row := range rows {
+		slices.Sort(row.Nodes)
 	}
 
-	byNode := func(a, b nodeResourceDTO) int {
-		return cmp.Or(cmp.Compare(a.Node, b.Node), cmp.Compare(a.Name, b.Name))
-	}
-	for _, list := range [][]nodeResourceDTO{options.ImportStorages, options.DiskStorages, options.Bridges} {
-		slices.SortFunc(list, byNode)
-	}
-
-	slices.SortFunc(options.Images, func(a, b cloudImageDTO) int {
-		return cmp.Or(cmp.Compare(a.File, b.File), cmp.Compare(a.Node, b.Node), cmp.Compare(a.Storage, b.Storage))
+	slices.SortFunc(rows, func(a, b importStorageDTO) int {
+		return cmp.Or(cmp.Compare(a.Name, b.Name), slices.Compare(a.Nodes, b.Nodes))
 	})
 
-	return options
+	return rows
+}
+
+// newCloudImages lists each file once per storage, with the nodes that see it.
+func newCloudImages(images []cluster.ISOImage, storages []importStorageDTO) []cloudImageDTO {
+	rows := []cloudImageDTO{}
+
+	for _, image := range images {
+		shared := slices.ContainsFunc(storages, func(storage importStorageDTO) bool {
+			return storage.Shared && storage.Name == image.Storage && slices.Contains(storage.Nodes, image.Node)
+		})
+		i := slices.IndexFunc(rows, func(row cloudImageDTO) bool {
+			return shared && row.Shared && row.Storage == image.Storage && row.File == image.File
+		})
+
+		if i >= 0 {
+			rows[i].Nodes = append(rows[i].Nodes, image.Node)
+			continue
+		}
+
+		rows = append(rows, cloudImageDTO{Storage: image.Storage, Shared: shared, Nodes: []string{image.Node}, File: image.File, SizeBytes: image.SizeBytes})
+	}
+
+	for _, row := range rows {
+		slices.Sort(row.Nodes)
+	}
+
+	slices.SortFunc(rows, func(a, b cloudImageDTO) int {
+		return cmp.Or(cmp.Compare(a.File, b.File), cmp.Compare(a.Storage, b.Storage), slices.Compare(a.Nodes, b.Nodes))
+	})
+
+	return rows
+}
+
+// newImageNodes lists the approved resources of each node that Proxmox still reports.
+func newImageNodes(topology cluster.Snapshot, bridges []cluster.Bridge, approved catalog.Resources) []imageNodeDTO {
+	storages := catalogStorageDTOs(approved.Storages, topology.Storages)
+	approvedBridges := catalogBridgeDTOs(approved.Bridges, bridges)
+	nodes := make([]imageNodeDTO, 0, len(topology.Nodes))
+
+	for _, node := range topology.Nodes {
+		row := imageNodeDTO{
+			Name: node.Name, Online: node.Status == cluster.NodeOnline, Approved: approved.HasNode(node.Name),
+			DiskStorages: []string{}, Bridges: []imageBridgeDTO{},
+		}
+
+		for _, storage := range storages {
+			if storage.Node == node.Name {
+				row.DiskStorages = append(row.DiskStorages, storage.Name)
+			}
+		}
+
+		for _, bridge := range approvedBridges {
+			if bridge.Node == node.Name {
+				row.Bridges = append(row.Bridges, imageBridgeDTO{Name: bridge.Name, Comment: bridge.Comment})
+			}
+		}
+
+		slices.Sort(row.DiskStorages)
+		slices.SortFunc(row.Bridges, func(a, b imageBridgeDTO) int { return cmp.Compare(a.Name, b.Name) })
+
+		nodes = append(nodes, row)
+	}
+
+	slices.SortFunc(nodes, func(a, b imageNodeDTO) int { return cmp.Compare(a.Name, b.Name) })
+
+	return nodes
 }
 
 // ServeTemplateBuilds handles GET /api/v1/admin/template-builds?cluster=<name>.

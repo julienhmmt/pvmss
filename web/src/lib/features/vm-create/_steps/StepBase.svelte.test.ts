@@ -1,3 +1,4 @@
+import { m } from '#lib/paraglide/messages.js';
 import { describe, it, expect, vi } from 'vitest';
 import { mount, flushSync } from 'svelte';
 import StepBase from './StepBase.svelte';
@@ -125,10 +126,10 @@ describe('StepBase template disk minimum (issue 04)', () => {
 });
 
 describe('StepBase template picker grouping (issue 04)', () => {
-	it('groups template options by node and carries size in the label', () => {
+	it('groups template options by kind and carries size and node in the label', () => {
 		storeInstance = new VmCreateStore();
 		storeInstance.catalog = catalogWith([
-			{ vmid: 9000, node: 'pve-node-02', name: 'debian-12-cloud', diskSizeGB: 8, diskStorage: 'local-lvm', diskBus: 'scsi', diskCount: 1 },
+			{ vmid: 9000, node: 'pve-node-02', name: 'debian-12-cloud', diskSizeGB: 8, diskStorage: 'local-lvm', diskBus: 'scsi', diskCount: 1, cloudInitCapable: true },
 			{ vmid: 9001, node: 'pve-node-01', name: 'alpine', diskSizeGB: 2, diskStorage: 'local', diskBus: 'scsi', diskCount: 1 },
 			{ vmid: 9002, node: 'pve-node-02', name: 'rocky', diskSizeGB: 4, diskStorage: 'local', diskBus: 'scsi', diskCount: 1 }
 		]);
@@ -136,9 +137,9 @@ describe('StepBase template picker grouping (issue 04)', () => {
 		mount(StepBase, { target: document.body });
 
 		const groups = [...document.querySelectorAll('optgroup')];
-		expect(groups.map((g) => g.label)).toEqual(['pve-node-01', 'pve-node-02']);
+		expect(groups.map((g) => g.label)).toEqual([m['vms.create.templateGroup.cloud'](), m['vms.create.templateGroup.other']()]);
 		const labels = groups.flatMap((g) => [...g.querySelectorAll('option')].map((o) => o.textContent ?? ''));
-		expect(labels.some((l) => l.includes('debian-12-cloud') && l.includes('8 GB'))).toBe(true);
+		expect(labels.some((l) => l.includes('debian-12-cloud') && l.includes('8 GB') && l.includes('pve-node-02'))).toBe(true);
 		document.body.innerHTML = '';
 	});
 });

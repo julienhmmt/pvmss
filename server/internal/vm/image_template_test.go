@@ -45,6 +45,10 @@ func newTemplateBuilds(t *testing.T) (*vm.TemplateBuilds, *store.Store, *cluster
 		t.Fatal(err)
 	}
 
+	if err := st.SetNodeEnabled(ctx, clustertest.Name, pvemock.Node01, true); err != nil {
+		t.Fatal(err)
+	}
+
 	return vm.NewTemplateBuilds(st, slog.New(slog.DiscardHandler)), st, clustertest.New(t)
 }
 

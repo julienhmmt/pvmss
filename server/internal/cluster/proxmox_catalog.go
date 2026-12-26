@@ -75,7 +75,7 @@ func proxmoxListNodeBridges(ctx context.Context, rest proxmoxRESTClient, node st
 			continue
 		}
 
-		bridges = append(bridges, Bridge{Name: row.Iface, Node: node, Active: row.Active == 1, Comment: row.Comments})
+		bridges = append(bridges, Bridge{Name: row.Iface, Node: node, Active: row.Active == 1, Comment: strings.TrimSpace(row.Comments)})
 	}
 
 	return bridges, nil

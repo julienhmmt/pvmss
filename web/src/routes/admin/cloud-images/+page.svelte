@@ -3,6 +3,7 @@
 	import { resolve } from '$app/paths';
 	import { getSessionContext } from '#lib/features/auth/session.svelte.js';
 	import { CloudImagesStore } from '#lib/features/admin-catalog/cloud-images.svelte.js';
+	import CloudImagesToolbar from '#lib/features/admin-catalog/CloudImagesToolbar.svelte';
 	import CloudImagesTable from '#lib/features/admin-catalog/CloudImagesTable.svelte';
 	import TemplateBuildsTable from '#lib/features/admin-catalog/TemplateBuildsTable.svelte';
 	import type { CloudImage } from '#lib/features/admin-catalog/template-builds.js';
@@ -12,13 +13,14 @@
 	import ClusterSelector from '#lib/shared/ui/ClusterSelector.svelte';
 	import EmptyState from '#lib/shared/ui/EmptyState.svelte';
 	import PageHeader from '#lib/shared/ui/PageHeader.svelte';
+	import Pagination from '#lib/shared/ui/Pagination.svelte';
+	import { createPagination } from '#lib/shared/ui/list-pager.svelte.js';
 	import TableCard from '#lib/shared/ui/TableCard.svelte';
 	import TableSkeleton from '#lib/shared/ui/TableSkeleton.svelte';
 	import { m } from '#lib/paraglide/messages.js';
 
-	const POLL_MS = 3000;
-
 	const store = new CloudImagesStore();
+	const pager = createPagination('cloud-images', () => store.filtered);
 	const session = getSessionContext();
 	const auditor = $derived(session?.role === 'auditor');
 	const formPath = resolve('/admin/cloud-images/new');
@@ -26,14 +28,10 @@
 
 	onMount(() => void store.load());
 
-	$effect(() => {
-		if (!store.running) return;
-		const timer = setInterval(() => void store.refreshBuilds(), POLL_MS);
-		return () => clearInterval(timer);
-	});
+	$effect(() => store.follow());
 
 	function formHref(image: CloudImage): string {
-		return `${formPath}?${new URLSearchParams({ node: image.node, storage: image.storage, file: image.file }).toString()}`;
+		return `${formPath}?${new URLSearchParams({ node: image.nodes[0] ?? '', storage: image.storage, file: image.file }).toString()}`;
 	}
 </script>
 
@@ -59,6 +57,9 @@
 	<div role="status" class="sr-only">{m['common.loading']()}</div>
 	<TableSkeleton columns={5} />
 {:else}
+	{#if store.offlineNodes.length > 0}
+		<Alert tone="info" role="status" class="mb-4">{m['admin.cloudImages.offline']({ nodes: store.offlineNodes.join(', ') })}</Alert>
+	{/if}
 	{#if noStorage}
 		<Alert tone="warning" role="status">{m['admin.cloudImages.noStorage']()}</Alert>
 	{:else if store.options.images.length === 0}
@@ -71,7 +72,20 @@
 		</TableCard>
 	{:else}
 		<TableCard>
-			<CloudImagesTable images={store.options.images} {formHref} readonly={auditor} />
+			{#snippet toolbar()}
+				<CloudImagesToolbar {store} />
+			{/snippet}
+			<CloudImagesTable
+				images={pager.rows}
+				{formHref}
+				readonly={auditor}
+				sortBy={store.sortBy}
+				sortDir={store.sortDir}
+				onSort={(column) => store.sort(column)}
+			/>
+			{#snippet footer()}
+				<Pagination {pager} />
+			{/snippet}
 		</TableCard>
 	{/if}
 

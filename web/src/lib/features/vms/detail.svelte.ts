@@ -75,7 +75,7 @@ export interface VmNetworkInterface {
 
 export interface HardwareOptions {
 	storages: { node: string; storage: string; type: string }[];
-	bridges: { node: string; bridge: string }[];
+	bridges: { node: string; bridge: string; comment?: string }[];
 	isos: { volId: string; node: string; storage: string; name: string; sizeBytes: number }[];
 	/** Admin-curated tags users may toggle (the protected pvmss tag is excluded). */
 	tags: { name: string; color: string }[];

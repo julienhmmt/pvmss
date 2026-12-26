@@ -8,6 +8,7 @@ import (
 	"pvmss/server/internal/inventory"
 	"pvmss/server/internal/policy"
 	"pvmss/server/internal/vm"
+	"slices"
 )
 
 // retrofitErrors are the refusals of the SeaBIOS retrofit.
@@ -204,7 +205,7 @@ func (h *VMDetail) handleHardwareOptions(w http.ResponseWriter, r *http.Request)
 
 	writeJSON(w, http.StatusOK, hardwareOptionsDTO{
 		Storages: hardwareStorages(resources.Storages, index),
-		Bridges:  hardwareBridges(resources.Bridges, entity.Node),
+		Bridges:  hardwareBridges(resources.Bridges, entity.Node, h.liveBridges(r.Context(), clusterName)),
 		ISOs:     hardwareISOs(resources.ISOs),
 		Tags:     tagDTOs,
 		Limits: vmLimitsDTO{
@@ -253,11 +254,31 @@ func hardwareStorages(storages []catalog.Storage, index *inventory.Index) []hard
 	return result
 }
 
-func hardwareBridges(bridges []catalog.Bridge, node string) []hardwareBridgeDTO {
+// liveBridges reads the bridges from Proxmox. A failure only hides their comments.
+func (h *VMDetail) liveBridges(ctx context.Context, clusterName string) []cluster.Bridge {
+	client, err := resolveCapability[cluster.Client](h.clients, clusterName, "Client")
+	if err != nil {
+		return nil
+	}
+
+	bridges, err := client.ListBridges(ctx)
+	if err != nil {
+		h.log.WarnContext(ctx, "bridge comments unavailable", "component", "httpapi", "cluster", clusterName, "error", err)
+	}
+
+	return bridges
+}
+
+func hardwareBridges(bridges []catalog.Bridge, node string, live []cluster.Bridge) []hardwareBridgeDTO {
 	result := make([]hardwareBridgeDTO, 0, len(bridges))
 	for _, bridge := range bridges {
 		if bridge.Node == node {
-			result = append(result, hardwareBridgeDTO{Node: bridge.Node, Bridge: bridge.Name})
+			row := hardwareBridgeDTO{Node: bridge.Node, Bridge: bridge.Name}
+			if i := slices.IndexFunc(live, func(b cluster.Bridge) bool { return b.Name == bridge.Name && b.Node == node }); i >= 0 {
+				row.Comment = live[i].Comment
+			}
+
+			result = append(result, row)
 		}
 	}
 

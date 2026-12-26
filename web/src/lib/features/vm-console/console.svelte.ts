@@ -137,6 +137,11 @@ export class ConsoleStore {
 		}
 	}
 
+	/** Moves the keyboard focus to the remote screen. No-op if not connected. */
+	focus(): void {
+		this.#rfb?.focus();
+	}
+
 	/** Sends one key to the remote VM. No-op if not connected. */
 	sendKey(keysym: number, code: string, down: boolean): void {
 		this.#rfb?.sendKey(keysym, code, down);

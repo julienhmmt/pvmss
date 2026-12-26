@@ -305,6 +305,8 @@ type hardwareStorageDTO struct {
 type hardwareBridgeDTO struct {
 	Node   string `json:"node"`
 	Bridge string `json:"bridge"`
+	// Comment is the description set in Proxmox.
+	Comment string `json:"comment,omitempty"`
 }
 
 type hardwareISODTO struct {
