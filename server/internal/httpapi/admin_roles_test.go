@@ -164,6 +164,8 @@ POST /api/v1/auth/password
 GET /api/v1/public/version
 GET /api/v1/docs
 GET /api/v1/docs/{id}
+POST /api/v1/client-errors
+POST /api/v1/traces
 GET /api/v1/cluster/nodes
 GET /api/v1/admin/quota-requests
 GET /api/v1/admin/templates
@@ -231,6 +233,7 @@ GET /api/v1/admin/bridges
 GET /api/v1/admin/ip-ranges
 GET /api/v1/admin/isos
 GET /api/v1/admin/template-builds
+GET /api/v1/admin/cloud-images
 GET /api/v1/admin/profiles
 GET /api/v1/admin/tags`,
 	} {

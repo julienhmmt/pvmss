@@ -69,5 +69,5 @@ card, because Windows Setup has no VirtIO drivers.
 
 ## After creation
 
-New VMs appear in **My VMs** as soon as the create task finishes. The first
+New VMs appear in **My machines** as soon as the create task finishes. The first
 boot may take a minute; the console shows live boot output.

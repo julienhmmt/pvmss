@@ -75,7 +75,7 @@ Optional:
 - `PVMSS_TRUSTED_PROXY_HOPS` - number of reverse proxies in front of PVMSS, used to derive the client IP for rate limits and the audit log (default `0`; the Helm chart sets `1`).
 - `PVMSS_INVENTORY_REFRESH_INTERVAL` - background inventory refresh interval (default `30s`).
 - `PVMSS_INVENTORY_MANUAL_REFRESH_MIN_INTERVAL` - minimum spacing between manual refreshes (default `5s`).
-- `PVMSS_INVENTORY_REFRESH_TIMEOUT` - per-refresh timeout (default `15s`).
+- `PVMSS_INVENTORY_REFRESH_TIMEOUT` - per-refresh timeout (default `25s`).
 - `PVMSS_MAX_LIST_PAGE_SIZE` - maximum list page size (default `100`).
 - `PVMSS_MAX_LOCAL_ADMINS` - maximum number of DB local administrator accounts, 1 to 50 (default `5`). The bootstrap administrator is not counted.
 
@@ -272,7 +272,7 @@ To prepare a template yourself:
    **Cloud-Init** tab: they apply when the user leaves the fields empty. Keys
    typed by the user replace the template's keys.
 3. Install and enable `qemu-guest-agent`, so VMs report their address and the
-   **General information** tab can show the SSH command.
+   **Overview** tab can show the SSH command.
 4. Convert it (`qm template <vmid>`) and approve it in **VM templates**.
 
 When a user sets a sign-in, PVMSS also requests DHCP on every network card
@@ -338,7 +338,7 @@ bulk.
 ## Known limitations
 
 - PVMSS targets Proxmox VE 9.x and newer (and standalone nodes); PVE 8 and earlier are not supported due to the role and permission changes in PVE 9.
-- Proxmox accounts sign in with a password (pick the realm or type `user@realm`; only accounts with a pool assigned by PVMSS, and Proxmox administrators, get in), or through SSO when the cluster has an SSO realm (**Admin > Clusters**, edit the cluster). A first-time SSO user gets a pool automatically, so restrict who may use the client at the identity provider. To revoke an SSO user, disable it in Proxmox or at the identity provider.
+- Proxmox accounts sign in with a password (pick the realm or type `user@realm`; only accounts with a pool assigned by PVMSS, and Proxmox administrators, get in), or through SSO when the cluster has an SSO realm (**Admin > Clusters**, edit the cluster). An SSO user must be granted access (**Grant access**) before the first sign-in; otherwise it is refused. To revoke an SSO user, disable it in Proxmox or at the identity provider.
 - User accounts are provisioned through `/admin/pools` on the Proxmox side.
 - Operators and administrators can migrate one VM at a time from the VM action menu. Administrators can also use **Infrastructure > Nodes**. HA, cross-cluster migration and backup orchestration are performed directly in Proxmox.
 - Administrators cannot create VMs through the portal (they own no pool); they create them directly in Proxmox.

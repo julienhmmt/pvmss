@@ -16,7 +16,7 @@ L'inventaire complet, route par route, est dans [docs/FEATURES.md](https://githu
 - **Assistant de création de VM** : mode simple (une page) ou détaillé (5 étapes), depuis des **ISO** approuvées ou des **templates Proxmox** (clone lié ou complet). Profils matériels ou CPU/RAM/disque personnalisés, placement automatique avec score de capacité, multi-NIC (bridge + modèle), UEFI (sans Secure Boot) / TPM 2.0, valeurs par défaut adaptées à Windows (disque SATA, carte e1000), tags curés et priorité de démarrage CD-ROM. Quota atteint ? Envoyez une demande de quota depuis la même page.
 - **Exploitation d'une VM** : 7 actions d'alimentation (`start`, `shutdown`, `stop`, `reboot`, `reset`, `pause`, `resume`), renommage, description Markdown, suppression ; ajout/extension/détachement de disque ; édition des cartes réseau (bridge, modèle, VLAN, limite de débit) ; CPU/RAM/tags/CD-ROM ; snapshots (création/restauration/suppression, RAM optionnelle) avec planification automatique quotidienne/hebdomadaire et rétention ; duplication en clone complet ; expiration et prolongation de bail sur les clusters à baux ; métriques historiques (heure/jour/semaine) et en continu ; journal d'activité par VM, exportable en CSV.
 - **Consoles** : console graphique noVNC et console série (xterm.js) intégrées, relayées en WebSocket par PVMSS avec des tickets à usage unique.
-- **Activité et nœuds** : suivez les opérations en cours et récentes sur vos VM (`/activity`) et consultez la capacité des nœuds en direct (`/nodes`). Une palette de commandes (Cmd/Ctrl+K) mène à n'importe quelle page, machine ou article de documentation.
+- **Activité** : suivez les opérations en cours et récentes sur vos VM (`/activity`). Une palette de commandes (Cmd/Ctrl+K) mène à n'importe quelle page, machine ou article de documentation.
 - **Profil et préférences** : mot de passe, thème et langue (**anglais**, **français**, **allemand** et **italien**), avec une documentation utilisateur intégrée (`/docs`).
 
 ### Pour les administrateurs
@@ -77,7 +77,7 @@ Le serveur valide toutes les variables au démarrage et refuse de démarrer si u
 | `PVMSS_PORT`               | Port TCP d'écoute du serveur HTTP (`1`–`65535`)                                          | ✅            | -                |
 | `PVMSS_DB_PATH`            | Chemin du fichier SQLite (préréglé à `/data/pvmss.db` dans l'image)          | ✅            | `/data/pvmss.db` |
 | `SESSION_SECRET`           | Secret de 32+ octets pour signer/chiffrer les sessions (`openssl rand -hex 32`)                          | ✅            | -                |
-| `PVMSS_CLUSTER_SOURCE`     | Toujours `proxmox`. Requis uniquement par les versions 1.1.0 et antérieures                 | ✅            | -                |
+| `PVMSS_CLUSTER_SOURCE`     | Toujours `proxmox`. Requis uniquement par les versions 1.1.0 et antérieures                 | ❌            | -                |
 | `LOG_LEVEL`                | `debug`, `info`, `warn` ou `error` (**minuscules uniquement**)                                   | ✅            | -                |
 | `LOG_FORMAT`               | `console` (lisible) ou `json` (agrégateurs de logs)                                     | ✅            | -                |
 | `LOG_OUTPUT`               | `stdout`, `stderr` ou un chemin de fichier inscriptible                                                | ✅            | -                |
