@@ -320,6 +320,9 @@ func Delete(ctx context.Context, deps WriteDeps) error {
 		}
 	}
 
+	// The VM is gone: a dropped request must not skip the cleanup.
+	ctx = context.WithoutCancel(ctx)
+
 	cleanupSnapshotSchedule(ctx, deps)
 
 	// The VMID is free now: a lease left behind would bind to whatever VM

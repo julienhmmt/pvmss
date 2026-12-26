@@ -2,6 +2,7 @@ package cluster
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"net/http"
 	"net/url"
@@ -75,11 +76,25 @@ func (p Proxmox) ActionTask(ctx context.Context, node string, vmid int, action s
 	return upid, nil
 }
 
-// Delete purges backup and pool references with the VM.
-// Proxmox's running-VM HTTP 500 is mapped to ErrVMRunning so callers can choose force-stop first.
+// deleteTaskTimeout bounds the wait for a VM destroy task.
+const deleteTaskTimeout = 30 * time.Second
+
+// Delete purges backup and pool references with the VM and waits for the destroy
+// task, so that the VM is gone when it returns and a failed destroy is an error.
+// A task still running at deleteTaskTimeout counts as accepted.
+// Proxmox's running-VM refusal is mapped to ErrVMRunning so callers can choose force-stop first.
 func (p Proxmox) Delete(ctx context.Context, node string, vmid int) error {
-	_, err := p.rest().do(ctx, http.MethodDelete,
-		fmt.Sprintf("/nodes/%s/qemu/%d", url.PathEscape(node), vmid), url.Values{"purge": {"1"}})
+	var upid string
+
+	err := p.rest().read(ctx, http.MethodDelete,
+		fmt.Sprintf("/nodes/%s/qemu/%d", url.PathEscape(node), vmid), url.Values{"purge": {"1"}}, "destroy task", &upid)
+	if err == nil {
+		err = p.waitTask(ctx, upid, deleteTaskTimeout)
+		if err != nil && !errors.Is(err, errTaskFailed) {
+			return nil // Proxmox accepted the destroy; only its outcome is unknown.
+		}
+	}
+
 	if err != nil && strings.Contains(err.Error(), "is running") {
 		return fmt.Errorf("%w: %w", ErrVMRunning, err)
 	}
@@ -188,6 +203,9 @@ const resizeTaskTimeout = 60 * time.Second
 // taskPollInterval is how often waitTask re-reads a task; a var for tests.
 var taskPollInterval = 500 * time.Millisecond
 
+// errTaskFailed tells a task that ended in error from one whose outcome is unknown.
+var errTaskFailed = errors.New("failed")
+
 // waitTask polls a Proxmox task until it ends; a failed task is an error.
 func (p Proxmox) waitTask(ctx context.Context, upid string, timeout time.Duration) error {
 	ctx, cancel := context.WithTimeout(ctx, timeout)
@@ -203,7 +221,7 @@ func (p Proxmox) waitTask(ctx context.Context, upid string, timeout time.Duratio
 		case TaskOK:
 			return nil
 		case TaskError:
-			return fmt.Errorf("task %s failed: %s", upid, status.ExitMessage)
+			return fmt.Errorf("task %s %w: %s", upid, errTaskFailed, status.ExitMessage)
 		case TaskRunning:
 		}
 

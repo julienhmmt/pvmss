@@ -5,6 +5,8 @@ import (
 	"errors"
 	"net/http"
 	"net/url"
+	"strings"
+	"sync/atomic"
 	"testing"
 )
 
@@ -609,6 +611,63 @@ func TestProxmox_Delete_RunningVMMappedToErrVMRunning(t *testing.T) {
 	err := p.Delete(context.Background(), testNodeName, testVMID)
 	if !errors.Is(err, ErrVMRunning) {
 		t.Fatalf("err = %v, want ErrVMRunning", err)
+	}
+}
+
+func TestProxmox_Delete_WaitsForTheDestroyTask(t *testing.T) {
+	t.Parallel()
+
+	for name, test := range map[string]struct {
+		exit    string
+		wantErr string
+		running bool
+	}{
+		"done":               {exit: "OK"},
+		"failed":             {exit: "storage is offline", wantErr: "storage is offline"},
+		"started in between": {exit: "VM 101 is running - destroy failed", wantErr: "is running", running: true},
+	} {
+		t.Run(name, func(t *testing.T) {
+			t.Parallel()
+
+			var reads atomic.Int32
+
+			srv := newProxmoxTestServer(t, func(mux *http.ServeMux) {
+				mux.HandleFunc("DELETE /api2/json/nodes/node01/qemu/101", func(w http.ResponseWriter, _ *http.Request) {
+					writeJSONFixture(t, w, `{"data":"UPID:node01:0001:0001:0001:qmdestroy:101:pvmss@pve:"}`)
+				})
+				mux.HandleFunc("GET /api2/json/nodes/node01/tasks/{upid}/status", func(w http.ResponseWriter, _ *http.Request) {
+					if reads.Add(1) == 1 {
+						writeJSONFixture(t, w, `{"data":{"status":"running"}}`)
+
+						return
+					}
+
+					writeJSONFixture(t, w, `{"data":{"status":"stopped","exitstatus":"`+test.exit+`"}}`)
+				})
+				mux.HandleFunc("GET /api2/json/nodes/node01/tasks/{upid}/log", func(w http.ResponseWriter, _ *http.Request) {
+					writeJSONFixture(t, w, `{"data":[]}`)
+				})
+			})
+
+			p := Proxmox{BaseURL: srv.URL, APITokenName: testTokenName, APITokenValue: testTokenVal}
+			err := p.Delete(context.Background(), testNodeName, testVMID)
+
+			if test.wantErr == "" && err != nil {
+				t.Errorf("Delete: %v", err)
+			}
+
+			if test.wantErr != "" && (err == nil || !strings.Contains(err.Error(), test.wantErr)) {
+				t.Errorf("err = %v, want %q", err, test.wantErr)
+			}
+
+			if errors.Is(err, ErrVMRunning) != test.running {
+				t.Errorf("err = %v, ErrVMRunning = %v", err, !test.running)
+			}
+
+			if reads.Load() < 2 {
+				t.Error("Delete returned while the destroy task was running")
+			}
+		})
 	}
 }
 
