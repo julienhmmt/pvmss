@@ -1,6 +1,6 @@
 # Changelog
 
-## 1.2.0 (2026-12-26)
+## 1.2.0 (unreleased)
 
 ### Upgrading from 1.1
 

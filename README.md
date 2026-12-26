@@ -21,9 +21,8 @@ French version: [README.fr.md](README.fr.md)
 4. [First sign-in](#first-sign-in)
 5. [VM templates and sign-in](#vm-templates-and-sign-in)
 6. [Going further](#going-further)
-7. [Coming from v0.3](#coming-from-v03)
-8. [Limitations](#limitations)
-9. [License](#license)
+7. [Limitations](#limitations)
+8. [License](#license)
 
 ## What it does
 
@@ -191,14 +190,10 @@ pveum role modify PVMSS_Service --append 1 -privs "Datastore.AllocateTemplate Sy
 
 **PVMSS 1.2.0** supports one replica. Breaking changes to
 `/api/v1/*` or the [documented environment variables](docs/configuration.md)
-require a new major version. Start with a fresh SQLite database.
-See [installation and recovery](docs/upgrade.md) and the [changelog](CHANGELOG.md).
+require a new major version. Before an upgrade, back up the SQLite database.
+See the [upgrade guide](docs/upgrade.md) and the [changelog](CHANGELOG.md).
 
 **Behind a reverse proxy**: the VM consoles are WebSockets. Each hop must forward the WebSocket upgrade and keep idle connections open for a whole console session. A black console or a `1006` error means the WebSocket never reached PVMSS; recipes for HAProxy, nginx, Caddy, Traefik and Kubernetes are in [docs/tls.md](docs/tls.md).
-
-## Coming from v0.3
-
-v1.0 does not take over a v0.3 install: deploy it fresh on a new database. Your VMs stay in Proxmox.
 
 ## Limitations
 
