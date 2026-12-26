@@ -39,6 +39,8 @@ export interface VmDetailEntity {
 	bootOrder?: string[];
 	networkInterfaces?: VmNetworkInterface[];
 	hasSerial?: boolean;
+	/** Keyboard layout of the VM's display in Proxmox. Absent: the datacenter's default. */
+	keyboard?: string;
 	/** Why live per-NIC IPs are present or absent on a running VM: the
 	 *  guest-agent channel is "disabled" in the VM config, "unreachable"
 	 *  (enabled but the agent did not answer), or "ok" (answered - IPs may
@@ -73,7 +75,7 @@ export interface VmNetworkInterface {
 
 export interface HardwareOptions {
 	storages: { node: string; storage: string; type: string }[];
-	bridges: { node: string; bridge: string }[];
+	bridges: { node: string; bridge: string; comment?: string }[];
 	isos: { volId: string; node: string; storage: string; name: string; sizeBytes: number }[];
 	/** Admin-curated tags users may toggle (the protected pvmss tag is excluded). */
 	tags: { name: string; color: string }[];

@@ -156,7 +156,7 @@ See [service token permissions](configuration.md).
 | --- | --- |
 | Sign-in | Clones of a Linux template with a cloud-init drive accept a user name, a password and SSH public keys (`cloudInit` on `POST /api/v1/vms`), written through native Proxmox options before the first start. If that fails, the clone stays stopped with a warning. `PUT /api/v1/vms/{cluster}/{vmid}/cloudinit` changes the login of an existing VM, from its Overview tab, for the next start by Proxmox. Without them, clones inherit template credentials. ISO users create an account during installation. See [cloud-init](upgrade.md#cloud-init-and-vm-access). |
 | Placement | Ready nodes need approved storage, a bridge and a source. Offline nodes are disabled. Automatic placement scores total disk demand. Clones stay on the template node. |
-| Template | The wizard indicates linked or full copy. Inherit CPU and memory unless a profile overrides them. The boot disk can grow. If adding a disk fails, the clone stays stopped with a warning and remaining steps are skipped. A failed hardware, disk resize or start step keeps the clone and shows a warning. If the `pvmss` tag cannot be set, the clone stays stopped and the warning says to contact the administrator, because PVMSS cannot list it. |
+| Template | The list separates templates with a cloud-init drive (cloud images), where users choose their own account, from the others. A template prepared by hand with that drive is listed with the cloud images. The wizard indicates linked or full copy. Inherit CPU and memory unless a profile overrides them. The boot disk can grow. If adding a disk fails, the clone stays stopped with a warning and remaining steps are skipped. A failed hardware, disk resize or start step keeps the clone and shows a warning. If the `pvmss` tag cannot be set, the clone stays stopped and the warning says to contact the administrator, because PVMSS cannot list it. |
 | Disks | Simple mode uses one boot disk. Detailed mode adds disks with individual bus, storage and size. Count inherited disks toward `maxDisksPerVM` (0 means unlimited) and all sizes toward `maxDiskPerVMGB`. Bus limits are VirtIO 16, SCSI 31, SATA 6 and IDE 2. |
 | ISO | Boot disk first, installer second. Linux is the default. Windows uses SATA and defaults to E1000. Windows 11 enables UEFI and TPM 2.0. UEFI starts with an empty key store. |
 | CPU | ISO installs prefer the highest common model across online nodes, in order `x86-64-v3`, `x86-64-v2-AES`, `host`. Unreadable flags default to `x86-64-v2-AES`. Clones retain the source model. |
@@ -228,6 +228,7 @@ Admins can exempt a VM from expiry through the API with
 - **Route** `/vms/[cluster]/[vmid]/console`
 - **API** `POST /api/v1/vms/{cluster}/{vmid}/vnc-ticket` → `GET /api/v1/vms/{cluster}/{vmid}/console/websocket`
 - **Steps** 1. Request a short-lived VNC ticket. 2. Upgrade to a WebSocket proxied to Proxmox. 3. The same `VmActionBar` power actions are available on the console page (delete stays details-only). A **serial** client (xterm.js) runs the parallel path `POST …/serial-ticket` → `GET …/serial/websocket`; `POST …/serial` adds a serial port to a VM that has none.
+- **Keyboard** Templates built from a cloud image carry `keyboard: en-us`, because their guest starts with a US layout. For their VMs the graphical console sends the US keys that produce each typed character. This needs no choice. **Wrong characters when you type?** above the console explains it and stops it, for a guest whose layout the user changed; the browser remembers it per VM. Accented letters cannot be typed on a US layout. Other VMs keep noVNC's behavior.
 - **States** Connection failure surfaces as a console error, not a blank frame
 - **Safety nets** Tickets are per-VM, single-use, and issued only after the ownership check; CSWSH origin check on the upgrade; dev note - the Vite dev server must run under Node, not bun, or the WebSocket breaks with a 1006
 
@@ -460,13 +461,13 @@ linked and SSO accounts.
 ### Build a template from a cloud image
 
 - **Audience** admin (auditors see the progress)
-- **Entry** Sidebar -> Administration -> VM templates, section **Create from a cloud image**
-- **Route** `/admin/templates`
-- **API** `GET /api/v1/admin/cloud-images?cluster=` (images, import storages, approved disk storages and bridges) → `POST /api/v1/admin/template-builds` (202) → `GET /api/v1/admin/template-builds?cluster=` (poll)
-- **Steps** 1. Choose an image on a Proxmox storage, or type an address and optionally its SHA-256 or SHA-512 checksum. 2. Choose the name, the disk storage and the bridge. 3. PVMSS has the node download the image if needed, creates a VM from it with a cloud-init drive, converts it to a template and approves it.
-- **States** An inline status follows the last build: downloading, copying, converting, then created, or failed with Proxmox's message. The page can be closed meanwhile.
-- **Safety nets** One build at a time per cluster. Only approved storages and bridges on the image's node are offered. An image already on the storage is never overwritten. Every start is audited.
-- **Limits** The storage needs the **Import** content type. Downloads need `Datastore.AllocateTemplate` and `Sys.AccessNetwork` on the service account. Accepted files: `.qcow2`, `.img` (saved as `.qcow2`), `.raw` and `.vmdk`. Progress is kept in memory: if PVMSS restarts, check the Proxmox task log, and delete a VM left unconverted. Most cloud images lack `qemu-guest-agent`.
+- **Entry** Sidebar -> Administration -> Catalog -> Cloud images
+- **Route** `/admin/cloud-images`, form at `/admin/cloud-images/new`
+- **API** `GET /api/v1/admin/cloud-images?cluster=` (images, import storages, and each node's approved disk storages and bridges) → `POST /api/v1/admin/template-builds` (202) → `GET /api/v1/admin/template-builds?cluster=` (poll)
+- **Steps** 1. Search images by file name, filter them by storage or node, and choose one, or type an address and optionally its SHA-256 or SHA-512 checksum. 2. Choose the name, the template's node when the cluster has several, the disk storage and the bridge (shown with its Proxmox comment), then the hardware: vCPU (2), memory (2048 MB), disk (10 GB), UEFI with q35 and a virtio display (on). 3. PVMSS has the node download the image if needed, creates a VM from it with a cloud-init drive, enlarges the disk, converts it to a template and approves it.
+- **States** **Recent templates** follows the builds: downloading, copying, converting, then created, or failed with Proxmox's message. The page can be closed meanwhile. An image on a shared storage appears once, with its nodes. Offline nodes are named, because images only they hold are missing.
+- **Safety nets** One build at a time per cluster. Only online nodes that reach the image are offered, with their approved storages and bridges; the node must be approved too, because clones stay on it. An image already on the storage is never overwritten. Every start is audited.
+- **Limits** The storage needs the **Import** content type. Downloads need `Datastore.AllocateTemplate` and `Sys.AccessNetwork` on the service account. An image larger than the disk asked for keeps its size. Accepted files: `.qcow2`, `.img` (saved as `.qcow2`), `.raw` and `.vmdk`. Progress is kept in memory: if PVMSS restarts, check the Proxmox task log, and delete a VM left unconverted. Most cloud images lack `qemu-guest-agent`.
 
 ### Approve a catalog item
 

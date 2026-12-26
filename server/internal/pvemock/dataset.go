@@ -30,6 +30,7 @@ const (
 	StorageLocal    = "local"
 	StorageLocalLVM = "local-lvm"
 	StorageCeph     = "ceph-data"
+	StorageImages   = "nfs-images"
 
 	// Version is the Proxmox VE version the cluster reports.
 	Version = "9.1.4"
@@ -105,7 +106,12 @@ func Demo() Dataset {
 		},
 		{Name: Node03, Offline: true, CPUs: 16, Memory: 64 * bytesPerGB, Disk: 100 * bytesPerGB},
 	}
+	// One file set for all: every node sees the same files.
+	sharedImages := map[string]int64{"ubuntu-24.04-server-cloudimg-amd64.qcow2": 612368384}
 	data.Storages = append(sharedStorages(Node01, Node02),
+		Storage{Name: StorageImages, Node: Node01, Type: "nfs", Content: "import", Shared: true, Total: 1024 * bytesPerGB, Used: 12 * bytesPerGB, Images: sharedImages},
+		Storage{Name: StorageImages, Node: Node02, Type: "nfs", Content: "import", Shared: true, Total: 1024 * bytesPerGB, Used: 12 * bytesPerGB, Images: sharedImages},
+		Storage{Name: StorageImages, Node: Node03, Type: "nfs", Content: "import", Shared: true, Total: 1024 * bytesPerGB, Used: 12 * bytesPerGB, Images: sharedImages},
 		Storage{Name: "backup-nfs", Node: Node03, Type: "nfs", Content: "backup", Shared: true, Total: 5120 * bytesPerGB, Used: 1024 * bytesPerGB},
 		Storage{Name: "pbs-backup", Node: Node03, Type: "pbs", Content: "backup", Shared: true, Total: 8192 * bytesPerGB, Used: 2048 * bytesPerGB},
 	)

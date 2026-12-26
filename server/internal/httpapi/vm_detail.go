@@ -226,6 +226,7 @@ type vmDetailDTO struct {
 	BootOrder         []string                   `json:"bootOrder,omitempty"`
 	NetworkInterfaces []cluster.NetworkInterface `json:"networkInterfaces"`
 	HasSerial         bool                       `json:"hasSerial"`
+	Keyboard          string                     `json:"keyboard,omitempty"`
 	UptimeSeconds     int64                      `json:"uptimeSeconds,omitempty"`
 	Description       string                     `json:"description,omitempty"`
 	DescriptionHTML   string                     `json:"descriptionHtml,omitempty"`
@@ -304,6 +305,8 @@ type hardwareStorageDTO struct {
 type hardwareBridgeDTO struct {
 	Node   string `json:"node"`
 	Bridge string `json:"bridge"`
+	// Comment is the description set in Proxmox.
+	Comment string `json:"comment,omitempty"`
 }
 
 type hardwareISODTO struct {

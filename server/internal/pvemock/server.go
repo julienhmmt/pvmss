@@ -293,7 +293,7 @@ func (s *Server) injectedFault(method, path string) error {
 // configParams in a parameter list stands for every guest configuration key.
 const configParams = "<config>"
 
-var configKey = regexp.MustCompile(`^(name|description|tags|ostype|bios|machine|boot|agent|scsihw|sockets|cores|cpu|memory|balloon|numa|onboot|vga|` +
+var configKey = regexp.MustCompile(`^(name|description|tags|ostype|keyboard|bios|machine|boot|agent|scsihw|sockets|cores|cpu|memory|balloon|numa|onboot|vga|` +
 	`ciuser|cipassword|ciupgrade|sshkeys|nameserver|searchdomain|ipconfig\d+|net([12]?\d|3[01])|serial[0-3]|` +
 	`scsi([12]?\d|30)|virtio(\d|1[0-5])|sata[0-5]|ide[0-3]|efidisk0|tpmstate0)$`)
 

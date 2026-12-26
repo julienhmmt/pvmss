@@ -60,7 +60,7 @@
 			.filter((option) => option.node === store.entity?.node)
 			.map((option) => ({
 				value: option.bridge,
-				label: option.bridge
+				label: option.comment ? `${option.bridge} - ${option.comment}` : option.bridge
 			}))
 	);
 </script>

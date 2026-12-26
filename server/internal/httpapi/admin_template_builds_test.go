@@ -1,7 +1,6 @@
 package httpapi_test
 
 import (
-	"encoding/json"
 	"net/http"
 	"strings"
 	"testing"
@@ -24,19 +23,11 @@ func TestAdminTemplateBuilds(t *testing.T) {
 	for target, approval := range map[string]string{
 		"/api/v1/admin/storages/toggle": `{"name":"local-lvm","node":"pve-node-01","enabled":true}`,
 		"/api/v1/admin/bridges/toggle":  `{"name":"vmbr0","node":"pve-node-01","enabled":true}`,
+		"/api/v1/admin/nodes/toggle":    `{"name":"pve-node-01","enabled":true}`,
 	} {
 		if rec := adminPost(t, handler, authHandler, cookie, target, approval); rec.Code != http.StatusOK {
 			t.Fatalf("%s = %d %s", target, rec.Code, rec.Body.String())
 		}
-	}
-
-	var options struct {
-		Images, ImportStorages, DiskStorages, Bridges []map[string]any
-	}
-
-	rec := adminGet(t, handler, authHandler, cookie, "/api/v1/admin/cloud-images?cluster=default")
-	if err := json.Unmarshal(rec.Body.Bytes(), &options); err != nil || len(options.Images) != 1 || len(options.ImportStorages) != 2 || len(options.DiskStorages) == 0 || len(options.Bridges) == 0 {
-		t.Errorf("options = %d %s", rec.Code, rec.Body.String())
 	}
 
 	if rec := adminPost(t, handler, authHandler, cookie, path, body); rec.Code != http.StatusAccepted {
@@ -46,6 +37,36 @@ func TestAdminTemplateBuilds(t *testing.T) {
 	awaitTemplateBuild(t, func() string {
 		return adminGet(t, handler, authHandler, cookie, path+"?cluster=default").Body.String()
 	})
+}
+
+//nolint:paralleltest // serial: shared fake dataset and database fixture
+func TestAdminCloudImages_SeveralNodes(t *testing.T) {
+	handler, authHandler, _ := newAdminHandler(t)
+	cookie := adminCookie(t, authHandler)
+
+	for _, body := range []string{
+		`{"name":"vmbr0","node":"pve-node-02","enabled":true}`,
+		`{"name":"vmbr2","node":"pve-node-02","enabled":true}`,
+	} {
+		if rec := adminPost(t, handler, authHandler, cookie, "/api/v1/admin/bridges/toggle", body); rec.Code != http.StatusOK {
+			t.Fatalf("approve bridge = %d %s", rec.Code, rec.Body.String())
+		}
+	}
+
+	body := adminGet(t, handler, authHandler, cookie, "/api/v1/admin/cloud-images?cluster=default").Body.String()
+
+	// The third node is offline: its storages are left out.
+	for name, want := range map[string]string{
+		"local image":    `{"storage":"local","shared":false,"nodes":["pve-node-01"],"file":"debian-13-genericcloud-amd64.qcow2"`,
+		"shared image":   `{"storage":"nfs-images","shared":true,"nodes":["pve-node-01","pve-node-02"],"file":"ubuntu-24.04-server-cloudimg-amd64.qcow2"`,
+		"shared storage": `{"name":"nfs-images","shared":true,"nodes":["pve-node-01","pve-node-02"]}`,
+		"bridge comment": `"bridges":[{"name":"vmbr0","comment":""},{"name":"vmbr2","comment":"guest VLAN"}]`,
+		"offline node":   `{"name":"pve-node-03","online":false,`,
+	} {
+		if strings.Count(body, want) != 1 {
+			t.Errorf("%s: want one %s in %s", name, want, body)
+		}
+	}
 }
 
 func awaitTemplateBuild(t *testing.T, builds func() string) {

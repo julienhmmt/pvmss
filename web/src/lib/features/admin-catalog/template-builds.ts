@@ -1,23 +1,34 @@
 import { get, post } from '#lib/shared/api/client.js';
 
-export interface NodeResource {
-	node: string;
-	name: string;
-}
-
+/** An image file. On a shared storage, every node in `nodes` sees the same one. */
 export interface CloudImage {
-	node: string;
 	storage: string;
+	shared: boolean;
+	nodes: string[];
 	file: string;
 	sizeBytes: number;
 }
 
-/** What a template can be built from and on. Disk storages and bridges are the approved ones. */
+export interface ImportStorage {
+	name: string;
+	shared: boolean;
+	nodes: string[];
+}
+
+/** A node and its approved resources. */
+export interface ImageNode {
+	name: string;
+	online: boolean;
+	approved: boolean;
+	diskStorages: string[];
+	bridges: { name: string; comment: string }[];
+}
+
+/** What a template can be built from and on. */
 export interface CloudImageOptions {
 	images: CloudImage[];
-	importStorages: NodeResource[];
-	diskStorages: NodeResource[];
-	bridges: NodeResource[];
+	importStorages: ImportStorage[];
+	nodes: ImageNode[];
 }
 
 export type BuildStep = 'download' | 'import' | 'convert' | 'done' | 'failed';
@@ -44,6 +55,10 @@ export interface TemplateBuildInput {
 	checksum: string;
 	diskStorage: string;
 	bridge: string;
+	cpuCores: number;
+	memoryMB: number;
+	diskGB: number;
+	uefi: boolean;
 }
 
 export function fetchCloudImageOptions(cluster: string): Promise<CloudImageOptions> {
@@ -60,6 +75,16 @@ export function startTemplateBuild(cluster: string, input: TemplateBuildInput): 
 
 export function isRunning(build: TemplateBuild): boolean {
 	return build.step !== 'done' && build.step !== 'failed';
+}
+
+/** Whether users could create machines from a template on this node: they stay on it. */
+export function canHostTemplate(node: ImageNode | undefined): boolean {
+	return node !== undefined && node.online && node.approved && node.diskStorages.length > 0 && node.bridges.length > 0;
+}
+
+/** "local (pve1)", or "nfs (pve1, pve2)" for a shared storage. */
+export function storageLocation(name: string, nodes: readonly string[]): string {
+	return `${name} (${nodes.join(', ')})`;
 }
 
 /** A valid template name from an image file or address: debian-13-genericcloud-amd64. */

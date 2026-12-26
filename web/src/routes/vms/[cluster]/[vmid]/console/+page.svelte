@@ -9,6 +9,7 @@
 	import VmConsole from '#lib/features/vm-console/VmConsole.svelte';
 	import VmSerialConsole from '#lib/features/vm-console/VmSerialConsole.svelte';
 	import ConsoleToolbar from '#lib/features/vm-console/ConsoleToolbar.svelte';
+	import { readGuestKeyboard, saveGuestKeyboard, US_KEYBOARD, type GuestKeyboard } from '#lib/features/vm-console/keyboard.js';
 	import { setVmDetailContext } from '#lib/features/vms/detail.svelte.js';
 	import VmActionBar from '#lib/features/vms/VmActionBar.svelte';
 	import Pill from '#lib/shared/ui/Pill.svelte';
@@ -35,6 +36,16 @@
 	});
 
 	let mode = $state<ConsoleMode>('graphical');
+
+	let guestKeyboard = $state<GuestKeyboard>(readGuestKeyboard(cluster, vmid));
+	const usKeyboard = $derived(vmStore.entity?.keyboard === US_KEYBOARD);
+
+	function toggleGuestKeyboard(): void {
+		guestKeyboard = guestKeyboard === 'physical' ? 'translate' : 'physical';
+		saveGuestKeyboard(cluster, vmid, guestKeyboard);
+		// The choice is made to type: give the keyboard back to the machine.
+		store.focus();
+	}
 
 	const stateLabels: Record<string, () => string> = {
 		idle: () => m['vms.console.state.idle'](),
@@ -177,6 +188,21 @@
 	{/if}
 	</div>
 
+	{#if mode === 'graphical' && usKeyboard}
+		<!-- Typing just works: this only helps whoever changed the layout in the guest. -->
+		<details class="mt-2 text-xs text-muted-foreground" data-testid="vm-console-keyboard">
+			<summary class="pv-focus w-fit cursor-pointer rounded-control hover:text-foreground">{m['vms.console.keyboard.help']()}</summary>
+			<div class="mt-1.5 flex flex-wrap items-center gap-x-3 gap-y-1.5">
+				<p role="status">
+					{guestKeyboard === 'physical' ? m['vms.console.keyboard.stopped']() : m['vms.console.keyboard.active']()}
+				</p>
+				<Button variant="secondary" size="sm" onclick={toggleGuestKeyboard} data-testid="vm-console-keyboard-toggle">
+					{guestKeyboard === 'physical' ? m['vms.console.keyboard.resume']() : m['vms.console.keyboard.stop']()}
+				</Button>
+			</div>
+		</details>
+	{/if}
+
 	{#if mode === 'text'}
 		{#if vmStore.entity && vmStore.entity.hasSerial === false}
 			<div class="flex flex-wrap items-center gap-3 rounded-xl border border-border bg-muted/40 p-3 text-sm" data-testid="vm-serial-console-enable">
@@ -205,7 +231,7 @@
 	<div class="mt-3 min-h-0 flex-1 overflow-hidden">
 		<svelte:boundary>
 			{#if mode === 'graphical'}
-				<VmConsole />
+				<VmConsole keyboard={usKeyboard ? guestKeyboard : null} />
 			{:else}
 				<VmSerialConsole />
 			{/if}

@@ -79,6 +79,7 @@ func (h *VMDetail) writeEntity(w http.ResponseWriter, r *http.Request, entity vm
 		BootOrder:         entity.BootOrder,
 		NetworkInterfaces: entity.NetworkInterfaces,
 		HasSerial:         entity.HasSerial,
+		Keyboard:          entity.Keyboard,
 		Description:       entity.Description,
 		DescriptionHTML:   renderMarkdownToHTML(entity.Description),
 		Lock:              lock,

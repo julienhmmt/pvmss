@@ -364,6 +364,7 @@ func hydrateVM(ctx context.Context, rest proxmoxRESTClient, vm *VM) error {
 	vm.BootOrder = parseBootOrder(cfg)
 	vm.Description = cfg.str("description")
 	vm.HasSerial = cfgHasSerial(cfg)
+	vm.Keyboard = cfg.str("keyboard")
 	vm.Agent = agentEnabled(cfg.str("agent"))
 	vm.OSType = cfg.str("ostype")
 

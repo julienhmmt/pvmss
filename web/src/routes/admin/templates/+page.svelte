@@ -5,11 +5,13 @@
 		type AdminTemplate,
 		type AdminTemplatePatch
 	} from '#lib/features/admin-catalog/admin-catalog.svelte.js';
-	import CloudImageCard from '#lib/features/admin-catalog/CloudImageCard.svelte';
 	import CatalogListStates from '#lib/features/admin-catalog/CatalogListStates.svelte';
 	import CatalogToolbar from '#lib/features/admin-catalog/CatalogToolbar.svelte';
 	import RemoveApprovalDialog from '#lib/features/admin-catalog/RemoveApprovalDialog.svelte';
 	import TemplatesTable from '#lib/features/admin-catalog/TemplatesTable.svelte';
+	import { resolve } from '$app/paths';
+	import { getSessionContext } from '#lib/features/auth/session.svelte.js';
+	import ButtonLink from '#lib/shared/ui/ButtonLink.svelte';
 	import ClusterSelector from '#lib/shared/ui/ClusterSelector.svelte';
 	import { saveAdminCluster } from '#lib/shared/clusters.js';
 	import PageHeader from '#lib/shared/ui/PageHeader.svelte';
@@ -22,6 +24,7 @@
 	import { m } from '#lib/paraglide/messages.js';
 
 	const store = setAdminCatalogContext();
+	const session = getSessionContext();
 	const toast = getToastContext();
 	const pager = createPagination('templates', () => store.filteredTemplates);
 
@@ -93,10 +96,11 @@
 			onChange={handleClusterChange}
 			id="templates-cluster"
 		/>
+		{#if session?.role !== 'auditor'}
+			<ButtonLink href={resolve('/admin/cloud-images')} variant="secondary">{m['admin.cloudImages.createFromImage']()}</ButtonLink>
+		{/if}
 	{/snippet}
 </PageHeader>
-
-<CloudImageCard cluster={store.cluster} onBuilt={() => void store.loadTemplates()} />
 
 <CatalogListStates
 	loading={store.loading}
