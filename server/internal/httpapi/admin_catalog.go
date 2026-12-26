@@ -10,6 +10,7 @@ import (
 	"pvmss/server/internal/cluster"
 	"pvmss/server/internal/inventory"
 	"pvmss/server/internal/store"
+	"pvmss/server/internal/vm"
 )
 
 // AdminCatalog serves admin catalog and node-detail endpoints. Every route is wrapped by Auth.RequireAdmin.
@@ -19,6 +20,7 @@ type AdminCatalog struct {
 	registry *inventory.Registry
 	clusters ClusterLister
 	clients  cluster.ClientProvider
+	builds   *vm.TemplateBuilds
 	log      *slog.Logger
 }
 
@@ -26,7 +28,7 @@ type AdminCatalog struct {
 // endpoints with mandatory cluster selection; the indexes feed
 // tag counts and node details.
 func NewAdminCatalogWithRegistry(authHandler *Auth, st *store.Store, registry cluster.ClientProvider, indexes *inventory.Registry, log *slog.Logger) *AdminCatalog {
-	return &AdminCatalog{auth: authHandler, store: st, registry: indexes, clusters: registry, clients: registry, log: log}
+	return &AdminCatalog{auth: authHandler, store: st, registry: indexes, clusters: registry, clients: registry, builds: vm.NewTemplateBuilds(st, log), log: log}
 }
 
 type adminNodeDTO struct {

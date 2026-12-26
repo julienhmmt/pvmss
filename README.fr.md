@@ -162,13 +162,21 @@ Ensuite, depuis l'espace Admin : approuvez nœuds, stockages, ISO, templates et 
 
 ## Modèles de VM et accès
 
-Quand un template Linux a un lecteur cloud-init, les utilisateurs choisissent leur nom d'utilisateur, leur mot de passe et leurs clés SSH à la création. PVMSS les écrit par l'API Proxmox : rien à installer sur les nœuds. Sinon, un clone garde exactement ce que porte son template (voir [cloud-init](docs/upgrade.md#cloud-init-and-vm-access)). Pour préparer un template :
+Quand un template Linux a un lecteur cloud-init, les utilisateurs choisissent leur nom d'utilisateur, leur mot de passe et leurs clés SSH à la création. PVMSS les écrit par l'API Proxmox : rien à installer sur les nœuds. Sinon, un clone garde exactement ce que porte son template (voir [cloud-init](docs/upgrade.md#cloud-init-and-vm-access)). Le plus rapide est **Admin > Modèles de VM > Créer un modèle**, à partir d'une image cloud publiée par Debian, Ubuntu et d'autres (voir [images cloud](#images-cloud)). Pour en préparer un vous-même :
 
 1. Installez `cloud-init` dans l'image et ajoutez un lecteur **Cloud-Init** dans Proxmox. Pour Windows, ou en secours, définissez le compte dans l'onglet **Cloud-Init** ou intégrez-le à l'image.
 2. Installez et activez `qemu-guest-agent`, pour que les VM remontent leur adresse.
 3. Convertissez-le (`qm template <vmid>`) et approuvez-le dans **Admin > Modèles de VM**.
 
 Les installations depuis une ISO ne sont pas concernées : l'utilisateur crée son compte pendant l'installation, depuis la console du navigateur.
+
+### Images cloud
+
+Dans Proxmox, ajoutez **Import** au contenu d'un stockage de fichiers comme `local` (Datacenter > Stockage). Une image déjà présente sur ce stockage ne demande aucun autre droit. Pour que PVMSS fasse télécharger une image par un nœud, donnez au compte de service deux privilèges de plus. Ils permettent d'écrire des ISO, des templates de conteneur et des images disque sur les stockages, et de faire ouvrir n'importe quelle adresse aux nœuds :
+
+```bash
+pveum role modify PVMSS_Service --append 1 -privs "Datastore.AllocateTemplate Sys.AccessNetwork"
+```
 
 ## Aller plus loin
 
