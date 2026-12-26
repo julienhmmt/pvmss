@@ -186,7 +186,8 @@ Dialogs: `DeleteVmDialog`, `CreateSnapshotDialog`, `RollbackSnapshotDialog`,
 dialog is a bug.
 
 Rename validates as a hostname (lowercase, ≤63 chars, `hostnameRe` in
-`vm/actions.go`) because the name becomes a DNS label on the guest.
+`vm/actions.go`) because the name becomes a DNS label on the guest. Create,
+rename and duplicate convert capital letters to lowercase first, and the form says so.
 
 ### Duplicate a VM
 
@@ -242,9 +243,10 @@ after confirmation for running VMs. TPM or Secure Boot blocks the switch.
 - **Entry** `VmMetricsRow` in the detail page's Overview tab
 - **Route** `/vms/[cluster]/[vmid]`
 - **API** `GET /api/v1/vms/{cluster}/{vmid}/metrics/history?range=hour\|day\|week`
-- **Steps** 1. Row loads history for the default "hour" range on mount. 2. User toggles hour/day/week; each toggle re-fetches and re-renders only the four charts.
-- **States** Skeleton cards while loading; an inline error banner on fetch failure; a single muted note ("History is recorded while the machine runs.") while the machine is not running; charts render via hand-rolled SVG (`LineChart.svelte`), no charting library
+- **Steps** 1. Row loads history for the default "hour" range on mount. 2. User toggles hour/day/week; each toggle re-fetches and re-renders only the four charts. 3. Pointing at a chart shows the value and time of that moment on all four.
+- **States** Skeleton cards while loading; an inline error banner on fetch failure; a single muted note ("History is recorded while the machine runs.") while the machine is not running; charts render via hand-rolled SVG (`LineChart.svelte`), no charting library. Two charts per row when the card is wide enough, else one
 - **Safety nets** Resolved and ownership-checked the same way as every other VM read (`vm.Resolve()`); a stale in-flight response from a prior range switch is discarded, never overwrites the current one
+- **Reused VMIDs** Proxmox keeps metrics by VMID, so points older than the VM (the latest of its config creation time, its registration time (`rtime`, Proxmox VE 9.2.33 and later) and its last create, clone or delete in the audit log) are dropped on the server. A VM older than `rtime` gets one with its first config change after the Proxmox upgrade: its history is kept if it was already running then, otherwise it restarts from that change, once
 
 ### Follow activity
 
@@ -542,7 +544,7 @@ remove it from the catalog. Existing Proxmox VMs keep the tag.
 - **API** `GET /api/v1/admin/policy` → `PUT /api/v1/admin/policy` (gabarit `leaseDays`)
 - **Steps** 1. Pick the cluster. 2. Enter the lease length in days (0 turns leases off, max 3650). 3. Save. 4. VMs created from now on get an expiry of that many days. Owners can extend up to that length at a time.
 - **States** A server error is shown on the field it names. Changing the value marks the form dirty.
-- **Safety nets** Validated on the server (400 `invalid_policy`). Each change writes an audit row (`gabarit.leaseDays`). Only VMs created while the length is above 0 get a lease: VMs created earlier have no lease and never expire. A lease is never added to an existing VM (no endpoint does it). The sweeper runs once at startup and then daily.
+- **Safety nets** Validated on the server (400 `invalid_policy`). Each change writes an audit row (`gabarit.leaseDays`). Only VMs created while the length is above 0 get a lease: VMs created earlier have no lease and never expire. A lease is never added to an existing VM (no endpoint does it). The sweeper runs once at startup and then daily. It deletes a VM only if its machine UUID (SMBIOS) is the one bound to the lease, so a VM that reuses the number is kept. Leases created with PVMSS 1.1 hold no UUID: their VMs are kept, with a warning in the server log, until the lease is extended once.
 
 ### Export / import policy and node capacity
 

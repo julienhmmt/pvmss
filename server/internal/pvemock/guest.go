@@ -24,6 +24,7 @@ const (
 	keyTags    = "tags"
 	keyAgent   = "agent"
 	keyMeta    = "meta"
+	keySMBIOS  = "smbios1"
 )
 
 // Guest is one QEMU guest. Config holds the raw Proxmox configuration, as written in the .conf file.
@@ -40,6 +41,13 @@ type Guest struct {
 	Snapshots []Snapshot
 
 	base int // template whose disks this linked clone shares, or 0
+}
+
+// destroyedGuest is the last guest destroyed under a VMID. Proxmox keeps the
+// metrics by VMID, so the next guest that takes the number shows them.
+type destroyedGuest struct {
+	guest *Guest
+	at    time.Time
 }
 
 // Snapshot is a saved guest configuration.
@@ -466,10 +474,15 @@ func (s *Server) metrics(c call, g *Guest) (any, error) {
 		at := end.Add(-step * time.Duration(points-1-i))
 		rows[i] = map[string]any{"time": at.Unix(), "maxmem": g.memory(), "maxcpu": g.cpus()}
 
+		source := g
+		if past, ok := s.destroyed[g.VMID]; ok && at.Before(past.at) {
+			source = past.guest
+		}
+
 		// Proxmox leaves the values out while the guest is down.
-		if g.Running && !at.Before(g.Started) {
-			load := g.load(at)
-			rows[i]["cpu"], rows[i]["mem"] = load*0.7, g.usedMemory(at)
+		if (g.Running && !at.Before(g.Started)) || source != g {
+			load := source.load(at)
+			rows[i]["cpu"], rows[i]["mem"] = load*0.7, source.usedMemory(at)
 			rows[i]["netin"], rows[i]["netout"] = load*500_000, load*250_000
 			rows[i]["diskread"], rows[i]["diskwrite"] = load*2_000_000, load*1_000_000
 		}

@@ -70,6 +70,12 @@ var ErrEmptyPatch = errors.New("empty patch")
 // ErrDescriptionTooLong is returned when a description exceeds the max length.
 var ErrDescriptionTooLong = errors.New("description too long")
 
+// NormalizeName lowercases a VM name a user typed, so capital letters are
+// converted rather than refused. Call it before ValidateName.
+func NormalizeName(name string) string {
+	return strings.ToLower(name)
+}
+
 // ValidateName checks a VM name against the hostname rule.
 func ValidateName(name string) error {
 	if !hostnameRe.MatchString(name) {
@@ -412,6 +418,8 @@ func Patch(ctx context.Context, deps WriteDeps, name, description string) error 
 	if name == "" && strings.TrimSpace(description) == "" {
 		return ErrEmptyPatch
 	}
+
+	name = NormalizeName(name)
 
 	if name != "" {
 		if err := ValidateName(name); err != nil {

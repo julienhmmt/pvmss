@@ -9,6 +9,7 @@ import (
 	"pvmss/server/internal/clustertest"
 	"pvmss/server/internal/httpapi"
 	"pvmss/server/internal/inventory"
+	"pvmss/server/internal/pvemock"
 	"pvmss/server/internal/store"
 	"strings"
 	"testing"
@@ -79,6 +80,16 @@ func TestLeaseExtend_Success(t *testing.T) {
 	}
 
 	requireAuditClientIP(t, st, "vm.lease_extended")
+
+	// The extension also ties the lease to the VM it was asked for.
+	lease, err := st.GetVMLease(context.Background(), "default", 101)
+	if err != nil {
+		t.Fatalf("GetVMLease: %v", err)
+	}
+
+	if want := "uuid:" + pvemock.MachineUUID(101); lease.Identity != want {
+		t.Errorf("identity = %q, want %q", lease.Identity, want)
+	}
 }
 
 //nolint:paralleltest // serial: shared fake fixtures

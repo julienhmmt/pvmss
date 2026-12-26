@@ -1,4 +1,5 @@
 <script lang="ts">
+	import { isValidVmName } from '#lib/features/vms/vm-name.js';
 	import { tick } from 'svelte';
 	import { getVmCreateContext, gabaritCeiling } from './create.svelte';
 	import StepBase from './_steps/StepBase.svelte';
@@ -30,8 +31,6 @@
 	type StepName = (typeof STEPS)[number]['id'];
 	type StepState = 'current' | 'done' | 'invalid' | 'todo';
 
-	const HOSTNAME_PATTERN = /^[a-z0-9]([a-z0-9-]{0,61}[a-z0-9])?$/;
-
 	let current = $state<StepName>('Base');
 	let stepContainer: HTMLDivElement | undefined = $state();
 	let stepAttempted = $state<Record<StepName, boolean>>({
@@ -51,8 +50,7 @@
 		if (!cat) return false;
 		switch (step) {
 			case 'Base': {
-				const name = form.name.trim();
-				if (name === '' || !HOSTNAME_PATTERN.test(name) || form.machineNamed(name) !== null) return false;
+				if (!isValidVmName(form.name) || form.machineNamed(form.name) !== null) return false;
 				if (form.sourceType !== 'template' && form.node === '') return false;
 				if (form.sourceType === 'template' && form.templateId === 0) return false;
 				return form.loginValid();

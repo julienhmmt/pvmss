@@ -45,6 +45,8 @@
 - Detect a template's cloud-init drive on any slot, not only `ide3`. Clones of
   templates that keep it on another slot, such as `ide2`, are now full copies,
   as `ide3` ones already were.
+- Convert capital letters in a VM name to lowercase instead of refusing them, when
+  creating, renaming or duplicating a VM (#313).
 - Show a warning when a clone succeeds but its tag, CPU, memory, disk resize or
   start fails. Before, the failure was only in the server log (#271).
 
@@ -57,9 +59,23 @@
   name. Sign-in limits count an IPv6 client by its /64 (#273).
 - After a failed clone, PVMSS deletes the VM only if it still has the requested
   name, so a VM that took the same number is kept (#271).
+- An expired lease can no longer delete another VM. When a leased VM was deleted
+  in Proxmox and another clone of the same source took its number in the same
+  pool, PVMSS deleted the new one. It now compares the machine UUID and deletes
+  nothing in case of doubt. Leases created with 1.1 have no UUID: their VMs are
+  kept until someone extends the lease once (#321).
+- A VM that reuses the number of a deleted VM no longer shows that VM's metrics.
+  Proxmox keeps them by number, so another user's CPU, memory, disk and network
+  history could appear. The **Activity** tab of a duplicated VM starts at the
+  duplication as well (#319). VMs cloned or restored directly in Proxmox are
+  covered from Proxmox VE 9.2.33 on. After that Proxmox upgrade, the charts of
+  an older VM can restart once, at its first configuration change.
 
 ### Fixes
 
+- The history charts of a VM keep their proportions and line up at every width.
+  They start at zero, follow the real time of each sample and show the value
+  under the pointer. Rates below 1 MiB/s are shown in KiB/s (#317).
 - Text consoles work with a real Proxmox server. They closed on the first
   output (#268).
 - Several graphical consoles of one VM can open at the same instant (#305).
@@ -72,6 +88,7 @@
 - The admin node page shows shared directory storage as shared (#283).
 - `GET /api/v1/vms/{cluster}/{vmid}/audit` answers 400 to an invalid `page`
   instead of an empty list (#283).
+- The **Console** button no longer covers the status in the machine list (#315).
 
 ### Deployment
 

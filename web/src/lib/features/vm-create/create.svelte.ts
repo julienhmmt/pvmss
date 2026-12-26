@@ -1,3 +1,4 @@
+import { normalizeVmName } from '#lib/features/vms/vm-name.js';
 import { getContext, setContext } from 'svelte';
 import { get, post, ApiRequestError } from '#lib/shared/api/client.js';
 import { fetchClusterOptions, pinnedClusterOptions, type ClusterOption } from '#lib/shared/clusters.js';
@@ -550,7 +551,7 @@ export class VmCreateStore {
 	/** The existing machine with this name, if any (case-insensitive, like
 	 *  a hostname). */
 	machineNamed(name: string): { vmid: number; name: string } | null {
-		const wanted = name.trim().toLowerCase();
+		const wanted = normalizeVmName(name);
 		if (wanted === '') return null;
 		return this.existingMachines.find((machine) => machine.name.toLowerCase() === wanted) ?? null;
 	}
@@ -777,7 +778,7 @@ export class VmCreateStore {
 	buildRequest(): VMCreateRequest {
 		const request: VMCreateRequest = {
 			cluster: this.cluster === '' ? (this.catalog?.cluster ?? '') : this.cluster,
-			name: this.name.trim(),
+			name: normalizeVmName(this.name),
 			startAfterCreate: this.startAfterCreate
 		};
 		// Tags apply to every source and mode, so they are set before the branches.

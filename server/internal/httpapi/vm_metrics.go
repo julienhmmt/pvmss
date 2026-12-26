@@ -10,6 +10,7 @@ import (
 	"pvmss/server/internal/cluster"
 	"pvmss/server/internal/inventory"
 	"pvmss/server/internal/logctx"
+	"pvmss/server/internal/store"
 	"pvmss/server/internal/vm"
 	"strconv"
 	"strings"
@@ -23,6 +24,7 @@ type VMMetrics struct {
 	resolver vm.ClusterIndexResolver
 	auth     *Auth
 	clients  cluster.ClientProvider
+	store    *store.Store
 	log      *slog.Logger
 
 	sessionCheckEvery time.Duration
@@ -46,8 +48,8 @@ const (
 // index and cluster reader resolution, keyed on the request's own :cluster
 // path value - the fix for the cross-cluster leak this endpoint's
 // single-client wiring surfaced.
-func NewVMMetricsWithRegistry(source inventory.LookupSource, authHandler *Auth, clients cluster.ClientProvider, log *slog.Logger) *VMMetrics {
-	return &VMMetrics{resolver: registryResolver{registry: depsSourceRegistry(source)}, auth: authHandler, clients: clients, log: log}
+func NewVMMetricsWithRegistry(source inventory.LookupSource, authHandler *Auth, clients cluster.ClientProvider, st *store.Store, log *slog.Logger) *VMMetrics {
+	return &VMMetrics{resolver: registryResolver{registry: depsSourceRegistry(source)}, auth: authHandler, clients: clients, store: st, log: log}
 }
 
 type metricsSampleDTO struct {
@@ -99,7 +101,19 @@ func (h *VMMetrics) handleHistory(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	samples, err := vm.GetMetricsHistory(r.Context(), vm.MetricsDependencies{Index: index, Actor: identity, ClusterName: clusterName, VMID: vmid, Reader: reader}, timeframe)
+	configReader, err := resolveCapability[cluster.SnapshotConfigReader](h.clients, clusterName, "SnapshotConfigReader")
+	if err != nil {
+		writeAPIError(w, http.StatusNotFound, "cluster_not_found", msgClusterNotFound)
+		return
+	}
+
+	statusReader, err := resolveCapability[cluster.VMStatusReader](h.clients, clusterName, "VMStatusReader")
+	if err != nil {
+		writeAPIError(w, http.StatusNotFound, "cluster_not_found", msgClusterNotFound)
+		return
+	}
+
+	samples, err := vm.GetMetricsHistory(r.Context(), vm.MetricsDependencies{Index: index, Actor: identity, ClusterName: clusterName, VMID: vmid, Reader: reader, Config: configReader, Status: statusReader, Audit: h.store}, timeframe)
 	if err != nil {
 		writeMetricsError(w, err)
 		return

@@ -1,4 +1,5 @@
 <script lang="ts">
+	import { normalizeVmName, willLowercaseVmName } from './vm-name';
 	import { formatDate } from '#lib/shared/format-date.js';
 	import { getVmDetailContext } from './detail.svelte';
 	import VmActionBar from './VmActionBar.svelte';
@@ -171,7 +172,7 @@
 		if (!editingName) return;
 		editingName = false;
 		if (store.entity === null || nameDraft === store.entity.name) return;
-		await store.patch(nameDraft, null);
+		await store.patch(normalizeVmName(nameDraft), null);
 	}
 
 	function cancelName(): void {
@@ -285,6 +286,7 @@
 								bind:value={nameDraft}
 								onkeydown={handleNameKeydown}
 								aria-label={m['vms.detail.clickToRename']()}
+								aria-describedby={willLowercaseVmName(nameDraft) ? 'vm-name-lowercased' : undefined}
 								data-testid="vm-name-edit"
 							/>
 							<Button size="sm" onclick={() => void commitName()} data-testid="vm-name-save">
@@ -317,6 +319,9 @@
 							</button>
 						{/if}
 					</h1>
+					{#if editingName && willLowercaseVmName(nameDraft)}
+						<p id="vm-name-lowercased" role="status" class="mt-1 text-xs font-medium text-warning-soft-foreground">{m['vms.nameLowercased']({ name: normalizeVmName(nameDraft) })}</p>
+					{/if}
 					<p class="mt-1 text-sm text-muted-foreground">
 						{m['vms.detail.identityLine']({ cpu: entity.cpuCores, memory: compactBytes(entity.memoryTotal), disk: compactBytes(entity.diskTotal) })}
 						· <span class="font-mono">VM {entity.vmid}</span>

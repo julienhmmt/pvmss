@@ -6,7 +6,6 @@ import (
 	"pvmss/server/internal/clustertest"
 	"pvmss/server/internal/pvemock"
 	"pvmss/server/internal/vm"
-	"strconv"
 	"testing"
 	"time"
 )
@@ -65,7 +64,7 @@ func TestBindLeaseIdentity_Success(t *testing.T) {
 		t.Fatalf("GetVMLease: %v", err)
 	}
 
-	if lease.Identity != strconv.Itoa(pvemock.CreationTime) {
-		t.Fatalf("identity = %q, want %q", lease.Identity, strconv.Itoa(pvemock.CreationTime))
+	if want := "uuid:" + pvemock.MachineUUID(101); lease.Identity != want {
+		t.Fatalf("identity = %q, want %q", lease.Identity, want)
 	}
 }

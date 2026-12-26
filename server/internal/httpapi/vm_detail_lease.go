@@ -4,6 +4,8 @@ import (
 	"context"
 	"errors"
 	"net/http"
+	"pvmss/server/internal/cluster"
+	"pvmss/server/internal/logctx"
 	"pvmss/server/internal/store"
 	"pvmss/server/internal/vm"
 	"time"
@@ -54,7 +56,8 @@ func (h *VMDetail) handleLeaseExtend(w http.ResponseWriter, r *http.Request) {
 
 	// The ownership gate runs before the body is read, so a foreign VM is
 	// refused with 403 whatever the body holds.
-	if _, err := vm.Resolve(index, identity, clusterName, vmid, h.store); err != nil {
+	entity, err := vm.Resolve(index, identity, clusterName, vmid, h.store)
+	if err != nil {
 		writeResolveError(w, err)
 		return
 	}
@@ -80,7 +83,23 @@ func (h *VMDetail) handleLeaseExtend(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
+	h.bindExtendedLease(r.Context(), entity)
+
 	writeJSON(w, http.StatusOK, leaseResponse{ExpiresAt: lease.ExpiresAt.UTC().Format(time.RFC3339)})
+}
+
+// bindExtendedLease ties the lease to the VM whose owner just extended it. It
+// repairs a lease left unbound, or bound by PVMSS 1.1 to a creation time. A
+// failure is logged: the extension stands, and the sweeper never deletes on doubt.
+func (h *VMDetail) bindExtendedLease(ctx context.Context, entity vm.Entity) {
+	reader, err := resolveCapability[cluster.SnapshotConfigReader](h.clients, entity.Cluster, "SnapshotConfigReader")
+	if err == nil {
+		err = vm.BindLeaseIdentity(ctx, h.store, reader, entity.Cluster, entity.Node, entity.VMID)
+	}
+
+	if err != nil {
+		logctx.FromOr(ctx, h.log).WarnContext(ctx, "vm lease identity not bound", "component", "httpapi", "cluster", entity.Cluster, "vmid", entity.VMID, "error", err)
+	}
 }
 
 // handleLeaseRemove serves DELETE /vms/:cluster/:vmid/lease. Administrators

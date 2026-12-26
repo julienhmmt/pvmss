@@ -139,6 +139,8 @@ describe('metric tick formatters', () => {
 	it('formats percent, rate and size ticks', () => {
 		expect(formatMetricPercent(42.4)).toBe('42%');
 		expect(formatMetricRate(512 * 1024 ** 2)).toBe('512 MiB/s');
+		expect(formatMetricRate(40 * 1024)).toBe('40 KiB/s');
+		expect(formatMetricRate(1024 ** 2 - 1)).toBe('1 MiB/s');
 		expect(formatMetricSize(16 * 1024 ** 3)).toBe('16 GiB');
 	});
 

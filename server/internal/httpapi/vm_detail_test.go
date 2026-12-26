@@ -637,7 +637,7 @@ func TestVmPatch_InvalidHostname(t *testing.T) {
 		"has spaces",
 		"under_score",
 		"dot.dot",
-		"UPPERCASE",
+		"UPPER_CASE",
 		strings.Repeat("a", 64), // > 63 chars
 	}
 	for _, bad := range cases {

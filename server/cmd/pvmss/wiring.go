@@ -82,7 +82,7 @@ func buildRouter(deps routerDeps) http.Handler {
 	adminMigration := httpapi.NewAdminMigrationWithRegistry(httpapi.AdminMigrationRegistryDeps{Source: inventoryRegistry, Auth: authHandler, Clients: clusterRegistry, Store: st, Log: logger})
 	vmConsole := httpapi.NewVMConsole(httpapi.VMConsoleDeps{Source: inventoryRegistry, Auth: authHandler, Clients: clusterRegistry, Tickets: consoleTickets, Store: st, Log: logger})
 	vmSerialConsole := httpapi.NewVMSerialConsole(httpapi.VMConsoleDeps{Source: inventoryRegistry, Auth: authHandler, Clients: clusterRegistry, Tickets: consoleTickets, Store: st, Log: logger})
-	vmMetrics := httpapi.NewVMMetricsWithRegistry(inventoryRegistry, authHandler, clusterRegistry, logger)
+	vmMetrics := httpapi.NewVMMetricsWithRegistry(inventoryRegistry, authHandler, clusterRegistry, st, logger)
 	adminCatalog := httpapi.NewAdminCatalogWithRegistry(authHandler, st, clusterRegistry, inventoryRegistry, logger)
 	adminPolicy := httpapi.NewAdminPolicyWithRegistry(authHandler, policyService, clusterRegistry, logger)
 	adminPolicy.SetStore(st)

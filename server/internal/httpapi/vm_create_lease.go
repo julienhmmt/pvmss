@@ -9,7 +9,7 @@ import (
 )
 
 // bindLeaseAfterCreate waits for the create task and then records the new
-// VM's creation identity on its lease, so the sweeper can later tell it apart
+// VM's machine UUID on its lease, so the sweeper can later tell it apart
 // from a VM that reuses the same VMID. Detached from the request and bounded
 // like the inventory refresh; a failure is logged and leaves the lease
 // unbound, which the sweeper treats as "never delete".

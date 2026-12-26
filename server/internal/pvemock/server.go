@@ -57,6 +57,7 @@ type Server struct {
 
 	mu         sync.Mutex
 	data       Dataset
+	destroyed  map[int]destroyedGuest
 	tasks      map[string]*task
 	running    []*task // oldest first
 	taskFault  string
@@ -73,6 +74,7 @@ func New(data Dataset) *Server {
 	s := &Server{
 		mux:        http.NewServeMux(),
 		data:       data,
+		destroyed:  map[int]destroyedGuest{},
 		tasks:      map[string]*task{},
 		sessions:   map[string]string{},
 		challenges: map[string]string{},

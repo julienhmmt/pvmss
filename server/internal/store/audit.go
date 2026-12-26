@@ -4,6 +4,7 @@ import (
 	"context"
 	"database/sql"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"log/slog"
 	"pvmss/server/internal/logctx"
@@ -334,7 +335,7 @@ func (s *Store) ListAuditLog(ctx context.Context, f AuditFilter) (AuditPage, err
 
 // appendIncarnationClauses restricts a VMID-scoped query to the current
 // incarnation of the VM when f.CurrentIncarnation is set. Proxmox reuses VMIDs:
-// keep only rows at or after the latest vm_create and strictly after the latest
+// keep only rows at or after the latest vm_create or vm_clone and strictly after the latest
 // delete of this cluster+vmid. Compared by id (AUTOINCREMENT insertion order),
 // not timestamp: rows written before the fixed-width auditTimeLayout carry
 // RFC3339Nano strings that do not sort chronologically. Callers must ensure f.VMID is non-nil.
@@ -344,13 +345,38 @@ func appendIncarnationClauses(clauses []string, args []any, f AuditFilter) ([]st
 	}
 
 	clauses = append(clauses,
-		"id >= COALESCE((SELECT MAX(id) FROM audit_log WHERE cluster = ? AND vmid = ? AND action = 'vm_create'), 0)",
+		"id >= COALESCE((SELECT MAX(id) FROM audit_log WHERE cluster = ? AND vmid = ? AND action IN ('vm_create', 'vm_clone')), 0)",
 		"id > COALESCE((SELECT MAX(id) FROM audit_log WHERE cluster = ? AND vmid = ? AND action = 'delete'), 0)")
 	for range 2 {
 		args = append(args, f.Cluster, *f.VMID)
 	}
 
 	return clauses, args
+}
+
+// VMIncarnationStart returns when PVMSS last created, cloned or deleted a VM
+// under this cluster+vmid. Nothing older belongs to the VM that holds the
+// number now. Zero when PVMSS recorded none of these.
+func (s *Store) VMIncarnationStart(ctx context.Context, cluster string, vmid int) (time.Time, error) {
+	var raw string
+
+	err := s.db.QueryRowContext(ctx,
+		`SELECT timestamp FROM audit_log WHERE id = (SELECT MAX(id) FROM audit_log WHERE cluster = ? AND vmid = ? AND action IN ('vm_create', 'vm_clone', 'delete'))`,
+		cluster, vmid).Scan(&raw)
+	if errors.Is(err, sql.ErrNoRows) {
+		return time.Time{}, nil
+	}
+
+	if err != nil {
+		return time.Time{}, fmt.Errorf("query vm incarnation: %w", err)
+	}
+
+	start, err := time.Parse(time.RFC3339Nano, raw)
+	if err != nil {
+		return time.Time{}, fmt.Errorf("parse audit timestamp %q: %w", raw, err)
+	}
+
+	return start, nil
 }
 
 func buildAuditWhere(f AuditFilter) (string, []any) {

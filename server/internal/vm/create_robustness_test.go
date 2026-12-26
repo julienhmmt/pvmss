@@ -14,6 +14,7 @@ import (
 	"pvmss/server/internal/store"
 	"pvmss/server/internal/vm"
 	"slices"
+	"strings"
 	"testing"
 )
 
@@ -180,7 +181,7 @@ func TestCreate_NameUniqueness_RejectsDuplicateInSamePool(t *testing.T) {
 	service := policyWithProjection(t, fixture)
 
 	req := detailedRequest()
-	req.Name = result.Name
+	req.Name = strings.ToUpper(result.Name)
 
 	_, err = createWithServices(t, fixture, aliceIdentity(), req, service)
 	if !errors.Is(err, vm.ErrNameTaken) {

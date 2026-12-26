@@ -12,6 +12,10 @@ describe('suggestCopyName', () => {
 		expect(suggestCopyName('web-01')).toBe('web-01-copy');
 	});
 
+	it('suggests a lowercase name for a source with capital letters', () => {
+		expect(suggestCopyName('Web-01', ['web-01-copy'])).toBe('web-01-copy-2');
+	});
+
 	it('moves to -copy-2 when -copy is taken', () => {
 		expect(suggestCopyName('web-01', ['web-01-copy'])).toBe('web-01-copy-2');
 	});

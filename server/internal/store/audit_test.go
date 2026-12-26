@@ -750,6 +750,66 @@ func TestListAuditLog_CurrentIncarnation_ExternalCreateAfterDelete(t *testing.T)
 	}
 }
 
+// A duplicated VM starts a new history even when the previous one was deleted
+// outside PVMSS, which leaves no delete row.
+//
+//nolint:paralleltest // serial: shared database fixture
+func TestListAuditLog_CurrentIncarnation_StartsAtClone(t *testing.T) {
+	st := newAuditStore(t)
+	ctx := context.Background()
+
+	const vmid = 999105
+
+	st.RecordAction(ctx, "pvmss-test", testStoreCluster, vmid, "vm_create")
+	st.RecordAction(ctx, "pvmss-test", testStoreCluster, vmid, "stop")
+	st.RecordVMActionDetail(ctx, "jho", testStoreCluster, vmid, "vm_clone", "cloned from vmid 100")
+
+	page, err := st.ListAuditLog(ctx, store.AuditFilter{
+		Cluster: testStoreCluster, VMID: new(vmid), CurrentIncarnation: true, Page: 1, PageSize: 20,
+	})
+	if err != nil {
+		t.Fatalf("ListAuditLog: %v", err)
+	}
+
+	if page.Total != 1 || page.Items[0].Action != "vm_clone" {
+		t.Fatalf("got total=%d items=%+v, want only the vm_clone row", page.Total, page.Items)
+	}
+}
+
+//nolint:paralleltest // serial: shared database fixture
+func TestVMIncarnationStart(t *testing.T) {
+	ctx := context.Background()
+
+	for _, action := range []string{"vm_create", "vm_clone", "delete"} {
+		st := newAuditStore(t)
+
+		const vmid = 999106
+
+		start, err := st.VMIncarnationStart(ctx, testStoreCluster, vmid)
+		if err != nil || !start.IsZero() {
+			t.Fatalf("%s: start before any row = %v, %v, want zero", action, start, err)
+		}
+
+		before := time.Now()
+
+		st.RecordAction(ctx, "jho", testStoreCluster, vmid, action)
+
+		after := time.Now()
+
+		st.RecordAction(ctx, "jho", testStoreCluster, vmid, "stop")
+		st.RecordAction(ctx, "jho", "other-cluster", vmid, action)
+
+		start, err = st.VMIncarnationStart(ctx, testStoreCluster, vmid)
+		if err != nil {
+			t.Fatalf("%s: %v", action, err)
+		}
+
+		if start.Before(before) || start.After(after) {
+			t.Errorf("%s: start = %v, want between %v and %v", action, start, before, after)
+		}
+	}
+}
+
 // TestRecordVMActionDetail_InsertsRowWithDetail verifies structured detail and VM targeting.
 //
 //nolint:paralleltest // serial: shared database fixture
