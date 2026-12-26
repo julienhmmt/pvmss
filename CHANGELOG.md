@@ -1,6 +1,17 @@
 # Changelog
 
-## Unreleased
+## 1.2.0 (unreleased)
+
+### Upgrading from 1.1
+
+- Back up SQLite before upgrading. PVMSS migrates the database to schema
+  version 3 at startup, and 1.1.0 refuses to open it afterwards: the backup is
+  the only way back. Read the [upgrade guide](docs/upgrade.md#from-11-to-12).
+- The built-in demo cluster is gone. PVMSS refuses to start with
+  `PVMSS_CLUSTER_SOURCE=fake`. Deployments that use `proxmox` need no change.
+  To try PVMSS without Proxmox, run `make demo` from a clone of the repository.
+
+### Creating machines
 
 - Choose a user name, a password and SSH public keys when creating a VM from a
   Linux template that has a cloud-init drive (#275).
@@ -13,6 +24,38 @@
 - Detect a template's cloud-init drive on any slot, not only `ide3`. Clones of
   templates that keep it on another slot, such as `ide2`, are now full copies,
   as `ide3` ones already were.
+- Show a warning when a clone succeeds but its tag, CPU, memory, disk resize or
+  start fails. Before, the failure was only in the server log (#271).
+
+### Security
+
+- Cards that a user swaps or adds keep the VLAN and rate limit of the VM's first
+  card. Before, a user could lose the limits set by an administrator through
+  the API (#269).
+- Five failed sign-ins block a Proxmox account whatever the spelling of its
+  name. Sign-in limits count an IPv6 client by its /64 (#273).
+- After a failed clone, PVMSS deletes the VM only if it still has the requested
+  name, so a VM that took the same number is kept (#271).
+
+### Fixes
+
+- Text consoles work with a real Proxmox server. They closed on the first
+  output (#268).
+- Several graphical consoles of one VM can open at the same instant (#305).
+- A VM starts again when a CPU or memory change fails (#270).
+- One offline node no longer makes the whole cluster unreachable. Its VMs stay
+  listed with their last known settings (#290).
+- Back, Forward and signing in again return to the tab named in the URL (#291).
+- The admin node page shows shared directory storage as shared (#283).
+- `GET /api/v1/vms/{cluster}/{vmid}/audit` answers 400 to an invalid `page`
+  instead of an empty list (#283).
+
+### Deployment
+
+- The Helm chart is published as a package:
+  `oci://ghcr.io/julienhmmt/charts/pvmss`. The `.tgz` is attached to each
+  release for installs without internet access (#267).
+- `PVMSS_CLUSTER_SOURCE` is no longer required (#298).
 
 ## 1.1.0 (2026-12-21)
 

@@ -8,12 +8,49 @@ up `/var/lib/pvmss`, replaces the binary and web build, then starts the service.
 For an LXC container, see [upgrade inside the container](lxc.md#upgrade-inside-the-container).
 The database migration and the rollback warning below apply to both.
 
-## Between 1.x releases
+## Before any 1.x upgrade
 
-**The built-in demo cluster is gone.** The server refuses to start with
-`PVMSS_CLUSTER_SOURCE=fake`. Installs that use `proxmox` need no change, and the
-variable can be removed once rolling back to 1.1.0 is ruled out. To try PVMSS
-without Proxmox, run `make demo` from a clone of the repository.
+PVMSS upgrades its own database at startup, in one step from any 1.x release.
+Stop PVMSS, then copy the SQLite file with its `-wal` and `-shm` files if they
+exist. Keep the copy until the new version has run cleanly.
+
+| Release | Schema version |
+| ------- | -------------- |
+| 1.0     | 0              |
+| 1.1     | 2              |
+| 1.2     | 3              |
+
+Coming from 1.0, read both sections below.
+
+## From 1.1 to 1.2
+
+1. Look for `PVMSS_CLUSTER_SOURCE` in your settings. **PVMSS refuses to start
+   with `fake`**: the built-in demo cluster is gone. `proxmox` still works, and
+   the variable can be removed once you no longer plan to go back to 1.1. To
+   try PVMSS without Proxmox, run `make demo` from a clone of the repository.
+2. Stop PVMSS and back up the database.
+3. Start 1.2. The new tables, `ip_ranges` and `ip_allocations`, are created at
+   startup. Existing settings, accounts and VMs do not change.
+4. Sign in, check that each cluster is reachable, and open a VM console.
+
+No Proxmox role needs a new privilege. New clones keep using DHCP until an
+administrator adds an [IP address range](FEATURES.md#ip-address-ranges).
+
+The built-in documentation pages are only written once, so that your edits are
+kept. An upgraded installation therefore keeps the 1.1 text of these pages.
+
+### Going back to 1.1
+
+1.1 refuses a database opened by 1.2. Stop PVMSS, restore the backup, set
+`PVMSS_CLUSTER_SOURCE=proxmox` if you removed it, then start 1.1. Everything
+recorded in PVMSS since the backup is lost, but VMs created since then stay in
+Proxmox. Keep `PVMSS_DB_RESET_ON_INCOMPATIBLE=false`: with `true`, 1.1 moves the
+database aside and starts with an empty one.
+
+**Do not start 1.0 on a newer database.** It does not check the version: it
+opens the file and gives restricted accounts full administrator access.
+
+## From 1.0 to 1.1
 
 **Sign-in now needs an assigned pool.** A Proxmox account that PVMSS never gave
 a pool can no longer sign in with its password, even if it has its own pool and
@@ -27,24 +64,11 @@ after the upgrade keeps the previously usable realms enabled. Until then only
 `pve` accounts and local administrators can sign in on that cluster. Realms
 added later are off. See [realm policy](oidc.md#realm-policy-and-grant-review).
 
-Between 1.x releases PVMSS upgrades its own database in place at startup. Back
-up the SQLite file before updating the image.
-
-The schema is at version 3. Older databases upgrade in one start. Version 2 adds
-`local_accounts.role`, `clusters.require_totp`, `clusters.realm_policy` and
-`managed_pools.approved_generation`; version 3 adds the `ip_ranges` and
-`ip_allocations` tables. An older PVMSS refuses a version 3 database, so restore
-your backup to roll back. Existing clusters start with realm
-migration pending until their first successful realm discovery.
-A database stamped with a higher version comes from a later release or a
-development build. PVMSS refuses to open it; `PVMSS_DB_RESET_ON_INCOMPATIBLE` can move it aside.
-
 Accounts retain full admin access until the owner assigns a restricted role.
 No Proxmox ACL changes are needed. See [local roles](configuration.md#local-administrator-roles).
 
-**Rollback warning.** Older binaries ignore restricted roles and treat local
-administrators as full admins. Before rolling back, disable restricted accounts
-and revoke their sessions, or restore a backup from before their creation.
+**Going back to 1.0.** Restore the backup made before the upgrade. 1.0 ignores
+restricted roles and treats every local administrator as a full admin.
 
 ## From 0.3.0 or a pre-1.0 development build
 

@@ -5,7 +5,7 @@ on amd64 or arm64 with systemd and a Proxmox VE 9.x cluster with an API token.
 The full setup is in the project README (Proxmox setup) and in
 `docs/configuration.md`.
 
-Replace `1.1.0` with your version and `amd64` with your architecture below.
+Replace `1.2.0` with your version and `amd64` with your architecture below.
 
 ## 1. Check the download (optional, recommended)
 
@@ -17,7 +17,7 @@ sha256sum -c SHA256SUMS
 
 ```bash
 sudo mkdir -p /opt/pvmss
-sudo tar --no-same-owner -xzf pvmss-1.1.0-linux-amd64.tar.gz -C /opt/pvmss
+sudo tar --no-same-owner -xzf pvmss-1.2.0-linux-amd64.tar.gz -C /opt/pvmss
 sudo useradd --system --home-dir /var/lib/pvmss --no-create-home --shell /usr/sbin/nologin pvmss
 sudo install -d -m 0750 -o root -g pvmss /etc/pvmss
 sudo install -m 0640 -o root -g pvmss /opt/pvmss/pvmss.env.example /etc/pvmss/pvmss.env

@@ -18,7 +18,7 @@ SECRET="s3cret-token-value-for-test"
 printf '%s\n' "$SECRET" >"$WORK/token"
 
 output="$WORK/out"
-"$SCRIPT" --dry-run --ctid 150 --version v1.1.0 \
+"$SCRIPT" --dry-run --ctid 150 --version v1.2.0 \
 	--pve-url 'https://pve.example.lan:8006/api2/json' \
 	--token-name 'pvmss@pve!pvmss' --token-file "$WORK/token" --admin-password-file "$WORK/not-read" >"$output" 2>&1 ||
 	{ cat "$output" >&2; fail "dry run exited with an error"; }
@@ -29,7 +29,7 @@ for expected in \
 	'--unprivileged 1' \
 	'nesting=0' \
 	'pct start 150' \
-	'pvmss-1.1.0-linux-' \
+	'pvmss-1.2.0-linux-' \
 	'SHA256SUMS' \
 	'pct push 150' \
 	'pct exec 150 -- systemctl enable --now pvmss.service' \
@@ -45,12 +45,12 @@ expect_refusal() {
 		fail "accepted bad input: $*"
 	fi
 }
-expect_refusal --ctid 42 --version v1.1.0
-expect_refusal --ctid 150 --version 1.1.0
-expect_refusal --ctid 150 --version v1.1.0 --hostname 'bad host'
-expect_refusal --ctid 150 --version v1.1.0 --memory 10
-expect_refusal --ctid 150 --version v1.1.0 --port 70000
-expect_refusal --ctid 150 --version v1.1.0 --bogus
+expect_refusal --ctid 42 --version v1.2.0
+expect_refusal --ctid 150 --version 1.2.0
+expect_refusal --ctid 150 --version v1.2.0 --hostname 'bad host'
+expect_refusal --ctid 150 --version v1.2.0 --memory 10
+expect_refusal --ctid 150 --version v1.2.0 --port 70000
+expect_refusal --ctid 150 --version v1.2.0 --bogus
 
 # Exercise the real environment writer on hosts with the installer dependency.
 if python3 -I -c 'import bcrypt' 2>/dev/null; then
