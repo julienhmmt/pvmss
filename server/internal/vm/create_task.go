@@ -37,14 +37,16 @@ var MaxCreateTaskWait = 10 * time.Minute
 // proxmoxTaskLog's best-effort log fetch)
 // - MaxCreateTaskWait exceeded → explicit "create task timed out" error
 // - ctx.Done() → ctx.Err().
-func WaitCreateTask(ctx context.Context, creator interface {
-	TaskStatus(context.Context, string) (cluster.TaskStatus, error)
-}, upid string,
-) error {
-	deadline := time.Now().Add(MaxCreateTaskWait)
+func WaitCreateTask(ctx context.Context, creator TaskReader, upid string) error {
+	return waitTask(ctx, creator, upid, MaxCreateTaskWait)
+}
+
+// waitTask is WaitCreateTask with its own time limit.
+func waitTask(ctx context.Context, reader TaskReader, upid string, limit time.Duration) error {
+	deadline := time.Now().Add(limit)
 
 	for {
-		status, err := creator.TaskStatus(ctx, upid)
+		status, err := reader.TaskStatus(ctx, upid)
 		// A read error (network blip, 5xx) falls through to the deadline check
 		// and the poll: the task is still running on the cluster.
 		if err == nil {
@@ -58,7 +60,7 @@ func WaitCreateTask(ctx context.Context, creator interface {
 		}
 
 		if time.Now().After(deadline) {
-			return fmt.Errorf("%w after %s (upid %s)", ErrCreateTaskTimeout, MaxCreateTaskWait, upid)
+			return fmt.Errorf("%w after %s (upid %s)", ErrCreateTaskTimeout, limit, upid)
 		}
 
 		if pollErr := sleepPoll(ctx); pollErr != nil {
