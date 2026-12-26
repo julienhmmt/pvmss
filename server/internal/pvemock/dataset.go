@@ -1,6 +1,7 @@
 package pvemock
 
 import (
+	"crypto/rand"
 	"fmt"
 	"maps"
 	"strconv"
@@ -273,7 +274,17 @@ func seedGuests(data *Dataset, seeds []guestSeed) {
 }
 
 // metaOf is the property Proxmox writes itself when it creates a guest.
-func metaOf(created int64) string { return fmt.Sprintf("creation-qemu=9.0.2,ctime=%d", created) }
+func metaOf(created time.Time) string {
+	return registered(fmt.Sprintf("creation-qemu=9.0.2,ctime=%d", created.Unix()), created)
+}
+
+// registered gives meta a new identity, as Proxmox 9.2.33 and later does for
+// every guest that enters the cluster: rtime in milliseconds and a random uid.
+func registered(meta string, at time.Time) string {
+	meta, _, _ = strings.Cut(meta, ",rtime=")
+
+	return fmt.Sprintf("%s,rtime=%d,uid=%s", meta, at.UnixMilli(), strings.ToLower(rand.Text()[:20]))
+}
 
 func (seed guestSeed) guest() *Guest {
 	ostype := seed.ostype
@@ -291,7 +302,7 @@ func (seed guestSeed) guest() *Guest {
 		"ostype": ostype, "scsihw": "virtio-scsi-single", "cpu": "x86-64-v2-AES", "serial0": "socket",
 		"scsi0": fmt.Sprintf("%s,discard=on,iothread=1,size=%dG", volume, seed.diskGB),
 		"net0":  fmt.Sprintf("virtio=BC:24:11:00:%02X:%02X,bridge=vmbr0,firewall=1", seed.vmid>>8, seed.vmid&0xFF),
-		"boot":  "order=scsi0", keyAgent: "1", keyMeta: metaOf(CreationTime),
+		"boot":  "order=scsi0", keyAgent: "1", keyMeta: metaOf(time.Unix(CreationTime, 0)),
 	}
 	if seed.tags != "" {
 		config[keyTags] = seed.tags

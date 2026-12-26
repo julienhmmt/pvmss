@@ -299,8 +299,9 @@ func TestCloneAndMigrate(t *testing.T) {
 		t.Errorf("clone config = %v", config)
 	}
 
-	if !strings.HasSuffix(config["meta"], "ctime="+strconv.Itoa(pvemock.CreationTime)) {
-		t.Errorf("clone meta = %q, want the creation time of the template", config["meta"])
+	created := strconv.Itoa(pvemock.CreationTime)
+	if !strings.Contains(config["meta"], "ctime="+created+",rtime=") || strings.Contains(config["meta"], "rtime="+created) {
+		t.Errorf("clone meta = %q, want the creation time of the template and a registration of its own", config["meta"])
 	}
 
 	// Guest 116 only uses shared storage; 100 has local disks.

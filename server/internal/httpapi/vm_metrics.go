@@ -107,7 +107,13 @@ func (h *VMMetrics) handleHistory(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	samples, err := vm.GetMetricsHistory(r.Context(), vm.MetricsDependencies{Index: index, Actor: identity, ClusterName: clusterName, VMID: vmid, Reader: reader, Config: configReader, Audit: h.store}, timeframe)
+	statusReader, err := resolveCapability[cluster.VMStatusReader](h.clients, clusterName, "VMStatusReader")
+	if err != nil {
+		writeAPIError(w, http.StatusNotFound, "cluster_not_found", msgClusterNotFound)
+		return
+	}
+
+	samples, err := vm.GetMetricsHistory(r.Context(), vm.MetricsDependencies{Index: index, Actor: identity, ClusterName: clusterName, VMID: vmid, Reader: reader, Config: configReader, Status: statusReader, Audit: h.store}, timeframe)
 	if err != nil {
 		writeMetricsError(w, err)
 		return
