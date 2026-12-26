@@ -17,6 +17,9 @@
 - Detect a template's cloud-init drive on any slot, not only `ide3`. Clones of
   templates that keep it on another slot, such as `ide2`, are now full copies,
   as `ide3` ones already were.
+- Deleting a VM waits for Proxmox to finish. The VM no longer stays in the list
+  for up to 30 seconds, and a deletion that fails in Proxmox is reported instead
+  of being shown as done.
 
 ## 1.1.0 (2026-12-21)
 
