@@ -4,11 +4,11 @@ import (
 	"context"
 	"errors"
 	"fmt"
-	"pvmss/server/internal/auth"
+	"maps"
 	"pvmss/server/internal/catalog"
 	"pvmss/server/internal/cluster"
-	"pvmss/server/internal/inventory"
 	"pvmss/server/internal/policy"
+	"slices"
 )
 
 var (
@@ -22,26 +22,23 @@ var (
 	ErrInvalidNetworkIndex = errors.New("invalid network interface index")
 	// ErrDuplicateNetworkIndex reports repeated interface indexes.
 	ErrDuplicateNetworkIndex = errors.New("duplicate network interface index")
+	// ErrLastNetworkCard reports a non-admin removing every NIC.
+	ErrLastNetworkCard = errors.New("at least one network card must remain")
 )
 
 // NetworkDependencies contains the resolved VM write dependencies for network updates.
 type NetworkDependencies struct {
-	Index       *inventory.Index
-	Actor       auth.Identity
-	ClusterName string
-	VMID        int
-	Writer      cluster.Writer
-	Resources   catalog.Resources
-	Policy      *policy.Policy
-	Gabarit     policy.Gabarit
-	Audit       AuditRecorder
-	Refresher   IndexRefresher
+	WriteTarget
+
+	Resources catalog.Resources
+	Policy    *policy.Policy
+	Gabarit   policy.Gabarit
 }
 
 // UpdateNetwork replaces a VM's desired network interface list while preserving
 // server-derived MAC and guest-agent IP fields.
 func UpdateNetwork(ctx context.Context, deps NetworkDependencies, requested []cluster.NetworkInterface) ([]cluster.NetworkInterface, error) {
-	entity, err := resolveNetworkTarget(deps)
+	entity, err := deps.resolve()
 	if err != nil {
 		return nil, err
 	}
@@ -65,12 +62,10 @@ func UpdateNetwork(ctx context.Context, deps NetworkDependencies, requested []cl
 		return nil, fmt.Errorf("update network: %w", err)
 	}
 
-	if err := deps.Audit.RecordAction(ctx, deps.Actor.Username, deps.ClusterName, deps.VMID, "network_update"); err != nil {
-		return nil, fmt.Errorf("record network audit: %w", err)
-	}
+	deps.record(ctx, "network_update")
 
-	if _, err := deps.Refresher.Refresh(ctx); err != nil {
-		return nil, fmt.Errorf("refresh inventory after network write: %w", err)
+	if err := deps.refresh(ctx, "network write"); err != nil {
+		return nil, err
 	}
 
 	return updated, nil
@@ -83,6 +78,12 @@ func UpdateNetwork(ctx context.Context, deps NetworkDependencies, requested []cl
 func mergeNetworkRequest(deps NetworkDependencies, requested []cluster.NetworkInterface, entity Entity, gabarit policy.Gabarit) ([]cluster.NetworkInterface, error) {
 	existing := networkByIndex(entity.NetworkInterfaces)
 	updated := make([]cluster.NetworkInterface, 0, len(requested))
+
+	// The VM's NICs hold its VLAN and rate limit: removing them all, then adding
+	// one back, would shed both.
+	if !deps.Actor.IsAdmin && len(requested) == 0 && len(existing) > 0 {
+		return nil, ErrLastNetworkCard
+	}
 
 	seen := make(map[int]bool, len(requested))
 	for _, iface := range requested {
@@ -110,7 +111,13 @@ func mergeNetworkRequest(deps NetworkDependencies, requested []cluster.NetworkIn
 		iface.MTU = current.MTU
 
 		if !deps.Actor.IsAdmin {
-			iface = keepTenantIsolation(iface, current, gabarit.IsolationVLANTag)
+			// A NIC in a new slot has no limits of its own: it takes those of the VM's first NIC.
+			limits, known := existing[iface.Index]
+			if !known && len(entity.NetworkInterfaces) > 0 {
+				limits = existing[slices.Min(slices.Collect(maps.Keys(existing)))]
+			}
+
+			iface = keepTenantIsolation(iface, limits, gabarit.IsolationVLANTag)
 		}
 
 		updated = append(updated, iface)
@@ -120,25 +127,17 @@ func mergeNetworkRequest(deps NetworkDependencies, requested []cluster.NetworkIn
 }
 
 // keepTenantIsolation pins the VLAN and rate limit of a non-admin's NIC: they
-// isolate tenants, so the NIC stays on the imposed isolation VLAN (or its
-// current one) at its current rate, whatever the request asked.
-func keepTenantIsolation(iface, current cluster.NetworkInterface, isolationVLANTag int) cluster.NetworkInterface {
-	iface.VLAN = current.VLAN
+// isolate tenants, so the NIC stays on the imposed isolation VLAN (or the one
+// in limits) at the rate in limits, whatever the request asked.
+func keepTenantIsolation(iface, limits cluster.NetworkInterface, isolationVLANTag int) cluster.NetworkInterface {
+	iface.VLAN = limits.VLAN
 	if isolationVLANTag > 0 {
 		iface.VLAN = &isolationVLANTag
 	}
 
-	iface.RateMbps = current.RateMbps
+	iface.RateMbps = limits.RateMbps
 
 	return iface
-}
-
-func resolveNetworkTarget(deps NetworkDependencies) (Entity, error) {
-	if deps.Index == nil {
-		return Entity{}, ErrNotFound
-	}
-
-	return Resolve(deps.Index, deps.Actor, deps.ClusterName, deps.VMID)
 }
 
 func networkByIndex(interfaces []cluster.NetworkInterface) map[int]cluster.NetworkInterface {

@@ -13,6 +13,7 @@ vite.config.ts.timestamp-*
 
 # Paraglide - generated message functions, regenerated from messages/*.json
 /src/lib/paraglide/
+/project.inlang/cache/
 
 # Playwright
 /test-results/

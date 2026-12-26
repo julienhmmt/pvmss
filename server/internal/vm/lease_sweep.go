@@ -8,6 +8,7 @@ import (
 	"pvmss/server/internal/cluster"
 	"pvmss/server/internal/inventory"
 	"pvmss/server/internal/store"
+	"strings"
 	"time"
 )
 
@@ -162,9 +163,7 @@ func expireLease(ctx context.Context, deps LeaseSweepDeps, lease store.VMLease, 
 
 	dropLease(ctx, deps, lease)
 
-	if err := deps.Store.RecordAdminAction(ctx, systemActor.Username, "vm.lease_expired", "vm", FormatVMRef(lease.Cluster, lease.VMID), leaseDetail("lease expired, vm deleted", map[string]any{"field": "expiresAt", "old": current.ExpiresAt.Format(time.RFC3339), "new": "deleted"}), ""); err != nil {
-		deps.Log.ErrorContext(ctx, "lease expired audit failed", "component", "vm", "event", "audit_failed", "cluster", lease.Cluster, "vmid", lease.VMID, "error", err)
-	}
+	deps.Store.RecordAdminAction(ctx, systemActor.Username, "vm.lease_expired", "vm", FormatVMRef(lease.Cluster, lease.VMID), store.AuditDetail("lease expired, vm deleted", store.AuditChange("expiresAt", current.ExpiresAt.Format(time.RFC3339), "deleted")), "")
 
 	deps.Log.InfoContext(ctx, "vm lease expired and deleted", "component", "vm", "event", "lease_expired", "cluster", lease.Cluster, "vmid", lease.VMID)
 
@@ -177,10 +176,11 @@ func dropLease(ctx context.Context, deps LeaseSweepDeps, lease store.VMLease) {
 	}
 }
 
-// matchesIdentity reports whether the live VM is the one the lease was bound
-// to. A missing or different identity drops the row without deleting. A failed
-// config read keeps the row for the next sweep: it is not evidence of a
-// recycled VMID.
+// matchesIdentity reports whether the live VM is certainly the one the lease was
+// bound to. A different machine UUID drops the row without deleting. Any doubt
+// keeps both the row and the VM: a failed config read, a missing UUID, or a
+// lease bound by PVMSS 1.1 to a creation time, which clones share. Extending
+// such a lease binds it to the machine UUID.
 func matchesIdentity(ctx context.Context, deps LeaseSweepDeps, lease store.VMLease, writer cluster.Writer, node string) bool {
 	reader, ok := writer.(cluster.SnapshotConfigReader)
 	if !ok {
@@ -196,11 +196,11 @@ func matchesIdentity(ctx context.Context, deps LeaseSweepDeps, lease store.VMLea
 		return false
 	}
 
-	live := CreationIdentity(cfg)
+	live := MachineIdentity(cfg)
 
 	// Unknown on either side: keep the row and delete nothing. Binding the
 	// live identity here would attach the lease to whatever VM holds the VMID.
-	if lease.Identity == "" || live == "" {
+	if live == "" || !strings.HasPrefix(lease.Identity, machineIdentityPrefix) {
 		deps.Log.WarnContext(ctx, "lease identity unknown: kept, not deleted", "component", "vm", "event", "lease_identity_unknown", "cluster", lease.Cluster, "vmid", lease.VMID)
 
 		return false

@@ -28,20 +28,39 @@ access** before their first sign-in.
 
 Before enabling **Require TOTP** on a cluster, verify local access at [/admin/login](/admin/login). Users without TOTP, Proxmox administrators included, set it up in PVMSS at their next sign-in. The option needs a verified Proxmox certificate. Details and lost phones: [Administrator guide](/docs/admin-guide).
 
-### VM templates carry the sign-in
+### VM templates and sign-in
 
-PVMSS adds no SSH key and no password to the VMs it creates (cloud-init
-authoring was removed). A clone keeps exactly what its Proxmox template
-carries, so build every approved template with the sign-in users will need:
+Give each Linux template a **Cloud-Init** drive in Proxmox, with `cloud-init`
+installed in the image. Users then choose their own user name, password and SSH
+keys when they create a VM. Setup steps: [Administrator guide](/docs/admin-guide).
 
-- in the template's **Cloud-Init** tab in Proxmox, set the user and either an
-  SSH public key or a password, or bake an account into the image itself;
+The quickest way to get one is **Cloud images > Create a template**, from a
+cloud image published by Debian, Ubuntu and others. In Proxmox, first add
+**Import** to the content of a storage such as `local`.
+
+To give these VMs a fixed IP address, add one range per network under
+**Bridges**, section **IP address ranges**. PVMSS takes a free address from it at
+each creation and releases it when the VM is deleted. It cannot see devices
+outside Proxmox: reserve a range for it, outside DHCP. Without a range, VMs use
+DHCP.
+
+Without that drive, on Windows, or when the user leaves the fields empty, a
+clone keeps exactly what its template carries:
+
+- set a user and either an SSH public key or a password in the template's
+  **Cloud-Init** tab, or bake an account into the image itself;
 - install and enable `qemu-guest-agent`, so the VM reports its address and
   the **Overview** tab can show the SSH command.
 
-Every VM cloned from one template shares that sign-in. Hand it to your users,
+Every VM that keeps the template's sign-in shares it. Hand it to your users,
 or keep one template per team. ISO installs are unaffected: users create
 their own account during the installation, from the browser console.
+
+You can delete a cloud image template without affecting the VMs made from it:
+each one has its own full copy of the disk. A VM made from another template, on
+the same storage, shares the template's disk: Proxmox refuses to delete that
+template while the VM exists. Details:
+[VM creation guidelines](/docs/vm-creation-guidelines).
 
 ## Resources and provisioning
 

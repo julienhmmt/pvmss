@@ -18,10 +18,6 @@ var ErrNotFound = errors.New("vm not found")
 // ErrForbidden denies a non-admin access to a tagged VM outside their pool.
 var ErrForbidden = errors.New("forbidden")
 
-// pvmssTag is the mandatory tag that scopes a VM into PVMSS. A VM
-// without it is invisible to every PVMSS endpoint, read or write.
-const pvmssTag = "pvmss"
-
 // FormatVMRef formats a VM reference for human-readable audit and UI output.
 // The result is presentation-only and must never be parsed back into route parts.
 func FormatVMRef(clusterName string, vmid int) string {
@@ -29,7 +25,7 @@ func FormatVMRef(clusterName string, vmid int) string {
 }
 
 type adminActionRecorder interface {
-	RecordAdminAction(ctx context.Context, actor, action, targetType, targetID, detail, ip string) error
+	RecordAdminAction(ctx context.Context, actor, action, targetType, targetID, detail, ip string)
 }
 
 func recordResolveFailed(auditor adminActionRecorder, actor auth.Identity, clusterName string, vmid int, reason string) {
@@ -38,8 +34,7 @@ func recordResolveFailed(auditor adminActionRecorder, actor auth.Identity, clust
 	}
 
 	targetID := FormatVMRef(clusterName, vmid)
-	detail := fmt.Sprintf(`{"summary":"%s","changes":[]}`, reason)
-	_ = auditor.RecordAdminAction(context.Background(), actor.Username, "vm.resolve_failed", "vm", targetID, detail, "")
+	auditor.RecordAdminAction(context.Background(), actor.Username, "vm.resolve_failed", "vm", targetID, store.AuditDetail(reason), "")
 }
 
 // Entity identifies an authorized VM. Its node always comes from inventory.
@@ -67,6 +62,8 @@ type Entity struct {
 	// HasSerial is true when the VM carries a serial port (serial0), so the
 	// PVMSS Text/serial console is reachable. Mirrors cluster.VM.HasSerial.
 	HasSerial bool
+	// Keyboard mirrors cluster.VM.Keyboard.
+	Keyboard string
 	// Agent mirrors cluster.VM.Agent - the config's guest-agent flag - so
 	// the detail endpoint can explain absent live IPs without probing a
 	// channel that is configured off.
@@ -102,7 +99,7 @@ func Resolve(source inventory.LookupSource, actor auth.Identity, clusterName str
 		return Entity{}, ErrNotFound
 	}
 
-	if !slices.Contains(machine.Tags, pvmssTag) {
+	if !machine.IsManaged() {
 		recordResolveFailed(auditor, actor, clusterName, vmid, "vm not in PVMSS scope")
 		return Entity{}, ErrNotFound
 	}
@@ -135,6 +132,7 @@ func Resolve(source inventory.LookupSource, actor auth.Identity, clusterName str
 		CDROM:             machine.CDROM,
 		NetworkInterfaces: cluster.CloneNetworkInterfaces(machine.NetworkInterfaces),
 		HasSerial:         machine.HasSerial,
+		Keyboard:          machine.Keyboard,
 		Agent:             machine.Agent,
 	}, nil
 }

@@ -16,13 +16,6 @@ import (
 // auditVMClone is the audit action recorded for a successful own-VM clone.
 const auditVMClone = "vm_clone"
 
-// bytesPerMiB and bytesPerGiB convert the inventory's byte counts into the
-// MB and GB units the gabarit and capacity checks speak.
-const (
-	bytesPerMiB = 1 << 20
-	bytesPerGiB = 1 << 30
-)
-
 // CloneOwn duplicates a VM the actor owns as a full clone with a new name.
 // It rides the create path: the same name/quota reservation, VMID allocation,
 // retry and task wait. The source's config is held to the same rules a new
@@ -67,6 +60,8 @@ func CloneOwn(ctx context.Context, actor auth.Identity, index inventory.LookupSo
 	if err := checkCloneDiskSpace(ctx, deps.FreeSpace, source.Node, source.Disks); err != nil {
 		return CreateResult{}, err
 	}
+
+	name = NormalizeName(name)
 
 	release, err := reserveCreate(ctx, policyService, clusterName, actor, name)
 	if err != nil {
@@ -146,7 +141,7 @@ func checkCloneVLAN(isolationTag int, source Entity) error {
 // template's for a template clone, so a multi-disk source cannot bypass the cap.
 func checkCloneGabarit(ctx context.Context, policyService *policy.Policy, clusterName string, source Entity, diskCount int) error {
 	return policyService.CheckGabarit(ctx, clusterName, source.Sockets, source.Cores,
-		int(source.MemoryTotal/bytesPerMiB), int(source.DiskTotal/bytesPerGiB), diskCount, len(source.NetworkInterfaces))
+		int(source.MemoryTotal/cluster.MiB), int(source.DiskTotal/cluster.GiB), diskCount, len(source.NetworkInterfaces))
 }
 
 // checkCloneDiskSpace checks each target storage has room for the full copy of
@@ -186,8 +181,8 @@ func checkCloneCapacity(ctx context.Context, policyService *policy.Policy, clust
 	return policyService.CheckNodeCapacity(ctx, clusterName, source.Node, policy.CapacityDelta{
 		Sockets:  source.Sockets,
 		Cores:    source.Cores,
-		MemoryMB: int(source.MemoryTotal / bytesPerMiB),
-		DiskGB:   int(source.DiskTotal / bytesPerGiB),
+		MemoryMB: int(source.MemoryTotal / cluster.MiB),
+		DiskGB:   int(source.DiskTotal / cluster.GiB),
 	})
 }
 
@@ -196,36 +191,26 @@ func checkCloneCapacity(ctx context.Context, policyService *policy.Policy, clust
 // wait error rolls the half-made VM back and the caller releases the name and
 // quota reservation. A cancelled wait is treated the same way (create does too).
 func dispatchClone(ctx context.Context, deps CreateDeps, clusterName string, actor auth.Identity, source Entity, name string) (CreateResult, error) {
-	newVMID, err := allocateVMID(ctx, deps)
-	if err != nil {
-		return CreateResult{}, allocateVMIDError(err)
-	}
-
-	spec := cluster.CloneSpec{
-		SourceVMID:  source.VMID,
-		SourceNode:  source.Node,
-		NewVMID:     newVMID,
-		Name:        name,
-		Full:        true,
-		Pool:        actor.Pool,
-		SourceDisks: slices.Clone(source.Disks),
-	}
-
-	finalVMID, upid, err := dispatchCloneWithRetry(ctx, deps, spec)
+	lease, err := leaseCopyAddress(ctx, deps, clusterName, source.NetworkInterfaces)
 	if err != nil {
 		return CreateResult{}, err
 	}
 
-	if waitErr := awaitCloneTask(ctx, deps.Creator, upid); waitErr != nil {
-		cleanupFailedClone(ctx, deps, actor, clusterName, finalVMID, source.Node, waitErr)
-
-		return CreateResult{}, fmt.Errorf("%w: clone task: %w", ErrClusterCreate, waitErr)
+	spec := cluster.CloneSpec{
+		SourceVMID: source.VMID, SourceNode: source.Node, Name: name, Full: true, Pool: actor.Pool,
 	}
+
+	result, err := runClone(ctx, deps, clusterName, actor, spec, false)
+	if err != nil {
+		lease.release(ctx, deps)
+
+		return CreateResult{}, err
+	}
+
+	applyCloneAddress(ctx, postCloneConfig{Deps: deps, ClusterName: clusterName, VMID: result.VMID, Node: source.Node, Address: lease}, &result)
 
 	detail := fmt.Sprintf("cloned from vmid %d", source.VMID)
-	if err := deps.Store.RecordVMActionDetail(ctx, actor.Username, clusterName, finalVMID, auditVMClone, detail); err != nil {
-		deps.Log.ErrorContext(ctx, auditLogMsg, "component", "vm", "cluster", clusterName, "vmid", finalVMID, "error", err)
-	}
+	deps.Store.RecordVMActionDetail(ctx, actor.Username, clusterName, result.VMID, auditVMClone, detail)
 
-	return CreateResult{Cluster: clusterName, VMID: finalVMID, Name: name, Node: source.Node, UPID: upid}, nil
+	return result, nil
 }

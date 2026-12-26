@@ -2,7 +2,6 @@ package httpapi
 
 import (
 	"context"
-	"encoding/json"
 	"fmt"
 	"net/http"
 	"pvmss/server/internal/store"
@@ -164,11 +163,8 @@ func (l *windowLimiter) recordRateLimited(ctx context.Context, r *http.Request, 
 		return
 	}
 
-	body, _ := json.Marshal(map[string]any{
-		auditKeySummary: fmt.Sprintf("rate limited on %s key", keyType),
-		auditKeyChanges: []any{map[string]any{"keyType": keyType, "actor": actor}},
-	})
-	_ = l.store.RecordAdminAction(ctx, actor, "auth.rate_limited", "auth", actor, string(body), clientIP(r, l.trustedProxyHops))
+	detail := store.AuditDetail(fmt.Sprintf("rate limited on %s key", keyType), map[string]any{"keyType": keyType, "actor": actor})
+	l.store.RecordAdminAction(ctx, actor, "auth.rate_limited", "auth", actor, detail, clientIP(r, l.trustedProxyHops))
 }
 
 // ipRateLimiter is a per-IP limiter for unauthenticated endpoints (login,
@@ -183,9 +179,11 @@ func newIPRateLimiter(maxRequests int, window time.Duration, trustedProxyHops in
 func (l *ipRateLimiter) middleware(next http.Handler) http.Handler {
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		ip := clientIP(r, l.trustedProxyHops)
-		if allowed, _ := l.allow(ip, time.Now()); !allowed {
-			l.recordRateLimited(r.Context(), r, ip, ip, "ip")
-			writeAuthError(w, http.StatusTooManyRequests, "rate_limited", "too many requests, try again later")
+		key := clientIPKey(r, l.trustedProxyHops)
+
+		if allowed, _ := l.allow(key, time.Now()); !allowed {
+			l.recordRateLimited(r.Context(), r, key, ip, "ip")
+			writeAPIError(w, http.StatusTooManyRequests, "rate_limited", "too many requests, try again later")
 
 			return
 		}
@@ -209,7 +207,7 @@ func newUserRateLimiter(maxRequests int, window time.Duration, trustedProxyHops 
 // request is unauthenticated, client IP is used as a fallback key.
 func (l *userRateLimiter) middleware(authHandler *Auth, next http.Handler) http.Handler {
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		key := clientIP(r, l.trustedProxyHops)
+		key := clientIPKey(r, l.trustedProxyHops)
 		actor := ""
 
 		identity, err := authHandler.Principal(r)
@@ -237,5 +235,5 @@ func writeRateLimitError(w http.ResponseWriter, retryAfter time.Duration) {
 	seconds := max(int(retryAfter.Seconds()), 1)
 
 	w.Header().Set("Retry-After", strconv.Itoa(seconds))
-	writeAuthJSON(w, http.StatusTooManyRequests, authError{Code: "rate_limited", Message: "too many requests, try again later", RetryAfterSeconds: seconds})
+	writeJSON(w, http.StatusTooManyRequests, authError{Code: "rate_limited", Message: "too many requests, try again later", RetryAfterSeconds: seconds})
 }

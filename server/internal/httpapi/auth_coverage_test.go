@@ -7,8 +7,8 @@ import (
 	"net/http"
 	"net/http/httptest"
 	"pvmss/server/internal/auth"
-	"pvmss/server/internal/cluster"
 	"pvmss/server/internal/httpapi"
+	"pvmss/server/internal/pvemock"
 	"strings"
 	"testing"
 )
@@ -45,23 +45,6 @@ func authAuthenticatedRequest(t *testing.T, path, body string, do func(*httpapi.
 	do(handler, rec, req)
 
 	return rec
-}
-
-//nolint:paralleltest // serial: shared fake auth and session fixtures
-func TestAuthCoverage_Login_MethodNotAllowed(t *testing.T) {
-	handler := newAuthHandler(t)
-	req := httptest.NewRequest(http.MethodGet, "/api/v1/auth/login", nil)
-	rec := httptest.NewRecorder()
-	handler.Login(rec, req)
-
-	if rec.Code != http.StatusMethodNotAllowed {
-		t.Fatalf("status = %d, want %d", rec.Code, http.StatusMethodNotAllowed)
-	}
-
-	code, _ := authErrorResponse(t, rec)
-	if code != apiCodeMethodNotAllowed {
-		t.Errorf("code = %q, want method_not_allowed", code)
-	}
 }
 
 //nolint:paralleltest // serial: shared fake auth and session fixtures
@@ -114,18 +97,6 @@ func TestAuthCoverage_Login_UnknownCluster(t *testing.T) {
 }
 
 //nolint:paralleltest // serial: shared fake auth and session fixtures
-func TestAuthCoverage_AdminLogin_MethodNotAllowed(t *testing.T) {
-	handler := newAuthHandler(t)
-	req := httptest.NewRequest(http.MethodGet, "/api/v1/auth/admin-login", nil)
-	rec := httptest.NewRecorder()
-	handler.AdminLogin(rec, req)
-
-	if rec.Code != http.StatusMethodNotAllowed {
-		t.Fatalf("status = %d, want %d", rec.Code, http.StatusMethodNotAllowed)
-	}
-}
-
-//nolint:paralleltest // serial: shared fake auth and session fixtures
 func TestAuthCoverage_AdminLogin_InvalidJSON(t *testing.T) {
 	handler := newAuthHandler(t)
 	req := httptest.NewRequest(http.MethodPost, "/api/v1/auth/admin-login", strings.NewReader("{bad"))
@@ -173,18 +144,6 @@ func TestAuthCoverage_Me_Unauthenticated(t *testing.T) {
 	code, _ := authErrorResponse(t, rec)
 	if code != "unauthenticated" {
 		t.Errorf("code = %q, want unauthenticated", code)
-	}
-}
-
-//nolint:paralleltest // serial: shared fake auth and session fixtures
-func TestAuthCoverage_Logout_MethodNotAllowed(t *testing.T) {
-	handler := newAuthHandler(t)
-	req := httptest.NewRequest(http.MethodGet, "/api/v1/auth/logout", nil)
-	rec := httptest.NewRecorder()
-	handler.Logout(rec, req)
-
-	if rec.Code != http.StatusMethodNotAllowed {
-		t.Fatalf("status = %d, want %d", rec.Code, http.StatusMethodNotAllowed)
 	}
 }
 
@@ -402,8 +361,8 @@ func TestAuthCoverage_Login_PoolPrefixRetry(t *testing.T) {
 		t.Fatalf("decode: %v", err)
 	}
 
-	if identity.Username != cluster.FakeUserAlice {
-		t.Errorf("username = %q, want %q", identity.Username, cluster.FakeUserAlice)
+	if identity.Username != pvemock.UserAlice {
+		t.Errorf("username = %q, want %q", identity.Username, pvemock.UserAlice)
 	}
 }
 
@@ -481,8 +440,8 @@ func TestAuthCoverage_Me_WithStoreAndNoDisplayName(t *testing.T) {
 		t.Fatalf("decode: %v", err)
 	}
 
-	if identity.Username != cluster.FakeUserAlice {
-		t.Errorf("username = %q, want %q", identity.Username, cluster.FakeUserAlice)
+	if identity.Username != pvemock.UserAlice {
+		t.Errorf("username = %q, want %q", identity.Username, pvemock.UserAlice)
 	}
 }
 
@@ -716,5 +675,58 @@ func TestAuthCoverage_AdminLogin_ThrottlesBootstrapFailuresPerIP(t *testing.T) {
 
 	if code := login("198.51.100.8:1000", "pvmss-local-admin"); code != http.StatusOK {
 		t.Fatalf("other IP status = %d, want 200", code)
+	}
+}
+
+func TestAuthCoverage_AdminLogin_ThrottlesAWholeIPv6Network(t *testing.T) {
+	t.Parallel()
+
+	handler := newAuthHandler(t)
+	login := func(ip, password string) int {
+		request := httptest.NewRequest(http.MethodPost, "/api/v1/auth/admin-login", strings.NewReader(`{"password":"`+password+`"}`))
+		request.RemoteAddr = "[" + ip + "]:1000"
+		response := httptest.NewRecorder()
+		handler.AdminLogin(response, request)
+
+		return response.Code
+	}
+
+	for i, ip := range []string{"2001:db8:0:1::1", "2001:db8:0:1::2", "2001:db8:0:1::3", "2001:db8:0:1::4", "2001:db8:0:1::5"} {
+		if code := login(ip, "wrong-admin-password"); code != http.StatusUnauthorized {
+			t.Fatalf("failure %d status = %d, want 401", i+1, code)
+		}
+	}
+
+	if code := login("2001:db8:0:1:ffff::9", "pvmss-local-admin"); code != http.StatusTooManyRequests {
+		t.Fatalf("same /64 status = %d, want 429", code)
+	}
+
+	if code := login("2001:db8:0:2::1", "pvmss-local-admin"); code != http.StatusOK {
+		t.Fatalf("other /64 status = %d, want 200", code)
+	}
+}
+
+func TestAuthCoverage_Login_SpellingsShareOneFailureBudget(t *testing.T) {
+	t.Parallel()
+
+	handler := newAuthHandler(t)
+	login := func(username string) int {
+		request := httptest.NewRequest(http.MethodPost, "/api/v1/auth/login", strings.NewReader(`{"username":"`+username+`","password":"wrong-password"}`))
+		response := httptest.NewRecorder()
+		handler.Login(response, request)
+
+		return response.Code
+	}
+
+	for i, username := range []string{"nobody", "nobody@pve", "pvmss-nobody", "pvmss-nobody@pve", "NOBODY"} {
+		if code := login(username); code != http.StatusUnauthorized {
+			t.Fatalf("failure %d (%s) status = %d, want 401", i+1, username, code)
+		}
+	}
+
+	for _, username := range []string{"nobody", "pvmss-nobody@pve", "Nobody"} {
+		if code := login(username); code != http.StatusTooManyRequests {
+			t.Fatalf("%s status = %d, want 429", username, code)
+		}
 	}
 }

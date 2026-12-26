@@ -7,7 +7,7 @@ export function canVisit(role: AdminRole | undefined, href: string): boolean {
 	if (['/dashboard', '/activity', '/vms', '/vms/create'].includes(path)) return false;
 	if (path.startsWith('/vms/') && path.endsWith('/console')) return role === 'operator';
 	if (role === 'operator' && (path === '/admin' || path.startsWith('/admin/'))) {
-		return ['/admin/login', '/admin/vms', '/admin/quota-requests'].includes(path) || path.startsWith('/admin/vms/');
+		return ['/admin/login', '/admin/vms', '/admin/quota-requests', '/admin/templates'].includes(path) || path.startsWith('/admin/vms/');
 	}
 	return true;
 }

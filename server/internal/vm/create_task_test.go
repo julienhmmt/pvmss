@@ -5,6 +5,7 @@ import (
 	"errors"
 	"log/slog"
 	"pvmss/server/internal/cluster"
+	"pvmss/server/internal/clustertest"
 	"pvmss/server/internal/policy"
 	"pvmss/server/internal/vm"
 	"strings"
@@ -15,7 +16,7 @@ import (
 // mockTaskCreator is a task status source for WaitCreateTask tests.
 // It returns a scripted sequence of task statuses, letting each test exercise
 // one scenario (success after polls, task error, transient
-// failure, timeout, cancellation) without the fake's 2-second poll delay.
+// failure, timeout, cancellation) without the mock's 2-second poll delay.
 type mockTaskCreator struct {
 	statuses []cluster.TaskStatus
 	errs     []error
@@ -173,7 +174,7 @@ func TestWaitCreateTask_Timeout(t *testing.T) {
 // unreadableTaskCreator fails every task-status read, as a cluster that cannot
 // be reached while the clone runs.
 type unreadableTaskCreator struct {
-	cluster.Fake
+	*clustertest.Cluster
 }
 
 func (unreadableTaskCreator) TaskStatus(_ context.Context, _ string) (cluster.TaskStatus, error) {
@@ -202,7 +203,7 @@ func TestWaitCreateTask_UnreadableStatusTimesOut(t *testing.T) {
 	ctx, cancel := context.WithTimeout(context.Background(), 2*time.Second)
 	defer cancel()
 
-	err := vm.WaitCreateTask(ctx, unreadableTaskCreator{}, "UPID:mock")
+	err := vm.WaitCreateTask(ctx, unreadableTaskCreator{Cluster: clustertest.For(t)}, "UPID:mock")
 	if !errors.Is(err, vm.ErrCreateTaskTimeout) {
 		t.Fatalf("error = %v, want ErrCreateTaskTimeout", err)
 	}
@@ -212,7 +213,7 @@ func TestWaitCreateTask_UnreadableStatusTimesOut(t *testing.T) {
 // reports the clone task as failed. It models a browser dropping the connection
 // while the clone runs.
 type cancelingTaskCreator struct {
-	cluster.Fake
+	*clustertest.Cluster
 	cancel context.CancelFunc
 	polls  int
 }
@@ -230,7 +231,7 @@ func (c *cancelingTaskCreator) TaskStatus(_ context.Context, upid string) (clust
 
 // runningTaskCreator reports the clone task as still running forever.
 type runningTaskCreator struct {
-	cluster.Fake
+	*clustertest.Cluster
 }
 
 func (runningTaskCreator) TaskStatus(_ context.Context, upid string) (cluster.TaskStatus, error) {
@@ -238,9 +239,12 @@ func (runningTaskCreator) TaskStatus(_ context.Context, upid string) (cluster.Ta
 }
 
 // deleteRecorder is a Writer that records each Delete call and whether its
-// context was already cancelled when the rollback ran.
+// context was already cancelled when the rollback ran. The mock cluster only
+// lists a clone once its task succeeds, so vmName stands for the VM found
+// behind the failed clone's VMID.
 type deleteRecorder struct {
-	cluster.Fake
+	*clustertest.Cluster
+	vmName       string
 	deletes      int
 	ctxCancelled bool
 }
@@ -249,7 +253,11 @@ func (w *deleteRecorder) Delete(ctx context.Context, node string, vmid int) erro
 	w.deletes++
 	w.ctxCancelled = ctx.Err() != nil
 
-	return w.Fake.Delete(ctx, node, vmid)
+	return w.Cluster.Delete(ctx, node, vmid)
+}
+
+func (w *deleteRecorder) SnapshotConfig(context.Context, string, int, string) (map[string]string, error) {
+	return map[string]string{"name": w.vmName}, nil
 }
 
 // TestCloneOwn_CancelledRequestStillPurgesFailedClone - the request is
@@ -266,10 +274,10 @@ func TestCloneOwn_CancelledRequestStillPurgesFailedClone(t *testing.T) {
 	ctx, cancel := context.WithCancel(context.Background())
 	defer cancel()
 
-	writer := &deleteRecorder{Fake: fixture.fake}
+	writer := &deleteRecorder{Cluster: fixture.fake, vmName: "cancelled-clone"}
 
 	deps := fixture.deps()
-	deps.Creator = &cancelingTaskCreator{Fake: fixture.fake, cancel: cancel}
+	deps.Creator = &cancelingTaskCreator{Cluster: fixture.fake, cancel: cancel}
 	deps.Writer = writer
 
 	_, err := vm.CloneOwn(ctx, aliceIdentity(), fixture.index, testClusterName, source.VMID, "cancelled-clone", deps)
@@ -297,10 +305,10 @@ func TestCloneOwn_TimedOutWaitKeepsVM(t *testing.T) {
 	fixture := newCloneFixture(t)
 	source := fixture.aliceSource(t)
 
-	writer := &deleteRecorder{Fake: fixture.fake}
+	writer := &deleteRecorder{Cluster: fixture.fake}
 
 	deps := fixture.deps()
-	deps.Creator = runningTaskCreator{Fake: fixture.fake}
+	deps.Creator = runningTaskCreator{Cluster: fixture.fake}
 	deps.Writer = writer
 
 	_, err := vm.CloneOwn(context.Background(), aliceIdentity(), fixture.index, testClusterName, source.VMID, "slow-clone", deps)
@@ -328,12 +336,12 @@ func TestCreate_TemplateClone_CancelledRequestStillPurgesFailedClone(t *testing.
 	ctx, cancel := context.WithCancel(context.Background())
 	defer cancel()
 
-	writer := &deleteRecorder{Fake: fixture.fake}
 	req := templateRequest(9000)
+	writer := &deleteRecorder{Cluster: fixture.fake, vmName: req.Name}
 
 	_, err := vm.Create(ctx, aliceIdentity(), req.Cluster, req, vm.CreateDeps{
 		Store:     fixture.store,
-		Creator:   &cancelingTaskCreator{Fake: fixture.fake, cancel: cancel},
+		Creator:   &cancelingTaskCreator{Cluster: fixture.fake, cancel: cancel},
 		Writer:    writer,
 		FreeSpace: fixture.fake,
 		Audit:     fixture.store,

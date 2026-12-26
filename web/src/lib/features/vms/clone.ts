@@ -7,10 +7,11 @@ export interface CloneVmAccepted {
 	name: string;
 	node: string;
 	upid: string;
+	warnings?: string[];
 }
 
-/** Proxmox/PVMSS VM names are DNS labels: lowercase, digits, hyphens, max 63. */
-export const CLONE_NAME_PATTERN = '[a-z0-9]([a-z0-9-]{0,61}[a-z0-9])?';
+/** DNS label, max 63. Capital letters pass: they are converted on submit. */
+export const CLONE_NAME_PATTERN = '[A-Za-z0-9]([A-Za-z0-9\\-]{0,61}[A-Za-z0-9])?';
 
 /**
  * Suggests `<name>-copy`, then `-copy-2`, `-copy-3`... skipping names already
@@ -18,7 +19,7 @@ export const CLONE_NAME_PATTERN = '[a-z0-9]([a-z0-9-]{0,61}[a-z0-9])?';
  * saves the user a rejected submit.
  */
 export function suggestCopyName(source: string, taken: readonly string[] = []): string {
-	const base = `${source}-copy`;
+	const base = `${source.toLowerCase()}-copy`;
 	if (!taken.includes(base)) return base;
 
 	let n = 2;

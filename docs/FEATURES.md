@@ -32,7 +32,7 @@ Sign out from the account menu (`POST /api/v1/auth/logout`).
 - **API** `GET /api/v1/auth/clusters` → `POST /api/v1/auth/login` → `GET /api/v1/auth/me`
 - **Steps** 1. When several clusters exist, pick one from the compact context row. 2. Choose how to sign in, only when the cluster offers more than one way: **Proxmox account** (default, realm `pve`; with `pam` open too, a second choice picks `pve` or Linux PAM) or **Company directory** (AD or LDAP realms; a list appears when there are several). The last choice is remembered per cluster. Then type the bare username: the page shows who you will sign in as (`alice@pve`). A typed `user@realm` wins over the choice. LDAP, AD and PAM use the exact account name. Only `pve` supports the generated `pvmss-` prefix shortcut. 3. Submit Proxmox credentials. If prompted, enter your authenticator code. 4. Session cookie is set; redirect to the requested page (`/login?next=`, set by `AuthRequired` and the admin guard; only an in-app path is honoured, otherwise the role home). A signed-in user opening `/login` is sent on the same way. A session that expires mid-use (any API 401 while signed in) shows one toast and sends the user to `/login?next=<current page>`.
 - **States** Empty cluster list when no cluster is configured; inline credential error (focus moves to the first empty field, or to the error, which the fields reference with `aria-describedby`); a rejected realm answers `realm_unsupported`; Proxmox sign-in is disabled when every configured cluster is unreachable, while local admin sign-in remains available at `/admin/login`
-- **Safety nets** Requires `Content-Type: application/json` (415 otherwise), so cross-site form posts are refused without a preflight. Per-IP rate limits: 10 requests / minute shared by login, admin-login and first-run setup (`authRateLimitMaxRequests`, `router.go:20`); the cluster list has its own bucket of 120 requests / minute (`clusterListRateLimitMaxRequests`, `router.go:24`), so page loads cannot lock sign-in out, yet it is bounded because it is unauthenticated and discloses cluster names; the backend rejects `POST /api/v1/auth/login` with `cluster_unavailable` when the selected cluster is down, so the restriction cannot be bypassed by calling the API directly; the picker lists the cluster's password realms from `GET /api/v1/auth/realms` (public, realm names and types only, `pve` alone if unavailable); a disabled realm answers `invalid_credentials`, with the reason in the audit log, OIDC goes through "Sign in with SSO", and a password account without an assigned pool is refused (403 `no_pool_access`), Proxmox administrators excepted
+- **Safety nets** Requires `Content-Type: application/json` (415 otherwise), so cross-site form posts are refused without a preflight. Per-IP rate limits (an IPv6 client counts as its /64): 10 requests / minute shared by login, admin-login and first-run setup (`authRateLimitMaxRequests`, `router.go:20`); the cluster list has its own bucket of 120 requests / minute (`clusterListRateLimitMaxRequests`, `router.go:24`), so page loads cannot lock sign-in out, yet it is bounded because it is unauthenticated and discloses cluster names; five failed sign-ins block a Proxmox account for 15 minutes, whatever the spelling (case, `pvmss-` prefix); the backend rejects `POST /api/v1/auth/login` with `cluster_unavailable` when the selected cluster is down, so the restriction cannot be bypassed by calling the API directly; the picker lists the cluster's password realms from `GET /api/v1/auth/realms` (public, realm names and types only, `pve` alone if unavailable); a disabled realm answers `invalid_credentials`, with the reason in the audit log, OIDC goes through "Sign in with SSO", and a password account without an assigned pool is refused (403 `no_pool_access`), Proxmox administrators excepted
 
 ### Require TOTP for password sign-in
 
@@ -73,7 +73,7 @@ The [LXC installer](lxc.md) prompts for the bootstrap `admin` password or reads 
 - **API** `POST /api/v1/auth/admin-login`
 - **Steps** 1. When a cluster has a directory realm open, choose **PVMSS administrator account** (default) or **Company directory**; the directory path signs in through the normal Proxmox login and is admitted as administrator only with Proxmox administrator rights. 2. For a local account, optionally type its name (empty means the bootstrap `admin`). 3. Submit the password. 4. Session cookie is set with an admin identity.
 - **States** Bootstrap form works whenever `ADMIN_PASSWORD_HASH` is set; DB accounts work while enabled and unlocked. Wrong password, unknown, disabled and locked accounts all answer the same generic `invalid_credentials`.
-- **Safety nets** bcrypt hashes only (the env hash is validated at startup, `config/load.go`); five consecutive failures lock a DB account for 15 minutes, cleared by a success, a password reset or a disable; unknown usernames still pay a dummy bcrypt comparison, so timing does not reveal which accounts exist; same per-IP rate limit as sign-in
+- **Safety nets** bcrypt hashes only (the env hash is validated at startup, `config/load.go`); five consecutive failures lock a DB account for 15 minutes, cleared by a success, a password reset or a disable; unknown usernames still pay a dummy bcrypt comparison, so timing does not reveal which accounts exist; same per-IP rate limit as sign-in; five failed bootstrap `admin` sign-ins from one IP (IPv6: one /64) block that IP for 15 minutes
 
 ### Manage local administrators
 
@@ -154,13 +154,13 @@ See [service token permissions](configuration.md).
 
 | Choice | Behavior |
 | --- | --- |
-| Sign-in | Clones inherit template credentials. ISO users create an account during installation. PVMSS adds no password or SSH key. See [cloud-init](upgrade.md#cloud-init-and-vm-access). |
+| Sign-in | Clones of a Linux template with a cloud-init drive accept a user name, a password and SSH public keys (`cloudInit` on `POST /api/v1/vms`), written through native Proxmox options before the first start. If that fails, the clone stays stopped with a warning. `PUT /api/v1/vms/{cluster}/{vmid}/cloudinit` changes the login of an existing VM, from its Overview tab, for the next start by Proxmox. Without them, clones inherit template credentials. ISO users create an account during installation. See [cloud-init](upgrade.md#cloud-init-and-vm-access). |
 | Placement | Ready nodes need approved storage, a bridge and a source. Offline nodes are disabled. Automatic placement scores total disk demand. Clones stay on the template node. |
-| Template | The wizard indicates linked or full copy. Inherit CPU and memory unless a profile overrides them. The boot disk can grow. If adding a disk fails, the clone stays stopped with a warning and remaining steps are skipped. |
+| Template | The list separates templates with a cloud-init drive (cloud images), where users choose their own account, from the others. A template prepared by hand with that drive is listed with the cloud images. PVMSS picks the copy type, not the user: a full copy when the template has a cloud-init drive or when the target storage differs from the template's, a linked clone otherwise. The wizard says when the storage causes a full copy. Inherit CPU and memory unless a profile overrides them. The boot disk can grow. If adding a disk fails, the clone stays stopped with a warning and remaining steps are skipped. A failed hardware, disk resize or start step keeps the clone and shows a warning. If the `pvmss` tag cannot be set, the clone stays stopped and the warning says to contact the administrator, because PVMSS cannot list it. |
 | Disks | Simple mode uses one boot disk. Detailed mode adds disks with individual bus, storage and size. Count inherited disks toward `maxDisksPerVM` (0 means unlimited) and all sizes toward `maxDiskPerVMGB`. Bus limits are VirtIO 16, SCSI 31, SATA 6 and IDE 2. |
 | ISO | Boot disk first, installer second. Linux is the default. Windows uses SATA and defaults to E1000. Windows 11 enables UEFI and TPM 2.0. UEFI starts with an empty key store. |
 | CPU | ISO installs prefer the highest common model across online nodes, in order `x86-64-v3`, `x86-64-v2-AES`, `host`. Unreadable flags default to `x86-64-v2-AES`. Clones retain the source model. |
-| Network | Choose bridges and VirtIO, E1000 or RTL8139 per NIC. VMXNet3 is also available when editing. The Proxmox firewall stays enabled and policy may impose an isolation VLAN. |
+| Network | Choose bridges and VirtIO, E1000 or RTL8139 per NIC. VMXNet3 is also available when editing. The Proxmox firewall stays enabled and policy may impose an isolation VLAN. A clone keeps its template's cards; if an [address range](#ip-address-ranges) covers the first one, a Linux cloud-init clone gets a free fixed address there. A full range refuses the creation (`no_free_address`). |
 
 ### Operate a single VM
 
@@ -186,7 +186,8 @@ Dialogs: `DeleteVmDialog`, `CreateSnapshotDialog`, `RollbackSnapshotDialog`,
 dialog is a bug.
 
 Rename validates as a hostname (lowercase, ≤63 chars, `hostnameRe` in
-`vm/actions.go`) because the name becomes a DNS label on the guest.
+`vm/actions.go`) because the name becomes a DNS label on the guest. Create,
+rename and duplicate convert capital letters to lowercase first, and the form says so.
 
 ### Duplicate a VM
 
@@ -228,6 +229,7 @@ Admins can exempt a VM from expiry through the API with
 - **Route** `/vms/[cluster]/[vmid]/console`
 - **API** `POST /api/v1/vms/{cluster}/{vmid}/vnc-ticket` → `GET /api/v1/vms/{cluster}/{vmid}/console/websocket`
 - **Steps** 1. Request a short-lived VNC ticket. 2. Upgrade to a WebSocket proxied to Proxmox. 3. The same `VmActionBar` power actions are available on the console page (delete stays details-only). A **serial** client (xterm.js) runs the parallel path `POST …/serial-ticket` → `GET …/serial/websocket`; `POST …/serial` adds a serial port to a VM that has none.
+- **Keyboard** Templates built from a cloud image carry `keyboard: en-us`, because their guest starts with a US layout. For their VMs the graphical console sends the US keys that produce each typed character. This needs no choice. **Wrong characters when you type?** above the console explains it and stops it, for a guest whose layout the user changed; the browser remembers it per VM. Accented letters cannot be typed on a US layout. Other VMs keep noVNC's behavior.
 - **States** Connection failure surfaces as a console error, not a blank frame
 - **Safety nets** Tickets are per-VM, single-use, and issued only after the ownership check; CSWSH origin check on the upgrade; dev note - the Vite dev server must run under Node, not bun, or the WebSocket breaks with a 1006
 
@@ -241,9 +243,10 @@ after confirmation for running VMs. TPM or Secure Boot blocks the switch.
 - **Entry** `VmMetricsRow` in the detail page's Overview tab
 - **Route** `/vms/[cluster]/[vmid]`
 - **API** `GET /api/v1/vms/{cluster}/{vmid}/metrics/history?range=hour\|day\|week`
-- **Steps** 1. Row loads history for the default "hour" range on mount. 2. User toggles hour/day/week; each toggle re-fetches and re-renders only the four charts.
-- **States** Skeleton cards while loading; an inline error banner on fetch failure; a single muted note ("History is recorded while the machine runs.") while the machine is not running; charts render via hand-rolled SVG (`LineChart.svelte`), no charting library
+- **Steps** 1. Row loads history for the default "hour" range on mount. 2. User toggles hour/day/week; each toggle re-fetches and re-renders only the four charts. 3. Pointing at a chart shows the value and time of that moment on all four.
+- **States** Skeleton cards while loading; an inline error banner on fetch failure; a single muted note ("History is recorded while the machine runs.") while the machine is not running; charts render via hand-rolled SVG (`LineChart.svelte`), no charting library. Two charts per row when the card is wide enough, else one
 - **Safety nets** Resolved and ownership-checked the same way as every other VM read (`vm.Resolve()`); a stale in-flight response from a prior range switch is discarded, never overwrites the current one
+- **Reused VMIDs** Proxmox keeps metrics by VMID, so points older than the VM (the latest of its config creation time, its registration time (`rtime`, Proxmox VE 9.2.33 and later) and its last create, clone or delete in the audit log) are dropped on the server. A VM older than `rtime` gets one with its first config change after the Proxmox upgrade: its history is kept if it was already running then, otherwise it restarts from that change, once
 
 ### Follow activity
 
@@ -310,7 +313,7 @@ A signed-in user without the required permission receives 403. Navigation comes 
 | -------------- | ---------------------------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | Dashboard | `/admin` | Overview (`GET /api/v1/admin/dashboard`), with an onboarding checklist until the catalog, a profile and a user (or SSO) exist - steps can also be marked done by hand, individually or all at once (`PUT /api/v1/admin/onboarding`) |
 | Infrastructure | `/admin/nodes`, `/admin/clusters`, `/admin/vms` | Approve nodes; cluster CRUD with connection tests and the latest 100 results per cluster; every PVMSS machine of every user and pool with power actions |
-| Resources | `/admin/storages`, `/admin/isos`, `/admin/templates`, `/admin/bridges` | Toggle what users may pick; remove orphaned approvals for every discovered kind. Templates also show CPU, memory, disk and NIC details, a health badge per warning, and an optional admin-pinned description (never written to Proxmox) |
+| Resources | `/admin/storages`, `/admin/isos`, `/admin/templates`, `/admin/bridges` | Toggle what users may pick; remove orphaned approvals for every discovered kind. Templates also show CPU, memory, disk and NIC details and a health badge per warning, and can be edited or deleted (see [below](#edit-or-delete-a-template)) |
 | Provisioning | `/admin/profiles`, `/admin/tags` | CRUD for hardware profiles (label, sizing, bus, optional description) and curated tags |
 | Policy | `/admin/pools`, `/admin/policy`, `/admin/policy/nodes`, `/admin/quota-requests` | PVMSS sign-in users with dedicated VM pools and cascade delete; quotas, gabarit limits (a new cluster starts at 1 socket, 4 cores, 16 GB memory, 256 GB per disk, 2 disks and 2 network cards per VM) and per-pool overrides; per-node capacity; pending quota increase requests |
 | System | `/admin/appinfo`, `/admin/docs`, `/admin/recovery`, `/admin/settings` | App info; documentation CMS; recovery assistant; audit log with retention (`GET/PUT /api/v1/admin/audit/config`, `GET …/audit/prune-preview`); DB export/import |
@@ -446,6 +449,28 @@ linked and SSO accounts.
 - **States** Skeleton while the preflight loads; inline alert with Retry when it fails; alerts for a lock or a live-migration blocker (target choice disabled); "no node can receive this VM" message when there is no candidate; approved nodes that are offline or refused by Proxmox listed as not available with the reason; inline alert when the start request is refused; `role="status"` progress text while the task runs; final success or error message from the task tray toast.
 - **Safety nets** Only administrators and operators can migrate. The POST is CSRF-protected and rate limited with the other admin writes. Only approved, online nodes accepted by Proxmox's own precheck are valid targets, and the server re-checks the target at start (same cluster, never the current node). A locked VM, or a running VM with local resources (PCI/USB passthrough), is refused with 409. Explicit confirmation step. One audit row (`vm.migrate`, source and target in the detail) is written only after Proxmox accepts the dispatch; a refused request writes a Warn log line, not an audit row. A failed task leaves the VM on its source node.
 
+### IP address ranges
+
+- **Audience** admin (read-only for auditors)
+- **Entry** Sidebar -> Administration -> Infrastructure -> Bridges, section **IP address ranges**
+- **Route** `/admin/bridges`
+- **API** `GET /api/v1/admin/ip-ranges?cluster=` → `PUT` or `DELETE /api/v1/admin/ip-ranges/{cluster}/{bridge}/{vlan}` (VLAN 0 = untagged)
+- **Steps** 1. Add a range: bridge, VLAN, first and last IPv4 address, prefix (16 to 30), and optionally the gateway and up to 3 DNS servers. 2. New clones of Linux cloud-init templates whose first card is on that network get the first free address. 3. The table shows addresses in use out of the total.
+- **States** Without a range the network uses DHCP. An inline alert reports a refused range or a failed load.
+- **Safety nets** One range per network. An address is reserved atomically before the clone starts and released when the creation fails or PVMSS deletes the VM. PVMSS skips addresses found in the cluster: fixed addresses in cloud-init options and those reported by guest agents. Addresses of VMs deleted directly in Proxmox come back after an hour, only while every node is online. If the address cannot be written, the VM stays stopped with a warning. Duplicating a VM that has a fixed address gives the copy another one, or DHCP without a range. Deleting a range leaves existing VMs alone. Every change is audited.
+- **Limits** PVMSS cannot see devices outside Proxmox, nor stopped VMs configured by hand. Changing a VM's bridge or VLAN does not change its address.
+
+### Build a template from a cloud image
+
+- **Audience** admin (auditors see the progress)
+- **Entry** Sidebar -> Administration -> Catalog -> Cloud images
+- **Route** `/admin/cloud-images`, form at `/admin/cloud-images/new`
+- **API** `GET /api/v1/admin/cloud-images?cluster=` (images, import storages, and each node's approved disk storages and bridges) → `POST /api/v1/admin/template-builds` (202) → `GET /api/v1/admin/template-builds?cluster=` (poll)
+- **Steps** 1. Search images by file name, filter them by storage or node, and choose one, or type an address and optionally its SHA-256 or SHA-512 checksum. 2. Choose the name, the template's node when the cluster has several, the disk storage and the bridge (shown with its Proxmox comment), then the hardware: vCPU (2), memory (2048 MB), disk (10 GB), UEFI with q35 and a virtio display (on). 3. PVMSS has the node download the image if needed, creates a VM from it with a cloud-init drive, enlarges the disk, converts it to a template and approves it.
+- **States** **Recent templates** follows the builds: downloading, copying, converting, then created, or failed with Proxmox's message. The page can be closed meanwhile. An image on a shared storage appears once, with its nodes. Offline nodes are named, because images only they hold are missing.
+- **Safety nets** One build at a time per cluster. Only online nodes that reach the image are offered, with their approved storages and bridges; the node must be approved too, because clones stay on it. An image already on the storage is never overwritten. Every start is audited.
+- **Limits** The storage needs the **Import** content type. Downloads need `Datastore.AllocateTemplate` and `Sys.AccessNetwork` on the service account. An image larger than the disk asked for keeps its size. Accepted files: `.qcow2`, `.img` (saved as `.qcow2`), `.raw` and `.vmdk`. Progress is kept in memory: if PVMSS restarts, check the Proxmox task log, and delete a VM left unconverted. Most cloud images lack `qemu-guest-agent`.
+
 ### Approve a catalog item
 
 - **Audience** admin
@@ -460,6 +485,16 @@ Clean up stale approvals after discovery. Templates flag unapproved storage,
 missing descriptions and absent guest agents. Bridges exclude OVS.
 At `/admin/tags`, the system tag is reserved. Confirm a custom tag's name to
 remove it from the catalog. Existing Proxmox VMs keep the tag.
+
+### Edit or delete a template
+
+- **Audience** Administrator; Operator for details and edits only. An auditor sees the list without the details
+- **Entry** Administration -> Catalog -> VM templates
+- **Route** `/admin/templates`
+- **API** `PUT /api/v1/admin/templates/{cluster}/{vmid}` · `POST /api/v1/admin/templates/{cluster}/{vmid}/destroy`. `DELETE /api/v1/admin/templates/{cluster}/{vmid}` only forgets an approval
+- **Steps** 1. **Edit** changes the name, sockets, cores, memory and description in Proxmox, for templates made by hand or from a cloud image. 2. **Delete** asks for the template's name, then deletes it and its disks from Proxmox.
+- **Safety nets** New VMs start from the new values; existing VMs keep theirs. Proxmox refuses to delete a template whose linked clones still use its disks, and PVMSS says so. Only VMs made from a template without a cloud-init drive, on the template's own storage, are linked clones; VMs made from a cloud image are full copies and outlive it. Before 1.2, a template whose cloud-init drive was not on `ide3` also gave linked clones. The server only touches templates, never ordinary VMs, and refuses a deletion when the VMID now holds a template with another name. Both actions are in the audit log. Values above the limits in `/admin/policy` are accepted, but users then cannot create a VM with the template's own hardware.
+- **Upgrading** Values that 1.1 saved in PVMSS only are still shown in the list, and the edit form says they are not in Proxmox yet. Saving writes the form to Proxmox and removes them from PVMSS.
 
 ### Configure cluster TLS
 
@@ -509,7 +544,7 @@ remove it from the catalog. Existing Proxmox VMs keep the tag.
 - **API** `GET /api/v1/admin/policy` → `PUT /api/v1/admin/policy` (gabarit `leaseDays`)
 - **Steps** 1. Pick the cluster. 2. Enter the lease length in days (0 turns leases off, max 3650). 3. Save. 4. VMs created from now on get an expiry of that many days. Owners can extend up to that length at a time.
 - **States** A server error is shown on the field it names. Changing the value marks the form dirty.
-- **Safety nets** Validated on the server (400 `invalid_policy`). Each change writes an audit row (`gabarit.leaseDays`). Only VMs created while the length is above 0 get a lease: VMs created earlier have no lease and never expire. A lease is never added to an existing VM (no endpoint does it). The sweeper runs once at startup and then daily.
+- **Safety nets** Validated on the server (400 `invalid_policy`). Each change writes an audit row (`gabarit.leaseDays`). Only VMs created while the length is above 0 get a lease: VMs created earlier have no lease and never expire. A lease is never added to an existing VM (no endpoint does it). The sweeper runs once at startup and then daily. It deletes a VM only if its machine UUID (SMBIOS) is the one bound to the lease, so a VM that reuses the number is kept. Leases created before PVMSS 1.2 hold no UUID: their VMs are kept, with a warning in the server log, until the lease is extended once.
 
 ### Export / import policy and node capacity
 
@@ -528,6 +563,10 @@ The server derives the page ID from the original title. Renaming a page keeps
 its URL. **Save & View** opens the saved language. If saving fails, the
 editor keeps the draft and shows the error beside the save controls. Retry
 after correcting the problem.
+
+An upgrade refreshes the built-in pages at startup, except those an
+administrator saved from the editor. Turning a page off or moving it does not
+count as an edit, and both survive the refresh.
 
 ### Reorder documentation pages
 

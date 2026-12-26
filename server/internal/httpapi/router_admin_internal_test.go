@@ -22,7 +22,7 @@ func TestRegisterAdminRoutes_AllGroupsRegistered(t *testing.T) {
 		AdminAccounts: &AdminAccounts{},
 	}
 
-	registerAdminRoutes(mux, cfg, func(_ string, next http.Handler) http.Handler { return next })
+	registerAdminRoutes(mux, cfg, func(next http.Handler) http.Handler { return next })
 
 	wantRoutes := []string{
 		"GET /api/v1/admin/nodes",
@@ -46,6 +46,7 @@ func TestRegisterAdminRoutes_AllGroupsRegistered(t *testing.T) {
 		"POST /api/v1/admin/templates/toggle",
 		"PUT /api/v1/admin/templates/{cluster}/{vmid}",
 		"DELETE /api/v1/admin/templates/{cluster}/{vmid}",
+		"POST /api/v1/admin/templates/{cluster}/{vmid}/destroy",
 		"GET /api/v1/admin/policy",
 		"PUT /api/v1/admin/policy",
 		"GET /api/v1/admin/policy/nodes",
@@ -97,7 +98,7 @@ func TestRegisterAdminRoutes_NilGroupsSkipped(t *testing.T) {
 	mux := http.NewServeMux()
 	cfg := RouterConfig{Auth: &Auth{}}
 
-	registerAdminRoutes(mux, cfg, func(_ string, next http.Handler) http.Handler { return next })
+	registerAdminRoutes(mux, cfg, func(next http.Handler) http.Handler { return next })
 
 	req := httptest.NewRequestWithContext(context.Background(), http.MethodGet, "/api/v1/admin/nodes", nil)
 

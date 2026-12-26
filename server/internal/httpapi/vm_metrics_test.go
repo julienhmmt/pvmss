@@ -7,9 +7,12 @@ import (
 	"log/slog"
 	"net/http"
 	"net/http/httptest"
-	"pvmss/server/internal/cluster"
+	"path/filepath"
+	"pvmss/server/internal/clustertest"
+	"pvmss/server/internal/config"
 	"pvmss/server/internal/httpapi"
 	"pvmss/server/internal/inventory"
+	"pvmss/server/internal/store"
 	"strings"
 	"testing"
 	"time"
@@ -31,10 +34,9 @@ type metricsHistoryResponse struct {
 
 func newVMMetricsHandler(t *testing.T) (*httpapi.VMMetrics, *httpapi.Auth) {
 	t.Helper()
-	cluster.ResetFake()
-	t.Cleanup(cluster.ResetFake)
+	clustertest.New(t)
 
-	snapshot, err := (cluster.Fake{}).Snapshot(context.Background())
+	snapshot, err := clustertest.For(t).Snapshot(context.Background())
 	if err != nil {
 		t.Fatalf("Snapshot: %v", err)
 	}
@@ -45,7 +47,20 @@ func newVMMetricsHandler(t *testing.T) (*httpapi.VMMetrics, *httpapi.Auth) {
 	authHandler := newAuthHandler(t)
 	logger := slog.New(slog.NewTextHandler(testWriter{t}, nil))
 
-	return httpapi.NewVMMetricsWithRegistry(projectionRegistry(projection), projection, authHandler, cluster.Fake{}, cluster.Fake{}, nil, logger), authHandler
+	return httpapi.NewVMMetricsWithRegistry(projectionRegistry(projection), authHandler, singleClientProvider(clustertest.For(t)), openMetricsStore(t), logger), authHandler
+}
+
+func openMetricsStore(t *testing.T) *store.Store {
+	t.Helper()
+
+	st, err := store.Open(config.Configuration{DBPath: filepath.Join(t.TempDir(), "metrics.db")})
+	if err != nil {
+		t.Fatalf("store.Open: %v", err)
+	}
+
+	t.Cleanup(func() { _ = st.Close() })
+
+	return st
 }
 
 func metricsRequest(path string, cookie *http.Cookie) *http.Request {

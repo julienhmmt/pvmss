@@ -75,9 +75,8 @@ export interface AdminTemplate {
 	/** True when the template's config read failed (issue 03) - the row is
 	 *  greyed out and enabling is refused (disabling stays possible). */
 	diskUnreadable: boolean;
-	/** True when an admin pinned the editable fields (schemaV26). The list
-	 *  then shows the stored (overridden) values instead of the discovered
-	 *  ones and the drift write-back is skipped. */
+	/** True when an earlier version pinned values in PVMSS (schemaV26): the
+	 *  list shows them instead of Proxmox's until the template is edited. */
 	overrideDiscovery: boolean;
 	/** True when the disk's storage is an enabled catalog storage on the
 	 *  template's node (the clone-time check). */
@@ -108,15 +107,14 @@ export interface TemplateNetworkInterface {
 	ipAddresses: string[];
 }
 
-/** The editable field set of a catalog_templates row, sent on PUT
- *  /api/v1/admin/templates/{cluster}/{vmid} (schemaV26 override). */
+/** What an edit writes to the template in Proxmox. New VMs start from it;
+ *  existing ones keep their own values. */
 export interface AdminTemplatePatch {
-	node: string;
 	name: string;
-	diskStorage: string;
-	diskSizeGB: number;
-	diskBus: string;
 	description: string;
+	sockets: number;
+	cores: number;
+	memoryMB: number;
 }
 
 interface ToggleResponse {
@@ -485,15 +483,16 @@ export class AdminCatalogStore extends AdminClusterStore {
 
 	/** Loads templates and their node availability together. Template discovery
 	 *  is N+1 against Proxmox, so it must never ride on loadAll() - the nodes/
-	 *  storages/bridges/ISOs pages must not pay for it. */
-	async loadTemplates(): Promise<void> {
+	 *  storages/bridges/ISOs pages must not pay for it. Operators may not read
+	 *  the nodes: without them, templates of a disabled node are listed too. */
+	async loadTemplates({ withNodes = true } = {}): Promise<void> {
 		if (this.cluster !== this.#templateCluster) this.templates = [];
 		await this.loadForCluster(
 			m['admin.catalog.loadError'],
 			(cluster) => {
 				if (this.cluster !== this.#templateCluster) this.templates = [];
 				return Promise.all([
-					get<AdminNode[]>(`/api/v1/admin/nodes?cluster=${cluster}`),
+					withNodes ? get<AdminNode[]>(`/api/v1/admin/nodes?cluster=${cluster}`) : Promise.resolve([]),
 					get<AdminTemplate[]>(`/api/v1/admin/templates?cluster=${cluster}`)
 				]);
 			},
@@ -683,30 +682,24 @@ export class AdminCatalogStore extends AdminClusterStore {
 		});
 	}
 
-	/** Overrides a template's editable fields and pins the row against
-	 *  discovery-wins write-back (schemaV26). The cluster comes from the
-	 *  store's current cluster selection. */
+	/** Writes a template's settings to Proxmox. The caller reloads the list:
+	 *  the edit also lifts the values an earlier version pinned. */
 	async updateTemplate(vmid: number, patch: AdminTemplatePatch): Promise<void> {
-		this.toggling = `template:${vmid}`;
-		this.toggleError = null;
-		try {
-			const updated = await put<AdminTemplate>(
-				`/api/v1/admin/templates/${encodeURIComponent(this.cluster)}/${vmid}`,
-				patch
-			);
-			// Preserve enabled/missing/diskUnreadable from the existing row;
-			// the PUT response only carries the overridden field values.
-			this.templates = this.templates.map((t) =>
-				t.vmid === vmid
-					? { ...t, ...patch, overrideDiscovery: true, enabled: updated.enabled || t.enabled }
-					: t
-			);
-		} catch (err) {
-			this.toggleError = err instanceof ApiRequestError ? err.message : m['admin.templates.updateError']();
-			throw err;
-		} finally {
-			this.toggling = null;
-		}
+		await this.#mutate({
+			key: `template:${vmid}`,
+			fallbackMsg: m['admin.templates.updateError'](),
+			run: () => put(`/api/v1/admin/templates/${encodeURIComponent(this.cluster)}/${vmid}`, patch),
+			apply: () => {
+				this.templates = this.templates.map((t) => (t.vmid === vmid ? { ...t, ...patch } : t));
+			}
+		});
+	}
+
+	/** Deletes a template and its disks from Proxmox. `name` is the one the
+	 *  administrator confirmed: the server refuses if the VMID changed hands. */
+	async destroyTemplate(vmid: number, name: string): Promise<void> {
+		await post(`/api/v1/admin/templates/${encodeURIComponent(this.cluster)}/${vmid}/destroy`, { name });
+		this.templates = this.templates.filter((t) => t.vmid !== vmid);
 	}
 }
 

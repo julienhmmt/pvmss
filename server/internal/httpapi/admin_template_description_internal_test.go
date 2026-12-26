@@ -15,10 +15,10 @@ func TestNormalizeTemplateDescription(t *testing.T) {
 		wantErr bool
 	}{
 		{name: "trims surrounding space", raw: "  golden image \n", want: "golden image"},
-		{name: "empty clears the pin", raw: "   ", want: ""},
-		{name: "exactly 1000 runes is allowed", raw: strings.Repeat("é", 1000), want: strings.Repeat("é", 1000)},
-		{name: "1001 runes is refused", raw: strings.Repeat("é", 1001), wantErr: true},
-		{name: "length counts runes, not bytes", raw: strings.Repeat("é", 999), want: strings.Repeat("é", 999)},
+		{name: "blank is empty", raw: "   ", want: ""},
+		{name: "exactly 8192 runes is allowed", raw: strings.Repeat("é", 8192), want: strings.Repeat("é", 8192)},
+		{name: "8193 runes is refused", raw: strings.Repeat("é", 8193), wantErr: true},
+		{name: "length counts runes, not bytes", raw: strings.Repeat("é", 8191), want: strings.Repeat("é", 8191)},
 	}
 
 	for _, tt := range tests {

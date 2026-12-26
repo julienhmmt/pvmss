@@ -4,6 +4,7 @@
 	import BridgesTable from '#lib/features/admin-catalog/BridgesTable.svelte';
 	import CatalogListStates from '#lib/features/admin-catalog/CatalogListStates.svelte';
 	import CatalogToolbar from '#lib/features/admin-catalog/CatalogToolbar.svelte';
+	import IpRangesCard from '#lib/features/admin-catalog/IpRangesCard.svelte';
 	import RemoveApprovalDialog from '#lib/features/admin-catalog/RemoveApprovalDialog.svelte';
 	import ClusterSelector from '#lib/shared/ui/ClusterSelector.svelte';
 	import PageHeader from '#lib/shared/ui/PageHeader.svelte';
@@ -104,6 +105,8 @@
 		{/snippet}
 	</TableCard>
 </CatalogListStates>
+
+<IpRangesCard cluster={store.cluster} bridges={store.bridges.map((bridge) => bridge.name)} />
 
 <RemoveApprovalDialog
 	open={removeTarget !== null}

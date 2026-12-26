@@ -91,10 +91,6 @@ const defaultDiskBus = "scsi"
 // Proxmox nextid does not reserve the ID. A collision requires a fresh VMID.
 const maxVMIDRetries = 2
 
-// auditLogMsg is the slog message used when RecordAction fails - the audit
-// trail is best-effort and never blocks a successful create/clone.
-const auditLogMsg = "record audit failed"
-
 // The catalog restricts bridges, so NIC models need a separate allowlist.
 var allowedNetworkModels = map[string]bool{
 	"virtio":  true,
@@ -140,6 +136,8 @@ type CreateRequest struct {
 	UEFI             *bool `json:"uefi,omitempty"`
 	TPM              bool  `json:"tpm,omitempty"`
 	StartAfterCreate bool  `json:"startAfterCreate,omitempty"`
+	// CloudInit sets the clone's first account. Template source only.
+	CloudInit *CloudInitRequest `json:"cloudInit,omitempty"`
 }
 
 // DiskRequest is one initial disk. Bus empty keeps the default (scsi) on the
@@ -173,6 +171,8 @@ type HardwareUpdater interface {
 	SetTags(ctx context.Context, node string, vmid int, tags []string) error
 	ResizeDisk(ctx context.Context, node string, vmid int, diskKey string, sizeGB int) error
 	AddDisk(ctx context.Context, node string, vmid int, bus, storage string, sizeGB int) (string, error)
+	SetCloudInitLogin(ctx context.Context, node string, vmid int, login cluster.CloudInitLogin) error
+	SetCloudInitAddress(ctx context.Context, node string, vmid int, address cluster.CloudInitAddress) error
 	Action(ctx context.Context, node string, vmid int, action string) error
 	Delete(ctx context.Context, node string, vmid int) error
 }
@@ -180,8 +180,7 @@ type HardwareUpdater interface {
 // FreeSpaceChecker reads live free space from a storage backend. Used by the create path's hard
 // disk-space check before VMID
 // allocation. Defined as a narrow interface so vm.Create depends only
-// on the method it calls; cluster.Fake and the real Proxmox client both
-// satisfy it.
+// on the method it calls.
 type FreeSpaceChecker interface {
 	StorageFreeSpace(ctx context.Context, node, storage string) (int64, error)
 }
@@ -252,6 +251,12 @@ func Create(ctx context.Context, actor auth.Identity, clusterName string, req Cr
 	if sources > 1 {
 		return CreateResult{}, fmt.Errorf("%w: request carries more than one of iso, templateId", ErrInvalidSource)
 	}
+
+	if req.CloudInit != nil && req.TemplateID == 0 {
+		return CreateResult{}, fmt.Errorf("%w: it needs a template source", ErrInvalidCloudInit)
+	}
+
+	req.Name = NormalizeName(req.Name)
 
 	release, err := reserveCreate(ctx, policyService, clusterName, actor, req.Name)
 	if err != nil {

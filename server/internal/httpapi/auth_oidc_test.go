@@ -8,7 +8,9 @@ import (
 	"net/url"
 	"pvmss/server/internal/auth"
 	"pvmss/server/internal/cluster"
+	"pvmss/server/internal/clustertest"
 	"pvmss/server/internal/httpapi"
+	"pvmss/server/internal/pvemock"
 	"strconv"
 	"strings"
 	"testing"
@@ -106,7 +108,7 @@ func assertOIDCSession(t *testing.T, handler *httpapi.Auth, callback *httptest.R
 	me.AddCookie(session)
 
 	identity, err := handler.Principal(me)
-	if err != nil || identity.Provider != auth.ProviderOIDC || identity.Username != cluster.FakeUserAlice {
+	if err != nil || identity.Provider != auth.ProviderOIDC || identity.Username != pvemock.UserAlice {
 		t.Fatalf("principal = %+v, %v", identity, err)
 	}
 }
@@ -242,7 +244,7 @@ func TestOIDC_ExpiredHandshakeRejected(t *testing.T) {
 	expired := strconv.FormatInt(time.Now().Add(-time.Minute).Unix(), 10)
 	cookie := &http.Cookie{Name: httpapi.OIDCCookieName, Value: signer.Sign(auditTestCluster + "\nfake-oidc-state\n/\n" + expired), HttpOnly: true, Secure: true, SameSite: http.SameSiteLaxMode}
 
-	response := oidcCallback(handler, "https://pvmss.example/api/v1/auth/oidc/callback?code="+cluster.FakeOpenIDCode+"&state=fake-oidc-state", []*http.Cookie{cookie})
+	response := oidcCallback(handler, "https://pvmss.example/api/v1/auth/oidc/callback?code="+pvemock.OpenIDCode+"&state=fake-oidc-state", []*http.Cookie{cookie})
 	if response.Header().Get("Location") != "/login?oidc=error&reason=oidc_state_invalid" {
 		t.Fatalf("expired handshake redirected to %q", response.Header().Get("Location"))
 	}
@@ -255,7 +257,13 @@ func TestOIDC_IdPCancelIsNotAFailedLogin(t *testing.T) {
 
 	for range 10 {
 		start := oidcStart(handler, "cluster="+auditTestCluster)
-		response := oidcCallback(handler, "https://pvmss.example/api/v1/auth/oidc/callback?error=access_denied&state=fake-oidc-state", []*http.Cookie{findCookie(start, httpapi.OIDCCookieName)})
+
+		location, err := url.Parse(start.Header().Get("Location"))
+		if err != nil {
+			t.Fatal(err)
+		}
+
+		response := oidcCallback(handler, "https://pvmss.example/api/v1/auth/oidc/callback?error=access_denied&state="+location.Query().Get("state"), []*http.Cookie{findCookie(start, httpapi.OIDCCookieName)})
 
 		if got := response.Header().Get("Location"); got != "/login?oidc=error&reason=oidc_cancelled" {
 			t.Fatalf("cancel redirected to %q", got)
@@ -303,29 +311,27 @@ func TestOIDC_StartBehindTrustedProxy(t *testing.T) {
 	}
 }
 
-type excludedSSO struct{ cluster.Fake }
+type excludedSSO struct{ *clustertest.Cluster }
 
 func (excludedSSO) OpenIDLogin(context.Context, string, string, string) (cluster.Identity, error) {
-	return cluster.Identity{Username: "promoted@corp"}, nil
+	return cluster.Identity{Username: "promoted@zitadel"}, nil
 }
 
 //nolint:paralleltest // shared fake cluster
 func TestOIDCUserWithoutGrantIsRefused(t *testing.T) {
-	t.Cleanup(cluster.ResetFake)
-
 	_, st := newAuthHandlerWithStore(t)
-	if err := st.SetClusterOIDCRealm(t.Context(), auditTestCluster, "corp"); err != nil {
+	if err := st.SetClusterOIDCRealm(t.Context(), auditTestCluster, "zitadel"); err != nil {
 		t.Fatal(err)
 	}
 
-	openRealms(t, st, auditTestCluster, "corp")
+	openRealms(t, st, auditTestCluster, "zitadel")
 
 	sessions, err := auth.NewSessionManager(st, testSessionSecret, false)
 	if err != nil {
 		t.Fatal(err)
 	}
 
-	h := httpapi.NewAuthWithRegistry(singleClientProvider(excludedSSO{}), st, sessions, "", slog.Default())
+	h := httpapi.NewAuthWithRegistry(singleClientProvider(excludedSSO{clustertest.For(t)}), st, sessions, "", slog.Default())
 	start := oidcStart(h, "cluster="+auditTestCluster)
 	cb := oidcCallback(h, start.Header().Get("Location"), start.Result().Cookies())
 

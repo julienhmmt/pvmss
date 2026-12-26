@@ -3,7 +3,6 @@ package httpapi
 
 import (
 	"context"
-	"encoding/json"
 	"errors"
 	"fmt"
 	"log/slog"
@@ -26,14 +25,12 @@ const maxAuditPageSize = 100
 // redaction. Every /api/v1/admin/* route is wrapped by Auth.RequireAdmin
 // the public version endpoint is not.
 type AdminOps struct {
-	auth             *Auth
-	store            *store.Store
-	projection       *inventory.Projection
-	inventory        dashboardInventory
-	staleAfter       time.Duration
-	version          string
-	log              *slog.Logger
-	trustedProxyHops int
+	auth       *Auth
+	store      *store.Store
+	inventory  inventory.Source
+	staleAfter time.Duration
+	version    string
+	log        *slog.Logger
 	// logLevel/logLevelDefault back the runtime log-level endpoint; nil means
 	// the endpoint is not wired (see SetLogLevel).
 	logLevel        *slog.LevelVar
@@ -44,25 +41,18 @@ type AdminOps struct {
 }
 
 // NewAdminOps creates the handler for all admin exploitation endpoints.
-// The projection feeds the dashboard's node/VM counts and storage occupancy
+// The indexes feed the dashboard's node/VM counts and storage occupancy
 // (from Index.StoragesByNode) and the appinfo's per-cluster refresh state.
 // The version string is surfaced in the dashboard and the public version
 // endpoint.
-func NewAdminOps(authHandler *Auth, st *store.Store, projection *inventory.Projection, version string, log *slog.Logger) *AdminOps {
+func NewAdminOps(authHandler *Auth, st *store.Store, indexes inventory.Source, version string, log *slog.Logger) *AdminOps {
 	return &AdminOps{
-		auth:       authHandler,
-		store:      st,
-		projection: projection,
-		inventory:  projection,
-		version:    version,
-		log:        log,
+		auth:      authHandler,
+		store:     st,
+		inventory: indexes,
+		version:   version,
+		log:       log,
 	}
-}
-
-// SetTrustedProxyHops configures how many X-Forwarded-For hops are trusted
-// when extracting the client IP for audit entries.
-func (h *AdminOps) SetTrustedProxyHops(n int) {
-	h.trustedProxyHops = n
 }
 
 // SetBrowserTelemetry tells the public version endpoint whether the SPA may
@@ -77,10 +67,10 @@ func (h *AdminOps) SetBrowserTelemetry(enabled bool) {
 func (h *AdminOps) actorAndIP(r *http.Request) (auth.Identity, string) {
 	identity, err := h.auth.Principal(r)
 	if err != nil {
-		return auth.Identity{}, clientIP(r, h.trustedProxyHops)
+		return auth.Identity{}, h.auth.clientIP(r)
 	}
 
-	return identity, clientIP(r, h.trustedProxyHops)
+	return identity, h.auth.clientIP(r)
 }
 
 type auditEntryDTO struct {
@@ -129,8 +119,7 @@ func (h *AdminOps) ServeAudit(w http.ResponseWriter, r *http.Request) {
 
 	result, err := h.store.ListAuditLog(r.Context(), filter)
 	if err != nil {
-		SetErrorMsg(w, "admin audit list failed", err)
-		writeAdminError(w, http.StatusInternalServerError, "internal_error", msgInternalServerError)
+		writeInternalError(w, "admin audit list failed", err)
 		return
 	}
 
@@ -139,7 +128,7 @@ func (h *AdminOps) ServeAudit(w http.ResponseWriter, r *http.Request) {
 		items[i] = toAuditEntryDTO(e)
 	}
 
-	writeAdminJSON(w, http.StatusOK, auditPageDTO{
+	writeJSON(w, http.StatusOK, auditPageDTO{
 		Items:    items,
 		Total:    result.Total,
 		Page:     result.Page,
@@ -156,12 +145,11 @@ type auditConfigDTO struct {
 func (h *AdminOps) ServeAuditConfig(w http.ResponseWriter, r *http.Request) {
 	cfg, err := h.store.GetAuditConfig(r.Context())
 	if err != nil {
-		SetErrorMsg(w, "admin audit config get failed", err)
-		writeAdminError(w, http.StatusInternalServerError, "internal_error", msgInternalServerError)
+		writeInternalError(w, "admin audit config get failed", err)
 		return
 	}
 
-	writeAdminJSON(w, http.StatusOK, auditConfigDTO{RetentionDays: cfg.RetentionDays})
+	writeJSON(w, http.StatusOK, auditConfigDTO{RetentionDays: cfg.RetentionDays})
 }
 
 type auditConfigRequest struct {
@@ -174,26 +162,25 @@ type auditConfigRequest struct {
 func (h *AdminOps) ServeAuditConfigUpdate(w http.ResponseWriter, r *http.Request) {
 	var req auditConfigRequest
 	if err := decodeJSON(w, r, &req); err != nil {
-		writeAdminError(w, http.StatusBadRequest, "invalid_request", "invalid request body")
+		writeAPIError(w, http.StatusBadRequest, "invalid_request", "invalid request body")
 		return
 	}
 
 	if req.RetentionDays < 30 {
-		writeAdminError(w, http.StatusBadRequest, "invalid_request", "retention_days must be at least 30")
+		writeAPIError(w, http.StatusBadRequest, "invalid_request", "retention_days must be at least 30")
 		return
 	}
 
 	if err := h.store.SetAuditConfig(r.Context(), req.RetentionDays); err != nil {
-		SetErrorMsg(w, "admin audit config set failed", err)
-		writeAdminError(w, http.StatusInternalServerError, "internal_error", msgInternalServerError)
+		writeInternalError(w, "admin audit config set failed", err)
 		return
 	}
 
 	actor, ip := h.actorAndIP(r)
-	_ = h.store.RecordAdminAction(r.Context(), actor.Username, "admin.audit_config.update", "audit_config", "",
-		detailJSON(fmt.Sprintf("retention set to %d days", req.RetentionDays), nil), ip)
+	h.store.RecordAdminAction(r.Context(), actor.Username, "admin.audit_config.update", "audit_config", "",
+		store.AuditDetail(fmt.Sprintf("retention set to %d days", req.RetentionDays)), ip)
 
-	writeAdminJSON(w, http.StatusOK, auditConfigDTO(req))
+	writeJSON(w, http.StatusOK, auditConfigDTO(req))
 }
 
 type prunePreviewDTO struct {
@@ -207,24 +194,23 @@ type prunePreviewDTO struct {
 func (h *AdminOps) ServeAuditPrunePreview(w http.ResponseWriter, r *http.Request) {
 	daysStr := r.URL.Query().Get("retention_days")
 	if daysStr == "" {
-		writeAdminError(w, http.StatusBadRequest, "invalid_request", "retention_days query parameter is required")
+		writeAPIError(w, http.StatusBadRequest, "invalid_request", "retention_days query parameter is required")
 		return
 	}
 
 	days, err := strconv.Atoi(daysStr)
 	if err != nil || days < 1 {
-		writeAdminError(w, http.StatusBadRequest, "invalid_request", "retention_days must be a positive integer")
+		writeAPIError(w, http.StatusBadRequest, "invalid_request", "retention_days must be a positive integer")
 		return
 	}
 
 	count, err := h.store.CountAuditPrunePreview(r.Context(), days)
 	if err != nil {
-		SetErrorMsg(w, "admin audit prune preview failed", err)
-		writeAdminError(w, http.StatusInternalServerError, "internal_error", msgInternalServerError)
+		writeInternalError(w, "admin audit prune preview failed", err)
 		return
 	}
 
-	writeAdminJSON(w, http.StatusOK, prunePreviewDTO{RetentionDays: days, RowsToDelete: count})
+	writeJSON(w, http.StatusOK, prunePreviewDTO{RetentionDays: days, RowsToDelete: count})
 }
 
 // parseAuditFilter extracts the AuditFilter from query parameters. It returns
@@ -239,7 +225,7 @@ func parseAuditFilter(w http.ResponseWriter, r *http.Request) (store.AuditFilter
 	}
 
 	if pageSize > maxAuditPageSize {
-		writeAdminError(w, http.StatusBadRequest, "page_size_too_large", "pageSize exceeds the maximum of 100")
+		writeAPIError(w, http.StatusBadRequest, "page_size_too_large", "pageSize exceeds the maximum of 100")
 		return store.AuditFilter{}, false
 	}
 
@@ -259,7 +245,7 @@ func parseAuditFilter(w http.ResponseWriter, r *http.Request) (store.AuditFilter
 	if vmidStr := q.Get("vmid"); vmidStr != "" {
 		vmid, err := strconv.Atoi(vmidStr)
 		if err != nil {
-			writeAdminError(w, http.StatusBadRequest, "invalid_request", "vmid must be an integer")
+			writeAPIError(w, http.StatusBadRequest, "invalid_request", "vmid must be an integer")
 			return store.AuditFilter{}, false
 		}
 		filter.VMID = &vmid
@@ -268,7 +254,7 @@ func parseAuditFilter(w http.ResponseWriter, r *http.Request) (store.AuditFilter
 	if fromStr := q.Get("from"); fromStr != "" {
 		from, err := time.Parse(time.RFC3339Nano, fromStr)
 		if err != nil {
-			writeAdminError(w, http.StatusBadRequest, "invalid_request", "from must be a valid RFC3339 timestamp")
+			writeAPIError(w, http.StatusBadRequest, "invalid_request", "from must be a valid RFC3339 timestamp")
 			return store.AuditFilter{}, false
 		}
 		filter.From = &from
@@ -277,7 +263,7 @@ func parseAuditFilter(w http.ResponseWriter, r *http.Request) (store.AuditFilter
 	if toStr := q.Get("to"); toStr != "" {
 		to, err := time.Parse(time.RFC3339Nano, toStr)
 		if err != nil {
-			writeAdminError(w, http.StatusBadRequest, "invalid_request", "to must be a valid RFC3339 timestamp")
+			writeAPIError(w, http.StatusBadRequest, "invalid_request", "to must be a valid RFC3339 timestamp")
 			return store.AuditFilter{}, false
 		}
 		filter.To = &to
@@ -312,7 +298,7 @@ func (h *AdminOps) ServeDBExport(w http.ResponseWriter, r *http.Request) {
 	}
 
 	detail := exportDetail(tables)
-	_ = h.store.RecordAdminAction(r.Context(), actor.Username, "admin.db_export", "db", "", detail, ip)
+	h.store.RecordAdminAction(r.Context(), actor.Username, "admin.db_export", "db", "", detail, ip)
 }
 
 type importPreviewDTO struct {
@@ -345,7 +331,7 @@ func (h *AdminOps) ServeDBImport(w http.ResponseWriter, r *http.Request) {
 	//nolint:gosec // body is bounded by MaxBytesReader above
 	if err := r.ParseMultipartForm(50 << 20); err != nil {
 		h.recordImportRejected(r.Context(), actor, ip, "upload parse failed: "+err.Error())
-		writeAdminError(w, http.StatusBadRequest, "invalid_upload", "could not parse multipart upload")
+		writeAPIError(w, http.StatusBadRequest, "invalid_upload", "could not parse multipart upload")
 		return
 	}
 	defer func() { _ = r.MultipartForm.RemoveAll() }()
@@ -353,7 +339,7 @@ func (h *AdminOps) ServeDBImport(w http.ResponseWriter, r *http.Request) {
 	file, _, err := r.FormFile("file")
 	if err != nil {
 		h.recordImportRejected(r.Context(), actor, ip, "missing file field")
-		writeAdminError(w, http.StatusBadRequest, "invalid_upload", "missing 'file' field in multipart upload")
+		writeAPIError(w, http.StatusBadRequest, "invalid_upload", "missing 'file' field in multipart upload")
 		return
 	}
 	defer func() { _ = file.Close() }()
@@ -362,16 +348,16 @@ func (h *AdminOps) ServeDBImport(w http.ResponseWriter, r *http.Request) {
 	if err != nil {
 		if errors.Is(err, store.ErrInvalidDatabase) {
 			h.recordImportRejected(r.Context(), actor, ip, "invalid SQLite database")
-			writeAdminError(w, http.StatusBadRequest, "invalid_database", "uploaded file is not a valid SQLite database")
+			writeAPIError(w, http.StatusBadRequest, "invalid_database", "uploaded file is not a valid SQLite database")
 			return
 		}
 		SetErrorMsg(w, "admin db import validate failed", err)
 		h.recordImportRejected(r.Context(), actor, ip, "validation failed: "+err.Error())
-		writeAdminError(w, http.StatusInternalServerError, "internal_error", msgInternalServerError)
+		writeAPIError(w, http.StatusInternalServerError, "internal_error", msgInternalServerError)
 		return
 	}
 
-	writeAdminJSON(w, http.StatusOK, importPreviewDTO{
+	writeJSON(w, http.StatusOK, importPreviewDTO{
 		StagingToken:  preview.StagingToken,
 		ExpiresAt:     preview.ExpiresAt.UTC().Format(time.RFC3339),
 		Tables:        preview.Tables,
@@ -383,12 +369,12 @@ func (h *AdminOps) ServeDBImport(w http.ResponseWriter, r *http.Request) {
 func (h *AdminOps) ServeDBImportConfirm(w http.ResponseWriter, r *http.Request) {
 	var req importConfirmRequest
 	if err := decodeJSON(w, r, &req); err != nil {
-		writeAdminError(w, http.StatusBadRequest, "invalid_request", "invalid request body")
+		writeAPIError(w, http.StatusBadRequest, "invalid_request", "invalid request body")
 		return
 	}
 
 	if req.StagingToken == "" {
-		writeAdminError(w, http.StatusBadRequest, "invalid_request", "stagingToken is required")
+		writeAPIError(w, http.StatusBadRequest, "invalid_request", "stagingToken is required")
 		return
 	}
 
@@ -399,34 +385,34 @@ func (h *AdminOps) ServeDBImportConfirm(w http.ResponseWriter, r *http.Request) 
 	// expired entries as a side effect), collapsing the 410/404 distinction
 	// the HTTP handler relies on. The detailed table list is recorded after
 	// the swap succeeds via result.Tables.
-	_ = h.store.RecordAdminAction(r.Context(), actor.Username, "admin.db_import", "db", "",
-		detailJSON("database import confirmed", nil), ip)
+	h.store.RecordAdminAction(r.Context(), actor.Username, "admin.db_import", "db", "",
+		store.AuditDetail("database import confirmed"), ip)
 
 	result, err := h.store.ConfirmImport(r.Context(), req.StagingToken)
 	if err != nil {
 		if store.IsNotFound(err) {
-			writeAdminError(w, http.StatusNotFound, "not_found", "staging token not found")
+			writeAPIError(w, http.StatusNotFound, "not_found", "staging token not found")
 			return
 		}
 		if store.IsExpired(err) {
-			writeAdminError(w, http.StatusGone, "expired", "import preview expired - upload again")
+			writeAPIError(w, http.StatusGone, "expired", "import preview expired - upload again")
 			return
 		}
 		SetErrorMsg(w, "admin db import confirm failed", err)
-		writeAdminError(w, http.StatusInternalServerError, "import_failed", "import failed, no changes were applied")
+		writeAPIError(w, http.StatusInternalServerError, "import_failed", "import failed, no changes were applied")
 		return
 	}
 
 	// Re-insert the same trace into the (now imported) live database so the
 	// success is also recorded with the actual table list.
-	_ = h.store.RecordAdminAction(r.Context(), actor.Username, "admin.db_import", "db", "", importDetail(result.Tables), ip)
+	h.store.RecordAdminAction(r.Context(), actor.Username, "admin.db_import", "db", "", importDetail(result.Tables), ip)
 
-	writeAdminJSON(w, http.StatusOK, importResultDTO{Status: "restored", Tables: result.Tables})
+	writeJSON(w, http.StatusOK, importResultDTO{Status: "restored", Tables: result.Tables})
 }
 
 func (h *AdminOps) recordImportRejected(ctx context.Context, actor auth.Identity, ip, reason string) {
-	detail := detailJSON("database import rejected: "+reason, nil)
-	_ = h.store.RecordAdminAction(ctx, actor.Username, "admin.db_import.rejected", "db", "", detail, ip)
+	detail := store.AuditDetail("database import rejected: " + reason)
+	h.store.RecordAdminAction(ctx, actor.Username, "admin.db_import.rejected", "db", "", detail, ip)
 }
 
 type configFieldDTO struct {
@@ -464,23 +450,19 @@ func (h *AdminOps) ServeAppInfo(w http.ResponseWriter, r *http.Request) {
 	if reveal {
 		actor, ip := h.actorAndIP(r)
 		if !actor.IsOwner {
-			writeAdminError(w, http.StatusForbidden, "owner_only", msgOwnerOnly)
+			writeAPIError(w, http.StatusForbidden, "owner_only", msgOwnerOnly)
 			return
 		}
-		if err := h.store.RecordAdminAction(r.Context(), actor.Username, "admin.appinfo.reveal", "appinfo", "",
-			detailJSON("configuration reveal requested", nil), ip); err != nil {
-			SetErrorMsg(w, "record app info reveal failed", err)
-			writeAdminError(w, http.StatusInternalServerError, "internal_error", msgInternalServerError)
-			return
-		}
+		h.store.RecordAdminAction(r.Context(), actor.Username, "admin.appinfo.reveal", "appinfo", "",
+			store.AuditDetail("configuration reveal requested"), ip)
 		w.Header().Set("Cache-Control", "no-store")
 		fields = cfg.Unredacted()
 	}
 
 	configDTOs := buildConfigFieldDTOs(fields, reveal)
-	clusters := h.buildClusterHealthDTOs()
+	clusters := h.clusterHealthDTOs()
 
-	writeAdminJSON(w, http.StatusOK, appInfoDTO{
+	writeJSON(w, http.StatusOK, appInfoDTO{
 		Version:  h.version,
 		Config:   configDTOs,
 		Clusters: clusters,
@@ -503,21 +485,14 @@ func buildConfigFieldDTOs(fields []config.Field, reveal bool) []configFieldDTO {
 	return dtos
 }
 
-// buildClusterHealthDTOs builds the per-cluster health view. When the
-// freshness checker behind /health is wired, each cluster reports its own
-// refresh state with the same stale rule as the status banner, so App info
-// never calls a cluster healthy that the banner calls unreachable.
-func (h *AdminOps) buildClusterHealthDTOs() []clusterHealthDTO {
-	if h.auth != nil && h.auth.freshness != nil {
-		return h.freshClusterHealthDTOs()
+// clusterHealthDTOs maps the freshness snapshot behind /health, so App info
+// never calls a cluster healthy that the status banner calls unreachable. Each
+// row is labelled with the admin-facing display name when the store has one.
+func (h *AdminOps) clusterHealthDTOs() []clusterHealthDTO {
+	if h.auth == nil || h.auth.freshness == nil {
+		return []clusterHealthDTO{}
 	}
 
-	return h.projectionClusterHealthDTOs()
-}
-
-// freshClusterHealthDTOs maps the per-cluster freshness snapshot, labelled
-// with the admin-facing display name when the store has one.
-func (h *AdminOps) freshClusterHealthDTOs() []clusterHealthDTO {
 	displayNames := map[string]string{}
 	if rows, err := h.store.ListClusterSummaries(context.Background()); err == nil {
 		for _, row := range rows {
@@ -547,44 +522,6 @@ func (h *AdminOps) freshClusterHealthDTOs() []clusterHealthDTO {
 	return clusters
 }
 
-// projectionClusterHealthDTOs is the fallback when no freshness checker is
-// wired: one global refresh state from the projection, repeated per cluster
-// row. When no projection is loaded or no cluster rows exist, a single
-// "unknown" entry is returned so the admin still sees the last refresh
-// timestamp.
-func (h *AdminOps) projectionClusterHealthDTOs() []clusterHealthDTO {
-	idx := h.projection.Load()
-	if idx == nil {
-		return make([]clusterHealthDTO, 0, 1)
-	}
-
-	refreshedAt := idx.RefreshedAt.UTC().Format(time.RFC3339)
-	succeeded := !idx.RefreshedAt.IsZero()
-
-	clusterRows, err := h.store.ListClusterSummaries(context.Background())
-	if err != nil || len(clusterRows) == 0 {
-		return []clusterHealthDTO{{
-			Name:                 unknownValue,
-			RefreshedAt:          refreshedAt,
-			LastRefreshSucceeded: succeeded,
-		}}
-	}
-
-	clusters := make([]clusterHealthDTO, 0, len(clusterRows))
-	for _, row := range clusterRows {
-		name := row.DisplayName
-		if name == "" {
-			name = row.Name
-		}
-		clusters = append(clusters, clusterHealthDTO{
-			Name:                 name,
-			RefreshedAt:          refreshedAt,
-			LastRefreshSucceeded: succeeded,
-		})
-	}
-	return clusters
-}
-
 type publicVersionDTO struct {
 	Version          string `json:"version"`
 	BrowserTelemetry bool   `json:"browserTelemetry"`
@@ -595,44 +532,23 @@ type publicVersionDTO struct {
 // footer. browserTelemetry lets the SPA decide once whether trace exports
 // are wanted; it reveals only that a collector exists, never its address.
 func (h *AdminOps) ServePublicVersion(w http.ResponseWriter, _ *http.Request) {
-	body, err := json.Marshal(publicVersionDTO{Version: h.version, BrowserTelemetry: h.browserTelemetry})
-	if err != nil {
-		_ = writeJSON(w, http.StatusInternalServerError, []byte(`{"code":"internal_error"}`))
-		return
-	}
-	_ = writeJSON(w, http.StatusOK, body)
+	writeJSON(w, http.StatusOK, publicVersionDTO{Version: h.version, BrowserTelemetry: h.browserTelemetry})
 }
 
 // Audit detail JSON map keys. Declared as constants to satisfy goconst and
 // keep the audit payload schema documented in one place.
 const (
-	auditKeySummary  = "summary"
-	auditKeyChanges  = "changes"
 	auditKeyCluster  = "cluster"
 	auditKeyUsername = "username"
 	auditKeyVMID     = "vmid"
 	auditKeyName     = "name"
-	auditKeyField    = "field"
 	auditKeyEnabled  = "enabled"
-	auditKeyOld      = "old"
-	auditKeyNew      = "new"
 	auditKeyID       = "id"
 	auditKeyLabel    = "label"
-	auditKeyActor    = "actor"
-	auditKeyType     = "keyType"
 	auditKeyNode     = "node"
 	auditKeyStorage  = "storage"
 	auditKeyFile     = "file"
 )
-
-func detailJSON(summary string, changes []any) string {
-	body, err := json.Marshal(map[string]any{auditKeySummary: summary, auditKeyChanges: changes})
-	if err != nil {
-		return `{"summary":"` + summary + `","changes":[]}`
-	}
-
-	return string(body)
-}
 
 func importDetail(tables []store.TablePreview) string {
 	changes := make([]any, len(tables))
@@ -640,7 +556,7 @@ func importDetail(tables []store.TablePreview) string {
 		changes[i] = map[string]any{"table": t.Name, "rowCount": t.RowCount}
 	}
 
-	return detailJSON("database import", changes)
+	return store.AuditDetail("database import", changes...)
 }
 
 func exportDetail(tables []store.TablePreview) string {
@@ -649,5 +565,5 @@ func exportDetail(tables []store.TablePreview) string {
 		changes[i] = map[string]any{"table": t.Name, "rowCount": t.RowCount}
 	}
 
-	return detailJSON("database export: full database snapshot, includes credential tables (local_accounts, clusters) and sessions", changes)
+	return store.AuditDetail("database export: full database snapshot, includes credential tables (local_accounts, clusters) and sessions", changes...)
 }

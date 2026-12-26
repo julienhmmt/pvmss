@@ -5,7 +5,6 @@ import (
 	"errors"
 	"fmt"
 	"log/slog"
-	"pvmss/server/internal/auth"
 	"pvmss/server/internal/cluster"
 	"pvmss/server/internal/inventory"
 	"pvmss/server/internal/policy"
@@ -15,10 +14,6 @@ import (
 	"time"
 )
 
-// auditWrapFmt is the error wrapper used when an audit record write fails.
-// Defined once to avoid repeating the literal in every write path (go:S1192).
-const auditWrapFmt = "record audit: %w"
-
 // Tests can shorten maxForceStopWait to bound polling after a forced stop.
 const forceStopPoll = 100 * time.Millisecond
 
@@ -26,7 +21,7 @@ var maxForceStopWait = 15 * time.Second
 
 // AuditRecorder records VM writes in the action trail.
 type AuditRecorder interface {
-	RecordAction(ctx context.Context, actor, clusterName string, vmid int, action string) error
+	RecordAction(ctx context.Context, actor, clusterName string, vmid int, action string)
 }
 
 // IndexRefresher rebuilds the Index after a write so the next read reflects it.
@@ -75,6 +70,12 @@ var ErrEmptyPatch = errors.New("empty patch")
 // ErrDescriptionTooLong is returned when a description exceeds the max length.
 var ErrDescriptionTooLong = errors.New("description too long")
 
+// NormalizeName lowercases a VM name a user typed, so capital letters are
+// converted rather than refused. Call it before ValidateName.
+func NormalizeName(name string) string {
+	return strings.ToLower(name)
+}
+
 // ValidateName checks a VM name against the hostname rule.
 func ValidateName(name string) error {
 	if !hostnameRe.MatchString(name) {
@@ -87,13 +88,8 @@ func ValidateName(name string) error {
 // WriteDeps groups the shared dependencies and resolution context for a
 // single-VM write (Delete/Patch) (SonarQube go:S107).
 type WriteDeps struct {
-	Index       *inventory.Index
-	Actor       auth.Identity
-	ClusterName string
-	VMID        int
-	Writer      cluster.Writer
-	Audit       AuditRecorder
-	Refresher   IndexRefresher
+	WriteTarget
+
 	// Store is optional; when present, Delete cleans up the VM's snapshot
 	// schedule and lease rows. Nil-safe: tests that don't care about cleanup
 	// can leave it unset.
@@ -154,9 +150,7 @@ func ActionOutcome(ctx context.Context, deps BulkDeps, index *inventory.Index, c
 		if readErr == nil && isAlreadyInTargetState(action, live.Status) {
 			// Record the audit entry - the intention is real even though
 			// no Proxmox call was made.
-			if err := deps.Audit.RecordAction(ctx, deps.Actor.Username, clusterName, vmid, action); err != nil {
-				return ActionResult{}, fmt.Errorf(auditWrapFmt, err)
-			}
+			deps.Audit.RecordAction(ctx, deps.Actor.Username, clusterName, vmid, action)
 
 			return ActionResult{}, nil
 		}
@@ -173,9 +167,7 @@ func ActionOutcome(ctx context.Context, deps BulkDeps, index *inventory.Index, c
 		return ActionResult{}, fmt.Errorf("cluster action: %w", err)
 	}
 
-	if err := deps.Audit.RecordAction(ctx, deps.Actor.Username, clusterName, vmid, action); err != nil {
-		return ActionResult{}, fmt.Errorf(auditWrapFmt, err)
-	}
+	deps.Audit.RecordAction(ctx, deps.Actor.Username, clusterName, vmid, action)
 
 	return ActionResult{UPID: upid, EjectedISO: ejected}, nil
 }
@@ -211,9 +203,7 @@ func forceShutdown(ctx context.Context, deps BulkDeps, entity Entity, clusterNam
 		return "", fmt.Errorf("cluster stop: %w", err)
 	}
 
-	if err := deps.Audit.RecordAction(ctx, deps.Actor.Username, clusterName, vmid, "stop"); err != nil {
-		return "", fmt.Errorf(auditWrapFmt, err)
-	}
+	deps.Audit.RecordAction(ctx, deps.Actor.Username, clusterName, vmid, "stop")
 
 	return upid, nil
 }
@@ -242,14 +232,25 @@ var (
 
 // actionWithLockRetry reports the lock name if the retry budget expires.
 func actionWithLockRetry(ctx context.Context, deps BulkDeps, entity Entity, action string) (string, error) {
-	upid, err := invokeAction(ctx, deps.Writer, entity.Node, entity.VMID, action)
-	if err == nil {
-		return upid, nil
+	upid, lockName, err := retryWhileLocked(ctx, func() (string, error) {
+		return invokeAction(ctx, deps.Writer, entity.Node, entity.VMID, action)
+	})
+	if lockName != "" {
+		return "", fmt.Errorf("VM %d is locked by a %s; retry once it completes", entity.VMID, lockName)
 	}
+
+	return upid, err
+}
+
+// retryWhileLocked dispatches a write again while Proxmox answers "VM is
+// locked (name)". When MaxLockRetryWait runs out it returns the lock's name
+// and no error: each caller words its own.
+func retryWhileLocked(ctx context.Context, dispatch func() (string, error)) (upid, lockName string, err error) {
+	upid, err = dispatch()
 
 	lockName, locked := extractLockName(err)
 	if !locked {
-		return "", err
+		return upid, "", err
 	}
 
 	deadline := time.NewTimer(MaxLockRetryWait)
@@ -261,18 +262,14 @@ func actionWithLockRetry(ctx context.Context, deps BulkDeps, entity Entity, acti
 	for {
 		select {
 		case <-ticker.C:
-			upid, err = invokeAction(ctx, deps.Writer, entity.Node, entity.VMID, action)
-			if err == nil {
-				return upid, nil
-			}
-
+			upid, err = dispatch()
 			if _, stillLocked := extractLockName(err); !stillLocked {
-				return "", err
+				return upid, "", err
 			}
 		case <-deadline.C:
-			return "", fmt.Errorf("VM %d is locked by a %s; retry once it completes", entity.VMID, lockName)
+			return "", lockName, nil
 		case <-ctx.Done():
-			return "", ctx.Err()
+			return "", "", ctx.Err()
 		}
 	}
 }
@@ -309,7 +306,7 @@ func extractLockName(err error) (string, bool) {
 // Delete permanently destroys a VM and its disks. A running VM requires Force,
 // which separately audits the stop and bounds the wait for it to take effect.
 func Delete(ctx context.Context, deps WriteDeps) error {
-	entity, err := Resolve(deps.Index, deps.Actor, deps.ClusterName, deps.VMID, deps.Store)
+	entity, err := deps.resolve(deps.Store)
 	if err != nil {
 		return err
 	}
@@ -329,19 +326,21 @@ func Delete(ctx context.Context, deps WriteDeps) error {
 		}
 	}
 
+	// The VM is gone: a dropped request must not skip the cleanup.
+	ctx = context.WithoutCancel(ctx)
+
 	cleanupSnapshotSchedule(ctx, deps)
 
 	// The VMID is free now: a lease left behind would bind to whatever VM
 	// reuses it.
 	dropLeaseRow(ctx, deps.Store, deps.Log, deps.ClusterName, deps.VMID)
+	dropAddressRows(ctx, deps)
 
 	if deps.Policy != nil {
 		deps.Policy.ForgetCreate(deps.ClusterName, entity.Pool, entity.Name)
 	}
 
-	if err := deps.Audit.RecordAction(ctx, deps.Actor.Username, deps.ClusterName, deps.VMID, "delete"); err != nil {
-		return fmt.Errorf(auditWrapFmt, err)
-	}
+	deps.record(ctx, "delete")
 
 	_, _ = deps.Refresher.Refresh(ctx)
 
@@ -356,9 +355,7 @@ func forceStop(ctx context.Context, deps WriteDeps, entity Entity) error {
 		return fmt.Errorf("cluster stop: %w", err)
 	}
 
-	if err := deps.Audit.RecordAction(ctx, deps.Actor.Username, deps.ClusterName, deps.VMID, "stop"); err != nil {
-		return fmt.Errorf(auditWrapFmt, err)
-	}
+	deps.record(ctx, "stop")
 
 	return nil
 }
@@ -400,7 +397,7 @@ func deleteWithRetry(ctx context.Context, deps WriteDeps, entity Entity) error {
 // ClearDescription removes a VM's description after the same ownership
 // check as Patch (which treats "" as "leave unchanged").
 func ClearDescription(ctx context.Context, deps WriteDeps) error {
-	entity, err := Resolve(deps.Index, deps.Actor, deps.ClusterName, deps.VMID, deps.Store)
+	entity, err := deps.resolve(deps.Store)
 	if err != nil {
 		return err
 	}
@@ -409,9 +406,7 @@ func ClearDescription(ctx context.Context, deps WriteDeps) error {
 		return fmt.Errorf("cluster clear description: %w", err)
 	}
 
-	if err := deps.Audit.RecordAction(ctx, deps.Actor.Username, deps.ClusterName, deps.VMID, "edit_description"); err != nil {
-		return fmt.Errorf(auditWrapFmt, err)
-	}
+	deps.record(ctx, "edit_description")
 
 	_, _ = deps.Refresher.Refresh(ctx)
 
@@ -424,6 +419,8 @@ func Patch(ctx context.Context, deps WriteDeps, name, description string) error 
 		return ErrEmptyPatch
 	}
 
+	name = NormalizeName(name)
+
 	if name != "" {
 		if err := ValidateName(name); err != nil {
 			return err
@@ -434,7 +431,7 @@ func Patch(ctx context.Context, deps WriteDeps, name, description string) error 
 		return ErrDescriptionTooLong
 	}
 
-	entity, err := Resolve(deps.Index, deps.Actor, deps.ClusterName, deps.VMID, deps.Store)
+	entity, err := deps.resolve(deps.Store)
 	if err != nil {
 		return err
 	}
@@ -454,9 +451,7 @@ func Patch(ctx context.Context, deps WriteDeps, name, description string) error 
 		auditAction = "rename"
 	}
 
-	if err := deps.Audit.RecordAction(ctx, deps.Actor.Username, deps.ClusterName, deps.VMID, auditAction); err != nil {
-		return fmt.Errorf(auditWrapFmt, err)
-	}
+	deps.record(ctx, auditAction)
 
 	_, _ = deps.Refresher.Refresh(ctx)
 

@@ -29,7 +29,7 @@ L'inventaire complet, route par route, est dans [docs/FEATURES.md](https://githu
 - **Politiques et quotas** : limites de gabarit par cluster (sockets, cœurs, mémoire, disque par VM, NIC, snapshots, VLAN d'isolation), quotas de VM par pool avec dérogations par pool, plafonds de capacité par nœud. Approuver une demande de quota écrit une dérogation pour le pool de l'utilisateur.
 - **Système et exploitation** : tableau de bord admin avec liste de démarrage et alertes à traiter, vue de toutes les machines, pages de détail de nœud, informations d'exécution, changement du niveau de log à chaud, journal d'audit exportable en CSV avec rétention et aperçu de purge, export de sauvegarde SQLite et import en deux phases, `/metrics` Prometheus, traces OpenTelemetry, sortie syslog SIEM et CMS de documentation bilingue intégré.
 
-> Les clones héritent des accès du template Proxmox. Pour une installation ISO, créez un compte pendant l’installation. Voir [cloud-init et accès aux VM](https://github.com/julienhmmt/pvmss/blob/main/docs/upgrade.md#cloud-init-and-vm-access).
+> Les utilisateurs choisissent un nom d'utilisateur, un mot de passe et des clés SSH en clonant un template Linux doté d'un lecteur cloud-init. Les autres clones héritent des accès du template. Pour une installation ISO, créez un compte pendant l’installation. Voir [cloud-init et accès aux VM](https://github.com/julienhmmt/pvmss/blob/main/docs/upgrade.md#cloud-init-and-vm-access).
 
 ## Démarrage
 
@@ -77,7 +77,7 @@ Le serveur valide toutes les variables au démarrage et refuse de démarrer si u
 | `PVMSS_PORT`               | Port TCP d'écoute du serveur HTTP (`1`–`65535`)                                          | ✅            | -                |
 | `PVMSS_DB_PATH`            | Chemin du fichier SQLite (préréglé à `/data/pvmss.db` dans l'image)          | ✅            | `/data/pvmss.db` |
 | `SESSION_SECRET`           | Secret de 32+ octets pour signer/chiffrer les sessions (`openssl rand -hex 32`)                          | ✅            | -                |
-| `PVMSS_CLUSTER_SOURCE`     | `proxmox` pour un vrai cluster, `fake` pour des données de démo (pas de défaut volontairement)                 | ✅            | -                |
+| `PVMSS_CLUSTER_SOURCE`     | Toujours `proxmox`. Requis uniquement par les versions 1.1.0 et antérieures                 | ✅            | -                |
 | `LOG_LEVEL`                | `debug`, `info`, `warn` ou `error` (**minuscules uniquement**)                                   | ✅            | -                |
 | `LOG_FORMAT`               | `console` (lisible) ou `json` (agrégateurs de logs)                                     | ✅            | -                |
 | `LOG_OUTPUT`               | `stdout`, `stderr` ou un chemin de fichier inscriptible                                                | ✅            | -                |
@@ -106,7 +106,7 @@ Créez un fichier `docker-compose.yml` :
 ```yaml
 services:
   pvmss:
-    image: jhmmt/pvmss:1.1.0
+    image: jhmmt/pvmss:1.2.0
     container_name: pvmss
     restart: unless-stopped
     ports:
@@ -166,7 +166,7 @@ docker run -d \
   -e PVMSS_DB_PATH="/data/pvmss.db" \
   -e SESSION_SECRET="$(openssl rand -hex 32)" \
   -e TZ=Europe/Paris \
-  jhmmt/pvmss:1.1.0
+  jhmmt/pvmss:1.2.0
 ```
 
 L'application est disponible sur [http://localhost:50000](http://localhost:50000). Connectez-vous avec votre compte Proxmox, ou cliquez sur **Administrateur local** sur la page de connexion pour vous connecter en `admin` avec le mot de passe correspondant à `ADMIN_PASSWORD_HASH`.
@@ -181,10 +181,10 @@ docker logs -f pvmss
 
 ### Déploiement sur Kubernetes
 
-PVMSS fournit un chart Helm dans le dépôt sous [`helm/`](https://github.com/julienhmmt/pvmss/tree/main/helm) :
+Le chart Helm est publié sous forme de paquet OCI ([sources et valeurs](https://github.com/julienhmmt/pvmss/tree/main/helm)) :
 
 ```bash
-helm install pvmss ./helm -n pvmss --create-namespace -f my-values.yaml
+helm install pvmss oci://ghcr.io/julienhmmt/charts/pvmss -n pvmss --create-namespace -f my-values.yaml
 ```
 
 ## Architecture
@@ -197,7 +197,7 @@ helm install pvmss ./helm -n pvmss --create-namespace -f my-values.yaml
 
 - Pas de VM gérées par HA, pas de migration entre clusters, et SDN / règles de pare-feu restent gérés dans Proxmox.
 - Le SSO passe par un realm OpenID Proxmox configuré par cluster ; la déconnexion est locale uniquement.
-- L'écriture cloud-init et l'import d'images cloud ont été supprimés le 2026-10-31 ; intégrez les accès dans vos templates de VM Proxmox.
+- Cloud-init se limite au nom d'utilisateur, au mot de passe, aux clés SSH et à l'adresse fixe. Les fichiers cloud-init personnalisés ne sont pas pris en charge.
 - Les ISO et templates de VM sont téléversés/créés dans Proxmox puis approuvés dans PVMSS.
 
 ## Sources

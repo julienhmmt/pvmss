@@ -30,23 +30,42 @@ n'est pas détectable automatiquement. Les utilisateurs SSO ont besoin de
 
 Avant d’activer **Exiger TOTP** sur un cluster, vérifiez l’accès local via [/admin/login](/admin/login). Les utilisateurs sans TOTP le configurent dans PVMSS à leur connexion suivante, y compris les administrateurs Proxmox. L’option exige la vérification du certificat Proxmox. Détails et téléphone perdu : [Guide de l'administrateur](/docs/admin-guide).
 
-### Les modèles de VM portent les accès
+### Modèles de VM et accès
 
-PVMSS n'ajoute ni clé SSH ni mot de passe aux VM qu'il crée (l'écriture
-cloud-init a été supprimée). Un clone garde exactement ce que porte son
-modèle Proxmox : préparez donc chaque modèle approuvé avec les accès dont les
-utilisateurs auront besoin :
+Ajoutez à chaque modèle Linux un lecteur **Cloud-Init** dans Proxmox, avec
+`cloud-init` installé dans l'image. Les utilisateurs choisissent alors leur nom
+d'utilisateur, leur mot de passe et leurs clés SSH à la création de la VM.
+Étapes : [Guide de l'administrateur](/docs/admin-guide).
 
-- dans l'onglet **Cloud-Init** du modèle dans Proxmox, renseignez
-  l'utilisateur et une clé SSH publique ou un mot de passe, ou intégrez un
-  compte directement dans l'image ;
+Le plus rapide est **Images cloud > Créer un modèle**, à partir d'une image
+cloud publiée par Debian, Ubuntu et d'autres. Dans Proxmox, ajoutez d'abord
+**Import** au contenu d'un stockage comme `local`.
+
+Pour donner une adresse IP fixe à ces VM, ajoutez une plage par réseau dans
+**Ponts**, section **Plages d'adresses IP**. PVMSS y prend une adresse libre à
+chaque création et la libère quand la VM est supprimée. Il ne voit pas les
+appareils hors de Proxmox : réservez-lui une plage hors du DHCP. Sans plage, les
+VM utilisent le DHCP.
+
+Sans ce lecteur, sous Windows, ou si l'utilisateur laisse les champs vides, un
+clone garde exactement ce que porte son modèle :
+
+- renseignez un utilisateur et une clé SSH publique ou un mot de passe dans
+  l'onglet **Cloud-Init** du modèle, ou intégrez un compte directement dans
+  l'image ;
 - installez et activez `qemu-guest-agent`, pour que la VM signale son adresse
   et que l'onglet **Vue d'ensemble** affiche la commande SSH.
 
-Toutes les VM clonées d'un même modèle partagent ces accès. Transmettez-les
+Toutes les VM qui gardent les accès du modèle les partagent. Transmettez-les
 à vos utilisateurs, ou gardez un modèle par équipe. Les installations depuis
 une ISO ne sont pas concernées : l'utilisateur crée son propre compte pendant
 l'installation, depuis la console du navigateur.
+
+Vous pouvez supprimer un modèle d'image cloud sans toucher aux VM qui en sont
+issues : chacune a sa propre copie complète du disque. Une VM issue d'un autre
+modèle, sur le même stockage, partage le disque du modèle : Proxmox refuse de
+supprimer ce modèle tant que la VM existe. Détails :
+[Règles de création de VM](/docs/vm-creation-guidelines).
 
 ## Ressources et provisionnement
 

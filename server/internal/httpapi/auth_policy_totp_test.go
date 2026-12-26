@@ -8,12 +8,13 @@ import (
 	"net/http/httptest"
 	"pvmss/server/internal/auth"
 	"pvmss/server/internal/cluster"
+	"pvmss/server/internal/clustertest"
 	"pvmss/server/internal/httpapi"
 	"pvmss/server/internal/store"
 	"testing"
 )
 
-type totpRealmClient struct{ cluster.Fake }
+type totpRealmClient struct{ *clustertest.Cluster }
 
 func (totpRealmClient) Authenticate(context.Context, string, string) (cluster.Identity, error) {
 	return cluster.Identity{}, &cluster.TOTPChallengeError{Username: "sam@corp"}
@@ -48,7 +49,7 @@ func newTOTPRealmHandler(t *testing.T) (*httpapi.Auth, *store.Store) {
 		t.Fatal(err)
 	}
 
-	return httpapi.NewAuthWithRegistry(singleClientProvider(totpRealmClient{}), st, sessions, "", slog.Default()), st
+	return httpapi.NewAuthWithRegistry(singleClientProvider(totpRealmClient{clustertest.For(t)}), st, sessions, "", slog.Default()), st
 }
 
 func startTOTP(t *testing.T, handler *httpapi.Auth) string {

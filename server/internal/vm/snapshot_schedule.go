@@ -4,8 +4,6 @@ import (
 	"context"
 	"errors"
 	"fmt"
-	"pvmss/server/internal/auth"
-	"pvmss/server/internal/inventory"
 	"pvmss/server/internal/policy"
 	"pvmss/server/internal/store"
 	"sort"
@@ -56,17 +54,15 @@ type SnapshotScheduleStore interface {
 	MarkSnapshotScheduleRun(ctx context.Context, cluster string, vmid int, at time.Time) error
 	MarkSnapshotScheduleFailure(ctx context.Context, cluster string, vmid int, failure string, at time.Time) error
 	ClearSnapshotScheduleFailure(ctx context.Context, cluster string, vmid int) error
-	RecordAction(ctx context.Context, actor, cluster string, vmid int, action string) error
+	RecordAction(ctx context.Context, actor, cluster string, vmid int, action string)
 }
 
 // ScheduleDependencies carries what a user-facing schedule write needs.
 type ScheduleDependencies struct {
-	Index       *inventory.Index
-	Actor       auth.Identity
-	ClusterName string
-	VMID        int
-	Policy      *policy.Policy
-	Store       SnapshotScheduleStore
+	Target
+
+	Policy *policy.Policy
+	Store  SnapshotScheduleStore
 }
 
 // IsSnapshotDue reports whether a schedule should fire at now. A schedule that
@@ -152,7 +148,7 @@ func ValidateSnapshotSchedule(frequency string, retain, maxSnapshots int) error 
 // SetSnapshotSchedule validates and stores a VM's automatic snapshot policy.
 // Off stores retain 0.
 func SetSnapshotSchedule(ctx context.Context, deps ScheduleDependencies, frequency string, retain int) error {
-	entity, err := resolveScheduleTarget(deps)
+	entity, err := deps.resolve()
 	if err != nil {
 		return err
 	}
@@ -178,13 +174,15 @@ func SetSnapshotSchedule(ctx context.Context, deps ScheduleDependencies, frequen
 		return fmt.Errorf("store snapshot schedule: %w", err)
 	}
 
-	return recordScheduleAction(ctx, deps, AuditActionScheduleSet)
+	deps.Store.RecordAction(ctx, deps.Actor.Username, deps.ClusterName, deps.VMID, AuditActionScheduleSet)
+
+	return nil
 }
 
 // ClearSnapshotSchedule removes a VM's automatic snapshot policy. Existing
 // auto snapshots are kept.
 func ClearSnapshotSchedule(ctx context.Context, deps ScheduleDependencies) error {
-	if _, err := resolveScheduleTarget(deps); err != nil {
+	if _, err := deps.resolve(); err != nil {
 		return err
 	}
 
@@ -192,21 +190,7 @@ func ClearSnapshotSchedule(ctx context.Context, deps ScheduleDependencies) error
 		return fmt.Errorf("delete snapshot schedule: %w", err)
 	}
 
-	return recordScheduleAction(ctx, deps, AuditActionScheduleClear)
-}
-
-func resolveScheduleTarget(deps ScheduleDependencies) (Entity, error) {
-	if deps.Index == nil {
-		return Entity{}, ErrNotFound
-	}
-
-	return Resolve(deps.Index, deps.Actor, deps.ClusterName, deps.VMID)
-}
-
-func recordScheduleAction(ctx context.Context, deps ScheduleDependencies, action string) error {
-	if err := deps.Store.RecordAction(ctx, deps.Actor.Username, deps.ClusterName, deps.VMID, action); err != nil {
-		return fmt.Errorf("record snapshot schedule audit: %w", err)
-	}
+	deps.Store.RecordAction(ctx, deps.Actor.Username, deps.ClusterName, deps.VMID, AuditActionScheduleClear)
 
 	return nil
 }

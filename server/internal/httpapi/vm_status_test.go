@@ -5,7 +5,7 @@ import (
 	"encoding/json"
 	"net/http"
 	"net/http/httptest"
-	"pvmss/server/internal/cluster"
+	"pvmss/server/internal/clustertest"
 	"pvmss/server/internal/httpapi"
 	"strings"
 	"testing"
@@ -56,7 +56,7 @@ func TestVMDetail_Status_ReflectsActionImmediately(t *testing.T) {
 	handler, auth, _, _ := newVMDetailHandler(t)
 	cookie := aliceCookie(t, auth)
 
-	// VM 100 is running in the fake dataset. Stop it via the action endpoint,
+	// VM 100 is running in the mock dataset. Stop it via the action endpoint,
 	// then immediately read live status - it should be "stopped" without
 	// waiting for the 30s inventory tick.
 	actionReq := detailRequest(http.MethodPost, "/api/v1/vms/default/100/actions",
@@ -116,9 +116,7 @@ func TestVMDetail_Status_NotFoundForUnknownVM(t *testing.T) {
 
 //nolint:paralleltest // serial: shared fake authentication state
 func TestVMStatusBatch_ReturnsLiveStatusForMultipleVMs(t *testing.T) {
-	t.Cleanup(cluster.ResetFake)
-
-	snap, err := (cluster.Fake{}).Snapshot(t.Context())
+	snap, err := clustertest.For(t).Snapshot(t.Context())
 	if err != nil {
 		t.Fatalf("Snapshot: %v", err)
 	}
@@ -126,7 +124,7 @@ func TestVMStatusBatch_ReturnsLiveStatusForMultipleVMs(t *testing.T) {
 	projection := buildProjectionWithIndex(t, snap, time.Now())
 	authHandler := newAuthHandler(t)
 
-	handler := httpapi.NewVMStatusBatch(httpapi.VMStatusBatchDeps{Source: projectionRegistry(projection), Auth: authHandler, StatusReader: cluster.Fake{}, Log: testLogger(t)})
+	handler := httpapi.NewVMStatusBatch(httpapi.VMStatusBatchDeps{Source: projectionRegistry(projection), Auth: authHandler, Clients: singleClientProvider(clustertest.For(t)), Log: testLogger(t)})
 
 	cookie := aliceCookie(t, authHandler)
 
@@ -160,10 +158,8 @@ func TestVMStatusBatch_ReturnsLiveStatusForMultipleVMs(t *testing.T) {
 
 //nolint:paralleltest // serial: shared fake authentication state
 func TestVMStatusBatch_EmptyTargetsRejected(t *testing.T) {
-	t.Cleanup(cluster.ResetFake)
-
 	authHandler := newAuthHandler(t)
-	handler := httpapi.NewVMStatusBatch(httpapi.VMStatusBatchDeps{Source: emptyRegistry(), Auth: authHandler, StatusReader: cluster.Fake{}, Log: testLogger(t)})
+	handler := httpapi.NewVMStatusBatch(httpapi.VMStatusBatchDeps{Source: emptyRegistry(), Auth: authHandler, Clients: singleClientProvider(clustertest.For(t)), Log: testLogger(t)})
 
 	cookie := aliceCookie(t, authHandler)
 
@@ -181,9 +177,7 @@ func TestVMStatusBatch_EmptyTargetsRejected(t *testing.T) {
 
 //nolint:paralleltest // serial: shared fake authentication state
 func TestVMStatusBatch_UnknownVMOmitted(t *testing.T) {
-	t.Cleanup(cluster.ResetFake)
-
-	snap, err := (cluster.Fake{}).Snapshot(t.Context())
+	snap, err := clustertest.For(t).Snapshot(t.Context())
 	if err != nil {
 		t.Fatalf("Snapshot: %v", err)
 	}
@@ -191,7 +185,7 @@ func TestVMStatusBatch_UnknownVMOmitted(t *testing.T) {
 	projection := buildProjectionWithIndex(t, snap, time.Now())
 	authHandler := newAuthHandler(t)
 
-	handler := httpapi.NewVMStatusBatch(httpapi.VMStatusBatchDeps{Source: projectionRegistry(projection), Auth: authHandler, StatusReader: cluster.Fake{}, Log: testLogger(t)})
+	handler := httpapi.NewVMStatusBatch(httpapi.VMStatusBatchDeps{Source: projectionRegistry(projection), Auth: authHandler, Clients: singleClientProvider(clustertest.For(t)), Log: testLogger(t)})
 
 	cookie := aliceCookie(t, authHandler)
 
@@ -225,10 +219,8 @@ func TestVMStatusBatch_UnknownVMOmitted(t *testing.T) {
 
 //nolint:paralleltest // serial: shared fake authentication state
 func TestVMStatusBatch_RequiresAuth(t *testing.T) {
-	t.Cleanup(cluster.ResetFake)
-
 	authHandler := newAuthHandler(t)
-	handler := httpapi.NewVMStatusBatch(httpapi.VMStatusBatchDeps{Source: emptyRegistry(), Auth: authHandler, StatusReader: cluster.Fake{}, Log: testLogger(t)})
+	handler := httpapi.NewVMStatusBatch(httpapi.VMStatusBatchDeps{Source: emptyRegistry(), Auth: authHandler, Clients: singleClientProvider(clustertest.For(t)), Log: testLogger(t)})
 
 	req := httptest.NewRequest(http.MethodPost, "/api/v1/vms/status", strings.NewReader(`[{"cluster":"default","vmid":100}]`))
 	req.Header.Set("Content-Type", "application/json")

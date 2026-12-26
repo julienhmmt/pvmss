@@ -3,7 +3,6 @@ package httpapi
 import (
 	"context"
 	"encoding/json"
-	"errors"
 	"fmt"
 	"log/slog"
 	"net/http"
@@ -11,6 +10,7 @@ import (
 	"pvmss/server/internal/cluster"
 	"pvmss/server/internal/inventory"
 	"pvmss/server/internal/logctx"
+	"pvmss/server/internal/store"
 	"pvmss/server/internal/vm"
 	"strconv"
 	"strings"
@@ -21,13 +21,11 @@ import (
 // GET .../metrics/stream. Both are resolved and ownership-checked the same
 // way as every other /vms/{cluster}/{vmid}/... read (vm.Resolve()).
 type VMMetrics struct {
-	projection    *inventory.Projection
-	resolver      vm.ClusterIndexResolver
-	auth          *Auth
-	reader        cluster.MetricsHistoryReader
-	currentReader cluster.MetricsCurrentReader
-	clients       cluster.ClientProvider
-	log           *slog.Logger
+	resolver vm.ClusterIndexResolver
+	auth     *Auth
+	clients  cluster.ClientProvider
+	store    *store.Store
+	log      *slog.Logger
 
 	sessionCheckEvery time.Duration
 }
@@ -50,8 +48,8 @@ const (
 // index and cluster reader resolution, keyed on the request's own :cluster
 // path value - the fix for the cross-cluster leak this endpoint's
 // single-client wiring surfaced.
-func NewVMMetricsWithRegistry(source inventory.LookupSource, projection *inventory.Projection, authHandler *Auth, reader cluster.MetricsHistoryReader, currentReader cluster.MetricsCurrentReader, clients cluster.ClientProvider, log *slog.Logger) *VMMetrics {
-	return &VMMetrics{projection: projection, resolver: registryResolver{registry: depsSourceRegistry(source)}, auth: authHandler, reader: reader, currentReader: currentReader, clients: clients, log: log}
+func NewVMMetricsWithRegistry(source inventory.LookupSource, authHandler *Auth, clients cluster.ClientProvider, st *store.Store, log *slog.Logger) *VMMetrics {
+	return &VMMetrics{resolver: registryResolver{registry: depsSourceRegistry(source)}, auth: authHandler, clients: clients, store: st, log: log}
 }
 
 type metricsSampleDTO struct {
@@ -88,28 +86,40 @@ func (h *VMMetrics) handleHistory(w http.ResponseWriter, r *http.Request) {
 
 	timeframe, err := cluster.ParseMetricsTimeframe(r.URL.Query().Get("range"))
 	if err != nil {
-		h.writeError(w, http.StatusBadRequest, "invalid_range", "range must be hour, day, or week")
+		writeAPIError(w, http.StatusBadRequest, "invalid_range", "range must be hour, day, or week")
 		return
 	}
 
-	index, ok := loadClusterIndex(h.resolver, clusterName, func(status int, code, message string) { h.writeError(w, status, code, message) })
+	index, ok := loadClusterIndex(w, h.resolver, clusterName)
 	if !ok {
 		return
 	}
 
-	reader, err := resolveCapability(h.clients, h.reader, clusterName, "MetricsHistoryReader")
+	reader, err := resolveCapability[cluster.MetricsHistoryReader](h.clients, clusterName, "MetricsHistoryReader")
 	if err != nil {
-		h.writeError(w, http.StatusNotFound, "cluster_not_found", msgClusterNotFound)
+		writeAPIError(w, http.StatusNotFound, "cluster_not_found", msgClusterNotFound)
 		return
 	}
 
-	samples, err := vm.GetMetricsHistory(r.Context(), vm.MetricsDependencies{Index: index, Actor: identity, ClusterName: clusterName, VMID: vmid, Reader: reader}, timeframe)
+	configReader, err := resolveCapability[cluster.SnapshotConfigReader](h.clients, clusterName, "SnapshotConfigReader")
 	if err != nil {
-		h.writeMetricsError(w, err)
+		writeAPIError(w, http.StatusNotFound, "cluster_not_found", msgClusterNotFound)
 		return
 	}
 
-	h.writePayload(w, http.StatusOK, metricsHistoryDTO{Range: string(timeframe), Samples: sampleDTOsFromModel(samples)})
+	statusReader, err := resolveCapability[cluster.VMStatusReader](h.clients, clusterName, "VMStatusReader")
+	if err != nil {
+		writeAPIError(w, http.StatusNotFound, "cluster_not_found", msgClusterNotFound)
+		return
+	}
+
+	samples, err := vm.GetMetricsHistory(r.Context(), vm.MetricsDependencies{Index: index, Actor: identity, ClusterName: clusterName, VMID: vmid, Reader: reader, Config: configReader, Status: statusReader, Audit: h.store}, timeframe)
+	if err != nil {
+		writeMetricsError(w, err)
+		return
+	}
+
+	writeJSON(w, http.StatusOK, metricsHistoryDTO{Range: string(timeframe), Samples: sampleDTOsFromModel(samples)})
 }
 
 func (h *VMMetrics) handleStream(w http.ResponseWriter, r *http.Request) {
@@ -118,14 +128,14 @@ func (h *VMMetrics) handleStream(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	index, ok := loadClusterIndex(h.resolver, clusterName, func(status int, code, message string) { h.writeError(w, status, code, message) })
+	index, ok := loadClusterIndex(w, h.resolver, clusterName)
 	if !ok {
 		return
 	}
 
-	currentReader, err := resolveCapability(h.clients, h.currentReader, clusterName, "MetricsCurrentReader")
+	currentReader, err := resolveCapability[cluster.MetricsCurrentReader](h.clients, clusterName, "MetricsCurrentReader")
 	if err != nil {
-		h.writeError(w, http.StatusNotFound, "cluster_not_found", msgClusterNotFound)
+		writeAPIError(w, http.StatusNotFound, "cluster_not_found", msgClusterNotFound)
 		return
 	}
 
@@ -134,12 +144,12 @@ func (h *VMMetrics) handleStream(w http.ResponseWriter, r *http.Request) {
 	// first tick against calling a Proxmox status endpoint on a stopped guest.
 	entity, err := vm.Resolve(index, identity, clusterName, vmid)
 	if err != nil {
-		h.writeMetricsError(w, err)
+		writeMetricsError(w, err)
 		return
 	}
 
 	if entity.Status != cluster.VMRunning {
-		h.writeError(w, http.StatusConflict, "vm_not_running", "metrics stream is only available while the VM is running")
+		writeAPIError(w, http.StatusConflict, "vm_not_running", "metrics stream is only available while the VM is running")
 		return
 	}
 
@@ -244,37 +254,11 @@ func sampleDTOsFromModel(samples []vm.MetricsSample) []metricsSampleDTO {
 }
 
 func (h *VMMetrics) requestTarget(w http.ResponseWriter, r *http.Request) (auth.Identity, string, int, bool) {
-	return parseVMRequestTarget(h.auth, r, func(status int, code, message string) { h.writeError(w, status, code, message) })
+	return parseVMRequestTarget(w, h.auth, r)
 }
 
-func (h *VMMetrics) writeMetricsError(w http.ResponseWriter, err error) {
-	switch {
-	case errors.Is(err, vm.ErrForbidden):
-		h.writeError(w, http.StatusForbidden, "forbidden", msgNotYourVM)
-	case errors.Is(err, vm.ErrNotFound):
-		h.writeError(w, http.StatusNotFound, "not_found", msgVMNotFound)
-	case errors.Is(err, cluster.ErrNotFound):
-		h.writeError(w, http.StatusBadGateway, "cluster_error", msgClusterRejected)
-	default:
-		SetErrorMsg(w, "vm metrics failed", err)
-		h.writeError(w, http.StatusInternalServerError, "internal_error", msgInternalServerError)
-	}
-}
-
-func (h *VMMetrics) writePayload(w http.ResponseWriter, status int, value any) {
-	body, err := json.Marshal(value)
-	if err != nil {
-		h.writeError(w, http.StatusInternalServerError, "internal_error", msgInternalServerError)
-		return
-	}
-
-	if err := writeJSON(w, status, body); err != nil {
-		h.log.Warn("failed to write metrics response", "component", "httpapi", "error", err)
-	}
-}
-
-func (h *VMMetrics) writeError(w http.ResponseWriter, status int, code, message string) {
-	if err := writeClusterError(w, status, code, message); err != nil {
-		h.log.Warn("failed to write metrics error", "component", "httpapi", "code", code, "error", err)
+func writeMetricsError(w http.ResponseWriter, err error) {
+	if !vmAccessErrors.write(w, err) && !(errorTable{clusterVMMissing}).write(w, err) {
+		writeInternalError(w, "vm metrics failed", err)
 	}
 }

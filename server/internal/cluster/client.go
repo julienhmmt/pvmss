@@ -1,4 +1,4 @@
-// Package cluster defines the cluster contract and its Proxmox and fake implementations.
+// Package cluster defines the cluster contract and its Proxmox implementation.
 package cluster
 
 import (
@@ -28,17 +28,18 @@ var (
 	ErrUnreachable = errors.New("cluster unreachable")
 	// ErrTLSVerify reports certificate verification failure on a reachable host,
 	// distinguishing a configuration problem from connectivity failure.
-	ErrTLSVerify              = errors.New("cluster tls certificate verification failed")
-	ErrNotFound               = errors.New("not found")
-	ErrNotImplemented         = errors.New("not implemented")
-	ErrInvalidAction          = errors.New("invalid action")
-	ErrInvalidStateTransition = errors.New("invalid state transition")
+	ErrTLSVerify      = errors.New("cluster tls certificate verification failed")
+	ErrNotFound       = errors.New("not found")
+	ErrNotImplemented = errors.New("not implemented")
+	ErrInvalidAction  = errors.New("invalid action")
 	// ErrClusterRejected wraps any non-404 4xx/5xx Proxmox response with Proxmox's own message.
 	ErrClusterRejected = errors.New("cluster rejected the request")
 	// ErrVMRunning reports Proxmox's refusal to destroy a running VM; callers must stop it first.
 	ErrVMRunning = errors.New("vm is running")
 	// ErrVMIDTaken reports a VMID collision; nextid is not reserved, so callers retry with a fresh id.
 	ErrVMIDTaken = errors.New("vmid already taken")
+	// ErrTemplateInUse means linked clones still need the template's disks.
+	ErrTemplateInUse = errors.New("template is still in use by linked clones")
 )
 
 // Client is the contract for reading cluster data, with identical behavior across implementations.
@@ -69,9 +70,31 @@ type Client interface {
 	StorageFreeSpace(ctx context.Context, node, storage string) (int64, error)
 }
 
-// CloudInitReader reads per-VM cloud-init state and server-side snippet targets.
+// TemplateSettings are the values of a template that clones start from.
+type TemplateSettings struct {
+	Name        string
+	Description string
+	Sockets     int
+	Cores       int
+	MemoryMB    int
+}
+
+// TemplateWriter changes and destroys templates. Callers check first that the VMID is a template.
+type TemplateWriter interface {
+	UpdateTemplate(ctx context.Context, node string, vmid int, settings TemplateSettings) error
+	// Delete returns ErrTemplateInUse when linked clones depend on the template.
+	Delete(ctx context.Context, node string, vmid int) error
+}
+
+// CloudInitReader reads per-VM cloud-init state.
 type CloudInitReader interface {
 	GetCloudInitConfig(ctx context.Context, node string, vmid int) (CloudInitConfig, error)
+}
+
+// CloudInitWriter changes the cloud-init account of an existing VM.
+type CloudInitWriter interface {
+	// UpdateCloudInitLogin replaces the user and the SSH keys. An empty password keeps the current one.
+	UpdateCloudInitLogin(ctx context.Context, node string, vmid int, login CloudInitLogin) error
 }
 
 // CloudInitIPMode identifies the network mode used by cloud-init.
@@ -96,6 +119,27 @@ type CloudInitConfig struct {
 	SearchDomain string
 	// Agent mirrors the VM config's agent flag for the password pre-flight; it is not exposed in the API DTO.
 	Agent bool
+	// PasswordSet reports a stored password, whose value Proxmox never returns.
+	PasswordSet bool
+	// LoginEditable reports a Linux VM whose cloud-init drive carries the native login options.
+	LoginEditable bool
+}
+
+// CloudInitLogin is the account cloud-init creates on the next boot. Callers
+// validate every field: Proxmox copies User and SSHKeys into YAML unescaped.
+type CloudInitLogin struct {
+	User     string
+	Password string
+	SSHKeys  []string
+}
+
+// CloudInitAddress is the network configuration of one card. An empty CIDR
+// means DHCP. Gateway and DNS are optional; DNS is a space-separated list.
+type CloudInitAddress struct {
+	NIC     int
+	CIDR    string
+	Gateway string
+	DNS     string
 }
 
 // ActionTasker returns the power-action task UPID so callers can observe success beyond queueing.
@@ -231,6 +275,9 @@ type NetworkInterface struct {
 	Firewall    bool     `json:"firewall"`
 	MTU         int      `json:"mtu"`
 	IPAddresses []string `json:"ipAddresses"`
+	// StaticIP is the fixed IPv4 address cloud-init gives this card, as
+	// address/prefix. Empty means DHCP or no cloud-init.
+	StaticIP string `json:"-"`
 }
 
 // MarshalJSON encodes unset IPAddresses as [] to match the frontend contract.
@@ -278,15 +325,10 @@ type VM struct {
 	Description string
 	// HasSerial reports whether the VM carries serial0.
 	HasSerial bool
+	// Keyboard is the VNC layout set on the VM, empty for the datacenter default.
+	Keyboard string
 	// Agent reports whether the QEMU guest agent channel is enabled.
 	Agent bool
-	// BIOS, Machine, EFIDisk, and TPMState describe firmware state stored by the fake or read live for retrofit.
-	BIOS     string
-	Machine  string
-	EFIDisk  bool
-	TPMState bool
-	// SecureBoot reports pre-enrolled-keys=1 on efidisk0.
-	SecureBoot bool
 }
 
 // FirmwareConfig is live firmware state read by the SeaBIOS retrofit before switching a VM.
@@ -365,10 +407,16 @@ type TemplateVM struct {
 	Node             string
 	Name             string
 	CloudInitCapable bool
-	DiskStorage      string
-	DiskSizeGB       int
-	DiskBus          string
-	DiskUnreadable   bool
+	// CustomNetwork marks a template whose own network snippet replaces the
+	// native address options.
+	CustomNetwork bool
+	// CustomUserData marks a template whose own user-data snippet replaces the
+	// native login options.
+	CustomUserData bool
+	DiskStorage    string
+	DiskSizeGB     int
+	DiskBus        string
+	DiskUnreadable bool
 	// Hardware and NICs come from the template config so clone validation can enforce capacity and isolation.
 	Sockets     int
 	Cores       int
@@ -459,9 +507,9 @@ type SnapshotConfigReader interface {
 	SnapshotConfig(ctx context.Context, node string, vmid int, name string) (map[string]string, error)
 }
 
-// VNCProxyTicket carries the Proxmox-side VNC connection material.
+// ConsoleProxyTicket carries the Proxmox-side connection material of a graphical or text console.
 // It never reaches the browser; only the opaque ConsoleTicketStore token does.
-type VNCProxyTicket struct {
+type ConsoleProxyTicket struct {
 	Ticket string
 	Port   int
 	Node   string
@@ -470,23 +518,15 @@ type VNCProxyTicket struct {
 // ConsoleRelay relays an upgraded browser WebSocket to a VM VNC server until either side closes.
 // It is separate from Client because a console session is a long-lived byte stream, not a cluster read or write.
 type ConsoleRelay interface {
-	GetVNCTicket(ctx context.Context, clusterName string, vmid int, node string) (VNCProxyTicket, error)
-	RelayConsole(ctx context.Context, clusterName string, vmid int, proxy VNCProxyTicket, peer io.ReadWriteCloser) error
-}
-
-// TermProxyTicket carries the Proxmox-side serial connection material.
-// It never reaches the browser; only the opaque ConsoleTicketStore token does.
-type TermProxyTicket struct {
-	Ticket string
-	Port   int
-	Node   string
+	GetVNCTicket(ctx context.Context, clusterName string, vmid int, node string) (ConsoleProxyTicket, error)
+	RelayConsole(ctx context.Context, clusterName string, vmid int, proxy ConsoleProxyTicket, peer io.ReadWriteCloser) error
 }
 
 // TerminalRelay relays an upgraded browser WebSocket to a VM serial terminal.
 // Proxmox frames the serial tunnel itself; PVMSS copies bytes without inspecting the xterm.js framing.
 type TerminalRelay interface {
-	GetTermProxy(ctx context.Context, clusterName string, vmid int, node string) (TermProxyTicket, error)
-	RelaySerial(ctx context.Context, clusterName string, vmid int, proxy TermProxyTicket, peer io.ReadWriteCloser) error
+	GetTermProxy(ctx context.Context, clusterName string, vmid int, node string) (ConsoleProxyTicket, error)
+	RelaySerial(ctx context.Context, clusterName string, vmid int, proxy ConsoleProxyTicket, peer io.ReadWriteCloser) error
 }
 
 // Pool is a tenancy anchor - one pool maps to one user.

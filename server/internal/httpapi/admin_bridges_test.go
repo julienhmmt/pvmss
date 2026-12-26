@@ -7,6 +7,7 @@ import (
 	"log/slog"
 	"net/http"
 	"pvmss/server/internal/cluster"
+	"pvmss/server/internal/clustertest"
 	"pvmss/server/internal/httpapi"
 	"testing"
 )
@@ -26,7 +27,7 @@ const (
 )
 
 type duplicateBridgeHTTPClient struct {
-	cluster.Fake
+	*clustertest.Cluster
 }
 
 func (duplicateBridgeHTTPClient) ListBridges(_ context.Context) ([]cluster.Bridge, error) {
@@ -42,7 +43,7 @@ func newDuplicateBridgeAdminHandler(t *testing.T) (*httpapi.AdminCatalog, *httpa
 	authHandler := newAuthHandler(t)
 	st := newAdminStore(t)
 	logger := slog.New(slog.NewTextHandler(testWriter{t}, nil))
-	handler := httpapi.NewAdminCatalogWithRegistry(authHandler, st, singleClientProvider(duplicateBridgeHTTPClient{}), nil, logger)
+	handler := httpapi.NewAdminCatalogWithRegistry(authHandler, st, singleClientProvider(duplicateBridgeHTTPClient{Cluster: clustertest.For(t)}), nil, logger)
 
 	return handler, authHandler
 }
@@ -62,8 +63,8 @@ func TestAdminBridges_ListShowsSuperset(t *testing.T) {
 		t.Fatalf("decode bridges: %v", err)
 	}
 
-	if len(bridges) != 3 {
-		t.Fatalf("expected 3 bridges, got %d", len(bridges))
+	if len(bridges) != 4 {
+		t.Fatalf("expected 4 bridges, got %d", len(bridges))
 	}
 
 	enabledByName := make(map[string]bool)

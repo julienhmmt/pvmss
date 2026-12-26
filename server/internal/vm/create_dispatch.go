@@ -84,9 +84,7 @@ func rollbackFailedCreate(ctx context.Context, deps CreateDeps, actor auth.Ident
 
 	deps.Log.InfoContext(ctx, "rollback: purged half-made vm", "component", "vm", "cluster", clusterName, "vmid", vmid, "node", node, "reason", reason)
 
-	if err := deps.Audit.RecordAction(ctx, actor.Username, clusterName, vmid, "vm_create_rollback"); err != nil {
-		deps.Log.ErrorContext(ctx, auditLogMsg, "component", "vm", "cluster", clusterName, "vmid", vmid, "error", err)
-	}
+	deps.Audit.RecordAction(ctx, actor.Username, clusterName, vmid, "vm_create_rollback")
 }
 
 // defaultTemplateHardware defaults zero CPU/memory to the technical
@@ -146,14 +144,13 @@ func buildCloneSpec(tmpl catalog.Template, live cluster.TemplateVM, plan createP
 	full := (templateLiveKnown(live) && live.CloudInitCapable) || (plan.storage != "" && plan.storage != tmpl.DiskStorage)
 
 	spec := cluster.CloneSpec{
-		SourceVMID:  tmpl.VMID,
-		SourceNode:  tmpl.Node,
-		NewVMID:     vmid,
-		Name:        req.Name,
-		Full:        full,
-		Pool:        pool,
-		DiskBus:     tmpl.DiskBus,
-		SourceDisks: slices.Clone(live.Disks),
+		SourceVMID: tmpl.VMID,
+		SourceNode: tmpl.Node,
+		NewVMID:    vmid,
+		Name:       req.Name,
+		Full:       full,
+		Pool:       pool,
+		DiskBus:    tmpl.DiskBus,
 	}
 
 	if full && plan.storage != "" && plan.storage != tmpl.DiskStorage {
@@ -178,11 +175,6 @@ func planDiskSpecs(plan createPlan) []cluster.DiskSpec {
 // present. Image-mode VMs also carry "pvmss-image" so the console
 // can default to the readable text tab.
 func buildCreateSpec(actor auth.Identity, req CreateRequest, plan createPlan, vmid int) cluster.VMSpec {
-	tags := append([]string(nil), req.Tags...)
-	if !slices.Contains(tags, "pvmss") {
-		tags = append(tags, "pvmss")
-	}
-
 	// Stamp the admin-imposed isolation VLAN on every NIC.
 	// The tag comes from the per-cluster gabarit; tenants never choose
 	// it. Firewall is always true (the Proxmox per-VM firewall is armed by default, not
@@ -212,7 +204,7 @@ func buildCreateSpec(actor auth.Identity, req CreateRequest, plan createPlan, vm
 		Name:             req.Name,
 		OSType:           req.OSType,
 		Pool:             actor.Pool,
-		Tags:             tags,
+		Tags:             buildTags(req),
 		Sockets:          plan.sockets,
 		CPUCores:         plan.cpuCores,
 		MemoryMB:         plan.memoryMB,
@@ -245,25 +237,89 @@ type postCloneConfig struct {
 	// (simple template mode). The clone inherits the template's hardware
 	// and UpdateHardware is skipped.
 	HardwareOverride bool
+	// Login is the account to create on first boot; nil keeps the template's.
+	Login *cluster.CloudInitLogin
+	// Address is the fixed address reserved for the VM; nil keeps the template's
+	// network options.
+	Address *addressLease
 }
 
-// applyPostCloneConfig runs hardware overrides, the boot resize, extra disk
-// writes, then the optional start. Hardware and resize failures stay
-// best-effort, but an extra disk failure is partial success: the clone is
-// kept, later disks and the start are skipped so the user can inspect it.
+// Post-clone warnings. The creation UI matches these texts to translate them, and
+// reads leftStopped to know the power state (post-submit.ts, create.svelte.ts).
+const (
+	leftStopped         = "; the VM was left stopped"
+	warnTagFailed       = "the pvmss tag could not be set" + leftStopped
+	warnHardwareFailed  = "the hardware settings could not be applied"
+	warnResizeFailed    = "the disk could not be resized"
+	warnLoginFailed     = "the login could not be applied" + leftStopped
+	warnAddressFailed   = "the network address could not be applied" + leftStopped
+	warnStartFailed     = "the VM could not be started" + leftStopped
+	warnExtraDiskFailed = "extra disk %d could not be added" + leftStopped
+)
+
+// applyPostCloneConfig runs hardware overrides, the network address, the
+// cloud-init login, the boot resize, extra disk writes, then the optional start. Every failure is a
+// partial success: the clone is kept and the user gets a warning. A failed tag,
+// address, login or extra disk also skips the start, so an unmanageable, locked or
+// incomplete VM never runs.
 func applyPostCloneConfig(ctx context.Context, cfg postCloneConfig, result *CreateResult) {
-	applyCloneHardware(ctx, cfg, result)
+	if !applyCloneHardware(ctx, cfg, result) {
+		return
+	}
+
+	addressApplied := applyCloneAddress(ctx, cfg, result)
+	loginApplied := applyCloneLogin(ctx, cfg, result)
+
 	applyCloneDiskResize(ctx, cfg, result)
 
 	if !applyCloneExtraDisks(ctx, cfg, result) {
 		return
 	}
 
-	if cfg.StartAfterCreate && cfg.Deps.Writer != nil {
+	if cfg.StartAfterCreate && addressApplied && loginApplied && cfg.Deps.Writer != nil {
 		if err := cfg.Deps.Writer.Action(ctx, cfg.Node, cfg.VMID, "start"); err != nil {
+			result.Warnings = append(result.Warnings, warnStartFailed)
+
 			cfg.Deps.Log.ErrorContext(ctx, "post-clone start failed", "component", "vm", "cluster", cfg.ClusterName, "vmid", cfg.VMID, "error", err)
 		}
 	}
+}
+
+// applyCloneAddress gives the VM its reserved address before the first start.
+// It returns false when the VM must stay stopped: with the template's own
+// address it could disturb another machine.
+func applyCloneAddress(ctx context.Context, cfg postCloneConfig, result *CreateResult) bool {
+	if cfg.Address == nil || cfg.Deps.Writer == nil {
+		return true
+	}
+
+	if err := cfg.Address.apply(ctx, cfg.Deps, cfg.Node, cfg.VMID); err != nil {
+		result.Warnings = append(result.Warnings, warnAddressFailed)
+
+		cfg.Deps.Log.ErrorContext(ctx, "post-clone network address failed", "component", "vm", "cluster", cfg.ClusterName, "vmid", cfg.VMID, "error", err)
+
+		return false
+	}
+
+	return true
+}
+
+// applyCloneLogin sets the requested account before the first start. It returns
+// false when the VM must stay stopped because nobody could sign in to it.
+func applyCloneLogin(ctx context.Context, cfg postCloneConfig, result *CreateResult) bool {
+	if cfg.Login == nil || cfg.Deps.Writer == nil {
+		return true
+	}
+
+	if err := cfg.Deps.Writer.SetCloudInitLogin(ctx, cfg.Node, cfg.VMID, *cfg.Login); err != nil {
+		result.Warnings = append(result.Warnings, warnLoginFailed)
+
+		cfg.Deps.Log.ErrorContext(ctx, "post-clone cloud-init login failed", "component", "vm", "cluster", cfg.ClusterName, "vmid", cfg.VMID, "error", err)
+
+		return false
+	}
+
+	return true
 }
 
 // applyCloneExtraDisks writes detailed-template extra disks after the clone
@@ -277,7 +333,7 @@ func applyCloneExtraDisks(ctx context.Context, cfg postCloneConfig, result *Crea
 	inheritedDisks := max(cfg.Template.DiskCount, 1)
 	for index, extra := range cfg.Plan.extraDisks {
 		if _, err := cfg.Deps.Writer.AddDisk(ctx, cfg.Node, cfg.VMID, extra.bus, extra.storage, extra.sizeGB); err != nil {
-			warning := fmt.Sprintf("extra disk %d could not be added; the VM was left stopped", inheritedDisks+index+1)
+			warning := fmt.Sprintf(warnExtraDiskFailed, inheritedDisks+index+1)
 			result.Warnings = append(result.Warnings, warning)
 
 			cfg.Deps.Log.WarnContext(ctx, "post-clone extra disk add failed", "component", "vm", "cluster", cfg.ClusterName, "vmid", cfg.VMID, "bus", extra.bus, "storage", extra.storage, "sizeGb", extra.sizeGB, "error", err)
@@ -291,39 +347,46 @@ func applyCloneExtraDisks(ctx context.Context, cfg postCloneConfig, result *Crea
 
 // applyCloneHardware applies hardware overrides when the caller explicitly
 // supplied a profile or CPU/memory, and always stamps the mandatory pvmss tag.
-// In simple template mode (no hardware override), SetTags is used so the
-// clone inherits the template's hardware unchanged - UpdateHardware would
-// shrink it to the plan's minimums (1 vCPU / 128 MB).
-func applyCloneHardware(ctx context.Context, cfg postCloneConfig, _ *CreateResult) {
+// Without an override only SetTags runs: UpdateHardware would shrink the clone
+// to the plan's minimums (1 vCPU / 128 MB). It returns false when the tag could
+// not be set: Resolve() then answers ErrNotFound and nobody can manage the VM.
+func applyCloneHardware(ctx context.Context, cfg postCloneConfig, result *CreateResult) bool {
 	if cfg.Deps.Writer == nil {
-		return
+		return true
 	}
 
 	if cfg.HardwareOverride {
-		if err := cfg.Deps.Writer.UpdateHardware(ctx, cfg.Node, cfg.VMID, cfg.Plan.sockets, cfg.Plan.cpuCores, cfg.Plan.memoryMB, cfg.Tags); err != nil {
-			cfg.Deps.Log.ErrorContext(ctx, "post-clone hardware update failed", "component", "vm", "cluster", cfg.ClusterName, "vmid", cfg.VMID, "error", err)
-			return
+		err := cfg.Deps.Writer.UpdateHardware(ctx, cfg.Node, cfg.VMID, cfg.Plan.sockets, cfg.Plan.cpuCores, cfg.Plan.memoryMB, cfg.Tags)
+		if err == nil {
+			return true
 		}
 
-		return
+		result.Warnings = append(result.Warnings, warnHardwareFailed)
+
+		cfg.Deps.Log.ErrorContext(ctx, "post-clone hardware update failed", "component", "vm", "cluster", cfg.ClusterName, "vmid", cfg.VMID, "error", err)
 	}
 
-	// No hardware override - still stamp the pvmss tag so the clone is
-	// visible to PVMSS. Without this, a simple-mode clone exists in
-	// Proxmox but Resolve() returns ErrNotFound.
 	if err := cfg.Deps.Writer.SetTags(ctx, cfg.Node, cfg.VMID, cfg.Tags); err != nil {
+		result.Warnings = append(result.Warnings, warnTagFailed)
+
 		cfg.Deps.Log.ErrorContext(ctx, "post-clone set tags failed", "component", "vm", "cluster", cfg.ClusterName, "vmid", cfg.VMID, "error", err)
+
+		return false
 	}
+
+	return true
 }
 
 // applyCloneDiskResize enlarges the clone's disk when the plan's size exceeds
 // the template's (Proxmox does not reduce disks).
-func applyCloneDiskResize(ctx context.Context, cfg postCloneConfig, _ *CreateResult) {
+func applyCloneDiskResize(ctx context.Context, cfg postCloneConfig, result *CreateResult) {
 	if cfg.Deps.Writer == nil || cfg.Plan.diskGB <= cfg.Template.DiskSizeGB || cfg.DiskKey == "" {
 		return
 	}
 
 	if err := cfg.Deps.Writer.ResizeDisk(ctx, cfg.Node, cfg.VMID, cfg.DiskKey, cfg.Plan.diskGB); err != nil {
+		result.Warnings = append(result.Warnings, warnResizeFailed)
+
 		cfg.Deps.Log.ErrorContext(ctx, "post-clone disk resize failed", "component", "vm", "cluster", cfg.ClusterName, "vmid", cfg.VMID, "error", err)
 	}
 }
@@ -332,8 +395,8 @@ func applyCloneDiskResize(ctx context.Context, cfg postCloneConfig, _ *CreateRes
 // when absent. Shared by both creation paths.
 func buildTags(req CreateRequest) []string {
 	tags := append([]string(nil), req.Tags...)
-	if !slices.Contains(tags, "pvmss") {
-		tags = append(tags, "pvmss")
+	if !slices.Contains(tags, cluster.ManagedTag) {
+		tags = append(tags, cluster.ManagedTag)
 	}
 
 	return tags

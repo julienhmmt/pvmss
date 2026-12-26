@@ -28,7 +28,7 @@ func RoleProbe(h *Auth) (http.Handler, []string) {
 	registerRoutes(mux, RouterConfig{
 		Auth: h, Health: stub, ClusterNodes: stub, ClusterRefresh: stub, VMs: stub, VMDetail: stub,
 		VMBulk: &VMBulk{}, VMStatusBatch: &VMStatusBatch{}, VMCloudInit: &VMCloudInit{}, VMCreate: &VMCreate{},
-		Tasks: &Tasks{}, SnapshotHandlers: []*VMSnapshots{{}}, VMConsole: &VMConsole{}, VMSerialConsole: &VMSerialConsole{}, VMMetrics: &VMMetrics{},
+		Tasks: &Tasks{}, VMSnapshots: &VMSnapshots{}, VMConsole: &VMConsole{}, VMSerialConsole: &VMConsole{}, VMMetrics: &VMMetrics{},
 		AdminCatalog: &AdminCatalog{}, AdminPolicy: &AdminPolicy{}, QuotaRequests: &QuotaRequests{}, AdminPools: &AdminPools{},
 		AdminRecovery: &AdminRecovery{}, AdminOps: &AdminOps{logLevel: new(slog.LevelVar)}, AdminClusters: &AdminClusters{}, AdminMigration: &AdminMigration{},
 		AdminAccounts: &AdminAccounts{}, Docs: &DocsAPIHandler{}, AdminDocs: &AdminDocs{}, Traces: &TracesProxy{}, Setup: &Setup{},

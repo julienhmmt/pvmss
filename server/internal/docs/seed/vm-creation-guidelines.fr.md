@@ -7,7 +7,7 @@ administrateur peut imposer des limites plus strictes.
 
 Les noms de VM sont des noms d'hôte : minuscules, tirets, 63 caractères au
 plus, uniques dans votre pool. Un nom descriptif comme `web-prod-01` se retrouve plus facilement que `vm1`
-dans la liste des VM et le journal d'activité.
+dans la liste des VM et le journal d'activité. PVMSS convertit les majuscules en minuscules.
 
 ## Sources
 
@@ -15,11 +15,23 @@ dans la liste des VM et le journal d'activité.
   VM démarre sur l'installeur tant que le disque est vide, puis sur son disque
   une fois installée, même si l'ISO reste montée.
 - **Template** - clone d'un template Proxmox approuvé. La VM reste sur le nœud
-  du template, le disque ne peut pas être plus petit que celui du template, et
-  l'assistant vous prévient quand le stockage cible impose une copie complète
-  au lieu d'un clone lié. Le clone garde les accès intégrés au template (clé
-  SSH ou mot de passe) : PVMSS n'en ajoute aucun, demandez-les à votre
-  administrateur.
+  du template et le disque ne peut pas être plus petit que celui du template. Si le template gère cloud-init, choisissez votre
+  nom d'utilisateur, un mot de passe et des clés publiques SSH dans
+  l'assistant. Sinon, ou si vous laissez ces champs vides, le clone garde les
+  accès intégrés au template : demandez-les à votre administrateur.
+
+### Ma VM dépend-elle de son template ?
+
+PVMSS choisit pour vous à la création de la VM :
+
+- **Image cloud**, ou tout template avec un lecteur cloud-init : votre VM reçoit
+  sa propre copie complète du disque. Elle continue de fonctionner si le template
+  est supprimé.
+- **Autre template, même stockage** : votre VM partage le disque du template (un
+  *clone lié*). Elle est créée plus vite, et le template ne peut pas être supprimé
+  tant que votre VM existe.
+- **Autre template, autre stockage** : votre VM reçoit sa propre copie complète.
+  L'assistant vous le signale.
 
 ## Ressources
 

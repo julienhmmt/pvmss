@@ -37,14 +37,16 @@ var MaxCreateTaskWait = 10 * time.Minute
 // proxmoxTaskLog's best-effort log fetch)
 // - MaxCreateTaskWait exceeded → explicit "create task timed out" error
 // - ctx.Done() → ctx.Err().
-func WaitCreateTask(ctx context.Context, creator interface {
-	TaskStatus(context.Context, string) (cluster.TaskStatus, error)
-}, upid string,
-) error {
-	deadline := time.Now().Add(MaxCreateTaskWait)
+func WaitCreateTask(ctx context.Context, creator TaskReader, upid string) error {
+	return waitTask(ctx, creator, upid, MaxCreateTaskWait)
+}
+
+// waitTask is WaitCreateTask with its own time limit.
+func waitTask(ctx context.Context, reader TaskReader, upid string, limit time.Duration) error {
+	deadline := time.Now().Add(limit)
 
 	for {
-		status, err := creator.TaskStatus(ctx, upid)
+		status, err := reader.TaskStatus(ctx, upid)
 		// A read error (network blip, 5xx) falls through to the deadline check
 		// and the poll: the task is still running on the cluster.
 		if err == nil {
@@ -58,7 +60,7 @@ func WaitCreateTask(ctx context.Context, creator interface {
 		}
 
 		if time.Now().After(deadline) {
-			return fmt.Errorf("%w after %s (upid %s)", ErrCreateTaskTimeout, MaxCreateTaskWait, upid)
+			return fmt.Errorf("%w after %s (upid %s)", ErrCreateTaskTimeout, limit, upid)
 		}
 
 		if pollErr := sleepPoll(ctx); pollErr != nil {
@@ -93,7 +95,7 @@ func awaitCloneTask(ctx context.Context, creator cluster.Creator, upid string) e
 // out of time leaves the VM possibly mid-clone, and Proxmox refuses to delete a
 // locked VM, so it is only logged for manual cleanup. Any other failure purges
 // the half-made VM on a context the cancelled request cannot reach.
-func cleanupFailedClone(ctx context.Context, deps CreateDeps, actor auth.Identity, clusterName string, vmid int, node string, waitErr error) {
+func cleanupFailedClone(ctx context.Context, deps CreateDeps, actor auth.Identity, clusterName string, vmid int, node, name string, waitErr error) {
 	if errors.Is(waitErr, ErrCreateTaskTimeout) || errors.Is(waitErr, context.DeadlineExceeded) {
 		deps.Log.ErrorContext(ctx, "clone task still running, vm needs manual cleanup", "component", "vm", "cluster", clusterName, "vmid", vmid, "node", node, "error", waitErr)
 
@@ -105,7 +107,28 @@ func cleanupFailedClone(ctx context.Context, deps CreateDeps, actor auth.Identit
 	bounded, cancel := context.WithTimeout(context.WithoutCancel(ctx), createRollbackTimeout)
 	defer cancel()
 
+	if !ownsFailedClone(bounded, deps, vmid, node, name) {
+		deps.Log.WarnContext(ctx, "rollback skipped, vmid does not hold the failed clone", "component", "vm", "cluster", clusterName, "vmid", vmid, "node", node)
+
+		return
+	}
+
 	rollbackFailedCreate(bounded, deps, actor, clusterName, vmid, node, "clone task failed")
+}
+
+// ownsFailedClone reports whether vmid still holds the clone that failed.
+// Proxmox frees the VMID of a failed clone itself, and another create may have
+// taken it since: only a VM carrying the requested name is purged. An
+// unreadable config proves nothing, so the VM is kept.
+func ownsFailedClone(ctx context.Context, deps CreateDeps, vmid int, node, name string) bool {
+	reader, ok := deps.Writer.(cluster.SnapshotConfigReader)
+	if !ok {
+		return false
+	}
+
+	cfg, err := reader.SnapshotConfig(ctx, node, vmid, "current")
+
+	return err == nil && cfg["name"] == name
 }
 
 // tailLog appends up to 3 trailing log lines to an error message so support

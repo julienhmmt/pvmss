@@ -3,12 +3,9 @@ package vm
 import (
 	"context"
 	"database/sql"
-	"encoding/json"
 	"errors"
 	"fmt"
-	"pvmss/server/internal/auth"
 	"pvmss/server/internal/cluster"
-	"pvmss/server/internal/inventory"
 	"pvmss/server/internal/policy"
 	"pvmss/server/internal/store"
 	"slices"
@@ -35,18 +32,16 @@ var (
 type MigrationStore interface {
 	CatalogNodesEnabled(ctx context.Context, clusterName string) ([]store.CatalogNodeEnabled, error)
 	NodePolicyRow(ctx context.Context, clusterName, node string) (store.NodePolicyRow, error)
-	RecordVMActionDetail(ctx context.Context, actor, clusterName string, vmid int, action, detail string) error
+	RecordVMActionDetail(ctx context.Context, actor, clusterName string, vmid int, action, detail string)
 }
 
 // MigrationDependencies contains the resolved read, write, and audit dependencies.
 type MigrationDependencies struct {
-	Index       *inventory.Index
-	Actor       auth.Identity
-	ClusterName string
-	VMID        int
-	Migrator    cluster.Migrator
-	Status      cluster.VMStatusReader
-	Store       MigrationStore
+	Target
+
+	Migrator cluster.Migrator
+	Status   cluster.VMStatusReader
+	Store    MigrationStore
 }
 
 // MigrationPreflight describes where a VM can go and what stops it.
@@ -83,7 +78,7 @@ type MigrationStart struct {
 
 // PreflightMigration computes the migration candidates for one VM.
 func PreflightMigration(ctx context.Context, deps MigrationDependencies) (MigrationPreflight, error) {
-	entity, err := Resolve(deps.Index, deps.Actor, deps.ClusterName, deps.VMID)
+	entity, err := deps.resolve()
 	if err != nil {
 		return MigrationPreflight{}, err
 	}
@@ -168,14 +163,8 @@ func StartMigration(ctx context.Context, deps MigrationDependencies, target stri
 		return MigrationStart{}, fmt.Errorf("dispatch migration: %w", err)
 	}
 
-	detail, err := migrationAuditDetail(preflight.Node, target)
-	if err != nil {
-		return MigrationStart{}, err
-	}
-
-	if err := deps.Store.RecordVMActionDetail(ctx, deps.Actor.Username, deps.ClusterName, deps.VMID, auditActionMigrate, detail); err != nil {
-		return MigrationStart{}, fmt.Errorf("record migration audit: %w", err)
-	}
+	detail := migrationAuditDetail(preflight.Node, target)
+	deps.Store.RecordVMActionDetail(ctx, deps.Actor.Username, deps.ClusterName, deps.VMID, auditActionMigrate, detail)
 
 	return MigrationStart{UPID: upid, Source: preflight.Node, Target: target}, nil
 }
@@ -227,22 +216,9 @@ func (deps MigrationDependencies) capacityWarnings(ctx context.Context, node str
 	return policy.NodeOverflow(deps.Index, caps, node, machine), nil
 }
 
-func migrationAuditDetail(source, target string) (string, error) {
-	type change struct {
-		Field string `json:"field"`
-		Old   string `json:"old"`
-		New   string `json:"new"`
-	}
-
-	detail, err := json.Marshal(struct {
-		Summary string   `json:"summary"`
-		Changes []change `json:"changes"`
-	}{Summary: fmt.Sprintf("migrate %s -> %s", source, target), Changes: []change{{Field: "node", Old: source, New: target}}})
-	if err != nil {
-		return "", fmt.Errorf("encode migration audit: %w", err)
-	}
-
-	return string(detail), nil
+func migrationAuditDetail(source, target string) string {
+	return store.AuditDetail(fmt.Sprintf("migrate %s -> %s", source, target),
+		store.AuditChange("node", source, target))
 }
 
 func nonNil(values []string) []string {

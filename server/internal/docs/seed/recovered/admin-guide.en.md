@@ -10,15 +10,15 @@ in the account row and save. This signs the account out on all devices.
 Existing accounts keep the `admin` role by default.
 
 - `admin` manages the portal. Only the owner manages local accounts.
-- `operator` provides VM support, including power actions, consoles, hardware, snapshots and migration, and decides quota requests. Operators cannot create, clone or delete VMs.
-- `auditor` reads VM and administration data and exports the audit log. Consoles, database exports and secret reveal are blocked.
+- `operator` provides VM support, including power actions, consoles, hardware, snapshots and migration, edits templates and decides quota requests. Operators cannot create, clone or delete VMs, nor approve or delete templates.
+- `auditor` reads VM and administration data and exports the audit log. Consoles, template details, database exports and secret reveal are blocked.
 
 ## First steps
 
 1. Open the administration panel on `/admin` (an administrator account is required).
 2. Check **Application Info** (`/admin/appinfo`) to confirm the instance is connected to the right Proxmox environment.
 3. Add or verify your **Clusters** (`/admin/clusters`) and run the connection **Test**.
-4. Approve the resources users may use: **Nodes**, **Storages**, **ISOs**, **VM templates** and **Bridges**. Prepare every template with the sign-in users will need (see **VM templates carry the sign-in** below).
+4. Approve the resources users may use: **Nodes**, **Storages**, **ISOs**, **VM templates** and **Bridges**. Prepare every template for sign-in (see **VM templates and sign-in** below).
 5. Optional but recommended: create **VM profiles** so users can pick pre-approved hardware shapes, and define **Tags**.
 6. Set the **Policy** (per-cluster gabarit and quota) and **Node capacity** caps.
 7. Create as many **PVMSS users** as you need from `/admin/pools`.
@@ -37,7 +37,6 @@ the running version, and the time of the last inventory refresh.
 `/admin/appinfo` is a read-only overview of the running instance:
 
 - **Build information**: application version, Go version, operating system, and architecture.
-- **Environment**: whether PVMSS is running against a real Proxmox cluster (`PVMSS_CLUSTER_SOURCE=proxmox`) or the built-in trial cluster (`PVMSS_CLUSTER_SOURCE=fake`).
 - **Proxmox cluster status**: cluster name and node count when connected to a cluster, or standalone mode for a single node.
 - **Environment variables (safe subset)**: non-sensitive configuration such as `PROXMOX_URL`, `PVMSS_PORT`, `PVMSS_DB_PATH`.
 
@@ -55,9 +54,8 @@ Required:
 - `LOG_LEVEL` - `debug`, `info`, `warn`, or `error` (lowercase only).
 - `LOG_FORMAT` - `json` or `console`.
 - `LOG_OUTPUT` - `stdout`, `stderr`, or a file path.
-- `PVMSS_CLUSTER_SOURCE` - `proxmox` or `fake`. There is no default on purpose: `fake` ships with demo credentials and must never be selected by accident.
 
-Optional when `PVMSS_CLUSTER_SOURCE=proxmox` (all-or-nothing):
+Optional (all-or-nothing):
 
 - `PROXMOX_URL` - for example `https://host:8006/api2/json`.
 - `PROXMOX_API_TOKEN_NAME` - the Proxmox API token id (`user@pve!token`).
@@ -138,7 +136,7 @@ The **Resources** and **Provisioning** groups of the admin nav control what VM c
 
 - **Storages** (`/admin/storages`) - approve the storage backends that may host VM disks, grouped by node, with usage bars. A shared storage (Ceph, NFS, CephFS) is approved once per cluster.
 - **ISOs** (`/admin/isos`) - approve the ISO images users may boot from.
-- **VM templates** (`/admin/templates`) - approve the Proxmox templates users may clone, with optional per-template overrides. A clone stays on the template's node; the wizard warns when the target storage forces a full copy. A clone keeps the template's sign-in: PVMSS adds none.
+- **VM templates** (`/admin/templates`) - approve the Proxmox templates users may clone, and edit their name, CPU, memory and description. Edits are made in Proxmox and apply to new VMs only. Administrators can also delete a template from Proxmox, which cannot be undone; VMs made from a cloud image, or from any template with a cloud-init drive, have their own full copy of the disk and do not depend on it. VMs made from another template on the same storage share its disk (linked clones), and Proxmox refuses the deletion while they exist. On another storage, the VM is a full copy and the wizard says so. A clone stays on the template's node. Users set their own sign-in when the template has a cloud-init drive.
 - **Bridges** (`/admin/bridges`) - approve the network bridges (VMBR) available for VM network cards. Open vSwitch bridges are not listed.
 - **Profiles** (`/admin/profiles`) - define pre-approved hardware profiles (sockets, cores, memory, disk, bus), so users can pick a known-good shape instead of free-typing values. The create/edit dialog has an **Expert mode** button that swaps the form for a validated JSON editor holding one profile; field names match the export file and enable/disable stays in the list.
 - **Tags** (`/admin/tags`) - manage the labels users can attach to VMs, with a color each. A tag is immutable once created (only its color changes); the `pvmss` tag is reserved and cannot be deleted.
@@ -246,23 +244,48 @@ Beyond the policy knobs, the application itself enforces:
 - **Pool name** - 1-32 lowercase alphanumeric characters with internal hyphens (stored as `pvmss-<name>`).
 - **List pages** - capped at `PVMSS_MAX_LIST_PAGE_SIZE` entries per page (default 100).
 
-## VM templates carry the sign-in
+## VM templates and sign-in
 
-PVMSS adds no SSH key and no password to the VMs it creates: cloud-init
-authoring (per-VM keys, admin cloud-init templates, cloud images) was
-removed. A clone keeps exactly what its Proxmox template carries, so build
-every approved template with the sign-in users will need:
+When a Linux template has a cloud-init drive, users choose their own user name,
+password and SSH public keys when they create a VM. PVMSS writes them through
+the Proxmox API before the first start. Nothing is installed on the nodes.
 
-1. Build the template in Proxmox (for instance from a cloud image: import the
-   disk, add a Cloud-Init drive).
-2. In the template's **Cloud-Init** tab, set the user and an SSH public key or
-   a password - or bake an account into the image itself.
+PVMSS can build the template from a cloud image: **Cloud images >
+Create a template**. It approves the result. In Proxmox, first add **Import** to the
+content of a file-based storage such as `local`. Choose an image on that storage,
+or type its address so that the node downloads it, which needs two more
+privileges: see [Proxmox permissions](/docs/proxmox-permissions). The template
+gets the same hardware as other machines (UEFI, q35). Choose its vCPU, memory and
+disk size; users can pick others. Most cloud
+images lack `qemu-guest-agent`, so users install it in their VM.
+
+These images start with a US keyboard. In the graphical console, PVMSS
+translates what users type on theirs, accented letters excepted. A user who
+changes the layout inside the VM opens **Wrong characters when you type?** above the
+console and stops this. Templates built with an earlier version must be built again.
+
+To prepare a template yourself:
+
+1. Build it in Proxmox. `cloud-init` must be installed in the image. Add a **Cloud-Init**
+   drive, on any slot.
+2. Optionally set a user and an SSH public key or a password in the
+   **Cloud-Init** tab: they apply when the user leaves the fields empty. Keys
+   typed by the user replace the template's keys.
 3. Install and enable `qemu-guest-agent`, so VMs report their address and the
    **General information** tab can show the SSH command.
 4. Convert it (`qm template <vmid>`) and approve it in **VM templates**.
 
-Every VM cloned from one template shares that sign-in: hand it to the users
-who may use the template, or keep one template per team. ISO installs are
+When a user sets a sign-in, PVMSS also requests DHCP on every network card
+without an address, and turns off the package upgrade that Proxmox runs on the
+first start. An address or an upgrade setting already on the template is kept.
+
+The service account needs `VM.Config.Cloudinit`, which the documented
+`PVMSS_Service` role includes. Proxmox hashes the password and PVMSS does not
+store it. Most images refuse SSH passwords, so users need a key for SSH.
+
+Without a cloud-init drive, on Windows, or when the fields stay empty, the
+clone keeps the sign-in of its template, shared by every such VM: hand it to
+the users who may use the template, or keep one template per team. ISO installs are
 unaffected - users create their own account during the installation, from
 the browser console.
 
@@ -270,7 +293,7 @@ the browser console.
 
 This page is one of several managed under **Documentation** (`/admin/docs`). Administrators can author, edit, toggle, and delete Markdown pages in English and French. Built-in pages are marked **system** and cannot be deleted, but their content may be edited. Drag a page's handle to reorder the list; reordering needs search, filters and sorting cleared. Each page has an audience of `user` (public) or `admin` (admin-only); admin-only pages are hidden from non-administrators in the public docs list and refused on direct access.
 
-Built-in pages are seeded once, when missing, and never overwritten on restart, so your edits survive upgrades. To pick up a newer built-in text after an upgrade, paste the new content from the release into the page.
+An upgrade brings built-in pages up to date, except those you edited: your text is never overwritten. To pick up the newer text of an edited page, paste the content from the release into it.
 
 ## Recovery (adopting a previous install)
 

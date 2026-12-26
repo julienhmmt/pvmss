@@ -3,7 +3,7 @@
 Environment variables only, validated at startup by
 `server/internal/config/load.go` (fails fast).
 
-For 1.1.0, use one replica and a fresh SQLite file. The server initializes
+For 1.2.0, use one replica and a fresh SQLite file. The server initializes
 the complete schema on first start. See [installation and recovery](upgrade.md)
 before switching an existing deployment.
 
@@ -17,17 +17,18 @@ before switching an existing deployment.
 | `LOG_LEVEL`            | `debug` \| `info` \| `warn` \| `error` - **lowercase only** |
 | `LOG_FORMAT`           | `json` \| `console`                                         |
 | `LOG_OUTPUT`           | `stdout` \| `stderr` \| a file path                         |
-| `PVMSS_CLUSTER_SOURCE` | `fake` \| `proxmox` - no default on purpose                 |
 
-`PVMSS_CLUSTER_SOURCE` has no default because `fake` ships hardcoded demo
-credentials (`admin@pve` / `pvmss-admin`).
-
-**Optional when `PVMSS_CLUSTER_SOURCE=proxmox`:** `PROXMOX_URL`,
+**Optional:** `PROXMOX_URL`,
 `PROXMOX_API_TOKEN_NAME`, `PROXMOX_API_TOKEN_VALUE` are all-or-nothing. All
 three set: they seed the `default` cluster on first boot only; afterwards the
 admin UI owns clusters (add, edit, remove, and rename the id - the rename
 rewrites every cluster-keyed row, audit history included, and old
-`?cluster=` links stop working).
+`?cluster=` links stop working). Without them, the server starts in setup
+mode and `/setup` registers the first cluster.
+
+`PVMSS_CLUSTER_SOURCE` is required by 1.1.0 and older only. Later versions
+accept `proxmox` and refuse any other value: the built-in demo cluster is gone.
+To try PVMSS without Proxmox, run `make demo` from a clone of the repository.
 All three empty: the server boots with zero clusters
 and serves the first-run setup (`/setup`) until an administrator registers the
 first cluster there. A partial set still fails startup.
@@ -102,8 +103,8 @@ accounts or reveal configuration secrets.
 | Role | Access | Limits |
 | --- | --- | --- |
 | `admin` | Full administration, including VM deletion | Account management requires ownership. Self-service VM creation requires a pool user |
-| `operator` | Existing VMs, power, consoles, hardware, snapshots, migration and quota decisions | No VM creation, cloning, deletion, direct policy edits or platform settings |
-| `auditor` | VM inventory, administrative records and audit CSV export | No resource changes, console, configuration reveal or database export |
+| `operator` | Existing VMs, power, consoles, hardware, snapshots, migration, template details and edits, and quota decisions | No VM creation, cloning, deletion, template approval or deletion, direct policy edits or platform settings |
+| `auditor` | VM inventory, administrative records and audit CSV export | No resource changes, template details, console, configuration reveal or database export |
 
 An operator can remove disks and roll back snapshots. Quota approvals can
 override a pending request, including granting unlimited capacity (`-1`).

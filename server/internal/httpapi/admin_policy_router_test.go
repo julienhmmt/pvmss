@@ -5,7 +5,7 @@ import (
 	"log/slog"
 	"net/http"
 	"net/http/httptest"
-	"pvmss/server/internal/cluster"
+	"pvmss/server/internal/clustertest"
 	"pvmss/server/internal/httpapi"
 	"pvmss/server/internal/inventory"
 	"testing"
@@ -15,7 +15,7 @@ func TestAdminPolicyRoutes_RequireAdminThroughProductionRouter(t *testing.T) {
 	t.Parallel()
 	st := newAdminStore(t)
 	authHandler := newAuthHandler(t)
-	fake := cluster.Fake{}
+	fake := clustertest.For(t)
 
 	snapshot, err := fake.Snapshot(context.Background())
 	if err != nil {

@@ -310,8 +310,7 @@ func SetDocumentationPageEnabled(ctx context.Context, st *store.Store, id, lang 
 		return notFoundPageError(id)
 	}
 
-	stamp := time.Now().UTC().Format(time.RFC3339Nano)
-	if err := st.SetDocumentationPageEnabled(ctx, id, lang, enabled, stamp); err != nil {
+	if err := st.SetDocumentationPageEnabled(ctx, id, lang, enabled); err != nil {
 		if errors.Is(err, sql.ErrNoRows) {
 			return notFoundPageError(id)
 		}

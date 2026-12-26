@@ -1,5 +1,103 @@
 # Changelog
 
+## 1.2.0 (2026-12-26)
+
+### Upgrading from 1.1
+
+- Back up SQLite before upgrading. PVMSS migrates the database to schema
+  version 3 at startup, and 1.1.0 refuses to open it afterwards: the backup is
+  the only way back. Read the [upgrade guide](docs/upgrade.md#from-11-to-12).
+- The built-in demo cluster is gone. PVMSS refuses to start with
+  `PVMSS_CLUSTER_SOURCE=fake`. Deployments that use `proxmox` need no change.
+  To try PVMSS without Proxmox, run `make demo` from a clone of the repository.
+- Building a template by downloading a cloud image needs two more privileges on
+  the service account. Everything else works with the existing role.
+- VMs whose lease started before the upgrade are no longer deleted at expiry
+  until someone extends the lease once (#321).
+
+### Cloud images and templates
+
+- Build a template from a cloud image under **Cloud images**, from an image on a
+  Proxmox storage or an address the node downloads. Search images by name, filter
+  them by storage or node, then choose the vCPU, memory, disk size and node. The
+  template uses UEFI and q35 by default and is approved at once (#275, #310).
+- Edit a template's name, CPU, memory and description under **VM templates**. The
+  change is now made in Proxmox and applies to new VMs only. In 1.1 it stayed in
+  PVMSS and did not change the template. Operators can edit templates too (#323).
+- Administrators can delete a template and its disks from Proxmox. Auditors no
+  longer see template details (#323).
+- Bridge choices show the bridge's Proxmox comment (#310).
+
+### Creating and using machines
+
+- Cloud images are listed apart from the other templates when creating a VM
+  (#310).
+- Choose a user name, a password and SSH public keys when creating a VM from a
+  Linux template that has a cloud-init drive. Change that login later from the
+  VM's **Overview** tab: it applies the next time the VM is started or restarted
+  from PVMSS (#275).
+- Give new VMs a fixed IP address. Administrators set one address range per
+  bridge and VLAN under **Bridges**; clones of Linux cloud-init templates get a
+  free address from it. Networks without a range keep DHCP. A duplicated VM no
+  longer starts with the fixed address of its source (#275).
+- Type on your own keyboard in the graphical console of machines created from a
+  cloud image, which start with a US layout. Accented letters do not go through
+  (#311).
+- Convert capital letters in a VM name to lowercase instead of refusing them, when
+  creating, renaming or duplicating a VM (#313).
+- Show a warning when a clone succeeds but its tag, CPU, memory, disk resize or
+  start fails. Before, the failure was only in the server log (#271).
+- Detect a template's cloud-init drive on any slot, not only `ide3`. Clones of
+  templates that keep it on another slot, such as `ide2`, are now full copies,
+  as `ide3` ones already were.
+
+### Security
+
+- Cards that a user swaps or adds keep the VLAN and rate limit of the VM's first
+  card. Before, a user could lose the limits set by an administrator through
+  the API (#269).
+- Five failed sign-ins block a Proxmox account whatever the spelling of its
+  name. Sign-in limits count an IPv6 client by its /64 (#273).
+- After a failed clone, PVMSS deletes the VM only if it still has the requested
+  name, so a VM that took the same number is kept (#271).
+- An expired lease can no longer delete another VM. When a leased VM was deleted
+  in Proxmox and another clone of the same source took its number in the same
+  pool, PVMSS deleted the new one. It now compares the machine UUID and deletes
+  nothing in case of doubt (#321).
+- A VM that reuses the number of a deleted VM no longer shows that VM's metrics.
+  Proxmox keeps them by number, so another user's CPU, memory, disk and network
+  history could appear. The **Activity** tab of a duplicated VM starts at the
+  duplication as well. VMs cloned or restored directly in Proxmox are covered
+  from `pve-manager` 9.2.33 on (#319).
+
+### Fixes
+
+- The history charts of a VM keep their proportions and line up at every width.
+  They start at zero, follow the real time of each sample and show the value
+  under the pointer. Rates below 1 MiB/s are shown in KiB/s (#317).
+- Text consoles work with a real Proxmox server. They closed on the first
+  output (#268).
+- Several graphical consoles of one VM can open at the same instant (#305).
+- A VM starts again when a CPU or memory change fails (#270).
+- A deleted VM leaves the list at once, and a deletion that fails in Proxmox is
+  reported as an error. Its pool can be deleted right after its last VM (#307).
+- One offline node no longer makes the whole cluster unreachable. Its VMs stay
+  listed with their last known settings (#290).
+- Back, Forward and signing in again return to the tab named in the URL (#291).
+- The admin node page shows shared directory storage as shared (#283).
+- `GET /api/v1/vms/{cluster}/{vmid}/audit` answers 400 to an invalid `page`
+  instead of an empty list (#283).
+- The **Console** button no longer covers the status in the machine list (#315).
+
+### Deployment
+
+- The Helm chart is published as a package:
+  `oci://ghcr.io/julienhmmt/charts/pvmss`. The `.tgz` is attached to each
+  release for installs without internet access (#267).
+- `PVMSS_CLUSTER_SOURCE` is no longer required (#298).
+- Upgrades refresh the built-in documentation pages. Pages an administrator
+  edited keep their text (#309).
+
 ## 1.1.0 (2026-12-21)
 
 ### Upgrading from 1.0

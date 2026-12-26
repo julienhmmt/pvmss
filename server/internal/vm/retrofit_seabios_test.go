@@ -3,12 +3,16 @@ package vm_test
 import (
 	"context"
 	"errors"
-	"pvmss/server/internal/cluster"
+	"pvmss/server/internal/clustertest"
 	"pvmss/server/internal/inventory"
+	"pvmss/server/internal/pvemock"
 	"pvmss/server/internal/vm"
 	"slices"
 	"testing"
 )
+
+// retrofitStep is the single config write that turns a UEFI VM into a SeaBIOS one.
+const retrofitStep = "config delete"
 
 // TestRetrofitToSeaBIOS_HappyPath - a stopped UEFI VM with no TPM state and no
 // Secure Boot is switched to SeaBIOS: bios/machine/efidisk are cleared, an
@@ -28,7 +32,7 @@ func TestRetrofitToSeaBIOS_HappyPath(t *testing.T) {
 		t.Fatalf("Create: %v", err)
 	}
 
-	fw, err := fixture.fake.ReadFirmwareConfig(context.Background(), cluster.FakeNode01, result.VMID)
+	fw, err := fixture.fake.ReadFirmwareConfig(context.Background(), pvemock.Node01, result.VMID)
 	if err != nil {
 		t.Fatalf("ReadFirmwareConfig before: %v", err)
 	}
@@ -37,7 +41,7 @@ func TestRetrofitToSeaBIOS_HappyPath(t *testing.T) {
 		t.Fatalf("precondition: VM is not UEFI: %+v", fw)
 	}
 
-	// Build a fresh index from the fake snapshot (the retrofit resolves
+	// Build a fresh index from the mock snapshot (the retrofit resolves
 	// against the index, not the live cluster).
 	snap, err := fixture.fake.Snapshot(context.Background())
 	if err != nil {
@@ -59,7 +63,7 @@ func TestRetrofitToSeaBIOS_HappyPath(t *testing.T) {
 		t.Fatalf("RetrofitToSeaBIOS: %v", err)
 	}
 
-	fw, err = fixture.fake.ReadFirmwareConfig(context.Background(), cluster.FakeNode01, result.VMID)
+	fw, err = fixture.fake.ReadFirmwareConfig(context.Background(), pvemock.Node01, result.VMID)
 	if err != nil {
 		t.Fatalf("ReadFirmwareConfig after: %v", err)
 	}
@@ -68,8 +72,8 @@ func TestRetrofitToSeaBIOS_HappyPath(t *testing.T) {
 		t.Errorf("after retrofit: %+v, want SeaBIOS", fw)
 	}
 
-	calls := cluster.FakeCallsFor(result.VMID)
-	if !slices.ContainsFunc(calls, func(c cluster.FakeCall) bool { return c.Action == "retrofit_seabios" }) {
+	calls := clustertest.For(t).WritesTo(result.VMID)
+	if !slices.Contains(clustertest.Steps(calls), retrofitStep) {
 		t.Errorf("retrofit_seabios audit/call not recorded: %+v", calls)
 	}
 }
@@ -109,9 +113,9 @@ func TestRetrofitToSeaBIOS_RefusesTPM(t *testing.T) {
 		t.Fatalf("error = %v, want ErrRetrofitRefused", err)
 	}
 
-	for _, c := range cluster.FakeCallsFor(result.VMID) {
-		if c.Action == "retrofit_seabios" {
-			t.Errorf("retrofit_seabios was called despite refusal: %+v", c)
+	for _, step := range clustertest.Steps(clustertest.For(t).WritesTo(result.VMID)) {
+		if step == retrofitStep {
+			t.Errorf("retrofit_seabios was called despite refusal: %q", step)
 		}
 	}
 }
@@ -135,7 +139,9 @@ func TestRetrofitToSeaBIOS_RefusesSecureBoot(t *testing.T) {
 		t.Fatalf("Create: %v", err)
 	}
 
-	cluster.SetFakeSecureBoot(result.VMID)
+	fixture.fake.Mock.Change(func(data *pvemock.Dataset) {
+		data.Guests[result.VMID].Config["efidisk0"] += ",pre-enrolled-keys=1"
+	})
 
 	snap, _ := fixture.fake.Snapshot(context.Background())
 	index := inventory.BuildIndexForCluster(testClusterName, snap)
@@ -189,9 +195,9 @@ func TestRetrofitToSeaBIOS_RunningRequiresConfirmation(t *testing.T) {
 		t.Fatalf("error = %v, want ErrRetrofitRequiresConfirmation", err)
 	}
 
-	for _, c := range cluster.FakeCallsFor(result.VMID) {
-		if c.Action == actionStop || c.Action == "retrofit_seabios" {
-			t.Errorf("writer was touched despite no confirmation: %+v", c)
+	for _, step := range clustertest.Steps(clustertest.For(t).WritesTo(result.VMID)) {
+		if step == actionStop || step == retrofitStep {
+			t.Errorf("writer was touched despite no confirmation: %q", step)
 		}
 	}
 }
@@ -230,20 +236,14 @@ func TestRetrofitToSeaBIOS_RunningWithConfirmStopsAndStarts(t *testing.T) {
 		t.Fatalf("RetrofitToSeaBIOS: %v", err)
 	}
 
-	calls := cluster.FakeCallsFor(result.VMID)
-
-	actions := make([]string, 0, len(calls))
-
-	for _, c := range calls {
-		actions = append(actions, c.Action)
-	}
+	actions := clustertest.Steps(clustertest.For(t).WritesTo(result.VMID))
 
 	// stop before retrofit_seabios, and a start after retrofit_seabios.
 	// (The create path also recorded a start at index ~4 - we want the one
 	// the retrofit issued, which must come after the retrofit call.)
 	stopIdx := slices.Index(actions, actionStop)
 
-	retrofitIdx := slices.Index(actions, "retrofit_seabios")
+	retrofitIdx := slices.Index(actions, retrofitStep)
 
 	if stopIdx < 0 || retrofitIdx < 0 {
 		t.Fatalf("missing stop or retrofit in %v", actions)

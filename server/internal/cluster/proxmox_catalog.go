@@ -1,6 +1,7 @@
 package cluster
 
 import (
+	"cmp"
 	"context"
 	"errors"
 	"fmt"
@@ -75,7 +76,7 @@ func proxmoxListNodeBridges(ctx context.Context, rest proxmoxRESTClient, node st
 			continue
 		}
 
-		bridges = append(bridges, Bridge{Name: row.Iface, Node: node, Active: row.Active == 1, Comment: row.Comments})
+		bridges = append(bridges, Bridge{Name: row.Iface, Node: node, Active: row.Active == 1, Comment: strings.TrimSpace(row.Comments)})
 	}
 
 	return bridges, nil
@@ -92,14 +93,9 @@ func (p Proxmox) ListISOs(ctx context.Context) ([]ISOImage, error) {
 func (p Proxmox) listISOs(ctx context.Context) ([]ISOImage, error) {
 	rest := p.rest()
 
-	raw, err := rest.do(ctx, http.MethodGet, proxmoxClusterResourcesPath, url.Values{proxmoxResourceTypeParam: {proxmoxStorageType}})
-	if err != nil {
-		return nil, err
-	}
-
 	var rows []proxmoxResourceRow
-	if err := decodeData(raw, &rows); err != nil {
-		return nil, fmt.Errorf("decode storages: %w", err)
+	if err := rest.read(ctx, http.MethodGet, proxmoxClusterResourcesPath, url.Values{proxmoxResourceTypeParam: {proxmoxStorageType}}, "storages", &rows); err != nil {
+		return nil, err
 	}
 
 	available := slices.DeleteFunc(rows, func(row proxmoxResourceRow) bool {
@@ -169,47 +165,19 @@ func proxmoxListContent(ctx context.Context, rest proxmoxRESTClient, node, stora
 // /cluster/resources?type=vm. Each row is hydrated with
 // its primary disk's storage, size, and bus via /nodes/{node}/qemu/{vmid}/config
 // so the clone path can decide linked vs full and target the correct resize key.
-// CloudInitCapable is detected by the presence of a cloud-init drive in the
-// fixed ide3 slot (proxmox_config.go's cloudInitDiskKey) - the same slot
-// EnsureCloudInitDrive writes, so a template that already has one is cloud-init
-// capable.
+// CloudInitCapable is detected by the presence of a cloud-init drive.
 func (p Proxmox) ListTemplates(ctx context.Context) ([]TemplateVM, error) {
 	rest := p.rest()
 
-	raw, err := rest.do(ctx, http.MethodGet, proxmoxClusterResourcesPath, url.Values{proxmoxResourceTypeParam: {"vm"}})
+	rows, err := proxmoxTemplateRows(ctx, rest)
 	if err != nil {
 		return nil, err
-	}
-
-	var rows []proxmoxResourceRow
-	if err := decodeData(raw, &rows); err != nil {
-		return nil, fmt.Errorf("decode template vms: %w", err)
 	}
 
 	var templates []TemplateVM
 
 	for _, row := range rows {
-		if row.Template != 1 {
-			continue
-		}
-
-		// Degrade per template instead of aborting the whole list
-		// one unreadable config must not blank the admin page or block every
-		// toggle.
-		cfg, err := fetchVMConfig(ctx, rest, row.Node, row.VMID)
-		if err != nil {
-			//nolint:sloglint // Proxmox has no injected logger yet; ticket 06 (observability) adds one
-			slog.WarnContext(ctx, "template config unreadable, keeping row without disk fields",
-				"component", "cluster", "vmid", row.VMID, "node", row.Node, "error", err)
-
-			templates = append(templates, TemplateVM{
-				VMID: row.VMID, Node: row.Node, Name: row.Name, DiskUnreadable: true,
-			})
-
-			continue
-		}
-
-		templates = append(templates, templateFromConfig(row.VMID, row.Node, row.Name, cfg))
+		templates = append(templates, proxmoxReadTemplate(ctx, rest, row))
 	}
 
 	return templates, nil
@@ -222,56 +190,55 @@ func (p Proxmox) ListTemplates(ctx context.Context) ([]TemplateVM, error) {
 func (p Proxmox) TemplateByVMID(ctx context.Context, vmid int) (TemplateVM, error) {
 	rest := p.rest()
 
-	raw, err := rest.do(ctx, http.MethodGet, proxmoxClusterResourcesPath, url.Values{proxmoxResourceTypeParam: {"vm"}})
+	rows, err := proxmoxTemplateRows(ctx, rest)
 	if err != nil {
 		return TemplateVM{}, err
 	}
 
-	var rows []proxmoxResourceRow
-	if err := decodeData(raw, &rows); err != nil {
-		return TemplateVM{}, fmt.Errorf("decode template vms: %w", err)
-	}
-
-	var found *proxmoxResourceRow
-
-	for i := range rows {
-		if rows[i].Template == 1 && rows[i].VMID == vmid {
-			found = &rows[i]
-			break
-		}
-	}
-
-	if found == nil {
+	i := slices.IndexFunc(rows, func(row proxmoxResourceRow) bool { return row.VMID == vmid })
+	if i < 0 {
 		return TemplateVM{}, ErrNotFound
 	}
 
-	cfg, err := fetchVMConfig(ctx, rest, found.Node, found.VMID)
-	if err != nil {
-		//nolint:sloglint // Proxmox has no injected logger yet; ticket 06 (observability) adds one
-		slog.WarnContext(ctx, "template config unreadable, returning row without disk fields",
-			"component", "cluster", "vmid", found.VMID, "node", found.Node, "error", err)
+	return proxmoxReadTemplate(ctx, rest, rows[i]), nil
+}
 
-		return TemplateVM{VMID: found.VMID, Node: found.Node, Name: found.Name, DiskUnreadable: true}, nil
+// proxmoxTemplateRows lists the cluster's template VMs (template=1).
+func proxmoxTemplateRows(ctx context.Context, rest proxmoxRESTClient) ([]proxmoxResourceRow, error) {
+	var rows []proxmoxResourceRow
+	if err := rest.read(ctx, http.MethodGet, proxmoxClusterResourcesPath, url.Values{proxmoxResourceTypeParam: {"vm"}}, "template vms", &rows); err != nil {
+		return nil, err
 	}
 
-	return templateFromConfig(found.VMID, found.Node, found.Name, cfg), nil
+	return slices.DeleteFunc(rows, func(row proxmoxResourceRow) bool { return row.Template != 1 }), nil
+}
+
+// proxmoxReadTemplate adds the disk fields of one template. An unreadable
+// config degrades that row instead of failing the caller: it must not blank
+// the admin page or block every toggle.
+func proxmoxReadTemplate(ctx context.Context, rest proxmoxRESTClient, row proxmoxResourceRow) TemplateVM {
+	cfg, err := fetchVMConfig(ctx, rest, row.Node, row.VMID)
+	if err != nil {
+		//nolint:sloglint // Proxmox has no injected logger yet; ticket 06 (observability) adds one
+		slog.WarnContext(ctx, "template config unreadable, keeping row without disk fields",
+			"component", "cluster", "vmid", row.VMID, "node", row.Node, "error", err)
+
+		return TemplateVM{VMID: row.VMID, Node: row.Node, Name: row.Name, DiskUnreadable: true}
+	}
+
+	// /cluster/resources keeps the old name for a few seconds after a rename.
+	return templateFromConfig(row.VMID, row.Node, cmp.Or(cfg.str("name"), row.Name), cfg)
 }
 
 // StorageFreeSpace returns the available bytes on a storage backend on a node.
 // Queries GET /nodes/{node}/storage/{storage}/status and
 // extracts the `avail` field from the response.
 func (p Proxmox) StorageFreeSpace(ctx context.Context, node, storage string) (int64, error) {
-	raw, err := p.rest().do(ctx, http.MethodGet,
-		fmt.Sprintf("/nodes/%s/storage/%s/status", url.PathEscape(node), url.PathEscape(storage)), nil)
-	if err != nil {
-		return 0, err
-	}
-
 	var row struct {
 		Avail int64 `json:"avail"`
 	}
-	if err := decodeData(raw, &row); err != nil {
-		return 0, fmt.Errorf("decode storage status: %w", err)
+	if err := p.rest().read(ctx, http.MethodGet, fmt.Sprintf("/nodes/%s/storage/%s/status", url.PathEscape(node), url.PathEscape(storage)), nil, "storage status", &row); err != nil {
+		return 0, err
 	}
 
 	return row.Avail, nil
@@ -287,7 +254,7 @@ func templateDiskFromConfig(cfg proxmoxVMConfig) (storage string, sizeGB int, bu
 			}
 
 			val, ok := cfg[key].(string)
-			if !ok || val == "" || val == proxmoxEmptyVolume {
+			if !ok || val == "" || val == proxmoxEmptyVolume || isCloudInitVolume(val) {
 				continue
 			}
 
@@ -319,7 +286,7 @@ func templateFromConfig(vmid int, node, name string, cfg proxmoxVMConfig) Templa
 		DiskBus:           diskBus,
 		Sockets:           max(cfg.int("sockets"), 1),
 		Cores:             max(cfg.int("cores"), 1),
-		MemoryTotal:       int64(cfg.int("memory")) * bytesPerMiBConfig,
+		MemoryTotal:       int64(cfg.int("memory")) * MiB,
 		DiskTotal:         diskTotal,
 		DiskCount:         len(disks),
 		Disks:             disks,
@@ -329,14 +296,9 @@ func templateFromConfig(vmid int, node, name string, cfg proxmoxVMConfig) Templa
 		Tags:              splitProxmoxTags(cfg.str("tags")),
 		Agent:             agentEnabled(cfg.str("agent")),
 		CloudInitCapable:  hasCloudInitDrive(cfg),
+		CustomNetwork:     hasCustomSnippet(cfg, "network"),
+		CustomUserData:    hasCustomSnippet(cfg, "user"),
 	}
-}
-
-// hasCloudInitDrive reports whether the fixed cloud-init slot holds a drive.
-func hasCloudInitDrive(cfg proxmoxVMConfig) bool {
-	val := cfg.str(cloudInitDiskKey)
-
-	return val != "" && val != proxmoxEmptyVolume
 }
 
 // proxmoxNodeRow is one row of /nodes: the node name plus the cluster's own
@@ -348,14 +310,9 @@ type proxmoxNodeRow struct {
 
 // proxmoxNodes lists every node in the cluster with its status.
 func proxmoxNodes(ctx context.Context, rest proxmoxRESTClient) ([]proxmoxNodeRow, error) {
-	raw, err := rest.do(ctx, http.MethodGet, "/nodes", nil)
-	if err != nil {
-		return nil, err
-	}
-
 	var rows []proxmoxNodeRow
-	if err := decodeData(raw, &rows); err != nil {
-		return nil, fmt.Errorf("decode nodes: %w", err)
+	if err := rest.read(ctx, http.MethodGet, "/nodes", nil, "nodes", &rows); err != nil {
+		return nil, err
 	}
 
 	return rows, nil

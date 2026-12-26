@@ -14,13 +14,13 @@ import (
 func (h *VMDetail) handleGet(w http.ResponseWriter, r *http.Request) {
 	identity, err := h.auth.Principal(r)
 	if err != nil {
-		h.writeDetailError(w, http.StatusUnauthorized, "unauthenticated", msgAuthRequired)
+		writeAPIError(w, http.StatusUnauthorized, "unauthenticated", msgAuthRequired)
 		return
 	}
 
 	clusterName, vmid, ok := h.parsePath(r)
 	if !ok {
-		h.writeDetailError(w, http.StatusBadRequest, "invalid_request", msgInvalidVMPath)
+		writeAPIError(w, http.StatusBadRequest, "invalid_request", msgInvalidVMPath)
 		return
 	}
 
@@ -31,7 +31,7 @@ func (h *VMDetail) handleGet(w http.ResponseWriter, r *http.Request) {
 
 	entity, err := vm.Resolve(index, identity, clusterName, vmid, h.store)
 	if err != nil {
-		h.writeResolveError(w, err)
+		writeResolveError(w, err)
 		return
 	}
 
@@ -46,19 +46,19 @@ func (h *VMDetail) handleGet(w http.ResponseWriter, r *http.Request) {
 func (h *VMDetail) handleStatus(w http.ResponseWriter, r *http.Request) {
 	identity, err := h.auth.Principal(r)
 	if err != nil {
-		h.writeDetailError(w, http.StatusUnauthorized, "unauthenticated", msgAuthRequired)
+		writeAPIError(w, http.StatusUnauthorized, "unauthenticated", msgAuthRequired)
 		return
 	}
 
 	clusterName, vmid, ok := h.parsePath(r)
 	if !ok {
-		h.writeDetailError(w, http.StatusBadRequest, "invalid_request", msgInvalidVMPath)
+		writeAPIError(w, http.StatusBadRequest, "invalid_request", msgInvalidVMPath)
 		return
 	}
 
 	statusReader := h.statusReaderFor(clusterName)
 	if statusReader == nil {
-		h.writeDetailError(w, http.StatusServiceUnavailable, "no_status_reader", "live status reader not configured")
+		writeAPIError(w, http.StatusServiceUnavailable, "no_status_reader", "live status reader not configured")
 		return
 	}
 
@@ -69,19 +69,19 @@ func (h *VMDetail) handleStatus(w http.ResponseWriter, r *http.Request) {
 
 	entity, err := vm.Resolve(index, identity, clusterName, vmid, h.store)
 	if err != nil {
-		h.writeResolveError(w, err)
+		writeResolveError(w, err)
 		return
 	}
 
 	live, err := statusReader.VMStatus(r.Context(), entity.Node, vmid)
 	if err != nil {
 		SetErrorMsg(w, "live status read failed", err)
-		h.writeDetailError(w, http.StatusBadGateway, "cluster_error", "failed to read live status")
+		writeAPIError(w, http.StatusBadGateway, "cluster_error", "failed to read live status")
 
 		return
 	}
 
-	h.writeJSONStatus(w, http.StatusOK, vmLiveStatusDTO{
+	writeJSON(w, http.StatusOK, vmLiveStatusDTO{
 		Status: string(live.Status),
 		Lock:   live.Lock,
 		Uptime: int64(live.Uptime.Seconds()),
@@ -100,25 +100,25 @@ type vmLiveStatusDTO struct {
 func (h *VMDetail) handleAction(w http.ResponseWriter, r *http.Request) {
 	identity, err := h.auth.Principal(r)
 	if err != nil {
-		h.writeDetailError(w, http.StatusUnauthorized, "unauthenticated", msgAuthRequired)
+		writeAPIError(w, http.StatusUnauthorized, "unauthenticated", msgAuthRequired)
 		return
 	}
 
 	clusterName, vmid, ok := h.parsePath(r)
 	if !ok {
-		h.writeDetailError(w, http.StatusBadRequest, "invalid_request", msgInvalidVMPath)
+		writeAPIError(w, http.StatusBadRequest, "invalid_request", msgInvalidVMPath)
 		return
 	}
 
 	var req actionRequest
 	if err := decodeJSON(w, r, &req); err != nil {
-		h.writeDetailError(w, http.StatusBadRequest, "invalid_request", msgInvalidRequestBody)
+		writeAPIError(w, http.StatusBadRequest, "invalid_request", msgInvalidRequestBody)
 		return
 	}
 
 	req.Action = strings.TrimSpace(req.Action)
 	if !vm.IsValidAction(req.Action) {
-		h.writeDetailError(w, http.StatusBadRequest, "invalid_action", fmt.Sprintf("unknown action %q", req.Action))
+		writeAPIError(w, http.StatusBadRequest, "invalid_action", fmt.Sprintf("unknown action %q", req.Action))
 		return
 	}
 
@@ -135,7 +135,7 @@ func (h *VMDetail) handleAction(w http.ResponseWriter, r *http.Request) {
 	var guard *vm.ISOGuard
 	if req.Action == "start" {
 		if guard, err = isoGuardFor(r.Context(), h.store, h.clients, clusterName); err != nil {
-			h.writeActionError(w, err)
+			writeVMError(w, err, actionErrors, "vm action failed")
 			return
 		}
 	}
@@ -144,13 +144,13 @@ func (h *VMDetail) handleAction(w http.ResponseWriter, r *http.Request) {
 		Actor:        identity,
 		Writer:       writer,
 		Audit:        h.store,
-		Refresher:    h.refresherFor(clusterName),
+		Refresher:    refresherOrMissing(h.refreshers, clusterName),
 		StatusReader: h.statusReaderFor(clusterName),
 		Force:        req.Force,
 		ISOGuard:     guard,
 	}, index, clusterName, vmid, req.Action)
 	if err != nil {
-		h.writeActionError(w, err)
+		writeVMError(w, err, actionErrors, "vm action failed")
 		return
 	}
 
@@ -162,10 +162,8 @@ func (h *VMDetail) handleAction(w http.ResponseWriter, r *http.Request) {
 
 	// Refresh the projection once after the action (the caller owns refresh, not Action).
 	// Best-effort - the action already succeeded.
-	if refresher := h.refresherFor(clusterName); refresher != nil {
-		if _, err := refresher.Refresh(r.Context()); err != nil {
-			logctx.FromOr(r.Context(), h.log).WarnContext(r.Context(), "post-action refresh failed", "component", "httpapi", "cluster", clusterName, "error", err)
-		}
+	if _, err := refresherOrMissing(h.refreshers, clusterName).Refresh(r.Context()); err != nil {
+		logctx.FromOr(r.Context(), h.log).WarnContext(r.Context(), "post-action refresh failed", "component", "httpapi", "cluster", clusterName, "error", err)
 	}
 
 	h.writeActionOutcome(w, upid, status, settled, result.EjectedISO)
@@ -179,13 +177,13 @@ func (h *VMDetail) handleAction(w http.ResponseWriter, r *http.Request) {
 func (h *VMDetail) handleDelete(w http.ResponseWriter, r *http.Request) {
 	identity, err := h.auth.Principal(r)
 	if err != nil {
-		h.writeDetailError(w, http.StatusUnauthorized, "unauthenticated", msgAuthRequired)
+		writeAPIError(w, http.StatusUnauthorized, "unauthenticated", msgAuthRequired)
 		return
 	}
 
 	clusterName, vmid, ok := h.parsePath(r)
 	if !ok {
-		h.writeDetailError(w, http.StatusBadRequest, "invalid_request", msgInvalidVMPath)
+		writeAPIError(w, http.StatusBadRequest, "invalid_request", msgInvalidVMPath)
 		return
 	}
 
@@ -199,12 +197,12 @@ func (h *VMDetail) handleDelete(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	if err := vm.Delete(r.Context(), vm.WriteDeps{Index: index, Actor: identity, ClusterName: clusterName, VMID: vmid, Writer: writer, Audit: h.store, Refresher: h.refresherFor(clusterName), Store: h.store, Log: h.log, Force: r.URL.Query().Get("force") == "true", Policy: h.policy}); err != nil {
-		h.writeActionError(w, err)
+	if err := vm.Delete(r.Context(), vm.WriteDeps{Index: index, Actor: identity, ClusterName: clusterName, VMID: vmid, Writer: writer, Audit: h.store, Refresher: refresherOrMissing(h.refreshers, clusterName), Store: h.store, Log: h.log, Force: r.URL.Query().Get("force") == "true", Policy: h.policy}); err != nil {
+		writeVMError(w, err, actionErrors, "vm action failed")
 		return
 	}
 
-	h.writeJSONStatus(w, http.StatusOK, deleteResponse{Status: "deleted"})
+	writeJSON(w, http.StatusOK, deleteResponse{Status: "deleted"})
 }
 
 // handlePatch serves PATCH /vms/:cluster/:vmid. Accepts name and/or
@@ -213,19 +211,19 @@ func (h *VMDetail) handleDelete(w http.ResponseWriter, r *http.Request) {
 func (h *VMDetail) handlePatch(w http.ResponseWriter, r *http.Request) {
 	identity, err := h.auth.Principal(r)
 	if err != nil {
-		h.writeDetailError(w, http.StatusUnauthorized, "unauthenticated", msgAuthRequired)
+		writeAPIError(w, http.StatusUnauthorized, "unauthenticated", msgAuthRequired)
 		return
 	}
 
 	clusterName, vmid, ok := h.parsePath(r)
 	if !ok {
-		h.writeDetailError(w, http.StatusBadRequest, "invalid_request", msgInvalidVMPath)
+		writeAPIError(w, http.StatusBadRequest, "invalid_request", msgInvalidVMPath)
 		return
 	}
 
 	var req patchRequest
 	if err := decodeJSON(w, r, &req); err != nil {
-		h.writeDetailError(w, http.StatusBadRequest, "invalid_request", msgInvalidRequestBody)
+		writeAPIError(w, http.StatusBadRequest, "invalid_request", msgInvalidRequestBody)
 		return
 	}
 
@@ -245,8 +243,8 @@ func (h *VMDetail) handlePatch(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	if err := patchVM(r.Context(), vm.WriteDeps{Index: index, Actor: identity, ClusterName: clusterName, VMID: vmid, Writer: writer, Audit: h.store, Refresher: h.refresherFor(clusterName), Store: h.store, Log: h.log, Policy: h.policy}, req); err != nil {
-		h.writePatchError(w, err)
+	if err := patchVM(r.Context(), vm.WriteDeps{Index: index, Actor: identity, ClusterName: clusterName, VMID: vmid, Writer: writer, Audit: h.store, Refresher: refresherOrMissing(h.refreshers, clusterName), Store: h.store, Log: h.log, Policy: h.policy}, req); err != nil {
+		writeVMError(w, err, patchErrors, "vm patch failed")
 		return
 	}
 	// Re-resolve from the refreshed projection to return the updated Entity
@@ -261,8 +259,7 @@ func (h *VMDetail) handlePatch(w http.ResponseWriter, r *http.Request) {
 		// The write succeeded but the re-resolve failed (e.g. a race deleted
 		// the VM between the patch and the re-read). Return a generic success
 		// rather than a confusing 404 after a 200-worthy write.
-		SetErrorMsg(w, "post-patch re-resolve failed", err)
-		h.writeDetailError(w, http.StatusInternalServerError, "internal_error", msgInternalServerError)
+		writeInternalError(w, "post-patch re-resolve failed", err)
 
 		return
 	}

@@ -1,5 +1,6 @@
 import { afterEach, beforeAll, describe, expect, it, vi } from 'vitest';
 import { flushSync, mount } from 'svelte';
+import * as session from '#lib/features/auth/session.svelte.js';
 import TemplatesTable from './TemplatesTable.svelte';
 import { adminTemplateFixture } from '../../../test/admin-template-fixture';
 import { setLocale } from '#lib/paraglide/runtime.js';
@@ -20,6 +21,7 @@ function props(editingVmid: number | null, onSave = vi.fn(), onEdit = vi.fn(), o
 		toggling: null,
 		onToggle: vi.fn(),
 		onRemove: vi.fn(),
+		onDelete: vi.fn(),
 		onEdit,
 		editingVmid,
 		saving: false,
@@ -37,6 +39,16 @@ describe('TemplatesTable inline edit', () => {
 	});
 	afterEach(() => {
 		document.body.replaceChildren();
+	});
+
+	it('says when the values are only in PVMSS, in the form and nowhere else', () => {
+		for (const overrideDiscovery of [false, true]) {
+			document.body.replaceChildren();
+			mount(TemplatesTable, { target: document.body, props: { ...props(9000), templates: [{ ...tmpl, overrideDiscovery }] } });
+			flushSync();
+			expect(document.querySelector('[data-testid="template-pinned-hint"]') !== null).toBe(overrideDiscovery);
+			expect(document.querySelector('[data-testid="template-row"]')?.textContent).not.toContain('override');
+		}
 	});
 
 	it('expands the edit form under the row instead of a dialog', () => {
@@ -64,7 +76,31 @@ describe('TemplatesTable inline edit', () => {
 		mount(TemplatesTable, { target: document.body, props: props(9000, onSave) });
 		flushSync();
 		document.querySelector<HTMLFormElement>('#template-edit-9000 form')!.requestSubmit();
-		expect(onSave).toHaveBeenCalledWith(expect.objectContaining({ node: 'pve1', diskSizeGB: 10 }));
+		expect(onSave).toHaveBeenCalledWith({ name: 'debian', description: tmpl.description, sockets: 1, cores: 2, memoryMB: 2048 });
+	});
+});
+
+describe('TemplatesTable roles', () => {
+	afterEach(() => {
+		vi.restoreAllMocks();
+		document.body.replaceChildren();
+	});
+
+	it.each([
+		['admin', ['details-toggle', 'edit', 'more']],
+		['operator', ['details-toggle', 'edit']],
+		['auditor', []]
+	] as const)('offers %s its actions only', (role, actions) => {
+		const viewer = new session.SessionStore();
+		vi.spyOn(viewer, 'role', 'get').mockReturnValue(role);
+		vi.spyOn(session, 'getSessionContext').mockReturnValue(viewer);
+		mount(TemplatesTable, { target: document.body, props: props(null) });
+		flushSync();
+		const shown = [...document.querySelectorAll('td:last-child [data-testid^="template-"]')].map((node) =>
+			node.getAttribute('data-testid')?.replace('template-', '')
+		);
+		expect(shown).toEqual([...actions]);
+		expect(document.querySelectorAll('[role="switch"]')).toHaveLength(role === 'admin' ? 1 : 0);
 	});
 });
 

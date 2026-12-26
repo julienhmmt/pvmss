@@ -1,4 +1,5 @@
 <script lang="ts">
+	import { isValidVmName } from '#lib/features/vms/vm-name.js';
 	import { tick } from 'svelte';
 	import { getVmCreateContext, gabaritCeiling } from './create.svelte';
 	import StepBase from './_steps/StepBase.svelte';
@@ -16,8 +17,7 @@
 	import { m } from '#lib/paraglide/messages.js';
 
 	// Detailed-mode wizard (V09): five steps - Base, Hardware, Disk, Network,
-	// Review - over the shared create store. Cloud-init is T08's step, not
-	// this tranche's (spec Assumptions). Keyboard-navigable: steps are
+	// Review - over the shared create store. Keyboard-navigable: steps are
 	// buttons in a tablist, fields are native inputs.
 	const form = getVmCreateContext();
 
@@ -30,8 +30,6 @@
 	] as const;
 	type StepName = (typeof STEPS)[number]['id'];
 	type StepState = 'current' | 'done' | 'invalid' | 'todo';
-
-	const HOSTNAME_PATTERN = /^[a-z0-9]([a-z0-9-]{0,61}[a-z0-9])?$/;
 
 	let current = $state<StepName>('Base');
 	let stepContainer: HTMLDivElement | undefined = $state();
@@ -52,11 +50,10 @@
 		if (!cat) return false;
 		switch (step) {
 			case 'Base': {
-				const name = form.name.trim();
-				if (name === '' || !HOSTNAME_PATTERN.test(name) || form.machineNamed(name) !== null) return false;
+				if (!isValidVmName(form.name) || form.machineNamed(form.name) !== null) return false;
 				if (form.sourceType !== 'template' && form.node === '') return false;
 				if (form.sourceType === 'template' && form.templateId === 0) return false;
-				return true;
+				return form.loginValid();
 			}
 			case 'Hardware': {
 				const maxSockets = gabaritCeiling(cat.gabarit?.maxSockets, 4);
@@ -218,6 +215,7 @@
 					{const state = $derived(stepState(step.id, i))}
 					<li class="flex items-center gap-1">
 						<button
+							type="button"
 							role="tab"
 							aria-selected={current === step.id}
 							aria-current={current === step.id ? 'step' : undefined}

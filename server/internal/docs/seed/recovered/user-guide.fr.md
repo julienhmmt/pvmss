@@ -25,7 +25,7 @@ Ouvrez l'assistant via « Créer une VM » après connexion. Le mode **Simple**
 ne demande que l'essentiel ; le mode **Détaillé** expose toutes les options.
 Configurez :
 
-- **Source** : une image **ISO** ou un **template** Proxmox à cloner - tous deux issus des listes approuvées par l'administrateur. Un clone reste sur le nœud du template et garde les accès intégrés au template (voir **Se connecter à sa VM** plus bas).
+- **Source** : une image **ISO** ou un **template** Proxmox à cloner - tous deux issus des listes approuvées par l'administrateur. Un clone reste sur le nœud du template et garde les accès intégrés au template, sauf si vous définissez les vôtres (voir **Se connecter à sa VM** plus bas).
 - **Nom et description** : un nom en minuscules, avec tirets, unique dans votre pool. Un nom clair (`web-prod-01`) rend la liste cherchable et le journal d'activité lisible.
 - **Cluster et nœud** : le nœud est choisi automatiquement (nœud approuvé le moins chargé avec assez de stockage) sauf si vous en choisissez un en mode Détaillé.
 - **Profil (optionnel)** : si votre administrateur a publié des profils matériels, choisissez-en un pour remplir CPU, mémoire et disque.
@@ -42,11 +42,13 @@ tout appel à Proxmox.
 
 ## Se connecter à sa VM
 
-PVMSS n'ajoute ni clé SSH ni mot de passe à votre VM.
-
-- **Clone de template** - connectez-vous avec les accès que votre
-  administrateur a intégrés au template (une clé SSH ou un mot de passe).
-  Toutes les VM clonées du même template les partagent ; demandez-les à votre
+- **Clone de template avec cloud-init** - l'assistant affiche les champs
+  **Connexion** : nom d'utilisateur, mot de passe et clés publiques SSH. PVMSS
+  configure ce compte au premier démarrage. Le mot de passe fonctionne sur la
+  console ; SSH demande en général une clé. PVMSS ne conserve pas le mot de
+  passe : notez-le.
+- **Autre clone de template**, ou champs laissés vides - connectez-vous avec
+  les accès que votre administrateur a intégrés au template. Toutes les VM clonées du même template les partagent ; demandez-les à votre
   administrateur si vous ne les avez pas.
 - **Installation ISO** - installez le système depuis la console du navigateur
   et créez votre propre compte pendant l'installation.
@@ -85,7 +87,7 @@ une action d'alimentation.
 - **Dupliquer** - clone la VM sous un nouveau nom, sur le même nœud.
 - **Supprimer** - supprime définitivement la VM (boîte de confirmation).
 - **Bail** - quand le cluster active les baux, la date d'expiration s'affiche sous l'en-tête et **Prolonger le bail** la repousse (plafonnée à la durée de bail du cluster).
-- **Métriques** - historique CPU, mémoire, disque et réseau sur la dernière heure, le dernier jour ou la dernière semaine.
+- **Métriques** - historique CPU, mémoire, disque et réseau sur la dernière heure, le dernier jour ou la dernière semaine, à partir de la création de la VM.
 
 Préférez **Éteindre** à **Forcer l'arrêt**. Si l'extinction ne fait rien, l'agent
 QEMU manque probablement dans la VM : installez-le, ou utilisez **Forcer l'arrêt**.

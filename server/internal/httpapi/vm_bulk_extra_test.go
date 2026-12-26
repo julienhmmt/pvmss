@@ -1,12 +1,10 @@
-//nolint:noctx // test scaffolding does not need real context
 package httpapi_test
 
 import (
 	"log/slog"
 	"net/http"
-	"net/http/httptest"
 	"path/filepath"
-	"pvmss/server/internal/cluster"
+	"pvmss/server/internal/clustertest"
 	"pvmss/server/internal/config"
 	"pvmss/server/internal/httpapi"
 	"pvmss/server/internal/inventory"
@@ -14,23 +12,6 @@ import (
 	"strings"
 	"testing"
 )
-
-//nolint:paralleltest // serial: shared fake VM and database fixtures
-func TestVMBulk_MethodNotAllowed(t *testing.T) {
-	handler, _ := newVMBulkHandler(t)
-
-	req := httptest.NewRequest(http.MethodGet, "/api/v1/vms/bulk-action", nil)
-	rec := httptest.NewRecorder()
-	handler.ServeHTTP(rec, req)
-
-	if rec.Code != http.StatusMethodNotAllowed {
-		t.Fatalf("status = %d, want %d", rec.Code, http.StatusMethodNotAllowed)
-	}
-
-	if allow := rec.Header().Get("Allow"); !strings.Contains(allow, "POST") {
-		t.Errorf("Allow header = %q, want it to contain POST", allow)
-	}
-}
 
 //nolint:paralleltest // serial: shared fake VM and database fixtures
 func TestVMBulk_InvalidBody(t *testing.T) {
@@ -54,8 +35,6 @@ func TestVMBulk_InvalidBody(t *testing.T) {
 //
 //nolint:paralleltest // serial: shared fake authentication state
 func TestVMBulk_NilInventoryProducesErrorEntry(t *testing.T) {
-	t.Cleanup(cluster.ResetFake)
-
 	authHandler := newAuthHandler(t)
 	logger := slog.New(slog.NewTextHandler(testWriter{t}, nil))
 
@@ -72,7 +51,7 @@ func TestVMBulk_NilInventoryProducesErrorEntry(t *testing.T) {
 	t.Cleanup(func() { _ = st.Close() })
 
 	projection := inventory.NewProjection()
-	handler := httpapi.NewVMBulkWithRegistry(httpapi.VMBulkRegistryDeps{Registry: projectionRegistry(projection), Projection: projection, Auth: authHandler, Writer: cluster.Fake{}, Store: st, Refresher: bulkNoopRefresher{}, Log: logger})
+	handler := httpapi.NewVMBulkWithRegistry(httpapi.VMBulkRegistryDeps{Registry: projectionRegistry(projection), Auth: authHandler, Clients: singleClientProvider(clustertest.For(t)), Store: st, Refreshers: fixedRefresher{bulkNoopRefresher{}}, Log: logger})
 	cookie := aliceCookie(t, authHandler)
 
 	rec, resp := serveBulk(handler, bulkRequest(bulkBody("start", bulkTargets(101)), cookie))

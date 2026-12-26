@@ -5,26 +5,28 @@ import (
 	"net/http"
 	"net/http/httptest"
 	"pvmss/server/internal/cluster"
+	"pvmss/server/internal/clustertest"
 	"pvmss/server/internal/httpapi"
 	"pvmss/server/internal/inventory"
+	"pvmss/server/internal/pvemock"
 	"strconv"
 	"strings"
 	"testing"
 )
 
 // cloneSourceVMID returns the VMID of one VM in alice's pool, read from the
-// same fake snapshot the handler's inventory is built from.
+// same mock snapshot the handler's inventory is built from.
 func cloneSourceVMID(t *testing.T) int {
 	t.Helper()
 
-	snap, err := (cluster.Fake{}).Snapshot(context.Background())
+	snap, err := clustertest.For(t).Snapshot(context.Background())
 	if err != nil {
 		t.Fatalf("Snapshot: %v", err)
 	}
 
 	index := inventory.BuildIndex(snap)
 
-	for _, candidate := range index.ByPool[cluster.FakePoolAlice] {
+	for _, candidate := range index.ByPool[pvemock.PoolAlice] {
 		if len(candidate.Disks) > 0 && len(candidate.NetworkInterfaces) > 0 {
 			return candidate.VMID
 		}
@@ -49,7 +51,7 @@ func newCloneHandler(t *testing.T) (*httpapi.VMCreate, *httpapi.Auth) {
 func attachCloneInventory(t *testing.T, handler *httpapi.VMCreate) {
 	t.Helper()
 
-	snap, err := (cluster.Fake{}).Snapshot(context.Background())
+	snap, err := clustertest.For(t).Snapshot(context.Background())
 	if err != nil {
 		t.Fatalf("Snapshot: %v", err)
 	}
@@ -138,7 +140,7 @@ func TestVMClone_MalformedBodyRejected(t *testing.T) {
 
 //nolint:paralleltest // shared fake cluster
 func TestVMClone_LivePrivileges(t *testing.T) {
-	client := &privilegeCreator{}
+	client := &privilegeCreator{Cluster: clustertest.For(t)}
 	handler, login := newVMCreateHandlerWithCreator(t, client)
 	attachCloneInventory(t, handler)
 	cookie := aliceCookie(t, login)

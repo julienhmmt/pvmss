@@ -75,27 +75,6 @@ func TestProxmox_OpenID(t *testing.T) {
 	}
 }
 
-func TestFake_OpenID(t *testing.T) {
-	t.Parallel()
-
-	fake := NewFake("oidc")
-	ctx := context.Background()
-
-	_, state, err := fake.OpenIDAuthURL(ctx, "zitadel", testRedirect)
-	if err != nil || state == "" {
-		t.Fatalf("OpenIDAuthURL: state=%q err=%v", state, err)
-	}
-
-	identity, err := fake.OpenIDLogin(ctx, FakeOpenIDCode, state, testRedirect)
-	if err != nil || identity.Username != FakeUserAlice || identity.Pool == "" {
-		t.Fatalf("OpenIDLogin: %+v %v", identity, err)
-	}
-
-	if _, err := fake.OpenIDLogin(ctx, "bad", state, testRedirect); !errors.Is(err, ErrNotFound) {
-		t.Fatalf("bad code: err = %v", err)
-	}
-}
-
 func TestProxmox_OpenIDAuthURLInvalidResponse(t *testing.T) {
 	t.Parallel()
 

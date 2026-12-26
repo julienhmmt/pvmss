@@ -49,7 +49,7 @@ const (
 	// appVersion is the version string surfaced in the dashboard, the admin
 	// app info page, and the public /api/v1/public/version endpoint.
 	// It is a compile-time literal; no runtime discovery is performed.
-	appVersion = "1.1.0"
+	appVersion = "1.2.0"
 )
 
 func main() {
@@ -93,15 +93,12 @@ func run() int {
 	}
 	logger.Debug("web build directory resolved", "component", "main", "webDir", webDir)
 
-	clusterRegistry, clusterClient, err := initCluster(cfg, st, logger)
+	clusterRegistry, err := initCluster(st, logger)
 	if err != nil {
 		return 1
 	}
 
-	inventoryRegistry, defaultProjection, defaultWorker, defaultRefresher, err := initInventory(cfg, clusterRegistry, logger)
-	if err != nil {
-		return 1
-	}
+	inventoryRegistry := initInventory(cfg, clusterRegistry, logger)
 
 	logBanner(logger, cfg, clusterRegistry.List(), bi, telemetry.EndpointHost(os.Getenv))
 	logTLSAdvice(logger, cfg)
@@ -175,19 +172,16 @@ func run() int {
 		return 1
 	}
 
-	deps := routerDeps{cfg: cfg, clusterRegistry: clusterRegistry, inventoryRegistry: inventoryRegistry, clusterClient: clusterClient, projection: defaultProjection, refresher: defaultRefresher, worker: defaultWorker, sessions: sessions, st: st, policy: policyService, webDir: webDir, logger: logger, logLevel: logLevel}
+	deps := routerDeps{cfg: cfg, clusterRegistry: clusterRegistry, inventoryRegistry: inventoryRegistry, sessions: sessions, st: st, policy: policyService, webDir: webDir, logger: logger, logLevel: logLevel}
 	deps.runPostCreate = func(job func(context.Context)) {
 		jobs.start(func() { job(postCreateCtx) })
 	}
-	router, err := buildRouter(deps)
-	if err != nil {
-		logger.Error("failed to build router", "component", "main", "error", err)
-		return 1
-	}
-
-	handler := router
-	if clusterClient == nil {
-		handler = setupSwapHandler(router, deps)
+	build := func() http.Handler { return buildRouter(deps) }
+	var handler http.Handler
+	if len(clusterRegistry.List()) == 0 {
+		handler = newSetupRouterSwap(buildSetupRouter(deps), clusterRegistry, build)
+	} else {
+		handler = build()
 	}
 
 	// Discover cluster display names in the background so a down cluster

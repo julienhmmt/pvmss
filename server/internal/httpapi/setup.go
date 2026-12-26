@@ -4,7 +4,6 @@ import (
 	"errors"
 	"log/slog"
 	"net/http"
-	"pvmss/server/internal/logctx"
 	"pvmss/server/internal/store"
 	"sync"
 	"time"
@@ -60,19 +59,19 @@ func NewSetup(st *store.Store, hasBootstrap bool, log *slog.Logger) *Setup {
 // ServeStatus handles GET /api/v1/setup.
 func (handler *Setup) ServeStatus(w http.ResponseWriter, r *http.Request) {
 	if r.Method != http.MethodGet {
-		writeAdminError(w, http.StatusMethodNotAllowed, "method_not_allowed", msgMethodNotAllowed)
+		writeAPIError(w, http.StatusMethodNotAllowed, "method_not_allowed", msgMethodNotAllowed)
 		return
 	}
 
 	status, err := handler.status(r)
 	if err != nil {
 		SetErrorMsg(w, "read setup status failed", err)
-		writeAdminError(w, http.StatusInternalServerError, codeInternalError, msgInternalServerError)
+		writeAPIError(w, http.StatusInternalServerError, codeInternalError, msgInternalServerError)
 
 		return
 	}
 
-	writeAdminJSON(w, http.StatusOK, status)
+	writeJSON(w, http.StatusOK, status)
 }
 
 // needsAdmin reports whether the instance still lacks any administrator:
@@ -114,13 +113,13 @@ func (handler *Setup) mayCreateAdmin(w http.ResponseWriter, r *http.Request, ses
 	clusters, err := handler.store.ListClusterSummaries(r.Context())
 	if err != nil {
 		SetErrorMsg(w, "read setup status failed", err)
-		writeAdminError(w, http.StatusInternalServerError, codeInternalError, msgInternalServerError)
+		writeAPIError(w, http.StatusInternalServerError, codeInternalError, msgInternalServerError)
 
 		return false
 	}
 
 	if len(clusters) > 0 && !isAdminWrite(sessions, r) {
-		writeAdminError(w, http.StatusForbidden, "admin_required", "sign in as an administrator first")
+		writeAPIError(w, http.StatusForbidden, "admin_required", "sign in as an administrator first")
 		return false
 	}
 
@@ -136,24 +135,19 @@ func (handler *Setup) ServeCreateAdmin(w http.ResponseWriter, r *http.Request) {
 }
 
 func (handler *Setup) serveCreateAdmin(w http.ResponseWriter, r *http.Request, sessions *Auth, hops int) {
-	if r.Method != http.MethodPost {
-		writeAdminError(w, http.StatusMethodNotAllowed, "method_not_allowed", msgMethodNotAllowed)
-		return
-	}
-
 	handler.mu.Lock()
 	defer handler.mu.Unlock()
 
 	needsAdmin, err := handler.needsAdmin(r)
 	if err != nil {
 		SetErrorMsg(w, "read setup status failed", err)
-		writeAdminError(w, http.StatusInternalServerError, codeInternalError, msgInternalServerError)
+		writeAPIError(w, http.StatusInternalServerError, codeInternalError, msgInternalServerError)
 
 		return
 	}
 
 	if !needsAdmin {
-		writeAdminError(w, http.StatusForbidden, "setup_complete", "an administrator already exists")
+		writeAPIError(w, http.StatusForbidden, "setup_complete", "an administrator already exists")
 		return
 	}
 
@@ -163,25 +157,25 @@ func (handler *Setup) serveCreateAdmin(w http.ResponseWriter, r *http.Request, s
 
 	var request setupAdminRequest
 	if err := decodeJSON(w, r, &request); err != nil {
-		writeAdminError(w, http.StatusBadRequest, "invalid_request", "invalid account request")
+		writeAPIError(w, http.StatusBadRequest, "invalid_request", "invalid account request")
 		return
 	}
 
 	username, err := validateLocalUsername(request.Username)
 	if err != nil {
-		writeAdminError(w, http.StatusBadRequest, "invalid_username", err.Error())
+		writeAPIError(w, http.StatusBadRequest, "invalid_username", err.Error())
 		return
 	}
 
 	if err := validatePassword(request.Password); err != nil {
-		writeAdminError(w, http.StatusBadRequest, "weak_password", err.Error())
+		writeAPIError(w, http.StatusBadRequest, "weak_password", err.Error())
 		return
 	}
 
 	hash, err := bcrypt.GenerateFromPassword([]byte(request.Password), bcrypt.DefaultCost)
 	if err != nil {
 		SetErrorMsg(w, "hash setup account password failed", err)
-		writeAdminError(w, http.StatusInternalServerError, codeInternalError, msgInternalServerError)
+		writeAPIError(w, http.StatusInternalServerError, codeInternalError, msgInternalServerError)
 
 		return
 	}
@@ -191,21 +185,19 @@ func (handler *Setup) serveCreateAdmin(w http.ResponseWriter, r *http.Request, s
 	account := store.LocalAccount{Username: username, PasswordHash: string(hash), CreatedAt: now, UpdatedAt: now, CreatedBy: setupAccountCreatedBy}
 	if _, err := handler.store.CreateLocalAccount(r.Context(), account); err != nil {
 		if errors.Is(err, store.ErrDuplicate) {
-			writeAdminError(w, http.StatusConflict, "username_taken", "a local account with that username already exists")
+			writeAPIError(w, http.StatusConflict, "username_taken", "a local account with that username already exists")
 			return
 		}
 
 		SetErrorMsg(w, "create setup account failed", err)
-		writeAdminError(w, http.StatusInternalServerError, codeInternalError, msgInternalServerError)
+		writeAPIError(w, http.StatusInternalServerError, codeInternalError, msgInternalServerError)
 
 		return
 	}
 
-	if err := handler.store.RecordAdminAction(r.Context(), setupAccountCreatedBy, "setup.admin.create", "local_account", username, detailJSON("first administrator created through setup", nil), clientIP(r, hops)); err != nil {
-		logctx.FromOr(r.Context(), handler.log).WarnContext(r.Context(), "failed to record setup admin action", "component", "httpapi", "error", err)
-	}
+	handler.store.RecordAdminAction(r.Context(), setupAccountCreatedBy, "setup.admin.create", "local_account", username, store.AuditDetail("first administrator created through setup"), clientIP(r, hops))
 
-	writeAdminJSON(w, http.StatusCreated, toLocalAccountDTO(account))
+	writeJSON(w, http.StatusCreated, toLocalAccountDTO(account))
 }
 
 func (handler *Setup) status(r *http.Request) (setupStatusDTO, error) {

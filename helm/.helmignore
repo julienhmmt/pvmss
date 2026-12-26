@@ -2,6 +2,8 @@
 # This supports shell glob matching, relative path matching, and
 # negation (prefixed with !). Only one pattern per line.
 .DS_Store
+# Artifact Hub repository metadata, pushed separately
+artifacthub-repo.yml
 # Common VCS dirs
 .git/
 .gitignore

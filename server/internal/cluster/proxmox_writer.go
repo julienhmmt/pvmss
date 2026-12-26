@@ -2,6 +2,7 @@ package cluster
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"net/http"
 	"net/url"
@@ -10,11 +11,22 @@ import (
 	"time"
 )
 
+const (
+	actionStart    = "start"
+	actionStop     = "stop"
+	actionShutdown = "shutdown"
+	actionReboot   = "reboot"
+	actionReset    = "reset"
+	actionPause    = "pause"
+	actionResume   = "resume"
+	actionDelete   = "delete"
+)
+
 // shutdownTimeout bounds ACPI shutdown so the task cannot wait on the guest forever.
 // It is a var only so tests can shorten it.
 var shutdownTimeout = 60 * time.Second
 
-// proxmoxValidActions defensively gates actions before any HTTP call, as the fake does.
+// proxmoxValidActions defensively gates actions before any HTTP call.
 var proxmoxValidActions = map[string]bool{
 	actionStart: true, actionStop: true, actionShutdown: true,
 	actionReboot: true, actionReset: true,
@@ -56,29 +68,55 @@ func (p Proxmox) ActionTask(ctx context.Context, node string, vmid int, action s
 		verb = "suspend" // Proxmox has no status/pause
 	}
 
-	raw, err := p.rest().do(ctx, http.MethodPost,
-		fmt.Sprintf("/nodes/%s/qemu/%d/status/%s", url.PathEscape(node), vmid, verb),
-		actionForm(action))
-	if err != nil {
-		return "", err
-	}
-
 	var upid string
-	if err := decodeData(raw, &upid); err != nil {
-		return "", fmt.Errorf("decode action upid: %w", err)
+	if err := p.rest().read(ctx, http.MethodPost, fmt.Sprintf("/nodes/%s/qemu/%d/status/%s", url.PathEscape(node), vmid, verb), actionForm(action), "action upid", &upid); err != nil {
+		return "", err
 	}
 
 	return upid, nil
 }
 
-// Delete purges backup and pool references with the VM.
-// Proxmox's running-VM HTTP 500 is mapped to ErrVMRunning so callers can choose force-stop first.
+// deleteTaskTimeout bounds the wait for a VM destroy task.
+const deleteTaskTimeout = 30 * time.Second
+
+// Delete purges backup and pool references with the VM and waits for the destroy
+// task, so that the VM is gone when it returns and a failed destroy is an error.
+// A task still running at deleteTaskTimeout counts as accepted.
+// Proxmox's running-VM refusal is mapped to ErrVMRunning so callers can choose force-stop first.
 func (p Proxmox) Delete(ctx context.Context, node string, vmid int) error {
-	_, err := p.rest().do(ctx, http.MethodDelete,
-		fmt.Sprintf("/nodes/%s/qemu/%d", url.PathEscape(node), vmid), url.Values{"purge": {"1"}})
-	if err != nil && strings.Contains(err.Error(), "is running") {
-		return fmt.Errorf("%w: %w", ErrVMRunning, err)
+	var upid string
+
+	err := p.rest().read(ctx, http.MethodDelete,
+		fmt.Sprintf("/nodes/%s/qemu/%d", url.PathEscape(node), vmid), url.Values{"purge": {"1"}}, "destroy task", &upid)
+	if err == nil {
+		err = p.waitTask(ctx, upid, deleteTaskTimeout)
+		if err != nil && !errors.Is(err, ErrTaskFailed) {
+			return nil // Proxmox accepted the destroy; only its outcome is unknown.
+		}
 	}
+
+	switch {
+	case err != nil && strings.Contains(err.Error(), "is running"):
+		return fmt.Errorf("%w: %w", ErrVMRunning, err)
+	case err != nil && strings.Contains(err.Error(), "still in use by linked"):
+		return fmt.Errorf("%w: %w", ErrTemplateInUse, err)
+	}
+
+	return err
+}
+
+// UpdateTemplate implements TemplateWriter in one request, so a refused value changes nothing.
+func (p Proxmox) UpdateTemplate(ctx context.Context, node string, vmid int, settings TemplateSettings) error {
+	form := hardwareForm(settings.Sockets, settings.Cores, settings.MemoryMB)
+	form.Set("name", settings.Name)
+
+	if settings.Description == "" {
+		form.Set(actionDelete, "description")
+	} else {
+		form.Set("description", settings.Description)
+	}
+
+	_, err := p.rest().do(ctx, http.MethodPut, vmConfigPath(node, vmid), form)
 
 	return err
 }
@@ -184,6 +222,9 @@ const resizeTaskTimeout = 60 * time.Second
 // taskPollInterval is how often waitTask re-reads a task; a var for tests.
 var taskPollInterval = 500 * time.Millisecond
 
+// ErrTaskFailed tells a task that ended in error from one whose outcome is unknown.
+var ErrTaskFailed = errors.New("failed")
+
 // waitTask polls a Proxmox task until it ends; a failed task is an error.
 func (p Proxmox) waitTask(ctx context.Context, upid string, timeout time.Duration) error {
 	ctx, cancel := context.WithTimeout(ctx, timeout)
@@ -199,7 +240,7 @@ func (p Proxmox) waitTask(ctx context.Context, upid string, timeout time.Duratio
 		case TaskOK:
 			return nil
 		case TaskError:
-			return fmt.Errorf("task %s failed: %s", upid, status.ExitMessage)
+			return fmt.Errorf("task %s %w: %s", upid, ErrTaskFailed, status.ExitMessage)
 		case TaskRunning:
 		}
 
@@ -313,14 +354,18 @@ func (p Proxmox) UpdateNetwork(ctx context.Context, node string, vmid int, inter
 	return err
 }
 
-// UpdateHardware always writes tags, even empty, rather than treating empty as unchanged.
-func (p Proxmox) UpdateHardware(ctx context.Context, node string, vmid, sockets, cores, memoryMB int, tags []string) error {
-	form := url.Values{
+func hardwareForm(sockets, cores, memoryMB int) url.Values {
+	return url.Values{
 		"sockets": {strconv.Itoa(sockets)},
 		"cores":   {strconv.Itoa(cores)},
 		"memory":  {strconv.Itoa(memoryMB)},
-		"tags":    {strings.Join(tags, ";")},
 	}
+}
+
+// UpdateHardware always writes tags, even empty, rather than treating empty as unchanged.
+func (p Proxmox) UpdateHardware(ctx context.Context, node string, vmid, sockets, cores, memoryMB int, tags []string) error {
+	form := hardwareForm(sockets, cores, memoryMB)
+	form.Set("tags", strings.Join(tags, ";"))
 
 	_, err := p.rest().do(ctx, http.MethodPut, vmConfigPath(node, vmid), form)
 

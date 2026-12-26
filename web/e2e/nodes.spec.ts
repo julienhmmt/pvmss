@@ -13,7 +13,7 @@ async function signInAdmin(request: APIRequestContext): Promise<void> {
 	expect(response.status()).toBe(200);
 }
 
-test.describe('T01 fake cluster', () => {
+test.describe('T01 mock cluster', () => {
 	// The user-facing /nodes page was dropped; the admin catalog node table
 	// (/admin/nodes) is the surviving node list.
 	test('shows three nodes with one offline, stable across reload', async ({ page }) => {
@@ -37,7 +37,7 @@ test.describe('T01 fake cluster', () => {
 		expect(await rows.allTextContents()).toEqual(firstLoadNames);
 	});
 
-	test('cluster nodes API requires an authenticated fake user', async ({ request }) => {
+	test('cluster nodes API requires an authenticated mock user', async ({ request }) => {
 		expect((await request.get('/api/v1/cluster/nodes')).status()).toBe(401);
 		await signIn(request);
 		const response = await request.get('/api/v1/cluster/nodes');
@@ -61,7 +61,7 @@ test.describe('T03 inventory projection', () => {
 
 		const vmCounts = page.locator('[data-testid="node-row"] td[data-label="VMs"]');
 		await expect(vmCounts).toHaveCount(3);
-		// The fake dataset has 12 VMs on pve-node-01, 10 on pve-node-02, 3 on pve-node-03.
+		// The mock dataset has 12 VMs on pve-node-01, 10 on pve-node-02, 3 on pve-node-03.
 		const counts = await vmCounts.allTextContents();
 		expect(counts.map((c) => Number(c.trim()))).toContain(12);
 	});
@@ -72,9 +72,8 @@ test.describe('T03 inventory projection', () => {
 		await page.goto('/admin/policy/nodes');
 
 		const refreshedAt = page.locator('[data-testid="refreshed-at"] time');
-		await expect(refreshedAt).toBeVisible();
-		const firstTime = await refreshedAt.getAttribute('datetime');
-		expect(firstTime).not.toBeNull();
+		// The page shows a placeholder without datetime until the inventory loads.
+		await expect(refreshedAt).toHaveAttribute('datetime', /^\d{4}-/);
 	});
 
 	test('manual refresh updates the displayed time', async ({ page }) => {
@@ -83,20 +82,18 @@ test.describe('T03 inventory projection', () => {
 
 		const refreshedAt = page.locator('[data-testid="refreshed-at"] time');
 		const refreshButton = page.locator('[data-testid="refresh-button"]');
-		await expect(refreshedAt).toBeVisible();
-		const firstTime = await refreshedAt.getAttribute('datetime');
+		await expect(refreshedAt).toHaveAttribute('datetime', /^\d{4}-/);
+		const firstTime = (await refreshedAt.getAttribute('datetime')) ?? '';
 
 		// An admin session refreshes every cluster at once: the endpoint
 		// always answers 202 and marks guarded clusters "too_soon" instead of
 		// failing the call, so a click inside the 2s window is silently
 		// dropped for "default". Wait for the shown timestamp to age past the
 		// guard so the click is accepted for certain.
-		if (firstTime !== null) {
-			const age = Date.now() - Date.parse(firstTime);
-			if (age < 2500) await page.waitForTimeout(2600 - age);
-		}
+		const age = Date.now() - Date.parse(firstTime);
+		if (age < 2500) await page.waitForTimeout(2600 - age);
 		await refreshButton.click();
-		await expect(refreshedAt).not.toHaveAttribute('datetime', firstTime ?? '', { timeout: 20000 });
+		await expect(refreshedAt).not.toHaveAttribute('datetime', firstTime, { timeout: 20000 });
 	});
 
 	// The 429 guard is only reachable for a cluster-scoped session: an admin
@@ -116,10 +113,13 @@ test.describe('T03 inventory projection', () => {
 			expect(response.status()).toBe(202);
 		}).toPass({ timeout: 10000 });
 
-		// The very next call lands inside the window: 429 with a countdown.
-		const guarded = await request.post('/api/v1/cluster/refresh', { headers });
-		expect(guarded.status()).toBe(429);
-		expect(((await guarded.json()) as { code: string }).code).toBe('refresh_too_soon');
+		// The guard clock starts when that refresh lands, a moment after the
+		// 202. From then on a call is refused: 429 with a countdown.
+		await expect(async () => {
+			const guarded = await request.post('/api/v1/cluster/refresh', { headers });
+			expect(guarded.status()).toBe(429);
+			expect(((await guarded.json()) as { code: string }).code).toBe('refresh_too_soon');
+		}).toPass({ timeout: 5000, intervals: [100] });
 
 		// The guard is configured to 2s for e2e (playwright.config.ts) - wait
 		// it out and the next call is accepted again (quickstart step 6).

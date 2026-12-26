@@ -19,9 +19,6 @@
 
 	const clusters = $derived(store.info?.clusters ?? []);
 	const healthyCount = $derived(clusters.filter((c) => c.lastRefreshSucceeded).length);
-	const clusterSource = $derived(
-		store.info?.config.find((f) => f.name === 'PVMSS_CLUSTER_SOURCE')?.value ?? null
-	);
 
 	type GroupKey = 'core' | 'logging' | 'proxmox' | 'security';
 
@@ -147,18 +144,6 @@
 					</dt>
 					<dd class="mt-1 font-mono text-xl font-semibold leading-none tabular-nums">
 						{store.info.version}
-					</dd>
-				</div>
-				<div>
-					<dt class="eyebrow text-muted-foreground">
-						{m['admin.appinfo.clusterSource']()}
-					</dt>
-					<dd class="mt-1.5">
-						{#if clusterSource == null}
-							<span class="text-sm text-muted-foreground"> - </span>
-						{:else}
-							<Pill tone={clusterSource === 'proxmox' ? 'ok' : 'warn'} label={clusterSource} />
-						{/if}
 					</dd>
 				</div>
 				<div>

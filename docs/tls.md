@@ -120,7 +120,7 @@ the certificates are issued.
 ```yaml
 services:
   pvmss:
-    image: jhmmt/pvmss:1.1.0
+    image: jhmmt/pvmss:1.2.0
     env_file: .env
     environment:
       PVMSS_TLS_CERT_FILE: /tls/pvmss.crt

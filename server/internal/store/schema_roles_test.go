@@ -25,6 +25,8 @@ func TestInitializeSchema_UpgradesLocalRoles(t *testing.T) {
 					t.Fatal(err)
 				}
 			}
+			exec("DROP TABLE ip_allocations")
+			exec("DROP TABLE ip_ranges")
 			exec("ALTER TABLE clusters DROP COLUMN realm_policy")
 			exec("ALTER TABLE managed_pools DROP COLUMN approved_generation")
 			exec("ALTER TABLE clusters DROP COLUMN require_totp")

@@ -11,7 +11,7 @@ async function signInAlice(request: APIRequestContext, page: Page): Promise<void
 test.describe('Overflow menu', () => {
 	test('the compact action bar folds secondary actions into a menu', async ({ page, request }) => {
 		await signInAlice(request, page);
-		// web-01 (vmid 100) is running in the fake dataset, so several power
+		// web-01 (vmid 100) is running in the mock dataset, so several power
 		// actions apply: the lead one stays a button, the rest fold away.
 		await page.goto('/vms/default/100/console');
 

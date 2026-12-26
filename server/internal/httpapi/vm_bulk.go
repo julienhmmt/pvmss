@@ -3,7 +3,6 @@ package httpapi
 
 import (
 	"context"
-	"encoding/json"
 	"fmt"
 	"log/slog"
 	"net/http"
@@ -36,11 +35,8 @@ type VMBulk struct {
 	resolver          vm.ClusterIndexResolver
 	writerResolver    vm.ClusterWriterResolver
 	refresherResolver vm.ClusterRefresherResolver
-	projection        *inventory.Projection
 	auth              *Auth
-	writer            cluster.Writer
 	store             *store.Store
-	refresher         vm.IndexRefresher
 	log               *slog.Logger
 	clients           cluster.ClientProvider
 }
@@ -70,28 +66,24 @@ func (r registryResolver) IndexFor(clusterName string) (*inventory.Index, error)
 // clientWriterResolver adapts a cluster.ClientProvider to
 // vm.ClusterWriterResolver - each bulk target's cluster name resolves to
 // that cluster's own cluster.Writer, closing the gap where BulkDeps.Writer
-// alone could not vary per target. fallback is used when clients is nil
-// (single-cluster wiring), matching every other resolveCapability call site.
+// alone could not vary per target.
 type clientWriterResolver struct {
-	clients  cluster.ClientProvider
-	fallback cluster.Writer
+	clients cluster.ClientProvider
 }
 
 func (r clientWriterResolver) WriterFor(clusterName string) (cluster.Writer, error) {
-	return resolveCapability(r.clients, r.fallback, clusterName, "Writer")
+	return resolveCapability[cluster.Writer](r.clients, clusterName, "Writer")
 }
 
 // VMBulkRegistryDeps groups the collaborators NewVMBulkWithRegistry needs for
 // multi-cluster wiring. Bundling them keeps the parameter count under go:S107.
 type VMBulkRegistryDeps struct {
 	Registry   *inventory.Registry
-	Projection *inventory.Projection
 	Auth       *Auth
-	Writer     cluster.Writer
 	Store      *store.Store
-	Refresher  vm.IndexRefresher
 	Log        *slog.Logger
 	Clients    cluster.ClientProvider
+	Refreshers ClusterRefresherResolver
 }
 
 // NewVMBulkWithRegistry creates the handler wired to a multi-cluster
@@ -100,14 +92,11 @@ type VMBulkRegistryDeps struct {
 func NewVMBulkWithRegistry(deps VMBulkRegistryDeps) *VMBulk {
 	return &VMBulk{
 		resolver:          registryResolver{registry: deps.Registry},
-		writerResolver:    clientWriterResolver{clients: deps.Clients, fallback: deps.Writer},
+		writerResolver:    clientWriterResolver{clients: deps.Clients},
 		clients:           deps.Clients,
-		refresherResolver: registryRefresherResolver{registry: deps.Registry},
-		projection:        deps.Projection,
+		refresherResolver: deps.Refreshers,
 		auth:              deps.Auth,
-		writer:            deps.Writer,
 		store:             deps.Store,
-		refresher:         deps.Refresher,
 		log:               deps.Log,
 	}
 }
@@ -123,37 +112,31 @@ type bulkActionResponseDTO struct {
 
 // ServeHTTP handles POST /api/v1/vms/bulk-action.
 func (h *VMBulk) ServeHTTP(w http.ResponseWriter, r *http.Request) {
-	if r.Method != http.MethodPost {
-		w.Header().Set("Allow", "POST")
-		h.writeError(w, http.StatusMethodNotAllowed, "method_not_allowed", "method not allowed")
-		return
-	}
-
 	identity, err := h.auth.Principal(r)
 	if err != nil {
-		h.writeError(w, http.StatusUnauthorized, "unauthenticated", "authentication required")
+		writeAPIError(w, http.StatusUnauthorized, "unauthenticated", "authentication required")
 		return
 	}
 
 	var req bulkActionRequestDTO
 	if err := decodeJSONLimit(w, r, &req, 1<<20); err != nil {
-		h.writeError(w, http.StatusBadRequest, "invalid_request", "invalid request body")
+		writeAPIError(w, http.StatusBadRequest, "invalid_request", "invalid request body")
 		return
 	}
 
 	req.Action = strings.TrimSpace(req.Action)
 	if !vm.IsValidAction(req.Action) {
-		h.writeError(w, http.StatusBadRequest, "invalid_action", fmt.Sprintf("unknown action %q", req.Action))
+		writeAPIError(w, http.StatusBadRequest, "invalid_action", fmt.Sprintf("unknown action %q", req.Action))
 		return
 	}
 
 	targetCount := len(req.Targets)
 	if targetCount == 0 {
-		h.writeError(w, http.StatusBadRequest, "empty_targets", "targets must contain at least one VM")
+		writeAPIError(w, http.StatusBadRequest, "empty_targets", "targets must contain at least one VM")
 		return
 	}
 	if targetCount > vm.MaxBulkTargets {
-		h.writeError(w, http.StatusBadRequest, "too_many_targets", fmt.Sprintf("targets exceeds the maximum of %d", vm.MaxBulkTargets))
+		writeAPIError(w, http.StatusBadRequest, "too_many_targets", fmt.Sprintf("targets exceeds the maximum of %d", vm.MaxBulkTargets))
 		return
 	}
 
@@ -171,33 +154,13 @@ func (h *VMBulk) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		WriterResolver:    h.writerResolver,
 		RefresherResolver: h.refresherResolver,
 		Actor:             identity,
-		Writer:            h.writer,
 		Audit:             h.store,
-		Refresher:         h.refresher,
 		TaskWait:          ActionTaskWait,
 		ISOGuardFor: func(ctx context.Context, clusterName string) (*vm.ISOGuard, error) {
 			return isoGuardFor(ctx, h.store, h.clients, clusterName)
 		},
 	}, req.Targets, req.Action)
-	h.writeJSONStatus(w, http.StatusOK, bulkActionResponseDTO{Results: results})
-}
-
-func (h *VMBulk) writeError(w http.ResponseWriter, status int, code, message string) {
-	if err := writeClusterError(w, status, code, message); err != nil {
-		h.log.Warn("failed to write error response", "component", "httpapi", "code", code, "error", err)
-	}
-}
-
-func (h *VMBulk) writeJSONStatus(w http.ResponseWriter, status int, value any) {
-	body, err := json.Marshal(value)
-	if err != nil {
-		SetErrorMsg(w, "failed to marshal response", err)
-		h.writeError(w, http.StatusInternalServerError, "internal_error", "internal server error")
-		return
-	}
-	if err := writeJSON(w, status, body); err != nil {
-		h.log.Warn("failed to write response", "component", "httpapi", "error", err)
-	}
+	writeJSON(w, http.StatusOK, bulkActionResponseDTO{Results: results})
 }
 
 // Keep registryResolver compatible with bulk VM lookup.

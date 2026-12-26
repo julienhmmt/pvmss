@@ -33,7 +33,7 @@ bash pvmss-lxc.sh --storage local-zfs --bridge vmbr0
 ```
 
 Get the script from the release you want, for example
-`https://raw.githubusercontent.com/julienhmmt/pvmss/v1.1.0/tools/lxc/pvmss-lxc.sh`.
+`https://raw.githubusercontent.com/julienhmmt/pvmss/v1.2.0/tools/lxc/pvmss-lxc.sh`.
 Until that tag exists, use the `main` branch copy:
 `https://raw.githubusercontent.com/julienhmmt/pvmss/main/tools/lxc/pvmss-lxc.sh`.
 
@@ -51,7 +51,7 @@ already exists, so a second run never touches the first container.
 | `--bridge NAME` | `vmbr0` | Bridge for `eth0` (DHCP) |
 | `--memory MB` | `512` | RAM |
 | `--disk GB` | `4` | Root disk size |
-| `--version TAG` | latest release | For example `v1.1.0` |
+| `--version TAG` | latest release | For example `v1.2.0` |
 | `--pve-url URL` | asked | Proxmox API URL that PVMSS uses |
 | `--token-name NAME` | asked | API token id, `user@realm!name` |
 | `--token-file FILE` | silent prompt | First line of FILE is the token secret |
@@ -124,13 +124,13 @@ node, and replace `150` and the tarball name:
 ```bash
 pct exec 150 -- systemctl stop pvmss
 pct exec 150 -- sh -c 'cp -a /var/lib/pvmss /root/pvmss-backup-$(date +%F)'
-pct push 150 pvmss-1.1.0-linux-amd64.tar.gz /root/pvmss-1.1.0-linux-amd64.tar.gz
+pct push 150 pvmss-1.2.0-linux-amd64.tar.gz /root/pvmss-1.2.0-linux-amd64.tar.gz
 pct exec 150 -- rm -rf /opt/pvmss/web/build
-pct exec 150 -- tar --no-same-owner -xzf /root/pvmss-1.1.0-linux-amd64.tar.gz -C /opt/pvmss
+pct exec 150 -- tar --no-same-owner -xzf /root/pvmss-1.2.0-linux-amd64.tar.gz -C /opt/pvmss
 pct exec 150 -- install -m 0644 /opt/pvmss/pvmss.service /etc/systemd/system/pvmss.service
 pct exec 150 -- systemctl daemon-reload
 pct exec 150 -- systemctl start pvmss
-pct exec 150 -- rm -f /root/pvmss-1.1.0-linux-amd64.tar.gz
+pct exec 150 -- rm -f /root/pvmss-1.2.0-linux-amd64.tar.gz
 ```
 
 Compare `/opt/pvmss/pvmss.env.example` with `/etc/pvmss/pvmss.env` for new

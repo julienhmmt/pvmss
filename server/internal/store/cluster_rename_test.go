@@ -39,6 +39,8 @@ var clusterScopedSeeds = map[string]string{
 	"vm_snapshot_schedules": `INSERT INTO vm_snapshot_schedules (cluster, vmid, frequency, retain) VALUES (?, 100, 'daily', 2)`,
 	"cluster_test_results":  `INSERT INTO cluster_test_results (cluster, tested_at, status) VALUES (?, '2026-01-01T00:00:00Z', 'ok')`,
 	"pool_quota_overrides":  `INSERT INTO pool_quota_overrides (cluster, pool, max_vms, updated_by, updated_at) VALUES (?, 'team-a', 5, 'admin', '2026-01-01T00:00:00Z')`,
+	"ip_ranges":             `INSERT INTO ip_ranges (cluster, bridge, first_ip, last_ip, prefix) VALUES (?, 'vmbr0', '10.0.0.10', '10.0.0.20', 24)`,
+	"ip_allocations":        `INSERT INTO ip_allocations (cluster, bridge, vlan, address, vmid, allocated_at) VALUES (?, 'vmbr0', 0, '10.0.0.10', 100, '2026-01-01T00:00:00Z')`,
 }
 
 func createTestCluster(t *testing.T, st *store.Store, name string) {
@@ -156,9 +158,7 @@ func TestRenameCluster_AuditHistoryFollowsNewID(t *testing.T) {
 	const oldName, newName = "audit-old", "audit-new"
 	createTestCluster(t, st, oldName)
 
-	if err := st.RecordAction(ctx, "alice@pve", oldName, 100, "vm.start"); err != nil {
-		t.Fatalf("RecordAction: %v", err)
-	}
+	st.RecordAction(ctx, "alice@pve", oldName, 100, "vm.start")
 	if err := st.RenameCluster(ctx, oldName, newName); err != nil {
 		t.Fatalf("RenameCluster: %v", err)
 	}

@@ -6,8 +6,10 @@ import (
 	"pvmss/server/internal/auth"
 	"pvmss/server/internal/catalog"
 	"pvmss/server/internal/cluster"
+	"pvmss/server/internal/clustertest"
 	"pvmss/server/internal/inventory"
 	"pvmss/server/internal/policy"
+	"pvmss/server/internal/pvemock"
 	"pvmss/server/internal/vm"
 	"testing"
 )
@@ -23,6 +25,7 @@ func TestUpdateNetwork_ValidatesBridgeAndCardCount(t *testing.T) {
 		{name: "approved bridge", interfaces: []cluster.NetworkInterface{{Index: 0, Bridge: testBridgeVMbr1, Model: testModelVirtio}}},
 		{name: "negative index", interfaces: []cluster.NetworkInterface{{Index: -1, Bridge: testBridgeVMbr1, Model: testModelVirtio}}, wantErr: vm.ErrInvalidNetworkIndex},
 		{name: "index past last slot", interfaces: []cluster.NetworkInterface{{Index: 32, Bridge: testBridgeVMbr1, Model: testModelVirtio}}, wantErr: vm.ErrInvalidNetworkIndex},
+		{name: "no interface left", interfaces: []cluster.NetworkInterface{}, wantErr: vm.ErrLastNetworkCard},
 		{name: "unapproved bridge", interfaces: []cluster.NetworkInterface{{Index: 0, Bridge: "vmbr9", Model: testModelVirtio}}, wantErr: vm.ErrBridgeNotApproved},
 		{name: "invalid model", interfaces: []cluster.NetworkInterface{{Index: 0, Bridge: testBridgeVMbr1, Model: "unknown"}}, wantErr: vm.ErrInvalidNetworkModel},
 		{name: testNonOwnerCase, interfaces: []cluster.NetworkInterface{{Index: 0, Bridge: testBridgeVMbr1, Model: testModelVirtio}}, actor: bobIdentity(), wantErr: vm.ErrForbidden},
@@ -41,13 +44,13 @@ func TestUpdateNetwork_ValidatesBridgeAndCardCount(t *testing.T) {
 func runNetworkCase(t *testing.T, interfaces []cluster.NetworkInterface, actor auth.Identity, wantErr error) {
 	t.Helper()
 
-	cluster.ResetFake()
+	clustertest.New(t)
 
 	if actor.Username == "" {
 		actor = aliceIdentity()
 	}
 
-	deps := networkDependencies(diskTestIndex(t, 101, cluster.VMRunning), actor, 101)
+	deps := networkDependencies(t, diskTestIndex(t, 101, cluster.VMRunning), actor, 101)
 
 	result, err := vm.UpdateNetwork(context.Background(), deps, interfaces)
 	if wantErr != nil {
@@ -55,7 +58,7 @@ func runNetworkCase(t *testing.T, interfaces []cluster.NetworkInterface, actor a
 			t.Fatalf("err = %v, want %v", err, wantErr)
 		}
 
-		if calls := cluster.FakeCallsFor(101); len(calls) != 0 {
+		if calls := clustertest.For(t).WritesTo(101); len(calls) != 0 {
 			t.Fatalf("fake calls = %+v, want none", calls)
 		}
 
@@ -73,9 +76,9 @@ func runNetworkCase(t *testing.T, interfaces []cluster.NetworkInterface, actor a
 
 //nolint:paralleltest // serial: shared fake cluster dataset
 func TestUpdateNetwork_RejectsTooManyCards(t *testing.T) {
-	cluster.ResetFake()
+	clustertest.New(t)
 
-	deps := networkDependencies(diskTestIndex(t, 101, cluster.VMRunning), aliceIdentity(), 101)
+	deps := networkDependencies(t, diskTestIndex(t, 101, cluster.VMRunning), aliceIdentity(), 101)
 
 	interfaces := make([]cluster.NetworkInterface, policy.DefaultGabarit().MaxNetworkCards+1)
 	for index := range interfaces {
@@ -87,7 +90,7 @@ func TestUpdateNetwork_RejectsTooManyCards(t *testing.T) {
 		t.Fatalf("err = %v, want ErrNetworkCardsExceedLimit", err)
 	}
 
-	if calls := cluster.FakeCallsFor(101); len(calls) != 0 {
+	if calls := clustertest.For(t).WritesTo(101); len(calls) != 0 {
 		t.Fatalf("fake calls = %+v, want none", calls)
 	}
 }
@@ -97,10 +100,10 @@ func TestUpdateNetwork_RejectsTooManyCards(t *testing.T) {
 //
 //nolint:paralleltest // serial: shared fake cluster dataset
 func TestUpdateNetwork_RemovesInterface(t *testing.T) {
-	cluster.ResetFake()
+	clustertest.New(t)
 
 	actor := aliceIdentity()
-	deps := networkDependencies(diskTestIndex(t, 101, cluster.VMRunning), actor, 101)
+	deps := networkDependencies(t, diskTestIndex(t, 101, cluster.VMRunning), actor, 101)
 
 	twoNICs := []cluster.NetworkInterface{
 		{Index: 0, Bridge: testBridgeVMbr0, Model: testModelVirtio},
@@ -110,7 +113,7 @@ func TestUpdateNetwork_RemovesInterface(t *testing.T) {
 		t.Fatalf("attach second NIC: %v", err)
 	}
 
-	deps = networkDependencies(diskTestIndex(t, 101, cluster.VMRunning), actor, 101)
+	deps = networkDependencies(t, diskTestIndex(t, 101, cluster.VMRunning), actor, 101)
 
 	result, err := vm.UpdateNetwork(context.Background(), deps, []cluster.NetworkInterface{
 		{Index: 0, Bridge: testBridgeVMbr0, Model: testModelVirtio},
@@ -130,14 +133,13 @@ func TestUpdateNetwork_RemovesInterface(t *testing.T) {
 //
 //nolint:paralleltest // serial: shared fake cluster dataset
 func TestUpdateNetwork_PreservesServerOwnedNICOptions(t *testing.T) {
-	cluster.ResetFake()
-	t.Cleanup(cluster.ResetFake)
+	clustertest.New(t)
 
 	seeded := []cluster.NetworkInterface{{
 		Index: 0, Bridge: testBridgeVMbr0, Model: testModelVirtio,
 		Firewall: true, MTU: 9000,
 	}}
-	if err := (cluster.Fake{}).UpdateNetwork(context.Background(), cluster.FakeNode01, 101, seeded); err != nil {
+	if err := clustertest.For(t).UpdateNetwork(context.Background(), pvemock.Node01, 101, seeded); err != nil {
 		t.Fatalf("seed NIC: %v", err)
 	}
 
@@ -149,7 +151,7 @@ func TestUpdateNetwork_PreservesServerOwnedNICOptions(t *testing.T) {
 	}
 
 	existingMAC := entity.NetworkInterfaces[0].MAC
-	deps := networkDependencies(index, aliceIdentity(), 101)
+	deps := networkDependencies(t, index, aliceIdentity(), 101)
 
 	rate := 50
 
@@ -178,10 +180,12 @@ func TestUpdateNetwork_PreservesServerOwnedNICOptions(t *testing.T) {
 	}
 }
 
-func networkDependencies(index *inventory.Index, actor auth.Identity, vmid int) vm.NetworkDependencies {
+func networkDependencies(t *testing.T, index *inventory.Index, actor auth.Identity, vmid int) vm.NetworkDependencies {
+	t.Helper()
+
 	return vm.NetworkDependencies{
-		Index: index, Actor: actor, ClusterName: testClusterName, VMID: vmid, Writer: cluster.Fake{},
-		Resources: catalog.Resources{Bridges: []catalog.Bridge{{Name: testBridgeVMbr0, Node: cluster.FakeNode01}, {Name: testBridgeVMbr1, Node: cluster.FakeNode01}}}, Gabarit: policy.DefaultGabarit(), Audit: noopAudit{}, Refresher: noopRefresher{},
+		Index: index, Actor: actor, ClusterName: testClusterName, VMID: vmid, Writer: clustertest.For(t),
+		Resources: catalog.Resources{Bridges: []catalog.Bridge{{Name: testBridgeVMbr0, Node: pvemock.Node01}, {Name: testBridgeVMbr1, Node: pvemock.Node01}}}, Gabarit: policy.DefaultGabarit(), Audit: noopAudit{}, Refresher: noopRefresher{},
 	}
 }
 
@@ -211,17 +215,16 @@ func TestUpdateNetwork_UserCannotMoveVLANOrRate(t *testing.T) {
 	}
 	for _, tc := range cases { //nolint:paralleltest // serial: shared fake cluster dataset
 		t.Run(tc.name, func(t *testing.T) {
-			cluster.ResetFake()
-			t.Cleanup(cluster.ResetFake)
+			clustertest.New(t)
 
 			vlan, rate := currentVLAN, currentRate
 
 			seeded := []cluster.NetworkInterface{{Index: 0, Bridge: testBridgeVMbr0, Model: testModelVirtio, VLAN: &vlan, RateMbps: &rate}}
-			if err := (cluster.Fake{}).UpdateNetwork(context.Background(), cluster.FakeNode01, 101, seeded); err != nil {
+			if err := clustertest.For(t).UpdateNetwork(context.Background(), pvemock.Node01, 101, seeded); err != nil {
 				t.Fatalf("seed NIC: %v", err)
 			}
 
-			deps := networkDependencies(diskTestIndex(t, 101, cluster.VMRunning), tc.actor, 101)
+			deps := networkDependencies(t, diskTestIndex(t, 101, cluster.VMRunning), tc.actor, 101)
 			deps.Gabarit.IsolationVLANTag = tc.isolation
 
 			requested := requestedVLAN
@@ -258,5 +261,36 @@ func assertNICRate(t *testing.T, got cluster.NetworkInterface, wantRate *int, cu
 
 	if got.RateMbps == nil || *got.RateMbps != currentRate {
 		t.Errorf("RateMbps = %v, want %d (kept from live NIC)", got.RateMbps, currentRate)
+	}
+}
+
+// TestUpdateNetwork_NewSlotKeepsTenantLimits: moving a NIC to another slot, or
+// adding one, must not shed the VLAN and rate limit an admin set on the VM.
+//
+//nolint:paralleltest // serial: shared fake cluster dataset
+func TestUpdateNetwork_NewSlotKeepsTenantLimits(t *testing.T) {
+	clustertest.New(t)
+
+	vlan, rate := 100, 10
+
+	seeded := []cluster.NetworkInterface{{Index: 0, Bridge: testBridgeVMbr0, Model: testModelVirtio, VLAN: &vlan, RateMbps: &rate}}
+	if err := clustertest.For(t).UpdateNetwork(context.Background(), pvemock.Node01, 101, seeded); err != nil {
+		t.Fatalf("seed NIC: %v", err)
+	}
+
+	deps := networkDependencies(t, diskTestIndex(t, 101, cluster.VMRunning), aliceIdentity(), 101)
+
+	result, err := vm.UpdateNetwork(context.Background(), deps, []cluster.NetworkInterface{{Index: 1, Bridge: testBridgeVMbr0, Model: testModelVirtio}})
+	if err != nil {
+		t.Fatalf("UpdateNetwork: %v", err)
+	}
+
+	got := result[0]
+	if got.VLAN == nil || *got.VLAN != vlan {
+		t.Errorf("VLAN = %v, want %d", got.VLAN, vlan)
+	}
+
+	if got.RateMbps == nil || *got.RateMbps != rate {
+		t.Errorf("RateMbps = %v, want %d", got.RateMbps, rate)
 	}
 }

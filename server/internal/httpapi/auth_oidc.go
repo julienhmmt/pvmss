@@ -2,13 +2,13 @@ package httpapi
 
 import (
 	"crypto/subtle"
-	"encoding/json"
 	"errors"
 	"net/http"
 	"net/url"
 	"pvmss/server/internal/auth"
 	"pvmss/server/internal/cluster"
 	"pvmss/server/internal/logctx"
+	"pvmss/server/internal/store"
 	"pvmss/server/internal/telemetry"
 	"strconv"
 	"strings"
@@ -93,7 +93,7 @@ func (h *Auth) OIDCCallback(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	failKey := clusterName + "|oidc|" + clientIP(r, h.trustedProxyHops)
+	failKey := clusterName + "|oidc|" + clientIPKey(r, h.trustedProxyHops)
 	if h.pveFailures.exhausted(failKey, time.Now()) {
 		h.oidcFail(w, r, "rate_limited", nil)
 		return
@@ -114,7 +114,7 @@ func (h *Auth) OIDCCallback(w http.ResponseWriter, r *http.Request) {
 	result, err := openid.OpenIDLogin(r.Context(), r.URL.Query().Get("code"), state, h.oidcRedirectURL(r))
 	if err != nil {
 		h.pveFailures.allow(failKey, time.Now())
-		h.recordLoginFailed(r.Context(), "oidc", clientIP(r, h.trustedProxyHops))
+		h.recordLoginFailed(r.Context(), "oidc", h.clientIP(r))
 		h.oidcFail(w, r, oidcLoginReason(err), err)
 
 		return
@@ -207,7 +207,7 @@ func (h *Auth) requireSSOGrant(w http.ResponseWriter, r *http.Request, clusterNa
 	}
 
 	if !granted {
-		h.recordLoginFailed(r.Context(), id.Username, clientIP(r, h.trustedProxyHops))
+		h.recordLoginFailed(r.Context(), id.Username, h.clientIP(r))
 		h.oidcFail(w, r, "no_pool_access", nil)
 	}
 
@@ -305,10 +305,8 @@ func (h *Auth) recordOIDCLogin(r *http.Request, identity auth.Identity) {
 		return
 	}
 
-	detail, _ := json.Marshal(map[string]any{auditKeySummary: "signed in with SSO", auditKeyChanges: []any{map[string]any{"provider": string(auth.ProviderOIDC), "cluster": identity.Cluster}}})
-	if err := h.clusterStore.RecordAdminAction(r.Context(), identity.Username, "auth.login_oidc", "auth", identity.Username, string(detail), clientIP(r, h.trustedProxyHops)); err != nil {
-		logctx.FromOr(r.Context(), h.log).WarnContext(r.Context(), "oidc login audit failed", "component", "httpapi", "error", err)
-	}
+	detail := store.AuditDetail("signed in with SSO", map[string]any{"provider": string(auth.ProviderOIDC), "cluster": identity.Cluster})
+	h.clusterStore.RecordAdminAction(r.Context(), identity.Username, "auth.login_oidc", "auth", identity.Username, detail, h.clientIP(r))
 }
 
 // safeNextPath keeps only an in-app SPA path; anything that could leave the

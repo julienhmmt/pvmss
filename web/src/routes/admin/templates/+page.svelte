@@ -6,9 +6,13 @@
 		type AdminTemplatePatch
 	} from '#lib/features/admin-catalog/admin-catalog.svelte.js';
 	import CatalogListStates from '#lib/features/admin-catalog/CatalogListStates.svelte';
+	import DeleteTemplateDialog from '#lib/features/admin-catalog/DeleteTemplateDialog.svelte';
 	import CatalogToolbar from '#lib/features/admin-catalog/CatalogToolbar.svelte';
 	import RemoveApprovalDialog from '#lib/features/admin-catalog/RemoveApprovalDialog.svelte';
 	import TemplatesTable from '#lib/features/admin-catalog/TemplatesTable.svelte';
+	import { resolve } from '$app/paths';
+	import { getSessionContext } from '#lib/features/auth/session.svelte.js';
+	import ButtonLink from '#lib/shared/ui/ButtonLink.svelte';
 	import ClusterSelector from '#lib/shared/ui/ClusterSelector.svelte';
 	import { saveAdminCluster } from '#lib/shared/clusters.js';
 	import PageHeader from '#lib/shared/ui/PageHeader.svelte';
@@ -21,11 +25,16 @@
 	import { m } from '#lib/paraglide/messages.js';
 
 	const store = setAdminCatalogContext();
+	const session = getSessionContext();
 	const toast = getToastContext();
 	const pager = createPagination('templates', () => store.filteredTemplates);
 
 	let editing = $state<AdminTemplate | null>(null);
 	let removeTarget = $state<number | null>(null);
+	let deleteTarget = $state<AdminTemplate | null>(null);
+
+	// Operators may not read the nodes, which only hide templates of disabled ones.
+	const load = () => store.loadTemplates({ withNodes: session?.role !== 'operator' });
 
 	function confirmRemove(): void {
 		const vmid = removeTarget;
@@ -36,8 +45,8 @@
 	let offVisible: (() => void) | undefined;
 
 	onMount(() => {
-		void store.loadTemplates();
-		offVisible = onVisibleRefresh(() => void store.refreshIfStale(() => store.loadTemplates()));
+		void load();
+		offVisible = onVisibleRefresh(() => void store.refreshIfStale(() => load()));
 	});
 	onDestroy(() => offVisible?.());
 
@@ -67,6 +76,7 @@
 		try {
 			await store.updateTemplate(vmid, patch);
 			editing = null;
+			void load();
 			toast.success(m['admin.templates.updateSuccess']({ vmid }));
 		} catch {
 			toast.error(m['admin.templates.updateError']());
@@ -76,7 +86,7 @@
 	function handleClusterChange(value: string): void {
 		saveAdminCluster(value);
 		store.cluster = value;
-		void store.loadTemplates();
+		void load();
 	}
 </script>
 
@@ -92,6 +102,9 @@
 			onChange={handleClusterChange}
 			id="templates-cluster"
 		/>
+		{#if !session?.restricted}
+			<ButtonLink href={resolve('/admin/cloud-images')} variant="secondary">{m['admin.cloudImages.createFromImage']()}</ButtonLink>
+		{/if}
 	{/snippet}
 </PageHeader>
 
@@ -99,7 +112,7 @@
 	loading={store.loading}
 	error={store.error}
 	toggleError={store.toggleError}
-	onRetry={() => void store.loadTemplates()}
+	onRetry={() => void load()}
 	columns={TEMPLATE_TABLE_COLUMNS}
 	totalCount={store.templates.length}
 	filteredCount={store.filteredTemplates.length}
@@ -121,6 +134,7 @@
 			toggling={store.toggling}
 			onToggle={(vmid, e) => void handleToggle(vmid, e)}
 			onRemove={(vmid) => (removeTarget = vmid)}
+			onDelete={(template) => (deleteTarget = template)}
 			onEdit={(template) => (editing = template)}
 			editingVmid={editing?.vmid ?? null}
 			saving={store.toggling?.startsWith('template:') ?? false}
@@ -142,3 +156,5 @@
 	onConfirm={confirmRemove}
 	onClose={() => (removeTarget = null)}
 />
+
+<DeleteTemplateDialog bind:template={deleteTarget} />

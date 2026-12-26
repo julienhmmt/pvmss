@@ -46,6 +46,22 @@ describe('handleAccepted', () => {
 		expect(d.toast.items.some((item) => item.variant === 'warning')).toBe(true);
 	});
 
+	it.each([
+		['the pvmss tag could not be set; the VM was left stopped', m['toast.vmCreateTagWarning']],
+		['the hardware settings could not be applied', m['toast.vmCreateHardwareWarning']],
+		['the disk could not be resized', m['toast.vmCreateResizeWarning']],
+		['the login could not be applied; the VM was left stopped', m['toast.vmCreateLoginWarning']],
+		['the network address could not be applied; the VM was left stopped', m['toast.vmCreateAddressWarning']],
+		['the VM could not be started; the VM was left stopped', m['toast.vmCreateStartWarning']]
+	] as const)('translates "%s"', async (warning, message) => {
+		const d = deps();
+		const warningSpy = vi.spyOn(d.toast, 'warning');
+
+		await handleAccepted({ ...accepted(), warnings: [warning] }, d);
+
+		expect(warningSpy).toHaveBeenCalledWith(message({ name: 'web-01' }));
+	});
+
 	it('un-hides a reused VMID that this tab just deleted', async () => {
 		markVmDeleted('default', 101);
 		await handleAccepted(accepted(), deps());

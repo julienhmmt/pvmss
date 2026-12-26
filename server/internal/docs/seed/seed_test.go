@@ -107,10 +107,10 @@ func assertRecoveredBilingual(t *testing.T, st *store.Store) {
 		lang     string
 		audience string
 	}{
-		{"user-guide", "en"}:          {"en", "user"},
-		{"user-guide", "fr"}:          {"fr", "user"},
-		{"admin-guide", "en"}:         {"en", audienceAdmin},
-		{"admin-guide", "fr"}:         {"fr", audienceAdmin},
+		{idUserGuide, "en"}:           {"en", audienceUser},
+		{idUserGuide, "fr"}:           {"fr", audienceUser},
+		{idAdminGuide, "en"}:          {"en", audienceAdmin},
+		{idAdminGuide, "fr"}:          {"fr", audienceAdmin},
 		{"proxmox-permissions", "en"}: {"en", audienceAdmin},
 		{"proxmox-permissions", "fr"}: {"fr", audienceAdmin},
 	}
@@ -153,4 +153,100 @@ func assertBuiltInAdminBilingual(t *testing.T, st *store.Store) {
 
 func storeRow(st *store.Store, id, lang string) (store.DocumentationPageRow, error) {
 	return st.GetDocumentationPage(context.Background(), id, lang)
+}
+
+const (
+	oldSeedStamp = "2026-01-01T00:00:00Z"
+	oldSeedBody  = "# Old text"
+	audienceUser = "user"
+	idAdminGuide = "admin-guide"
+	idUserGuide  = "user-guide"
+)
+
+func insertOldPage(t *testing.T, st *store.Store, id, updatedAt string) {
+	t.Helper()
+	if err := st.InsertDocumentationPage(context.Background(), store.DocumentationPageRow{
+		ID: id, Lang: "en", Title: "Old title", Category: "Old", BodyMD: oldSeedBody,
+		Audience: audienceUser, Enabled: true, IsSystem: true, SortOrder: 42,
+		CreatedAt: oldSeedStamp, UpdatedAt: updatedAt,
+	}); err != nil {
+		t.Fatalf("insert %s: %v", id, err)
+	}
+}
+
+func mustSeed(t *testing.T, st *store.Store) {
+	t.Helper()
+	if err := seed.SeedDocumentationPages(context.Background(), st); err != nil {
+		t.Fatalf("seed: %v", err)
+	}
+}
+
+func mustRow(t *testing.T, st *store.Store, id string) store.DocumentationPageRow {
+	t.Helper()
+	row, err := storeRow(st, id, "en")
+	if err != nil {
+		t.Fatalf("read %s: %v", id, err)
+	}
+	return row
+}
+
+// A page nobody edited takes the build's text, and a restart changes nothing.
+//
+//nolint:paralleltest // owns a SQLite fixture
+func TestSeedDocumentationPages_RefreshesUneditedPage(t *testing.T) {
+	st := openSeedStore(t)
+	insertOldPage(t, st, idUserGuide, oldSeedStamp)
+	mustSeed(t, st)
+
+	got := mustRow(t, st, idUserGuide)
+	if got.Title != "User guide" || got.BodyMD == oldSeedBody {
+		t.Errorf("page was not refreshed: %q", got.Title)
+	}
+	if got.CreatedAt != got.UpdatedAt || got.UpdatedAt == oldSeedStamp {
+		t.Errorf("dates %q, %q; want one new stamp", got.CreatedAt, got.UpdatedAt)
+	}
+
+	mustSeed(t, st)
+	if after := mustRow(t, st, idUserGuide); after != got {
+		t.Error("a restart rewrote an up-to-date page")
+	}
+}
+
+//nolint:paralleltest // owns a SQLite fixture
+func TestSeedDocumentationPages_KeepsEditedPage(t *testing.T) {
+	st := openSeedStore(t)
+	insertOldPage(t, st, idUserGuide, "2026-01-02T00:00:00Z")
+	before := mustRow(t, st, idUserGuide)
+	mustSeed(t, st)
+
+	if after := mustRow(t, st, idUserGuide); after != before {
+		t.Errorf("an edited page was overwritten: %q", after.Title)
+	}
+}
+
+// Hiding and reordering are not edits: the text follows the build, while the
+// administrator's choices stay.
+//
+//nolint:paralleltest // owns a SQLite fixture
+func TestSeedDocumentationPages_RefreshesHiddenAndMovedPage(t *testing.T) {
+	ctx := context.Background()
+	st := openSeedStore(t)
+	insertOldPage(t, st, idUserGuide, oldSeedStamp)
+	insertOldPage(t, st, idAdminGuide, oldSeedStamp)
+
+	if err := st.SetDocumentationPageEnabled(ctx, idAdminGuide, "en", false); err != nil {
+		t.Fatalf("hide: %v", err)
+	}
+	if err := st.ReorderDocumentationPages(ctx, []string{idUserGuide, idAdminGuide}); err != nil {
+		t.Fatalf("reorder: %v", err)
+	}
+	mustSeed(t, st)
+
+	got := mustRow(t, st, idAdminGuide)
+	if got.BodyMD == oldSeedBody || got.Audience != "admin" {
+		t.Errorf("page was not refreshed: %q, %q", got.Title, got.Audience)
+	}
+	if got.Enabled || got.SortOrder != 1 {
+		t.Errorf("enabled %v, order %d; want false, 1", got.Enabled, got.SortOrder)
+	}
 }

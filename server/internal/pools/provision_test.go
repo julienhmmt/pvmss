@@ -7,19 +7,22 @@ import (
 	"path/filepath"
 	"pvmss/server/internal/auth"
 	"pvmss/server/internal/cluster"
+	"pvmss/server/internal/clustertest"
 	"pvmss/server/internal/config"
 	"pvmss/server/internal/pools"
 	"pvmss/server/internal/store"
+	"slices"
+	"strings"
 	"testing"
 )
 
 func TestCreateManaged_RoleProvisionedOnce(t *testing.T) {
-	cluster.ResetFake()
-	t.Cleanup(cluster.ResetFake)
+	clustertest.New(t)
 	admin := auth.Identity{Username: "admin", IsAdmin: true}
-	client := cluster.Fake{}
+	client := clustertest.For(t)
+	client.RemovePoolRole()
 
-	first, err := pools.CreateManaged(context.Background(), admin, client, nil, "default", "carol", "")
+	first, err := pools.CreateManaged(context.Background(), admin, client, nil, "default", "erin", "")
 	if err != nil {
 		t.Fatalf("first CreateManaged: %v", err)
 	}
@@ -27,25 +30,21 @@ func TestCreateManaged_RoleProvisionedOnce(t *testing.T) {
 	if err != nil {
 		t.Fatalf("second CreateManaged: %v", err)
 	}
-	if first.PoolName != "pvmss-carol" || second.PoolName != "pvmss-dave" {
+	if first.PoolName != "pvmss-erin" || second.PoolName != "pvmss-dave" {
 		t.Fatalf("created pools = %+v, %+v", first, second)
 	}
-	roleCalls := cluster.FakeRoleCalls()
-	if len(roleCalls) != 1 {
-		t.Fatalf("role call log length = %d, want 1", len(roleCalls))
+	wantCalls := []string{
+		"POST /access/roles",
+		"POST /access/users", "DELETE /access/users/pvmss-erin@pve", "POST /access/users", "POST /pools", "PUT /access/acl",
+		"POST /access/users", "DELETE /access/users/pvmss-dave@pve", "POST /access/users", "POST /pools", "PUT /access/acl",
 	}
-	if len(roleCalls[0].Privileges) != 16 || roleCalls[0].Privileges[0] != "VM.Allocate" || roleCalls[0].Privileges[15] != "SDN.Use" {
-		t.Fatalf("role privileges = %v, want fixed 16-entry list", roleCalls[0].Privileges)
+	calls := client.Writes()
+	if got := clustertest.Lines(calls); !slices.Equal(got, wantCalls) {
+		t.Fatalf("calls = %q, want %q", got, wantCalls)
 	}
-	calls := cluster.FakeCalls()
-	wantActions := []string{"ensure_role", "ensure_user", "set_user_password", "create_pool", "set_acl", "ensure_user", "set_user_password", "create_pool", "set_acl"}
-	if len(calls) != len(wantActions) {
-		t.Fatalf("calls = %+v, want %d calls", calls, len(wantActions))
-	}
-	for index, want := range wantActions {
-		if calls[index].Action != want {
-			t.Fatalf("call %d = %q, want %q", index, calls[index].Action, want)
-		}
+	privileges := strings.FieldsFunc(calls[0].Form.Get("privs"), func(r rune) bool { return r == ',' || r == ' ' })
+	if len(privileges) != 16 || privileges[0] != "VM.Allocate" || privileges[15] != "SDN.Use" {
+		t.Fatalf("role privileges = %v, want fixed 16-entry list", privileges)
 	}
 }
 
@@ -62,39 +61,38 @@ func TestCreateManaged_ValidationAndDuplicateBeforeProvisioning(t *testing.T) {
 	}
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {
-			cluster.ResetFake()
-			_, err := pools.CreateManaged(context.Background(), auth.Identity{Username: "admin", IsAdmin: true}, cluster.Fake{}, nil, "default", tc.name, "")
+			clustertest.New(t)
+			_, err := pools.CreateManaged(context.Background(), auth.Identity{Username: "admin", IsAdmin: true}, clustertest.For(t), nil, "default", tc.name, "")
 			if !errors.Is(err, tc.wantErr) {
 				t.Fatalf("error = %v, want %v", err, tc.wantErr)
 			}
-			if calls := cluster.FakeCalls(); len(calls) != 0 {
+			if calls := clustertest.For(t).Writes(); len(calls) != 0 {
 				t.Fatalf("provision calls = %+v, want none", calls)
 			}
 		})
 	}
 
-	cluster.ResetFake()
-	client := cluster.Fake{}
+	client := clustertest.New(t)
 	admin := auth.Identity{Username: "admin", IsAdmin: true}
-	if _, err := pools.CreateManaged(context.Background(), admin, client, nil, "default", "carol", ""); err != nil {
+	if _, err := pools.CreateManaged(context.Background(), admin, client, nil, "default", "erin", ""); err != nil {
 		t.Fatalf("seed CreateManaged: %v", err)
 	}
-	before := cluster.FakeCalls()
-	if _, err := pools.CreateManaged(context.Background(), admin, client, nil, "default", "carol", ""); !errors.Is(err, pools.ErrAlreadyExists) {
+	before := clustertest.For(t).Writes()
+	if _, err := pools.CreateManaged(context.Background(), admin, client, nil, "default", "erin", ""); !errors.Is(err, pools.ErrAlreadyExists) {
 		t.Fatalf("duplicate error = %v, want ErrAlreadyExists", err)
 	}
-	if calls := cluster.FakeCalls(); len(calls) != len(before) {
+	if calls := clustertest.For(t).Writes(); len(calls) != len(before) {
 		t.Fatalf("duplicate made %d new calls, want none", len(calls)-len(before))
 	}
 }
 
 func TestCreateManaged_NonAdminIsRejectedBeforeClusterCalls(t *testing.T) {
-	cluster.ResetFake()
-	_, err := pools.CreateManaged(context.Background(), auth.Identity{Username: "alice"}, cluster.Fake{}, nil, "default", "carol", "")
+	clustertest.New(t)
+	_, err := pools.CreateManaged(context.Background(), auth.Identity{Username: "alice"}, clustertest.For(t), nil, "default", "erin", "")
 	if !errors.Is(err, pools.ErrForbidden) {
 		t.Fatalf("error = %v, want ErrForbidden", err)
 	}
-	if calls := cluster.FakeCalls(); len(calls) != 0 {
+	if calls := clustertest.For(t).Writes(); len(calls) != 0 {
 		t.Fatalf("calls = %+v, want none", calls)
 	}
 }
@@ -104,10 +102,9 @@ func TestCreateManaged_NonAdminIsRejectedBeforeClusterCalls(t *testing.T) {
 //
 //nolint:paralleltest // serial: shared fake fixtures
 func TestCreateManaged_RegistersManagedPool(t *testing.T) {
-	cluster.ResetFake()
-	t.Cleanup(cluster.ResetFake)
+	clustertest.New(t)
 	admin := auth.Identity{Username: "admin", IsAdmin: true}
-	client := cluster.Fake{}
+	client := clustertest.For(t)
 	st, err := store.Open(config.Configuration{DBPath: filepath.Join(t.TempDir(), "pools-managed.db")})
 	if err != nil {
 		t.Fatalf("store.Open: %v", err)
@@ -132,47 +129,45 @@ func TestCreateManaged_RegistersManagedPool(t *testing.T) {
 //
 //nolint:paralleltest // serial: shared fake fixtures
 func TestCreateManaged_GeneratesPasswordAndPrefixesPool(t *testing.T) {
-	cluster.ResetFake()
-	t.Cleanup(cluster.ResetFake)
+	clustertest.New(t)
 	admin := auth.Identity{Username: "admin", IsAdmin: true}
-	client := cluster.Fake{}
+	client := clustertest.For(t)
 	st, err := store.Open(config.Configuration{DBPath: filepath.Join(t.TempDir(), "pools-managed-gen.db")})
 	if err != nil {
 		t.Fatalf("store.Open: %v", err)
 	}
 	t.Cleanup(func() { _ = st.Close() })
 
-	creds, err := pools.CreateManaged(context.Background(), admin, client, st, "default", "alice", "Alice pool")
+	creds, err := pools.CreateManaged(context.Background(), admin, client, st, "default", "frank", "Frank pool")
 	if err != nil {
 		t.Fatalf("CreateManaged: %v", err)
 	}
-	if creds.PoolName != "pvmss-alice" {
-		t.Errorf("PoolName = %q, want pvmss-alice", creds.PoolName)
+	if creds.PoolName != "pvmss-frank" {
+		t.Errorf("PoolName = %q, want pvmss-frank", creds.PoolName)
 	}
-	if creds.Username != "pvmss-alice" {
-		t.Errorf("Username = %q, want pvmss-alice", creds.Username)
+	if creds.Username != "pvmss-frank" {
+		t.Errorf("Username = %q, want pvmss-frank", creds.Username)
 	}
 	if len(creds.Password) < 8 {
 		t.Errorf("Password length = %d, want >= 8", len(creds.Password))
 	}
-	if creds.Comment != "Alice pool" {
-		t.Errorf("Comment = %q, want %q", creds.Comment, "Alice pool")
+	if creds.Comment != "Frank pool" {
+		t.Errorf("Comment = %q, want %q", creds.Comment, "Frank pool")
 	}
-	managed, err := st.IsPoolManaged(context.Background(), "default", "pvmss-alice")
+	managed, err := st.IsPoolManaged(context.Background(), "default", "pvmss-frank")
 	if err != nil {
 		t.Fatalf("IsPoolManaged: %v", err)
 	}
 	if !managed {
-		t.Fatal("pvmss-alice not recorded as managed")
+		t.Fatal("pvmss-frank not recorded as managed")
 	}
 }
 
 // TestCreateManaged_RejectsNonAdmin verifies that non-admins cannot create
 // managed pools.
 func TestCreateManaged_RejectsNonAdmin(t *testing.T) {
-	cluster.ResetFake()
-	t.Cleanup(cluster.ResetFake)
-	_, err := pools.CreateManaged(context.Background(), auth.Identity{IsAdmin: false}, cluster.Fake{}, nil, "default", "alice", "")
+	clustertest.New(t)
+	_, err := pools.CreateManaged(context.Background(), auth.Identity{IsAdmin: false}, clustertest.For(t), nil, "default", "alice", "")
 	if !errors.Is(err, pools.ErrForbidden) {
 		t.Fatalf("err = %v, want ErrForbidden", err)
 	}
@@ -180,9 +175,8 @@ func TestCreateManaged_RejectsNonAdmin(t *testing.T) {
 
 // TestCreateManaged_RejectsInvalidName verifies name validation still applies.
 func TestCreateManaged_RejectsInvalidName(t *testing.T) {
-	cluster.ResetFake()
-	t.Cleanup(cluster.ResetFake)
-	_, err := pools.CreateManaged(context.Background(), auth.Identity{IsAdmin: true}, cluster.Fake{}, nil, "default", "UPPER", "")
+	clustertest.New(t)
+	_, err := pools.CreateManaged(context.Background(), auth.Identity{IsAdmin: true}, clustertest.For(t), nil, "default", "UPPER", "")
 	if !errors.Is(err, pools.ErrInvalidName) {
 		t.Fatalf("err = %v, want ErrInvalidName", err)
 	}
@@ -194,24 +188,23 @@ func TestCreateManaged_RejectsInvalidName(t *testing.T) {
 //
 //nolint:paralleltest // serial: shared fake fixtures
 func TestCreateManaged_ExistingPoolUserGetsNewPassword(t *testing.T) {
-	cluster.ResetFake()
-	t.Cleanup(cluster.ResetFake)
+	clustertest.New(t)
 	ctx := context.Background()
-	client := cluster.Fake{}
+	client := clustertest.For(t)
 	const oldPassword = "old-password-value"
-	if _, err := client.EnsurePoolUser(ctx, "pvmss-carol", oldPassword); err != nil {
+	if _, err := client.EnsurePoolUser(ctx, "pvmss-erin", oldPassword); err != nil {
 		t.Fatalf("seed pool user: %v", err)
 	}
 
 	admin := auth.Identity{Username: "admin", IsAdmin: true}
-	creds, err := pools.CreateManaged(ctx, admin, client, nil, "default", "carol", "")
+	creds, err := pools.CreateManaged(ctx, admin, client, nil, "default", "erin", "")
 	if err != nil {
 		t.Fatalf("CreateManaged: %v", err)
 	}
-	if _, err := client.Authenticate(ctx, "pvmss-carol@pve", oldPassword); !errors.Is(err, cluster.ErrNotFound) {
+	if _, err := client.Authenticate(ctx, "pvmss-erin@pve", oldPassword); !errors.Is(err, cluster.ErrNotFound) {
 		t.Fatalf("old password still accepted: err = %v", err)
 	}
-	if _, err := client.Authenticate(ctx, "pvmss-carol@pve", creds.Password); err != nil {
+	if _, err := client.Authenticate(ctx, "pvmss-erin@pve", creds.Password); err != nil {
 		t.Fatalf("returned password rejected: %v", err)
 	}
 }

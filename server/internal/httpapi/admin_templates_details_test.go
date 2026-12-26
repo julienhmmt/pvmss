@@ -51,42 +51,6 @@ func TestAdminTemplates_ListEmptySlicesNotNull(t *testing.T) {
 	}
 }
 
-//nolint:paralleltest // serial: shared fake dataset and database fixture
-func TestAdminTemplates_UpdateDescription(t *testing.T) {
-	handler, authHandler, _ := newAdminHandler(t)
-	cookie := adminCookie(t, authHandler)
-
-	rec := adminPost(t, handler, authHandler, cookie, "/api/v1/admin/templates/toggle",
-		`{"cluster":"default","vmid":9000,"enabled":true}`)
-	if rec.Code != http.StatusOK {
-		t.Fatalf("toggle status = %d: %s", rec.Code, rec.Body.String())
-	}
-
-	tooLong := `{"node":"pve-node-02","name":"debian-12-cloud","diskStorage":"local-lvm","diskSizeGB":8,"diskBus":"scsi","description":"` +
-		strings.Repeat("a", 1001) + `"}`
-
-	if bad := adminPut(t, handler, authHandler, cookie, "/api/v1/admin/templates/default/9000", tooLong); bad.Code != http.StatusBadRequest {
-		t.Fatalf("too-long status = %d, want 400: %s", bad.Code, bad.Body.String())
-	}
-
-	ok := adminPut(t, handler, authHandler, cookie, "/api/v1/admin/templates/default/9000",
-		`{"node":"pve-node-02","name":"debian-12-cloud","diskStorage":"local-lvm","diskSizeGB":8,"diskBus":"scsi","description":"  admin note  "}`)
-	if ok.Code != http.StatusOK {
-		t.Fatalf("update status = %d: %s", ok.Code, ok.Body.String())
-	}
-
-	list := adminGet(t, handler, authHandler, cookie, "/api/v1/admin/templates?cluster=default")
-
-	var templates []adminTemplateDTO
-	if err := json.Unmarshal(list.Body.Bytes(), &templates); err != nil {
-		t.Fatalf("decode: %v", err)
-	}
-
-	if got := findTemplateDTO(t, templates, 9000).Description; got != "admin note" {
-		t.Errorf("pinned description = %q, want %q", got, "admin note")
-	}
-}
-
 func findTemplateDTO(t *testing.T, templates []adminTemplateDTO, vmid int) adminTemplateDTO {
 	t.Helper()
 

@@ -25,8 +25,7 @@ type VMLease struct {
 	VMID      int
 	ExpiresAt time.Time
 	Pool      string
-	// Identity is the VM's Proxmox creation identity, bound after the create
-	// task finishes. Empty until bound; the sweeper never deletes an unbound lease.
+	// Identity is the VM's SMBIOS UUID, bound after the create task finishes. Empty until bound; the sweeper never deletes an unbound lease.
 	Identity string
 }
 

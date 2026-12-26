@@ -49,6 +49,14 @@ a VM from a template and to duplicate a VM. Create the `PVMSSUser` role
 yourself as above: PVMSS only creates it when it is missing, which would
 need the broad `Sys.Modify` privilege. Without `Audit` the address reads fail with `cluster_permission_denied`.
 
+To let PVMSS have a node download cloud images, add two privileges. They allow
+writing ISO images, container templates and disk images to the storages, and
+make the nodes fetch any address. Images already on a storage do not need them.
+
+```bash
+pveum role modify PVMSS_Service --append 1 -privs "Datastore.AllocateTemplate Sys.AccessNetwork"
+```
+
 ## Administrators (PVMSS_Admin)
 
 ```bash

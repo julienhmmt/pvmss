@@ -9,6 +9,7 @@ import (
 	"net/http/httptest"
 	"pvmss/server/internal/auth"
 	"pvmss/server/internal/cluster"
+	"pvmss/server/internal/clustertest"
 	"pvmss/server/internal/httpapi"
 	"pvmss/server/internal/store"
 	"strings"
@@ -25,7 +26,7 @@ func (r realmRegistry) NewClient(context.Context, store.ClusterRow) (cluster.Cli
 }
 
 type accountsClient struct {
-	cluster.Fake
+	*clustertest.Cluster
 	accounts map[string]bool
 	err      error
 }
@@ -56,7 +57,7 @@ func newGrantReview(t *testing.T) grantReview {
 		t.Fatal(err)
 	}
 
-	client := &accountsClient{accounts: map[string]bool{"ok@corp": true, "off@corp": false, "other@corp": true}}
+	client := &accountsClient{Cluster: clustertest.For(t), accounts: map[string]bool{"ok@corp": true, "off@corp": false, "other@corp": true}}
 	admin := httpapi.NewAdminClusters(handler, st, realmRegistry{vmCreateClientProvider{clients: map[string]cluster.Client{auditTestCluster: client}}}, nil, slog.Default())
 
 	return grantReview{t: t, st: st, admin: admin, cookie: adminCookie(t, handler), client: client}
@@ -157,7 +158,7 @@ const (
 	confirmed     = `{"confirmOwnership":true}`
 )
 
-type survivingACL struct{ cluster.Fake }
+type survivingACL struct{ *clustertest.Cluster }
 
 func (survivingACL) Authenticate(_ context.Context, username, _ string) (cluster.Identity, error) {
 	return cluster.Identity{Username: username, Pool: poolOK}, nil
@@ -178,7 +179,7 @@ func TestRecreatedRealmKeepsGrantSuspendedUntilApproved(t *testing.T) {
 		t.Fatal(err)
 	}
 
-	handler := httpapi.NewAuthWithRegistry(singleClientProvider(survivingACL{}), st, sessions, "", slog.Default())
+	handler := httpapi.NewAuthWithRegistry(singleClientProvider(survivingACL{clustertest.For(t)}), st, sessions, "", slog.Default())
 	login := func() int {
 		return serveJSON(handler.Login, "/api/v1/auth/login", `{"username":"sam@corp","password":"secret"}`).Code
 	}
@@ -207,7 +208,7 @@ func TestRecreatedRealmKeepsGrantSuspendedUntilApproved(t *testing.T) {
 	}
 }
 
-type shrunkDirectory struct{ cluster.Fake }
+type shrunkDirectory struct{ *clustertest.Cluster }
 
 func (shrunkDirectory) Realms(context.Context) (map[string]string, error) {
 	return map[string]string{fakeRealmPVE: fakeRealmPVE}, nil
@@ -219,7 +220,7 @@ func TestRealmClosedByDiscoveryIsAudited(t *testing.T) {
 	handler, st := newAuthHandlerWithStore(t)
 	openRealms(t, st, auditTestCluster, "corp")
 
-	registry := realmRegistry{vmCreateClientProvider{clients: map[string]cluster.Client{auditTestCluster: shrunkDirectory{}}}}
+	registry := realmRegistry{vmCreateClientProvider{clients: map[string]cluster.Client{auditTestCluster: shrunkDirectory{clustertest.For(t)}}}}
 	admin := httpapi.NewAdminClusters(handler, st, registry, nil, slog.Default())
 	request := httptest.NewRequestWithContext(t.Context(), http.MethodGet, "/", nil)
 	request.SetPathValue("name", auditTestCluster)

@@ -15,14 +15,6 @@ import (
 // ErrClusterNotFound is returned when a cluster is unknown or removed.
 var ErrClusterNotFound = errors.New("cluster not found")
 
-// SourceFake and SourceProxmox are the supported PVMSS_CLUSTER_SOURCE values.
-// Exported so tests and config validation reference a single constant instead
-// of repeating the literal.
-const (
-	SourceFake    = "fake"
-	SourceProxmox = "proxmox"
-)
-
 // ClientFactory constructs one client from one persisted cluster row.
 type ClientFactory func(row store.ClusterRow) (Client, error)
 
@@ -42,18 +34,14 @@ type Registry struct {
 
 // NewRegistry constructs a registry from active persisted rows. A row that
 // cannot construct a client is skipped so one bad cluster cannot block others.
-func NewRegistry(source string, rows []store.ClusterRow) (*Registry, error) {
-	return NewRegistryWithLogger(source, rows, nil)
+func NewRegistry(rows []store.ClusterRow) (*Registry, error) {
+	return NewRegistryWithLogger(rows, nil)
 }
 
-// NewRegistryWithLogger is NewRegistry with a logger handed to every real
-// Proxmox client as the fallback for calls made outside a request.
-func NewRegistryWithLogger(source string, rows []store.ClusterRow, log *slog.Logger) (*Registry, error) {
-	factory, err := factoryForSource(source, log)
-	if err != nil {
-		return nil, err
-	}
-	return NewRegistryWithFactory(factory, rows)
+// NewRegistryWithLogger is NewRegistry with a logger handed to every client as
+// the fallback for calls made outside a request.
+func NewRegistryWithLogger(rows []store.ClusterRow, log *slog.Logger) (*Registry, error) {
+	return NewRegistryWithFactory(proxmoxFactory(log), rows)
 }
 
 // NewRegistryWithFactory constructs a registry with an injectable client factory.
@@ -144,42 +132,30 @@ func (registry *Registry) List() []string {
 	return result
 }
 
-func factoryForSource(source string, log *slog.Logger) (ClientFactory, error) {
-	switch source {
-	case SourceFake:
-		return func(row store.ClusterRow) (Client, error) {
-			if row.Name == "" {
-				return nil, errors.New("cluster name is required")
-			}
-			return NewFake(row.Name), nil
+func proxmoxFactory(log *slog.Logger) ClientFactory {
+	return func(row store.ClusterRow) (Client, error) {
+		parsed, err := url.ParseRequestURI(row.URL)
+		if err != nil || parsed.Scheme == "" || parsed.Host == "" {
+			return nil, errors.New("cluster url is malformed")
+		}
+		if row.TokenID == "" || row.TokenSecret == "" {
+			return nil, errors.New("cluster credentials are required")
+		}
+		tlsCfg, err := BuildTLSConfig(row.TLS, row.TLSInsecureSkipVerify)
+		if err != nil {
+			return nil, fmt.Errorf("cluster tls settings: %w", err)
+		}
+		httpClient := newProxmoxHTTPClientTLS(tlsCfg)
+		return Proxmox{
+			BaseURL:               row.URL,
+			APITokenName:          row.TokenID,
+			APITokenValue:         row.TokenSecret,
+			TLSInsecureSkipVerify: row.TLSInsecureSkipVerify,
+			TLS:                   row.TLS,
+			httpClient:            httpClient,
+			log:                   log,
+			name:                  row.Name,
 		}, nil
-	case SourceProxmox:
-		return func(row store.ClusterRow) (Client, error) {
-			parsed, err := url.ParseRequestURI(row.URL)
-			if err != nil || parsed.Scheme == "" || parsed.Host == "" {
-				return nil, errors.New("cluster url is malformed")
-			}
-			if row.TokenID == "" || row.TokenSecret == "" {
-				return nil, errors.New("cluster credentials are required")
-			}
-			tlsCfg, err := BuildTLSConfig(row.TLS, row.TLSInsecureSkipVerify)
-			if err != nil {
-				return nil, fmt.Errorf("cluster tls settings: %w", err)
-			}
-			httpClient := newProxmoxHTTPClientTLS(tlsCfg)
-			return Proxmox{
-				BaseURL:               row.URL,
-				APITokenName:          row.TokenID,
-				APITokenValue:         row.TokenSecret,
-				TLSInsecureSkipVerify: row.TLSInsecureSkipVerify,
-				TLS:                   row.TLS,
-				httpClient:            httpClient,
-				log:                   log,
-				name:                  row.Name,
-			}, nil
-		}, nil
-	default:
-		return nil, fmt.Errorf("unknown cluster source %q", source)
 	}
 }
 

@@ -24,7 +24,7 @@ it runs.
 Open the wizard via "Create a VM" after signing in. **Simple** mode asks only
 what is needed; **Detailed** mode exposes every option. Configure:
 
-- **Source**: an **ISO** image or a Proxmox **template** to clone - both from the administrator-approved lists. A template clone stays on the template's node and keeps the sign-in built into the template (see **Signing in to your VM** below).
+- **Source**: an **ISO** image or a Proxmox **template** to clone - both from the administrator-approved lists. A template clone stays on the template's node and keeps the sign-in built into the template unless you set your own (see **Signing in to your VM** below).
 - **Name and description**: a lowercase, hyphenated, unique name within your pool. A clear name (like `web-prod-01`) makes the list searchable and the activity log readable.
 - **Cluster and node**: the node is chosen automatically (least loaded approved node with enough storage) unless you pick one in Detailed mode.
 - **Profile (optional)**: if your administrator published hardware profiles, pick one to fill CPU, memory, and disk automatically.
@@ -41,10 +41,12 @@ any Proxmox call is made.
 
 ## Signing in to your VM
 
-PVMSS does not add an SSH key or a password to your VM.
-
-- **Template clone** - sign in with the access your administrator built into
-  the template (an SSH key or a password). Every VM cloned from the same
+- **Template clone with cloud-init** - the wizard shows **Sign-in** fields:
+  user name, password and SSH public keys. PVMSS sets this account up on the
+  first start. The password works on the console; SSH usually needs a key.
+  PVMSS does not keep the password, so note it down.
+- **Other template clone**, or fields left empty - sign in with the access
+  your administrator built into the template. Every VM cloned from the same
   template shares it; ask your administrator if you do not have it.
 - **ISO install** - install the system from the browser console and create
   your own account during the installation.
@@ -81,7 +83,7 @@ sub-sections below: Summary, Disks, Network, Hardware, Snapshots), and
 - **Duplicate** - clone the VM under a new name, on the same node.
 - **Delete** - permanently delete the VM (confirmation dialog).
 - **Lease** - when your cluster enables leases, the expiry date shows under the header and **Extend lease** pushes it out (capped at the cluster's lease length).
-- **Metrics** - CPU, memory, disk, and network history over the last hour, day, or week.
+- **Metrics** - CPU, memory, disk, and network history over the last hour, day, or week, from the creation of the VM.
 
 Prefer **Shutdown** over **Force stop**. If shutdown does nothing, the QEMU guest
 agent is probably missing inside the VM: install it, or use **Force stop**.

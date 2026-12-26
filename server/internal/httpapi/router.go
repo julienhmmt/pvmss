@@ -1,9 +1,7 @@
 package httpapi
 
 import (
-	"encoding/json"
 	"errors"
-	"fmt"
 	"io/fs"
 	"log/slog"
 	"net/http"
@@ -66,38 +64,38 @@ type spaHandler struct {
 }
 
 // RouterConfig configures NewRouter. VMCloudInit, VMCreate, Tasks,
-// SnapshotHandlers, VMConsole, AdminCatalog, AdminPolicy, AdminPools, and
+// VMSnapshots, VMConsole, AdminCatalog, AdminPolicy, AdminPools, and
 // AdminOps are optional - left nil/empty, their routes are simply not
 // registered (router tests rely on this to omit handlers without panicking).
 type RouterConfig struct {
-	Health           http.Handler
-	ClusterNodes     http.Handler
-	ClusterRefresh   http.Handler
-	VMs              http.Handler
-	VMDetail         http.Handler
-	VMBulk           *VMBulk
-	VMStatusBatch    *VMStatusBatch
-	VMCloudInit      *VMCloudInit
-	VMCreate         *VMCreate
-	Tasks            *Tasks
-	Auth             *Auth
-	WebBuildDir      string
-	Log              *slog.Logger
-	SnapshotHandlers []*VMSnapshots
-	VMConsole        *VMConsole
-	VMSerialConsole  *VMSerialConsole
-	VMMetrics        *VMMetrics
-	AdminCatalog     *AdminCatalog
-	AdminPolicy      *AdminPolicy
-	QuotaRequests    *QuotaRequests
-	AdminPools       *AdminPools
-	AdminRecovery    *AdminRecovery
-	AdminOps         *AdminOps
-	AdminClusters    *AdminClusters
-	AdminMigration   *AdminMigration
-	AdminAccounts    *AdminAccounts
-	Docs             *DocsAPIHandler
-	AdminDocs        *AdminDocs
+	Health          http.Handler
+	ClusterNodes    http.Handler
+	ClusterRefresh  http.Handler
+	VMs             http.Handler
+	VMDetail        http.Handler
+	VMBulk          *VMBulk
+	VMStatusBatch   *VMStatusBatch
+	VMCloudInit     *VMCloudInit
+	VMCreate        *VMCreate
+	Tasks           *Tasks
+	Auth            *Auth
+	WebBuildDir     string
+	Log             *slog.Logger
+	VMSnapshots     *VMSnapshots
+	VMConsole       *VMConsole
+	VMSerialConsole *VMConsole
+	VMMetrics       *VMMetrics
+	AdminCatalog    *AdminCatalog
+	AdminPolicy     *AdminPolicy
+	QuotaRequests   *QuotaRequests
+	AdminPools      *AdminPools
+	AdminRecovery   *AdminRecovery
+	AdminOps        *AdminOps
+	AdminClusters   *AdminClusters
+	AdminMigration  *AdminMigration
+	AdminAccounts   *AdminAccounts
+	Docs            *DocsAPIHandler
+	AdminDocs       *AdminDocs
 	// Traces proxies browser OTLP exports to the collector. nil means the
 	// route is not registered and POST /api/v1/traces falls through to the
 	// API 404 - which is exactly what the client checks for.
@@ -142,10 +140,10 @@ func NewRouter(cfg RouterConfig) http.Handler {
 	// Metrics live on their own port; the SPA fallback must not answer
 	// /metrics on this one with index.html and a 200.
 	mux.Handle("GET /metrics", http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
-		_ = writeError(w, http.StatusNotFound, "not found")
+		writeDetail(w, http.StatusNotFound, "not found")
 	}))
 
-	registerAPINotFound(mux, cfg)
+	registerAPINotFound(mux)
 	registerSPA(mux, cfg)
 
 	// Wrap the entire mux with security headers so every response (API and
@@ -180,8 +178,8 @@ func registerRoutes(mux routeRegistrar, cfg RouterConfig) {
 		return limiter.middleware(cfg.Auth, csrf(withLongWriteDeadline(next)))
 	}
 
-	adminProtect := func(method string, next http.Handler) http.Handler {
-		return newAdminProtect(cfg, method, next, adminWriteLimiter, csrf, hops)
+	adminProtect := func(next http.Handler) http.Handler {
+		return newAdminProtect(cfg, next, adminWriteLimiter, csrf, hops)
 	}
 
 	mux.Handle("GET /health", cfg.Health)
@@ -285,10 +283,11 @@ func registerVMRoutes(mux routeRegistrar, cfg RouterConfig, protect protectFunc,
 	if cfg.VMCloudInit != nil {
 		// The read stays: the Connect tab shows the SSH user from it.
 		mux.Handle("GET /api/v1/vms/{cluster}/{vmid}/cloudinit", cfg.VMCloudInit)
+		mux.Handle("PUT /api/v1/vms/{cluster}/{vmid}/cloudinit", protect(cfg.VMCloudInit, vmWriteLimiter))
 	}
 
-	if len(cfg.SnapshotHandlers) > 0 && cfg.SnapshotHandlers[0] != nil {
-		snapshots := cfg.SnapshotHandlers[0]
+	if cfg.VMSnapshots != nil {
+		snapshots := cfg.VMSnapshots
 		mux.Handle("GET /api/v1/vms/{cluster}/{vmid}/snapshots", snapshots)
 		mux.Handle("POST /api/v1/vms/{cluster}/{vmid}/snapshots", protect(snapshots, vmWriteLimiter))
 		mux.Handle("POST /api/v1/vms/{cluster}/{vmid}/snapshots/{name}/rollback", protect(snapshots, vmWriteLimiter))
@@ -298,12 +297,7 @@ func registerVMRoutes(mux routeRegistrar, cfg RouterConfig, protect protectFunc,
 		mux.Handle("DELETE /api/v1/vms/{cluster}/{vmid}/snapshot-schedule", protect(snapshots, vmWriteLimiter))
 	}
 
-	if cfg.VMConsole != nil {
-		mux.Handle("POST /api/v1/vms/{cluster}/{vmid}/vnc-ticket", protect(cfg.VMConsole, vmWriteLimiter))
-		mux.Handle("GET /api/v1/vms/{cluster}/{vmid}/console/websocket", cfg.VMConsole)
-	}
-
-	registerSerialConsoleRoutes(mux, cfg.VMSerialConsole, protect, vmWriteLimiter)
+	registerConsoleRoutes(mux, cfg, protect, vmWriteLimiter)
 
 	if cfg.VMMetrics != nil {
 		mux.Handle("GET /api/v1/vms/{cluster}/{vmid}/metrics/history", cfg.VMMetrics)
@@ -365,12 +359,10 @@ func registerAuthRoutes(mux routeRegistrar, cfg RouterConfig, protect protectFun
 
 // registerAPINotFound installs the catch-all 404 for unknown /api/ paths across
 // every method the SPA might use. Extracted from NewRouter for gocyclo.
-func registerAPINotFound(mux *http.ServeMux, cfg RouterConfig) {
+func registerAPINotFound(mux *http.ServeMux) {
 	for _, method := range []string{http.MethodGet, http.MethodPost, http.MethodPut, http.MethodPatch, http.MethodDelete} {
-		mux.Handle(method+" /api/", http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-			if err := writeError(w, http.StatusNotFound, "unknown API path"); err != nil {
-				cfg.Log.WarnContext(r.Context(), "failed to write API 404", "component", "httpapi", "error", err)
-			}
+		mux.Handle(method+" /api/", http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
+			writeDetail(w, http.StatusNotFound, "unknown API path")
 		}))
 	}
 }
@@ -394,27 +386,28 @@ func registerSPA(mux *http.ServeMux, cfg RouterConfig) {
 // It rejects unauthenticated requests (401), audits and rejects non-admin
 // identities (403), and wraps non-GET handlers with the admin write rate
 // limiter and CSRF middleware.
-func newAdminProtect(cfg RouterConfig, method string, next http.Handler, limiter *userRateLimiter, csrf func(http.Handler) http.Handler, hops int) http.Handler {
+func newAdminProtect(cfg RouterConfig, next http.Handler, limiter *userRateLimiter, csrf func(http.Handler) http.Handler, hops int) http.Handler {
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		identity, err := cfg.Auth.Principal(r)
 		if err != nil {
-			writeAuthError(w, http.StatusUnauthorized, "unauthenticated", msgAuthRequired)
+			writeAPIError(w, http.StatusUnauthorized, "unauthenticated", msgAuthRequired)
 
 			return
 		}
 
 		if !identity.IsAdmin {
 			if cfg.Store != nil {
-				_ = cfg.Store.RecordAdminAction(r.Context(), identity.Username, "auth.admin_denied", "auth", identity.Username,
+				cfg.Store.RecordAdminAction(r.Context(), identity.Username, "auth.admin_denied", "auth", identity.Username,
 					`{"summary":"admin route denied to non-admin user","changes":[]}`, clientIP(r, hops))
 			}
 
-			writeAuthError(w, http.StatusForbidden, "forbidden", msgAdminOnly)
+			writeAPIError(w, http.StatusForbidden, "forbidden", msgAdminOnly)
 
 			return
 		}
 
-		if method == http.MethodGet {
+		// A GET route also answers HEAD.
+		if r.Method == http.MethodGet || r.Method == http.MethodHead {
 			next.ServeHTTP(w, r)
 
 			return
@@ -518,23 +511,6 @@ func spaCacheControl(name string) string {
 	}
 }
 
-func writeJSON(w http.ResponseWriter, status int, body []byte) error {
-	w.Header().Set("Content-Type", "application/json")
-	w.WriteHeader(status)
-	_, err := w.Write(body)
-
-	return err
-}
-
-func writeError(w http.ResponseWriter, status int, detail string) error {
-	body, err := json.Marshal(errorResponse{Detail: detail})
-	if err != nil {
-		return fmt.Errorf("marshal error response: %w", err)
-	}
-
-	return writeJSON(w, status, body)
-}
-
 func writeTextError(w http.ResponseWriter, status int, detail string) error {
 	w.Header().Set("Content-Type", "text/plain; charset=utf-8")
 	w.WriteHeader(status)
@@ -543,16 +519,16 @@ func writeTextError(w http.ResponseWriter, status int, detail string) error {
 	return err
 }
 
-// registerSerialConsoleRoutes wires the serial-terminal endpoints onto mux
-// when the handler is present. Extracted from NewRouter to keep its cyclomatic
-// complexity under the gocyclo threshold (one if-block per route group adds up
-//
-// across console, metrics, admin, tasks, ...).
-func registerSerialConsoleRoutes(mux routeRegistrar, handler *VMSerialConsole, protect func(http.Handler, *userRateLimiter) http.Handler, limiter *userRateLimiter) {
-	if handler == nil {
-		return
+// registerConsoleRoutes wires the graphical and text console endpoints. It is
+// apart from NewRouter to keep that function under the gocyclo threshold.
+func registerConsoleRoutes(mux routeRegistrar, cfg RouterConfig, protect func(http.Handler, *userRateLimiter) http.Handler, limiter *userRateLimiter) {
+	if cfg.VMConsole != nil {
+		mux.Handle("POST /api/v1/vms/{cluster}/{vmid}/vnc-ticket", protect(cfg.VMConsole, limiter))
+		mux.Handle("GET /api/v1/vms/{cluster}/{vmid}/console/websocket", cfg.VMConsole)
 	}
 
-	mux.Handle("POST /api/v1/vms/{cluster}/{vmid}/serial-ticket", protect(handler, limiter))
-	mux.Handle("GET /api/v1/vms/{cluster}/{vmid}/serial/websocket", handler)
+	if cfg.VMSerialConsole != nil {
+		mux.Handle("POST /api/v1/vms/{cluster}/{vmid}/serial-ticket", protect(cfg.VMSerialConsole, limiter))
+		mux.Handle("GET /api/v1/vms/{cluster}/{vmid}/serial/websocket", cfg.VMSerialConsole)
+	}
 }

@@ -7,6 +7,8 @@
 	import { getTaskTrayContext } from '#lib/features/tasks/tasks.svelte.js';
 	import { getToastContext } from '#lib/shared/ui/toast.svelte.js';
 	import { m } from '#lib/paraglide/messages.js';
+	import { createWarningMessage } from '#lib/features/vm-create/post-submit.js';
+	import { normalizeVmName, willLowercaseVmName } from './vm-name';
 	import { CLONE_NAME_PATTERN, cloneVm, suggestCopyName } from './clone';
 
 	interface Props {
@@ -40,11 +42,12 @@
 		if (inFlight) return;
 		inFlight = true;
 		error = null;
-		const requested = name.trim();
+		const requested = normalizeVmName(name);
 		try {
 			const accepted = await cloneVm(cluster, vmid, requested);
 			tray.track({ upid: accepted.upid, kind: 'vm_clone', vmid: accepted.vmid, name: accepted.name, cluster: accepted.cluster });
 			toast.info(m['vms.clone.queued']());
+			for (const warning of accepted.warnings ?? []) toast.warning(createWarningMessage(warning, accepted.name));
 			open = false;
 		} catch (caught: unknown) {
 			if (caught instanceof ApiRequestError && caught.code === 'privileges_unavailable') {
@@ -69,7 +72,7 @@
 	<h2 id="clone-vm-title" class="mb-4 text-lg font-semibold">{m['vms.clone.title']()}</h2>
 	<p class="mb-4 text-sm text-muted-foreground">{m['vms.clone.description']()}</p>
 	<form onsubmit={(event) => { event.preventDefault(); void submit(); }}>
-		<FormField label={m['vms.clone.nameLabel']()} hint={m['vms.clone.nameHint']()} required error={error}>
+		<FormField label={m['vms.clone.nameLabel']()} hint={m['vms.clone.nameHint']()} required {error} warning={willLowercaseVmName(name) ? m['vms.nameLowercased']({ name: normalizeVmName(name) }) : undefined}>
 			{#snippet children({ id, describedBy, invalid })}
 				<TextField
 					{id}

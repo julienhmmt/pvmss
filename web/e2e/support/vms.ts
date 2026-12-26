@@ -1,7 +1,7 @@
 import { expect, type APIRequestContext } from '@playwright/test';
 import { csrfHeaders } from './csrf';
 
-// The fake dataset is shared by the whole run and the Go server keeps it in
+// The mock dataset is shared by the whole run and the Go server keeps it in
 // memory, so a spec that deletes or renames a fixture VM breaks every later
 // spec that asserts the pristine dataset (vm-list counts, vm-hardware, ...).
 // Specs that mutate a VM must create their own through this module instead.
@@ -12,7 +12,7 @@ export interface CreatedVm {
 }
 
 export interface CreateVmOptions {
-	/** Start the VM as part of the create task (the fake folds it in). */
+	/** Start the VM as part of the create task (the mock folds it in). */
 	start?: boolean;
 }
 
@@ -62,9 +62,14 @@ export async function createVm(
 	if (response.status() !== 202) {
 		throw new Error(`create VM ${name}: ${response.status()} ${await response.text()}`);
 	}
-	const vm = (await response.json()) as CreatedVm;
+	const vm = (await response.json()) as CreatedVm & { upid: string };
 	createdVmids.push(vm.vmid);
 
+	// Proxmox lists the VM but refuses to change it until the create task ends.
+	await waitFor(async () => {
+		const task = await request.get(`/api/v1/tasks/${encodeURIComponent(vm.upid)}?cluster=default`);
+		return task.ok() && ((await task.json()) as { state: string }).state !== 'running';
+	}, `create task of VM ${vm.vmid}`);
 	await waitFor(async () => (await vmStatus(request, vm.vmid)) !== null, `VM ${vm.vmid}`);
 	if (options.start === true) {
 		await waitFor(async () => (await vmStatus(request, vm.vmid)) === 'running', `VM ${vm.vmid} start`);

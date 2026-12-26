@@ -162,7 +162,7 @@ func planCreate(ctx context.Context, policyService *policy.Policy, deps CreateDe
 		return createPlan{}, err
 	}
 
-	if err := checkTechnicalRange(cpuCores, memoryMB, diskGB); err != nil {
+	if err := checkTechnicalRange(sockets, cpuCores, memoryMB, diskGB); err != nil {
 		return createPlan{}, err
 	}
 
@@ -310,15 +310,13 @@ func checkLiveDiskSpace(ctx context.Context, freeSpace FreeSpaceChecker, node, s
 		return fmt.Errorf("%w: read free space on %q/%q: %w", ErrClusterCreate, node, storage, err)
 	}
 
-	needed := int64(diskGB) * bytesPerGB
+	needed := int64(diskGB) * cluster.GiB
 	if freeBytes < needed {
-		return fmt.Errorf("%w: storage %q on node %q has %d GB free, request needs %d GB", ErrInsufficientDiskSpace, storage, node, freeBytes/bytesPerGB, int64(diskGB))
+		return fmt.Errorf("%w: storage %q on node %q has %d GB free, request needs %d GB", ErrInsufficientDiskSpace, storage, node, freeBytes/cluster.GiB, int64(diskGB))
 	}
 
 	return nil
 }
-
-const bytesPerGB int64 = 1024 * 1024 * 1024
 
 // fetchNodeCapacities reads the capacity of each approved node from the policy
 // service. Nodes with no configured capacité return a zero-value Capacity
@@ -392,7 +390,7 @@ func resolveHardware(ctx context.Context, st *store.Store, clusterName string, r
 
 	// The profile's catalog values are authoritative - hardware
 	// fields the request also carries are ignored, never merged.
-	return profile.Sockets, profile.CPUCores, profile.MemoryMB, profile.DiskGB, profile.Bus, nil
+	return defaultSockets(profile.Sockets), profile.CPUCores, profile.MemoryMB, profile.DiskGB, profile.Bus, nil
 }
 
 // defaultSockets returns n or 1 when n is zero - the Proxmox default and the
@@ -687,8 +685,10 @@ func validateCatalog(req CreateRequest, resources catalog.Resources, node, stora
 }
 
 // checkTechnicalRange enforces the fixed anti-abuse bounds.
-func checkTechnicalRange(cpuCores, memoryMB, diskGB int) error {
+func checkTechnicalRange(sockets, cpuCores, memoryMB, diskGB int) error {
 	switch {
+	case sockets < 1:
+		return fmt.Errorf("%w: sockets must be at least 1", ErrOutOfRange)
 	case cpuCores < MinCPUCores || cpuCores > MaxCPUCores:
 		return fmt.Errorf("%w: cpuCores must be between %d and %d", ErrOutOfRange, MinCPUCores, MaxCPUCores)
 	case memoryMB < MinMemoryMB || memoryMB > MaxMemoryMB:

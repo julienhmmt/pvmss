@@ -2,8 +2,7 @@
 	import { getSessionContext } from '#lib/features/auth/session.svelte.js';
 	import type { PoolDetail, PoolMemberVM, PoolTab, ResetPoolCredentials } from './pool-detail.svelte';
 	import { parsePoolTab, poolTabParam } from './pool-detail.svelte.js';
-	import { page } from '$app/state';
-	import { afterNavigate, pushState } from '$app/navigation';
+	import { currentUrl, writeUrl } from '#lib/shared/shallow-url.js';
 	import { resolve } from '$app/paths';
 	import { formatBytes } from '#lib/shared/format-bytes.js';
 	import ConfirmDialog from '#lib/shared/ui/ConfirmDialog.svelte';
@@ -138,7 +137,7 @@
 
 	// The active tab is local state pushed into the URL so ?tab= deep links,
 	// reloads and browser back/forward all land on the right panel.
-	let activeTab: PoolTab = $state(parsePoolTab(page.url.searchParams.get('tab')));
+	let activeTab: PoolTab = $derived(parsePoolTab(currentUrl().searchParams.get('tab')));
 
 	const tabs = $derived([
 		{ id: 'overview', label: () => m['admin.poolDetail.tabOverview']() },
@@ -150,17 +149,13 @@
 		{ id: 'activity', label: () => m['admin.poolDetail.tabActivity']() }
 	]);
 
-	afterNavigate(() => {
-		activeTab = parsePoolTab(page.url.searchParams.get('tab'));
-	});
-
 	function selectTab(id: string): void {
 		activeTab = parsePoolTab(id);
-		const url: URL = new URL(page.url.href);
+		const url: URL = new URL(currentUrl().href);
 		const param: string | null = poolTabParam(activeTab);
 		if (param === null) url.searchParams.delete('tab');
 		else url.searchParams.set('tab', param);
-		pushState(`${url.pathname}${url.search}`, page.state);
+		writeUrl(url);
 	}
 
 	function statusLabel(status: string): string {

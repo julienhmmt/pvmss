@@ -3,9 +3,14 @@ package vm_test
 import (
 	"context"
 	"errors"
+	"fmt"
+	"net/http"
 	"pvmss/server/internal/cluster"
+	"pvmss/server/internal/clustertest"
 	"pvmss/server/internal/inventory"
+	"pvmss/server/internal/pvemock"
 	"pvmss/server/internal/vm"
+	"slices"
 	"strings"
 	"sync"
 	"testing"
@@ -19,37 +24,26 @@ const (
 	actionStop     = "stop"
 	actionStart    = "start"
 	actionUpdateHW = "update_hardware"
-	actionAddDisk  = "add_disk"
 )
 
-// failingAuditErr returns a configured error from RecordAction so the
-// audit-error branches of vm.Action / vm.Delete / vm.Patch are reachable and
-// the wrapped error is assertable via errors.Is. (create_test.go already
-// defines a fixed-message failingAudit for the create path.)
-type failingAuditErr struct{ err error }
-
-func (f failingAuditErr) RecordAction(context.Context, string, string, int, string) error {
-	return f.err
-}
-
-// failingWriter embeds cluster.Fake (which already satisfies cluster.Writer)
+// failingWriter embeds *clustertest.Cluster (which already satisfies cluster.Writer)
 // and overrides only the three verbs vm.Action / vm.Delete / vm.Patch call, so
 // the cluster-write error branches are reachable without a live Proxmox. When
-// the configured error is nil it delegates to the embedded Fake so success
+// the configured error is nil it delegates to the embedded client so success
 // paths still mutate the dataset.
 type failingWriter struct {
-	cluster.Fake
+	*clustertest.Cluster
 	actionErr error
 	deleteErr error
 	patchErr  error
 }
 
-func (w failingWriter) Action(ctx context.Context, node string, vmid int, action string) error {
+func (w failingWriter) ActionTask(ctx context.Context, node string, vmid int, action string) (string, error) {
 	if w.actionErr != nil {
-		return w.actionErr
+		return "", w.actionErr
 	}
 
-	return w.Fake.Action(ctx, node, vmid, action)
+	return w.Cluster.ActionTask(ctx, node, vmid, action)
 }
 
 func (w failingWriter) Delete(ctx context.Context, node string, vmid int) error {
@@ -57,7 +51,7 @@ func (w failingWriter) Delete(ctx context.Context, node string, vmid int) error 
 		return w.deleteErr
 	}
 
-	return w.Fake.Delete(ctx, node, vmid)
+	return w.Cluster.Delete(ctx, node, vmid)
 }
 
 func (w failingWriter) Patch(ctx context.Context, node string, vmid int, name, description string) error {
@@ -65,18 +59,17 @@ func (w failingWriter) Patch(ctx context.Context, node string, vmid int, name, d
 		return w.patchErr
 	}
 
-	return w.Fake.Patch(ctx, node, vmid, name, description)
+	return w.Cluster.Patch(ctx, node, vmid, name, description)
 }
 
-// actionsIndex resets the fake dataset and builds a fresh Index from it, so
+// actionsIndex resets the mock dataset and builds a fresh Index from it, so
 // every test starts from the full 25-VM fixture regardless of what a previous
 // test mutated.
-func actionsIndex(t *testing.T) *cluster.Fake {
+func actionsIndex(t *testing.T) *clustertest.Cluster {
 	t.Helper()
-	cluster.ResetFake()
-	t.Cleanup(cluster.ResetFake)
+	clustertest.New(t)
 
-	return &cluster.Fake{}
+	return clustertest.For(t)
 }
 
 func TestIsValidAction(t *testing.T) {
@@ -117,7 +110,7 @@ func TestAction_SuccessRecordsAuditAndRefreshes(t *testing.T) {
 		t.Fatalf("audit rows = %d, want 1", len(rows))
 	}
 
-	if rows[0].Action != "start" || *rows[0].VMID != 101 || rows[0].Actor != cluster.FakeUserAlice {
+	if rows[0].Action != "start" || *rows[0].VMID != 101 || rows[0].Actor != pvemock.UserAlice {
 		t.Errorf("audit row = %+v, want action=start vmid=101 actor=alice", rows[0])
 	}
 }
@@ -129,7 +122,7 @@ func TestAction_InvalidActionRejectedBeforeResolve(t *testing.T) {
 	// A nonexistent VMID with an invalid action still returns ErrActionRejected
 	// - the action enum check runs before Resolve.
 	err := vm.Action(context.Background(), vm.BulkDeps{
-		Actor: aliceIdentity(), Writer: cluster.Fake{}, Audit: noopAudit{}, Refresher: noopRefresher{},
+		Actor: aliceIdentity(), Writer: clustertest.For(t), Audit: noopAudit{}, Refresher: noopRefresher{},
 	}, idx, testClusterName, 999, "foo")
 	if !errors.Is(err, vm.ErrActionRejected) {
 		t.Fatalf("err = %v, want ErrActionRejected", err)
@@ -141,7 +134,7 @@ func TestAction_NonOwnerForbidden(t *testing.T) {
 	idx := buildResolveIndex(t)
 
 	err := vm.Action(context.Background(), vm.BulkDeps{
-		Actor: bobIdentity(), Writer: cluster.Fake{}, Audit: noopAudit{}, Refresher: noopRefresher{},
+		Actor: bobIdentity(), Writer: clustertest.For(t), Audit: noopAudit{}, Refresher: noopRefresher{},
 	}, idx, testClusterName, 100, "stop")
 	if !errors.Is(err, vm.ErrForbidden) {
 		t.Fatalf("err = %v, want ErrForbidden", err)
@@ -153,7 +146,7 @@ func TestAction_NotFound(t *testing.T) {
 	idx := buildResolveIndex(t)
 
 	err := vm.Action(context.Background(), vm.BulkDeps{
-		Actor: aliceIdentity(), Writer: cluster.Fake{}, Audit: noopAudit{}, Refresher: noopRefresher{},
+		Actor: aliceIdentity(), Writer: clustertest.For(t), Audit: noopAudit{}, Refresher: noopRefresher{},
 	}, idx, testClusterName, 999, "start")
 	if !errors.Is(err, vm.ErrNotFound) {
 		t.Fatalf("err = %v, want ErrNotFound", err)
@@ -164,35 +157,17 @@ func TestAction_NotFound(t *testing.T) {
 func TestAction_ClusterWriteErrorWrapped(t *testing.T) {
 	idx := buildResolveIndex(t)
 
-	// start on a running VM → the fake rejects with ErrInvalidStateTransition;
-	// vm.Action wraps it as "cluster action: %w".
+	refuseStart(clustertest.For(t), 100)
+
 	err := vm.Action(context.Background(), vm.BulkDeps{
-		Actor: aliceIdentity(), Writer: cluster.Fake{}, Audit: noopAudit{}, Refresher: noopRefresher{},
+		Actor: aliceIdentity(), Writer: clustertest.For(t), Audit: noopAudit{}, Refresher: noopRefresher{},
 	}, idx, testClusterName, 100, "start")
-	if !errors.Is(err, cluster.ErrInvalidStateTransition) {
-		t.Fatalf("err = %v, want ErrInvalidStateTransition", err)
+	if _, rejected := errors.AsType[*cluster.RejectionError](err); !rejected {
+		t.Fatalf("err = %v, want a RejectionError", err)
 	}
 
 	if !strings.Contains(err.Error(), "cluster action") {
 		t.Errorf("err = %q, want it wrapped with \"cluster action\"", err.Error())
-	}
-}
-
-//nolint:paralleltest // serial: shared fake VM fixture
-func TestAction_AuditErrorWrapped(t *testing.T) {
-	fake := actionsIndex(t)
-	idx := buildResolveIndex(t)
-	auditErr := errors.New("audit store down")
-
-	err := vm.Action(context.Background(), vm.BulkDeps{
-		Actor: aliceIdentity(), Writer: fake, Audit: failingAuditErr{err: auditErr}, Refresher: noopRefresher{},
-	}, idx, testClusterName, 101, "start")
-	if !errors.Is(err, auditErr) {
-		t.Fatalf("err = %v, want the audit error", err)
-	}
-
-	if !strings.Contains(err.Error(), "record audit") {
-		t.Errorf("err = %q, want it wrapped with \"record audit\"", err.Error())
 	}
 }
 
@@ -232,7 +207,7 @@ func TestDelete_SuccessRemovesVMAndRecordsAudit(t *testing.T) {
 func TestDelete_NonOwnerForbidden(t *testing.T) {
 	idx := buildResolveIndex(t)
 
-	err := vm.Delete(context.Background(), vm.WriteDeps{Index: idx, Actor: bobIdentity(), ClusterName: testClusterName, VMID: 100, Writer: cluster.Fake{}, Audit: noopAudit{}, Refresher: noopRefresher{}})
+	err := vm.Delete(context.Background(), vm.WriteDeps{Index: idx, Actor: bobIdentity(), ClusterName: testClusterName, VMID: 100, Writer: clustertest.For(t), Audit: noopAudit{}, Refresher: noopRefresher{}})
 	if !errors.Is(err, vm.ErrForbidden) {
 		t.Fatalf("err = %v, want ErrForbidden", err)
 	}
@@ -242,7 +217,7 @@ func TestDelete_NonOwnerForbidden(t *testing.T) {
 func TestDelete_NotFound(t *testing.T) {
 	idx := buildResolveIndex(t)
 
-	err := vm.Delete(context.Background(), vm.WriteDeps{Index: idx, Actor: aliceIdentity(), ClusterName: testClusterName, VMID: 999, Writer: cluster.Fake{}, Audit: noopAudit{}, Refresher: noopRefresher{}})
+	err := vm.Delete(context.Background(), vm.WriteDeps{Index: idx, Actor: aliceIdentity(), ClusterName: testClusterName, VMID: 999, Writer: clustertest.For(t), Audit: noopAudit{}, Refresher: noopRefresher{}})
 	if !errors.Is(err, vm.ErrNotFound) {
 		t.Fatalf("err = %v, want ErrNotFound", err)
 	}
@@ -253,29 +228,13 @@ func TestDelete_ClusterWriteErrorWrapped(t *testing.T) {
 	idx := buildResolveIndex(t)
 	writeErr := errors.New("cluster delete refused")
 
-	err := vm.Delete(context.Background(), vm.WriteDeps{Index: idx, Actor: aliceIdentity(), ClusterName: testClusterName, VMID: 101, Writer: failingWriter{deleteErr: writeErr}, Audit: noopAudit{}, Refresher: noopRefresher{}})
+	err := vm.Delete(context.Background(), vm.WriteDeps{Index: idx, Actor: aliceIdentity(), ClusterName: testClusterName, VMID: 101, Writer: failingWriter{Cluster: clustertest.For(t), deleteErr: writeErr}, Audit: noopAudit{}, Refresher: noopRefresher{}})
 	if !errors.Is(err, writeErr) {
 		t.Fatalf("err = %v, want the writer error", err)
 	}
 
 	if !strings.Contains(err.Error(), "cluster delete") {
 		t.Errorf("err = %q, want it wrapped with \"cluster delete\"", err.Error())
-	}
-}
-
-//nolint:paralleltest // serial: shared fake VM fixture
-func TestDelete_AuditErrorWrapped(t *testing.T) {
-	fake := actionsIndex(t)
-	idx := buildResolveIndex(t)
-	auditErr := errors.New("audit store down")
-
-	err := vm.Delete(context.Background(), vm.WriteDeps{Index: idx, Actor: aliceIdentity(), ClusterName: testClusterName, VMID: 101, Writer: fake, Audit: failingAuditErr{err: auditErr}, Refresher: noopRefresher{}})
-	if !errors.Is(err, auditErr) {
-		t.Fatalf("err = %v, want the audit error", err)
-	}
-
-	if !strings.Contains(err.Error(), "record audit") {
-		t.Errorf("err = %q, want it wrapped with \"record audit\"", err.Error())
 	}
 }
 
@@ -368,7 +327,7 @@ func TestPatch_EmptyPatchRejected(t *testing.T) {
 		{"whitespace description", "   "},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
-			err := vm.Patch(context.Background(), vm.WriteDeps{Index: idx, Actor: aliceIdentity(), ClusterName: testClusterName, VMID: 101, Writer: cluster.Fake{}, Audit: noopAudit{}, Refresher: noopRefresher{}}, "", tc.description)
+			err := vm.Patch(context.Background(), vm.WriteDeps{Index: idx, Actor: aliceIdentity(), ClusterName: testClusterName, VMID: 101, Writer: clustertest.For(t), Audit: noopAudit{}, Refresher: noopRefresher{}}, "", tc.description)
 			if !errors.Is(err, vm.ErrEmptyPatch) {
 				t.Fatalf("err = %v, want ErrEmptyPatch", err)
 			}
@@ -380,7 +339,7 @@ func TestPatch_EmptyPatchRejected(t *testing.T) {
 func TestPatch_InvalidNameRejectedBeforeResolve(t *testing.T) {
 	idx := buildResolveIndex(t)
 
-	err := vm.Patch(context.Background(), vm.WriteDeps{Index: idx, Actor: aliceIdentity(), ClusterName: testClusterName, VMID: 101, Writer: cluster.Fake{}, Audit: noopAudit{}, Refresher: noopRefresher{}}, "Bad_Name!", "")
+	err := vm.Patch(context.Background(), vm.WriteDeps{Index: idx, Actor: aliceIdentity(), ClusterName: testClusterName, VMID: 101, Writer: clustertest.For(t), Audit: noopAudit{}, Refresher: noopRefresher{}}, "Bad_Name!", "")
 	if !errors.Is(err, vm.ErrInvalidName) {
 		t.Fatalf("err = %v, want ErrInvalidName", err)
 	}
@@ -390,7 +349,7 @@ func TestPatch_InvalidNameRejectedBeforeResolve(t *testing.T) {
 func TestPatch_DescriptionTooLongRejectedBeforeResolve(t *testing.T) {
 	idx := buildResolveIndex(t)
 
-	err := vm.Patch(context.Background(), vm.WriteDeps{Index: idx, Actor: aliceIdentity(), ClusterName: testClusterName, VMID: 101, Writer: cluster.Fake{}, Audit: noopAudit{}, Refresher: noopRefresher{}}, "", strings.Repeat("a", vm.MaxDescriptionLength+1))
+	err := vm.Patch(context.Background(), vm.WriteDeps{Index: idx, Actor: aliceIdentity(), ClusterName: testClusterName, VMID: 101, Writer: clustertest.For(t), Audit: noopAudit{}, Refresher: noopRefresher{}}, "", strings.Repeat("a", vm.MaxDescriptionLength+1))
 	if !errors.Is(err, vm.ErrDescriptionTooLong) {
 		t.Fatalf("err = %v, want ErrDescriptionTooLong", err)
 	}
@@ -435,7 +394,7 @@ func TestPatch_AuditActionRecorded(t *testing.T) {
 func TestPatch_NonOwnerForbidden(t *testing.T) {
 	idx := buildResolveIndex(t)
 
-	err := vm.Patch(context.Background(), vm.WriteDeps{Index: idx, Actor: bobIdentity(), ClusterName: testClusterName, VMID: 100, Writer: cluster.Fake{}, Audit: noopAudit{}, Refresher: noopRefresher{}}, "renamed", "")
+	err := vm.Patch(context.Background(), vm.WriteDeps{Index: idx, Actor: bobIdentity(), ClusterName: testClusterName, VMID: 100, Writer: clustertest.For(t), Audit: noopAudit{}, Refresher: noopRefresher{}}, "renamed", "")
 	if !errors.Is(err, vm.ErrForbidden) {
 		t.Fatalf("err = %v, want ErrForbidden", err)
 	}
@@ -445,9 +404,28 @@ func TestPatch_NonOwnerForbidden(t *testing.T) {
 func TestPatch_NotFound(t *testing.T) {
 	idx := buildResolveIndex(t)
 
-	err := vm.Patch(context.Background(), vm.WriteDeps{Index: idx, Actor: aliceIdentity(), ClusterName: testClusterName, VMID: 999, Writer: cluster.Fake{}, Audit: noopAudit{}, Refresher: noopRefresher{}}, "renamed", "")
+	err := vm.Patch(context.Background(), vm.WriteDeps{Index: idx, Actor: aliceIdentity(), ClusterName: testClusterName, VMID: 999, Writer: clustertest.For(t), Audit: noopAudit{}, Refresher: noopRefresher{}}, "renamed", "")
 	if !errors.Is(err, vm.ErrNotFound) {
 		t.Fatalf("err = %v, want ErrNotFound", err)
+	}
+}
+
+//nolint:paralleltest // serial: shared fake VM fixture
+func TestPatch_RenameLowercasesName(t *testing.T) {
+	fake := actionsIndex(t)
+	deps := vm.WriteDeps{Index: buildResolveIndex(t), Actor: aliceIdentity(), ClusterName: testClusterName, VMID: 101, Writer: fake, Audit: noopAudit{}, Refresher: noopRefresher{}}
+
+	if err := vm.Patch(context.Background(), deps, "Web-Renamed", ""); err != nil {
+		t.Fatalf("Patch: %v", err)
+	}
+
+	snapshot, err := fake.Snapshot(context.Background())
+	if err != nil {
+		t.Fatalf("Snapshot: %v", err)
+	}
+
+	if !slices.ContainsFunc(snapshot.VMs, func(machine cluster.VM) bool { return machine.VMID == 101 && machine.Name == "web-renamed" }) {
+		t.Fatal("VM 101 is not named web-renamed")
 	}
 }
 
@@ -458,7 +436,7 @@ func TestPatch_RenameOntoSiblingNameRefused(t *testing.T) {
 	service := policyWithStaticProjection(bulkTestStore(t), inventory.NewProjectionFromIndex(idx), fake)
 
 	// web-02 (101) is a sibling in alice's pool: web-01 (100) may not take it.
-	err := vm.Patch(context.Background(), vm.WriteDeps{Index: idx, Actor: aliceIdentity(), ClusterName: testClusterName, VMID: 100, Writer: fake, Audit: noopAudit{}, Refresher: noopRefresher{}, Policy: service}, "web-02", "")
+	err := vm.Patch(context.Background(), vm.WriteDeps{Index: idx, Actor: aliceIdentity(), ClusterName: testClusterName, VMID: 100, Writer: fake, Audit: noopAudit{}, Refresher: noopRefresher{}, Policy: service}, "Web-02", "")
 	if !errors.Is(err, vm.ErrNameTaken) {
 		t.Fatalf("err = %v, want ErrNameTaken", err)
 	}
@@ -491,29 +469,13 @@ func TestPatch_ClusterWriteErrorWrapped(t *testing.T) {
 	idx := buildResolveIndex(t)
 	writeErr := errors.New("cluster patch refused")
 
-	err := vm.Patch(context.Background(), vm.WriteDeps{Index: idx, Actor: aliceIdentity(), ClusterName: testClusterName, VMID: 101, Writer: failingWriter{patchErr: writeErr}, Audit: noopAudit{}, Refresher: noopRefresher{}}, "renamed", "")
+	err := vm.Patch(context.Background(), vm.WriteDeps{Index: idx, Actor: aliceIdentity(), ClusterName: testClusterName, VMID: 101, Writer: failingWriter{Cluster: clustertest.For(t), patchErr: writeErr}, Audit: noopAudit{}, Refresher: noopRefresher{}}, "renamed", "")
 	if !errors.Is(err, writeErr) {
 		t.Fatalf("err = %v, want the writer error", err)
 	}
 
 	if !strings.Contains(err.Error(), "cluster patch") {
 		t.Errorf("err = %q, want it wrapped with \"cluster patch\"", err.Error())
-	}
-}
-
-//nolint:paralleltest // serial: shared fake VM fixture
-func TestPatch_AuditErrorWrapped(t *testing.T) {
-	fake := actionsIndex(t)
-	idx := buildResolveIndex(t)
-	auditErr := errors.New("audit store down")
-
-	err := vm.Patch(context.Background(), vm.WriteDeps{Index: idx, Actor: aliceIdentity(), ClusterName: testClusterName, VMID: 101, Writer: fake, Audit: failingAuditErr{err: auditErr}, Refresher: noopRefresher{}}, "renamed", "")
-	if !errors.Is(err, auditErr) {
-		t.Fatalf("err = %v, want the audit error", err)
-	}
-
-	if !strings.Contains(err.Error(), "record audit") {
-		t.Errorf("err = %q, want it wrapped with \"record audit\"", err.Error())
 	}
 }
 
@@ -539,28 +501,28 @@ func (r *scriptedStatusReader) VMStatus(_ context.Context, _ string, _ int) (clu
 	return cluster.VMLiveStatus{Status: r.status[idx]}, nil
 }
 
-// trackingWriter wraps cluster.Fake and records every Action call. For
-// shutdown and stop it does NOT delegate to the fake - the scripted status
-// reader controls when the VM appears stopped, so the fake's own state
+// trackingWriter wraps *clustertest.Cluster and records every Action call. For
+// shutdown and stop it does NOT delegate to the mock - the scripted status
+// reader controls when the VM appears stopped, so the mock's own state
 // machine would reject the escalation stop as "already stopped". Other
 // actions (start, reboot, etc.) delegate normally.
 type trackingWriter struct {
-	cluster.Fake
+	*clustertest.Cluster
 	mu      sync.Mutex
 	actions []string
 }
 
-func (w *trackingWriter) Action(ctx context.Context, node string, vmid int, action string) error {
+func (w *trackingWriter) ActionTask(ctx context.Context, node string, vmid int, action string) (string, error) {
 	w.mu.Lock()
 	w.actions = append(w.actions, action)
 	w.mu.Unlock()
 
 	if action == actionShutdown || action == actionStop {
-		// Don't change fake state - the scripted reader drives convergence.
-		return nil
+		// Don't change mock state - the scripted reader drives convergence.
+		return "", nil
 	}
 
-	return w.Fake.Action(ctx, node, vmid, action)
+	return w.Cluster.ActionTask(ctx, node, vmid, action)
 }
 
 func (w *trackingWriter) recordedActions() []string {
@@ -578,12 +540,12 @@ func TestAction_Shutdown_PureGuestShutdown_NoEscalation(t *testing.T) {
 	fake := actionsIndex(t)
 	idx := buildResolveIndex(t)
 	st := bulkTestStore(t)
-	writer := &trackingWriter{Fake: *fake}
+	writer := &trackingWriter{Cluster: fake}
 	// Guest never stops - shutdown must NOT escalate to stop; the guest OS
 	// decides. The user must send stop explicitly if they want a force-stop.
 	reader := &scriptedStatusReader{status: []cluster.VMStatus{cluster.VMRunning}}
 
-	// VM 100 is running in the fake dataset.
+	// VM 100 is running in the mock dataset.
 	err := vm.Action(context.Background(), vm.BulkDeps{
 		Actor:        aliceIdentity(),
 		Writer:       writer,
@@ -616,9 +578,9 @@ func TestAction_ShutdownForce_SkipsShutdownGoesDirectlyToStop(t *testing.T) {
 	fake := actionsIndex(t)
 	idx := buildResolveIndex(t)
 	st := bulkTestStore(t)
-	writer := &trackingWriter{Fake: *fake}
+	writer := &trackingWriter{Cluster: fake}
 
-	// VM 100 is running in the fake dataset.
+	// VM 100 is running in the mock dataset.
 	err := vm.Action(context.Background(), vm.BulkDeps{
 		Actor:     aliceIdentity(),
 		Writer:    writer,
@@ -663,7 +625,7 @@ func TestAction_Idempotence_TargetStateHolds_NoWriterCall(t *testing.T) {
 			fake := actionsIndex(t)
 			idx := buildResolveIndex(t)
 			st := bulkTestStore(t)
-			writer := &trackingWriter{Fake: *fake}
+			writer := &trackingWriter{Cluster: fake}
 			reader := &scriptedStatusReader{status: []cluster.VMStatus{tc.liveStat}}
 
 			err := vm.Action(context.Background(), vm.BulkDeps{
@@ -701,7 +663,7 @@ func TestAction_Idempotence_RebootOnRunning_WriterCallStillHappens(t *testing.T)
 	fake := actionsIndex(t)
 	idx := buildResolveIndex(t)
 	st := bulkTestStore(t)
-	writer := &trackingWriter{Fake: *fake}
+	writer := &trackingWriter{Cluster: fake}
 	// VM 100 is running - reboot is a transition, not a target state.
 	reader := &scriptedStatusReader{status: []cluster.VMStatus{cluster.VMRunning}}
 
@@ -724,25 +686,25 @@ func TestAction_Idempotence_RebootOnRunning_WriterCallStillHappens(t *testing.T)
 }
 
 // lockErrorWriter returns a "VM is locked (backup)" error for the first N
-// Action calls, then delegates to the embedded Fake.
+// Action calls, then delegates to the embedded client.
 type lockErrorWriter struct {
-	cluster.Fake
+	*clustertest.Cluster
 	mu           sync.Mutex
 	lockCount    int
 	successAfter int // number of lock errors before success
 }
 
-func (w *lockErrorWriter) Action(ctx context.Context, node string, vmid int, action string) error {
+func (w *lockErrorWriter) ActionTask(ctx context.Context, node string, vmid int, action string) (string, error) {
 	w.mu.Lock()
 	w.lockCount++
 	count := w.lockCount
 	w.mu.Unlock()
 
 	if count <= w.successAfter {
-		return errors.New("VM is locked (backup)")
+		return "", errors.New("VM is locked (backup)")
 	}
 
-	return w.Fake.Action(ctx, node, vmid, action)
+	return w.Cluster.ActionTask(ctx, node, vmid, action)
 }
 
 //nolint:paralleltest // serial: shared fake VM fixture + global var mutation
@@ -760,7 +722,7 @@ func TestAction_RetryOnLock_SucceedsAfterRetries(t *testing.T) {
 	fake := actionsIndex(t)
 	idx := buildResolveIndex(t)
 	st := bulkTestStore(t)
-	writer := &lockErrorWriter{Fake: *fake, successAfter: 2}
+	writer := &lockErrorWriter{Cluster: fake, successAfter: 2}
 
 	// VM 101 is stopped → start should eventually succeed.
 	err := vm.Action(context.Background(), vm.BulkDeps{
@@ -799,7 +761,7 @@ func TestAction_RetryOnLock_TimeoutNamesTheLock(t *testing.T) {
 	idx := buildResolveIndex(t)
 	st := bulkTestStore(t)
 	// Always locked.
-	writer := &lockErrorWriter{Fake: *fake, successAfter: 999}
+	writer := &lockErrorWriter{Cluster: fake, successAfter: 999}
 
 	err := vm.Action(context.Background(), vm.BulkDeps{
 		Actor:     aliceIdentity(),
@@ -826,10 +788,9 @@ func TestAction_NonLockError_NotRetried(t *testing.T) {
 	fake := actionsIndex(t)
 	idx := buildResolveIndex(t)
 	st := bulkTestStore(t)
-	// A non-lock error (e.g. invalid state transition).
-	// VM 100 is running → start fails with "invalid state transition".
-	// No StatusReader → no idempotence check → the error goes through
-	// retry-on-lock, which sees it's not a lock error and returns immediately.
+	// Retry-on-lock sees it is not a lock error and returns immediately.
+	refuseStart(fake, 100)
+
 	err := vm.Action(context.Background(), vm.BulkDeps{
 		Actor:     aliceIdentity(),
 		Writer:    fake,
@@ -840,22 +801,22 @@ func TestAction_NonLockError_NotRetried(t *testing.T) {
 		t.Fatal("Action: expected error, got nil")
 	}
 	// Should return quickly (not wait 10s for lock retry).
-	if !errors.Is(err, cluster.ErrInvalidStateTransition) {
-		t.Fatalf("err = %v, want ErrInvalidStateTransition", err)
+	if _, rejected := errors.AsType[*cluster.RejectionError](err); !rejected {
+		t.Fatalf("err = %v, want a RejectionError", err)
 	}
 }
 
 //nolint:paralleltest // serial: shared fake dataset
 func TestClearDescription_RemovesIt(t *testing.T) {
-	cluster.ResetFake()
+	clustertest.New(t)
 
 	ctx := context.Background()
-	if err := (cluster.Fake{}).Patch(ctx, cluster.FakeNode01, 101, "", "to be removed"); err != nil {
+	if err := clustertest.For(t).Patch(ctx, pvemock.Node01, 101, "", "to be removed"); err != nil {
 		t.Fatalf("seed description: %v", err)
 	}
 
 	idx := diskTestIndex(t, 101, cluster.VMStopped)
-	deps := vm.WriteDeps{Index: idx, Actor: aliceIdentity(), ClusterName: testClusterName, VMID: 101, Writer: cluster.Fake{}, Audit: noopAudit{}, Refresher: noopRefresher{}}
+	deps := vm.WriteDeps{Index: idx, Actor: aliceIdentity(), ClusterName: testClusterName, VMID: 101, Writer: clustertest.For(t), Audit: noopAudit{}, Refresher: noopRefresher{}}
 
 	if err := vm.ClearDescription(ctx, deps); err != nil {
 		t.Fatalf("ClearDescription: %v", err)
@@ -868,10 +829,10 @@ func TestClearDescription_RemovesIt(t *testing.T) {
 }
 
 // flakyDeleteWriter reports ErrVMRunning for the first failures Delete calls,
-// then delegates to the fake - the stand-in for a VM whose force-stop takes a
+// then delegates to the mock - the stand-in for a VM whose force-stop takes a
 // moment to register.
 type flakyDeleteWriter struct {
-	cluster.Fake
+	*clustertest.Cluster
 	failures int
 }
 
@@ -882,7 +843,7 @@ func (w *flakyDeleteWriter) Delete(ctx context.Context, node string, vmid int) e
 		return cluster.ErrVMRunning
 	}
 
-	return w.Fake.Delete(ctx, node, vmid)
+	return w.Cluster.Delete(ctx, node, vmid)
 }
 
 //nolint:paralleltest // serial: shared fake VM fixture
@@ -890,7 +851,7 @@ func TestDelete_ForceRetriesWhileVMStillRunning(t *testing.T) {
 	fake := actionsIndex(t)
 	idx := buildResolveIndex(t)
 
-	writer := &flakyDeleteWriter{failures: 2}
+	writer := &flakyDeleteWriter{Cluster: clustertest.For(t), failures: 2}
 
 	err := vm.Delete(context.Background(), vm.WriteDeps{Index: idx, Actor: aliceIdentity(), ClusterName: testClusterName, VMID: 100, Writer: writer, Audit: noopAudit{}, Refresher: noopRefresher{}, Force: true})
 	if err != nil {
@@ -907,4 +868,10 @@ func TestDelete_ForceRetriesWhileVMStillRunning(t *testing.T) {
 			t.Errorf("VM 100 still present after retrying delete")
 		}
 	}
+}
+
+// refuseStart makes the cluster refuse, once, to start vmid.
+func refuseStart(c *clustertest.Cluster, vmid int) {
+	c.Mock.Fail(http.MethodPost, fmt.Sprintf("/nodes/%s/qemu/%d/status/start", pvemock.Node01, vmid),
+		http.StatusForbidden, "Permission check failed", 1)
 }

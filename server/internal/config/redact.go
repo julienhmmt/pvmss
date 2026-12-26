@@ -60,7 +60,6 @@ func (c Configuration) fields() []Field {
 		{Name: "LOG_FORMAT", Value: c.LogFormat},
 		{Name: "LOG_OUTPUT", Value: c.LogOutput},
 		{Name: "PVMSS_WEB_DIR", Value: c.WebDir},
-		{Name: "PVMSS_CLUSTER_SOURCE", Value: c.ClusterSource},
 		{Name: "SESSION_SECRET", Value: c.SessionSecret, Redacted: true},
 		{Name: "ADMIN_PASSWORD_HASH", Value: c.AdminPasswordHash, Redacted: true},
 		{Name: "TLSMode", Value: c.TLSMode()},

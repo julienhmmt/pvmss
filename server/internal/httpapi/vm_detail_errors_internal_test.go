@@ -5,7 +5,6 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
-	"log/slog"
 	"net/http"
 	"net/http/httptest"
 	"pvmss/server/internal/cluster"
@@ -14,12 +13,16 @@ import (
 	"testing"
 )
 
+// vmErrorWriter answers with one operation's table, as its handler does.
+func vmErrorWriter(known errorTable) func(http.ResponseWriter, error) {
+	return func(w http.ResponseWriter, err error) { writeVMError(w, err, known, "test") }
+}
+
 // The VM error mappers are the contract between domain errors and the status
 // and machine code the SPA switches on; each row pins one mapping.
 func TestVMDetailErrorMappers(t *testing.T) {
 	t.Parallel()
 
-	h := &VMDetail{log: slog.New(slog.DiscardHandler)}
 	unknown := errors.New("boom")
 
 	cases := []struct {
@@ -29,46 +32,46 @@ func TestVMDetailErrorMappers(t *testing.T) {
 		status int
 		code   string
 	}{
-		{"retrofit", h.writeRetrofitError, vm.ErrForbidden, http.StatusForbidden, "forbidden"},
-		{"retrofit", h.writeRetrofitError, vm.ErrNotFound, http.StatusNotFound, "not_found"},
-		{"retrofit", h.writeRetrofitError, vm.ErrRetrofitRefused, http.StatusConflict, "retrofit_refused"},
-		{"retrofit", h.writeRetrofitError, vm.ErrRetrofitRequiresConfirmation, http.StatusConflict, "retrofit_confirm_required"},
-		{"retrofit", h.writeRetrofitError, vm.ErrRetrofitRestartFailed, http.StatusInternalServerError, "retrofit_restart_failed"},
-		{"retrofit", h.writeRetrofitError, unknown, http.StatusInternalServerError, "internal_error"},
-		{"hardware", h.writeHardwareError, vm.ErrEmptyHardwarePatch, http.StatusBadRequest, "empty_patch"},
-		{"hardware", h.writeHardwareError, vm.ErrNotApproved, http.StatusBadRequest, "not_approved"},
-		{"hardware", h.writeHardwareError, policy.ErrNodeCapacityExceeded, http.StatusBadRequest, "capacity_exceeded"},
-		{"hardware", h.writeHardwareError, policy.ErrUnavailable, http.StatusServiceUnavailable, "policy_unavailable"},
-		{"hardware", h.writeHardwareError, vm.ErrHardwareExceedsLimit, http.StatusBadRequest, "hardware_exceeds_limit"},
-		{"hardware", h.writeHardwareError, unknown, http.StatusInternalServerError, "internal_error"},
-		{"network", h.writeNetworkError, vm.ErrForbidden, http.StatusForbidden, "forbidden"},
-		{"network", h.writeNetworkError, vm.ErrNotFound, http.StatusNotFound, "not_found"},
-		{"network", h.writeNetworkError, vm.ErrBridgeNotApproved, http.StatusBadRequest, "bridge_not_approved"},
-		{"network", h.writeNetworkError, vm.ErrNetworkCardsExceedLimit, http.StatusBadRequest, "network_cards_exceed_limit"},
-		{"network", h.writeNetworkError, policy.ErrUnavailable, http.StatusServiceUnavailable, "policy_unavailable"},
-		{"network", h.writeNetworkError, vm.ErrInvalidNetworkModel, http.StatusBadRequest, "invalid_request"},
-		{"network", h.writeNetworkError, vm.ErrInvalidNetworkIndex, http.StatusBadRequest, "invalid_request"},
-		{"network", h.writeNetworkError, vm.ErrDuplicateNetworkIndex, http.StatusBadRequest, "invalid_request"},
-		{"network", h.writeNetworkError, &cluster.RejectionError{Status: http.StatusBadRequest, Message: "bad bridge"}, http.StatusBadGateway, ""},
-		{"network", h.writeNetworkError, unknown, http.StatusInternalServerError, "internal_error"},
-		{"cdrom", h.writeCDROMError, vm.ErrInvalidCDROMAction, http.StatusBadRequest, "invalid_action"},
-		{"cdrom", h.writeCDROMError, vm.ErrISOVolumeNotApproved, http.StatusBadRequest, "iso_not_approved"},
-		{"cdrom", h.writeCDROMError, unknown, http.StatusInternalServerError, "internal_error"},
-		{"disk", h.writeDiskError, policy.ErrNodeCapacityExceeded, http.StatusBadRequest, "capacity_exceeded"},
-		{"disk", h.writeDiskError, vm.ErrInsufficientDiskSpace, http.StatusBadRequest, "insufficient_disk_space"},
-		{"disk", h.writeDiskError, vm.ErrClusterCreate, http.StatusBadGateway, testClusterErrorCode},
-		{"disk", h.writeDiskError, vm.ErrDiskNotFound, http.StatusNotFound, "disk_not_found"},
-		{"disk", h.writeDiskError, vm.ErrBootDiskProtected, http.StatusBadRequest, "boot_disk_protected"},
-		{"disk", h.writeDiskError, vm.ErrVMNotStopped, http.StatusBadRequest, "vm_not_stopped"},
-		{"disk", h.writeDiskError, vm.ErrDiskStorageNotApproved, http.StatusBadRequest, "storage_not_approved"},
-		{"disk", h.writeDiskError, policy.ErrUnavailable, http.StatusServiceUnavailable, "policy_unavailable"},
-		{"disk", h.writeDiskError, vm.ErrDiskSizeExceedsLimit, http.StatusBadRequest, "disk_size_exceeds_limit"},
-		{"disk", h.writeDiskError, vm.ErrDiskSizeNotGreater, http.StatusBadRequest, "disk_size_not_greater"},
-		{"disk", h.writeDiskError, vm.ErrBusFull, http.StatusBadRequest, "bus_full"},
-		{"resolve", h.writeResolveError, vm.ErrForbidden, http.StatusForbidden, "forbidden"},
-		{"resolve", h.writeResolveError, vm.ErrNotFound, http.StatusNotFound, "not_found"},
-		{"resolve", h.writeResolveError, unknown, http.StatusInternalServerError, "internal_error"},
-		{"action", h.writeActionError, vm.ErrActionRejected, http.StatusBadRequest, "invalid_action"},
+		{"retrofit", writeRetrofitError, vm.ErrForbidden, http.StatusForbidden, "forbidden"},
+		{"retrofit", writeRetrofitError, vm.ErrNotFound, http.StatusNotFound, "not_found"},
+		{"retrofit", writeRetrofitError, vm.ErrRetrofitRefused, http.StatusConflict, "retrofit_refused"},
+		{"retrofit", writeRetrofitError, vm.ErrRetrofitRequiresConfirmation, http.StatusConflict, "retrofit_confirm_required"},
+		{"retrofit", writeRetrofitError, vm.ErrRetrofitRestartFailed, http.StatusInternalServerError, "retrofit_restart_failed"},
+		{"retrofit", writeRetrofitError, unknown, http.StatusInternalServerError, "internal_error"},
+		{"hardware", vmErrorWriter(hardwareErrors), vm.ErrEmptyHardwarePatch, http.StatusBadRequest, "empty_patch"},
+		{"hardware", vmErrorWriter(hardwareErrors), vm.ErrNotApproved, http.StatusBadRequest, "not_approved"},
+		{"hardware", vmErrorWriter(hardwareErrors), policy.ErrNodeCapacityExceeded, http.StatusBadRequest, "capacity_exceeded"},
+		{"hardware", vmErrorWriter(hardwareErrors), policy.ErrUnavailable, http.StatusServiceUnavailable, "policy_unavailable"},
+		{"hardware", vmErrorWriter(hardwareErrors), vm.ErrHardwareExceedsLimit, http.StatusBadRequest, "hardware_exceeds_limit"},
+		{"hardware", vmErrorWriter(hardwareErrors), unknown, http.StatusInternalServerError, "internal_error"},
+		{"network", vmErrorWriter(networkErrors), vm.ErrForbidden, http.StatusForbidden, "forbidden"},
+		{"network", vmErrorWriter(networkErrors), vm.ErrNotFound, http.StatusNotFound, "not_found"},
+		{"network", vmErrorWriter(networkErrors), vm.ErrBridgeNotApproved, http.StatusBadRequest, "bridge_not_approved"},
+		{"network", vmErrorWriter(networkErrors), vm.ErrNetworkCardsExceedLimit, http.StatusBadRequest, "network_cards_exceed_limit"},
+		{"network", vmErrorWriter(networkErrors), policy.ErrUnavailable, http.StatusServiceUnavailable, "policy_unavailable"},
+		{"network", vmErrorWriter(networkErrors), vm.ErrInvalidNetworkModel, http.StatusBadRequest, "invalid_request"},
+		{"network", vmErrorWriter(networkErrors), vm.ErrInvalidNetworkIndex, http.StatusBadRequest, "invalid_request"},
+		{"network", vmErrorWriter(networkErrors), vm.ErrDuplicateNetworkIndex, http.StatusBadRequest, "invalid_request"},
+		{"network", vmErrorWriter(networkErrors), &cluster.RejectionError{Status: http.StatusBadRequest, Message: "bad bridge"}, http.StatusBadGateway, ""},
+		{"network", vmErrorWriter(networkErrors), unknown, http.StatusInternalServerError, "internal_error"},
+		{"cdrom", vmErrorWriter(cdromErrors), vm.ErrInvalidCDROMAction, http.StatusBadRequest, "invalid_action"},
+		{"cdrom", vmErrorWriter(cdromErrors), vm.ErrISOVolumeNotApproved, http.StatusBadRequest, "iso_not_approved"},
+		{"cdrom", vmErrorWriter(cdromErrors), unknown, http.StatusInternalServerError, "internal_error"},
+		{"disk", vmErrorWriter(diskErrors), policy.ErrNodeCapacityExceeded, http.StatusBadRequest, "capacity_exceeded"},
+		{"disk", vmErrorWriter(diskErrors), vm.ErrInsufficientDiskSpace, http.StatusBadRequest, "insufficient_disk_space"},
+		{"disk", vmErrorWriter(diskErrors), vm.ErrClusterCreate, http.StatusBadGateway, testClusterErrorCode},
+		{"disk", vmErrorWriter(diskErrors), vm.ErrDiskNotFound, http.StatusNotFound, "disk_not_found"},
+		{"disk", vmErrorWriter(diskErrors), vm.ErrBootDiskProtected, http.StatusBadRequest, "boot_disk_protected"},
+		{"disk", vmErrorWriter(diskErrors), vm.ErrVMNotStopped, http.StatusBadRequest, "vm_not_stopped"},
+		{"disk", vmErrorWriter(diskErrors), vm.ErrDiskStorageNotApproved, http.StatusBadRequest, "storage_not_approved"},
+		{"disk", vmErrorWriter(diskErrors), policy.ErrUnavailable, http.StatusServiceUnavailable, "policy_unavailable"},
+		{"disk", vmErrorWriter(diskErrors), vm.ErrDiskSizeExceedsLimit, http.StatusBadRequest, "disk_size_exceeds_limit"},
+		{"disk", vmErrorWriter(diskErrors), vm.ErrDiskSizeNotGreater, http.StatusBadRequest, "disk_size_not_greater"},
+		{"disk", vmErrorWriter(diskErrors), vm.ErrBusFull, http.StatusBadRequest, "bus_full"},
+		{"resolve", writeResolveError, vm.ErrForbidden, http.StatusForbidden, "forbidden"},
+		{"resolve", writeResolveError, vm.ErrNotFound, http.StatusNotFound, "not_found"},
+		{"resolve", writeResolveError, unknown, http.StatusInternalServerError, "internal_error"},
+		{"action", vmErrorWriter(actionErrors), vm.ErrActionRejected, http.StatusBadRequest, "invalid_action"},
 	}
 
 	for _, tc := range cases {

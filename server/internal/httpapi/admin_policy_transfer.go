@@ -19,9 +19,9 @@ const (
 )
 
 type policyImportRequest struct {
-	Clusters []string            `json:"clusters"`
-	Gabarit  *policyGabaritPatch `json:"gabarit"`
-	Quota    *policyQuotaPatch   `json:"quota"`
+	Clusters []string             `json:"clusters"`
+	Gabarit  *gabaritFields[*int] `json:"gabarit"`
+	Quota    *policyQuotaPatch    `json:"quota"`
 }
 
 type policyImportOutcomeDTO struct {
@@ -56,20 +56,19 @@ func (handler *AdminPolicy) ServePolicyImport(w http.ResponseWriter, r *http.Req
 	var request policyImportRequest
 	if err := decodeJSONLimit(w, r, &request, maxPolicyImportBytes); err != nil ||
 		len(request.Clusters) == 0 || len(request.Clusters) > maxPolicyImportClusters {
-		writeAdminError(w, http.StatusBadRequest, codeInvalidRequest, msgInvalidRequestBody)
+		writeAPIError(w, http.StatusBadRequest, codeInvalidRequest, msgInvalidRequestBody)
 		return
 	}
 
 	settings, ok := importedSettings(request)
 	if !ok {
-		writeAdminError(w, http.StatusBadRequest, codeInvalidRequest, "gabarit and quota must list every field")
+		writeAPIError(w, http.StatusBadRequest, codeInvalidRequest, "gabarit and quota must list every field")
 		return
 	}
 
 	clusters, err := handler.resolveClusters(request.Clusters)
 	if err != nil {
-		status, code, message := clusterParamError(err)
-		writeAdminError(w, status, code, message)
+		writeClusterParamError(w, err)
 		return
 	}
 
@@ -86,7 +85,7 @@ func (handler *AdminPolicy) ServePolicyImport(w http.ResponseWriter, r *http.Req
 	// A mid-import failure still returns the outcomes already written: audit
 	// them so a partial import never lands silently.
 	if len(outcomes) > 0 {
-		handler.recordAdminAction(r, "admin.policy.import", "policy", "",
+		handler.auth.recordAdminAction(r, handler.store, "admin.policy.import", "policy", "",
 			fmt.Sprintf("imported policy to %d cluster(s): %d updated, %d unchanged, %d invalid, %d failed",
 				len(clusters), counts[policy.ImportUpdated], counts[policy.ImportUnchanged],
 				counts[policy.ImportInvalid], counts[policy.ImportFailed]),
@@ -97,7 +96,7 @@ func (handler *AdminPolicy) ServePolicyImport(w http.ResponseWriter, r *http.Req
 		return
 	}
 
-	writeAdminJSON(w, http.StatusOK, dto)
+	writeJSON(w, http.StatusOK, dto)
 }
 
 // ServePolicyNodesImport handles POST /api/v1/admin/policy/nodes/import -
@@ -106,20 +105,18 @@ func (handler *AdminPolicy) ServePolicyNodesImport(w http.ResponseWriter, r *htt
 	var request nodeImportRequest
 	if err := decodeJSONLimit(w, r, &request, maxNodeImportBytes); err != nil ||
 		len(request.Nodes) == 0 || len(request.Nodes) > maxNodeImportItems {
-		writeAdminError(w, http.StatusBadRequest, codeInvalidRequest, msgInvalidRequestBody)
+		writeAPIError(w, http.StatusBadRequest, codeInvalidRequest, msgInvalidRequestBody)
 		return
 	}
 
-	clusterName, clusterErr := ResolveClusterValue(request.Cluster, handler.clusters)
-	if clusterErr != nil {
-		status, code, message := clusterParamError(clusterErr)
-		writeAdminError(w, status, code, message)
+	clusterName, ok := requireCluster(w, request.Cluster, handler.clusters)
+	if !ok {
 		return
 	}
 
 	items, ok := importedCapacities(request.Nodes)
 	if !ok {
-		writeAdminError(w, http.StatusBadRequest, codeInvalidRequest, "every node needs node, maxVms, maxVcpus, maxRamGb and maxDiskGb")
+		writeAPIError(w, http.StatusBadRequest, codeInvalidRequest, "every node needs node, maxVms, maxVcpus, maxRamGb and maxDiskGb")
 		return
 	}
 
@@ -135,7 +132,7 @@ func (handler *AdminPolicy) ServePolicyNodesImport(w http.ResponseWriter, r *htt
 
 	// Same partial-write rule as the policy import above.
 	if len(outcomes) > 0 {
-		handler.recordAdminAction(r, "admin.policy.nodes.import", "node_capacity", clusterName,
+		handler.auth.recordAdminAction(r, handler.store, "admin.policy.nodes.import", "node_capacity", clusterName,
 			fmt.Sprintf("imported node capacity on cluster %s: %d updated, %d unchanged, %d skipped, %d not found, %d invalid",
 				clusterName, counts[policy.ImportUpdated], counts[policy.ImportUnchanged], counts[policy.ImportSkipped],
 				counts[policy.ImportNotFound], counts[policy.ImportInvalid]),
@@ -146,7 +143,7 @@ func (handler *AdminPolicy) ServePolicyNodesImport(w http.ResponseWriter, r *htt
 		return
 	}
 
-	writeAdminJSON(w, http.StatusOK, dto)
+	writeJSON(w, http.StatusOK, dto)
 }
 
 func (handler *AdminPolicy) resolveClusters(names []string) ([]string, error) {
@@ -175,35 +172,24 @@ func importedSettings(request policyImportRequest) (policy.Settings, bool) {
 	return policy.Settings{Gabarit: gabarit, Allowed: *request.Quota.MaxVMPerUser}, true
 }
 
-func completeGabarit(patch *policyGabaritPatch) (policy.Gabarit, bool) {
+func completeGabarit(patch *gabaritFields[*int]) (policy.Gabarit, bool) {
 	if patch == nil {
 		return policy.Gabarit{}, false
 	}
 
-	fields := []*int{
-		patch.MaxSockets, patch.MaxCores, patch.MaxMemoryMB, patch.MaxDiskPerVMGB,
-		patch.MaxNetworkCards, patch.MaxSnapshots, patch.IsolationVLANTag,
-		patch.VMIDMin, patch.VMIDMax, patch.LeaseDays,
-	}
-	for _, field := range fields {
-		if field == nil {
+	// maxDisksPerVm postdates older exports; missing means 0, which is
+	// already its "no cap" default, so accepting it uncaps nothing new.
+	for _, field := range patch.values() {
+		if *field == nil && field != &patch.MaxDisksPerVM {
 			return policy.Gabarit{}, false
 		}
 	}
 
-	// maxDisksPerVm postdates older exports; missing means 0, which is
-	// already its "no cap" default, so accepting it uncaps nothing new.
-	maxDisks := 0
-	if patch.MaxDisksPerVM != nil {
-		maxDisks = *patch.MaxDisksPerVM
-	}
+	var gabarit policy.Gabarit
 
-	return policy.Gabarit{
-		MaxSockets: *patch.MaxSockets, MaxCores: *patch.MaxCores, MaxMemoryMB: *patch.MaxMemoryMB,
-		MaxDiskPerVMGB: *patch.MaxDiskPerVMGB, MaxDisksPerVM: maxDisks, MaxNetworkCards: *patch.MaxNetworkCards,
-		MaxSnapshots: *patch.MaxSnapshots, IsolationVLANTag: *patch.IsolationVLANTag,
-		VMIDMin: *patch.VMIDMin, VMIDMax: *patch.VMIDMax, LeaseDays: *patch.LeaseDays,
-	}, true
+	applyGabaritPatch(&gabarit, patch)
+
+	return gabarit, true
 }
 
 // importedCapacities turns import rows into capacities. Every cap is required

@@ -19,7 +19,7 @@ English version: [README.md](README.md)
 2. [Démarrage rapide](#démarrage-rapide)
 3. [Préparer Proxmox](#préparer-proxmox)
 4. [Première connexion](#première-connexion)
-5. [Les modèles de VM portent les accès](#les-modèles-de-vm-portent-les-accès)
+5. [Modèles de VM et accès](#modèles-de-vm-et-accès)
 6. [Aller plus loin](#aller-plus-loin)
 7. [Venir de la v0.3](#venir-de-la-v03)
 8. [Limites connues](#limites-connues)
@@ -78,7 +78,7 @@ Prérequis : Docker, un cluster Proxmox VE 9.x et un jeton d'API (voir [Prépare
    ```yaml
    services:
      pvmss:
-       image: jhmmt/pvmss:1.1.0
+       image: jhmmt/pvmss:1.2.0
        container_name: pvmss
        restart: unless-stopped
        ports:
@@ -118,7 +118,7 @@ Prérequis : Docker, un cluster Proxmox VE 9.x et un jeton d'API (voir [Prépare
    docker compose up -d
    ```
 
-Vous préférez `docker run` ? Passez les mêmes variables avec `-e` et montez `-v pvmss_data:/data`. Sur Kubernetes, utilisez le chart Helm de [`helm/`](helm/) (`helm install pvmss ./helm -n pvmss --create-namespace -f my-values.yaml`) ; [`helm/values.yaml`](helm/values.yaml) documente chaque valeur.
+Vous préférez `docker run` ? Passez les mêmes variables avec `-e` et montez `-v pvmss_data:/data`. Sur Kubernetes, utilisez le chart Helm de [`helm/`](helm/) (`helm install pvmss oci://ghcr.io/julienhmmt/charts/pvmss -n pvmss --create-namespace -f my-values.yaml`) ; [`helm/values.yaml`](helm/values.yaml) documente chaque valeur.
 
 Sans Docker ? Chaque [release](https://github.com/julienhmmt/pvmss/releases) fournit un binaire statique avec une unité systemd : voir [INSTALL.md](tools/dist/INSTALL.md) (en anglais) et [exécuter le binaire](docs/configuration.md#running-the-binary-without-docker). Sur Proxmox VE, [docs/lxc.md](docs/lxc.md) (en anglais) crée un conteneur LXC et y installe PVMSS avec un seul script.
 
@@ -160,15 +160,23 @@ Sur `/login`, au choix :
 
 Ensuite, depuis l'espace Admin : approuvez nœuds, stockages, ISO, templates et bridges, créez des profils matériels, puis votre premier utilisateur libre-service. Récupération de mot de passe et règles des comptes : [docs/configuration.md](docs/configuration.md).
 
-## Les modèles de VM portent les accès
+## Modèles de VM et accès
 
-PVMSS n'ajoute ni clé SSH ni mot de passe aux VM qu'il crée (l'écriture cloud-init a été supprimée, voir [cloud-init](docs/upgrade.md#cloud-init-and-vm-access)). Un clone garde exactement ce que porte son template Proxmox : préparez chaque template approuvé avec les accès dont les utilisateurs ont besoin.
+Quand un template Linux a un lecteur cloud-init, les utilisateurs choisissent leur nom d'utilisateur, leur mot de passe et leurs clés SSH à la création. PVMSS les écrit par l'API Proxmox : rien à installer sur les nœuds. Sinon, un clone garde exactement ce que porte son template (voir [cloud-init](docs/upgrade.md#cloud-init-and-vm-access)). Le plus rapide est **Admin > Images cloud > Créer un modèle**, à partir d'une image cloud publiée par Debian, Ubuntu et d'autres (voir [images cloud](#images-cloud)). Pour en préparer un vous-même :
 
-1. Dans l'onglet **Cloud-Init** du template dans Proxmox, définissez l'utilisateur et une clé SSH publique ou un mot de passe (ou intégrez un compte à l'image).
+1. Installez `cloud-init` dans l'image et ajoutez un lecteur **Cloud-Init** dans Proxmox. Pour Windows, ou en secours, définissez le compte dans l'onglet **Cloud-Init** ou intégrez-le à l'image.
 2. Installez et activez `qemu-guest-agent`, pour que les VM remontent leur adresse.
 3. Convertissez-le (`qm template <vmid>`) et approuvez-le dans **Admin > Modèles de VM**.
 
 Les installations depuis une ISO ne sont pas concernées : l'utilisateur crée son compte pendant l'installation, depuis la console du navigateur.
+
+### Images cloud
+
+Dans Proxmox, ajoutez **Import** au contenu d'un stockage de fichiers comme `local` (Datacenter > Stockage). Une image déjà présente sur ce stockage ne demande aucun autre droit. Pour que PVMSS fasse télécharger une image par un nœud, donnez au compte de service deux privilèges de plus. Ils permettent d'écrire des ISO, des templates de conteneur et des images disque sur les stockages, et de faire ouvrir n'importe quelle adresse aux nœuds :
+
+```bash
+pveum role modify PVMSS_Service --append 1 -privs "Datastore.AllocateTemplate Sys.AccessNetwork"
+```
 
 ## Aller plus loin
 
@@ -180,7 +188,7 @@ Les installations depuis une ISO ne sont pas concernées : l'utilisateur crée s
 | Chaque fonctionnalité, route par route                            | [docs/FEATURES.md](docs/FEATURES.md)           |
 | Stack de développement, tests, contribuer                         | [CONTRIBUTING.md](CONTRIBUTING.md)             |
 
-**PVMSS 1.1.0** prend en charge une seule réplique. Toute
+**PVMSS 1.2.0** prend en charge une seule réplique. Toute
 rupture de compatibilité de `/api/v1/*` ou des [variables d’environnement](docs/configuration.md)
 exige une nouvelle version majeure. Utilisez une nouvelle base SQLite.
 Consultez le [guide d’installation](docs/upgrade.md) et le [journal des modifications](CHANGELOG.md).

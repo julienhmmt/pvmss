@@ -1,7 +1,7 @@
 <script lang="ts">
 	/**
-	 * VmMetricsRow - CPU/memory/disk/network sparklines for the Overview tab,
-	 * below the existing static stat cards. History is fetched once on mount;
+	 * VmMetricsRow - CPU/memory/disk/network charts for the Overview tab. The
+	 * four charts share one pointer reading, so a peak can be compared across them. History is fetched once on mount;
 	 * live ticks stream over SSE while the VM is running and merge onto the
 	 * same series without disturbing the selected range.
 	 */
@@ -13,6 +13,7 @@
 	import Card from '#lib/shared/ui/Card.svelte';
 	import LineChart from '#lib/shared/ui/LineChart.svelte';
 	import Skeleton from '#lib/shared/ui/Skeleton.svelte';
+	import { formatDateTime, formatTime } from '#lib/shared/format-date.js';
 	import { m } from '#lib/paraglide/messages.js';
 
 	const detail = getVmDetailContext();
@@ -41,6 +42,20 @@
 		{ value: 'week', label: () => m['vms.detail.metricsRangeWeek']() }
 	];
 
+	/** An idle machine stays near the baseline: noise under these never fills a chart. */
+	const cpuFloor = 10;
+	const rateFloor = 100 * 1024;
+
+	let active = $state<number | null>(null);
+	const times = $derived(store.samples.map((s) => Date.parse(s.timestamp)));
+
+	/** The hour view stays within a day; the others need the date. */
+	function timeLabel(index: number): string {
+		const timestamp = store.samples.at(index)?.timestamp;
+		if (!timestamp) return '';
+		return store.range === 'hour' ? formatTime(timestamp) : formatDateTime(timestamp, 'short');
+	}
+
 	const cpuValues = $derived(store.samples.map((s) => s.cpuPercent));
 	const memoryValues = $derived(store.samples.map((s) => s.memoryUsedBytes));
 	const diskValues = $derived(store.samples.map((s) => s.diskReadBytesPerSec + s.diskWriteBytesPerSec));
@@ -54,7 +69,7 @@
 >
 	<div class="flex flex-wrap items-center justify-between gap-3">
 		<div class="flex flex-wrap items-center gap-2">
-			<h2 id="metrics-heading" class="text-sm font-medium text-muted-foreground">
+			<h2 id="metrics-heading" class="text-lg font-semibold">
 				{m['vms.detail.metricsHeading']()}
 			</h2>
 			{#if store.streamState === 'reconnecting'}
@@ -96,32 +111,42 @@
 	{:else if store.error}
 		<Alert data-testid="vm-metrics-error" class="mt-4">{store.error}</Alert>
 	{:else if store.loading && store.samples.length === 0}
-		<div class="mt-5 grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-4" data-testid="vm-metrics-loading">
-			<Skeleton class="h-24 w-full" />
-			<Skeleton class="h-24 w-full" />
-			<Skeleton class="h-24 w-full" />
-			<Skeleton class="h-24 w-full" />
+		<div class="@container mt-5" data-testid="vm-metrics-loading">
+			<div class="grid gap-4 @lg:grid-cols-2">
+				{#each { length: 4 }, index (index)}
+					<Skeleton class="h-48 w-full" />
+				{/each}
+			</div>
 		</div>
 	{:else}
-		{#snippet metricTile(title: string, current: string, peak: string, values: number[], key: string)}
-			<div class="rounded-lg bg-muted/40 p-4">
-				<div class="flex items-baseline justify-between gap-2">
-					<p class="text-xs text-muted-foreground">{title}</p>
-					<p class="text-right text-sm font-semibold tabular-nums" data-testid="vm-metrics-{key}-current">
-						{current}
-						{#if values.length > 0}
-							<span class="ml-1 text-xs font-normal text-muted-foreground-subtle">{m['vms.detail.metricsPeak']({ value: peak })}</span>
-						{/if}
-					</p>
+		{#snippet metricTile(title: string, values: number[], format: (value: number | null) => string, key: string, floor: number)}
+			{const peak = $derived(m['vms.detail.metricsPeak']({ value: format(metricPeak(values)) }))}
+			{const reading = $derived(active === null ? undefined : values[active])}
+			<div class="min-w-0 rounded-lg bg-muted/40 p-4">
+				<h3 class="text-xs text-muted-foreground">{title}</h3>
+				<div class="mt-1 flex flex-wrap items-baseline justify-between gap-x-3 whitespace-nowrap tabular-nums">
+					<p class="text-lg font-semibold" data-testid="vm-metrics-{key}-current">{format(reading ?? metricLast(values))}</p>
+					{#if values.length > 0}
+						<p class="text-xs text-muted-foreground-subtle" data-testid="vm-metrics-{key}-peak">
+							{active === null || reading === undefined ? peak : timeLabel(active)}
+						</p>
+					{/if}
 				</div>
-				<LineChart {values} label={title} class="mt-3 h-16 w-full" />
+				<LineChart {values} {times} {floor} bind:active label="{title}: {format(metricLast(values))}, {peak}" class="mt-3 h-20 w-full" />
+				<div class="mt-1.5 flex justify-between gap-3 text-xs whitespace-nowrap text-muted-foreground-subtle tabular-nums">
+					<span>{timeLabel(0)}</span>
+					<span>{timeLabel(-1)}</span>
+				</div>
 			</div>
 		{/snippet}
-		<div class="mt-5 grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-4" data-testid="vm-metrics-charts">
-			{@render metricTile(m['common.cpu'](), formatMetricPercent(metricLast(cpuValues)), formatMetricPercent(metricPeak(cpuValues)), cpuValues, 'cpu')}
-			{@render metricTile(m['common.memory'](), formatMetricSize(metricLast(memoryValues)), formatMetricSize(metricPeak(memoryValues)), memoryValues, 'memory')}
-			{@render metricTile(m['vms.detail.metricsDiskIO'](), formatMetricRate(metricLast(diskValues)), formatMetricRate(metricPeak(diskValues)), diskValues, 'disk')}
-			{@render metricTile(m['vms.detail.metricsNetworkIO'](), formatMetricRate(metricLast(netValues)), formatMetricRate(metricPeak(netValues)), netValues, 'net')}
+		<!-- The card, not the window, decides: the details panel beside it takes 300px. -->
+		<div class="@container mt-5" data-testid="vm-metrics-charts">
+			<div class="grid gap-4 @lg:grid-cols-2">
+				{@render metricTile(m['common.cpu'](), cpuValues, formatMetricPercent, 'cpu', cpuFloor)}
+				{@render metricTile(m['common.memory'](), memoryValues, formatMetricSize, 'memory', 0)}
+				{@render metricTile(m['vms.detail.metricsDiskIO'](), diskValues, formatMetricRate, 'disk', rateFloor)}
+				{@render metricTile(m['vms.detail.metricsNetworkIO'](), netValues, formatMetricRate, 'net', rateFloor)}
+			</div>
 		</div>
 	{/if}
 </Card>

@@ -19,7 +19,7 @@ French version: [README.fr.md](README.fr.md)
 2. [Quick start](#quick-start)
 3. [Proxmox setup](#proxmox-setup)
 4. [First sign-in](#first-sign-in)
-5. [VM templates carry the sign-in](#vm-templates-carry-the-sign-in)
+5. [VM templates and sign-in](#vm-templates-and-sign-in)
 6. [Going further](#going-further)
 7. [Coming from v0.3](#coming-from-v03)
 8. [Limitations](#limitations)
@@ -78,7 +78,7 @@ Requirements: Docker, a Proxmox VE 9.x cluster and an API token (see [Proxmox se
    ```yaml
    services:
      pvmss:
-       image: jhmmt/pvmss:1.1.0
+       image: jhmmt/pvmss:1.2.0
        container_name: pvmss
        restart: unless-stopped
        ports:
@@ -118,7 +118,7 @@ Requirements: Docker, a Proxmox VE 9.x cluster and an API token (see [Proxmox se
    docker compose up -d
    ```
 
-Prefer `docker run`? Pass the same variables with `-e` and mount `-v pvmss_data:/data`. On Kubernetes, use the Helm chart in [`helm/`](helm/) (`helm install pvmss ./helm -n pvmss --create-namespace -f my-values.yaml`); [`helm/values.yaml`](helm/values.yaml) documents every value.
+Prefer `docker run`? Pass the same variables with `-e` and mount `-v pvmss_data:/data`. On Kubernetes, use the Helm chart in [`helm/`](helm/) (`helm install pvmss oci://ghcr.io/julienhmmt/charts/pvmss -n pvmss --create-namespace -f my-values.yaml`); [`helm/values.yaml`](helm/values.yaml) documents every value.
 
 No Docker? Each [release](https://github.com/julienhmmt/pvmss/releases) ships a static binary with a systemd unit: see [INSTALL.md](tools/dist/INSTALL.md) and [running the binary](docs/configuration.md#running-the-binary-without-docker). On Proxmox VE, [docs/lxc.md](docs/lxc.md) creates an LXC container and installs PVMSS in it with one script.
 
@@ -160,15 +160,23 @@ On `/login`, either:
 
 Then, from the Admin area: approve nodes, storages, ISOs, templates and bridges, create hardware profiles, and create your first self-service user. Password recovery and account rules: [docs/configuration.md](docs/configuration.md).
 
-## VM templates carry the sign-in
+## VM templates and sign-in
 
-PVMSS adds no SSH key and no password to the VMs it creates (cloud-init authoring was removed, see [cloud-init](docs/upgrade.md#cloud-init-and-vm-access)). A clone keeps exactly what its Proxmox template carries, so build every template you approve with the sign-in users need:
+When a Linux template has a cloud-init drive, users choose their own user name, password and SSH keys at creation. PVMSS writes them through the Proxmox API: nothing to install on the nodes. Otherwise a clone keeps exactly what its template carries (see [cloud-init](docs/upgrade.md#cloud-init-and-vm-access)). The quickest way to get such a template is **Admin > Cloud images > Create a template**, from a cloud image published by Debian, Ubuntu and others (see [cloud images](#cloud-images)). To prepare one yourself:
 
-1. In the template's **Cloud-Init** tab in Proxmox, set the user and an SSH public key or a password (or bake an account into the image).
+1. Install `cloud-init` in the image and add a **Cloud-Init** drive in Proxmox. For Windows, or as a fallback, set the account in the **Cloud-Init** tab or bake it into the image.
 2. Install and enable `qemu-guest-agent`, so VMs report their address.
 3. Convert it (`qm template <vmid>`) and approve it in **Admin > VM templates**.
 
 ISO installs are unaffected: users create their own account during installation, from the browser console.
+
+### Cloud images
+
+In Proxmox, add **Import** to the content of a file-based storage such as `local` (Datacenter > Storage). An image already on that storage needs no other right. To let PVMSS have a node download one, give the service account two more privileges, which allow writing ISO images, container templates and disk images to the storages, and make the nodes fetch any address:
+
+```bash
+pveum role modify PVMSS_Service --append 1 -privs "Datastore.AllocateTemplate Sys.AccessNetwork"
+```
 
 ## Going further
 
@@ -181,7 +189,7 @@ ISO installs are unaffected: users create their own account during installation,
 | SSO through a Proxmox OpenID realm                           | [docs/oidc.md](docs/oidc.md)                   |
 | Development stack, tests, contributing                       | [CONTRIBUTING.md](CONTRIBUTING.md)             |
 
-**PVMSS 1.1.0** supports one replica. Breaking changes to
+**PVMSS 1.2.0** supports one replica. Breaking changes to
 `/api/v1/*` or the [documented environment variables](docs/configuration.md)
 require a new major version. Start with a fresh SQLite database.
 See [installation and recovery](docs/upgrade.md) and the [changelog](CHANGELOG.md).

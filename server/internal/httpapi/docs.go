@@ -2,7 +2,6 @@
 package httpapi
 
 import (
-	"encoding/json"
 	"errors"
 	"log/slog"
 	"net/http"
@@ -67,7 +66,7 @@ func (h *DocsAPIHandler) ServeDocsList(w http.ResponseWriter, r *http.Request) {
 	pages, err := catalog.EnabledDocumentationPages(r.Context(), h.store)
 	if err != nil {
 		SetErrorMsg(w, "docs list failed", err)
-		_ = writeError(w, http.StatusInternalServerError, msgInternalServerError)
+		writeDetail(w, http.StatusInternalServerError, msgInternalServerError)
 		return
 	}
 
@@ -84,7 +83,7 @@ func (h *DocsAPIHandler) ServeDocsList(w http.ResponseWriter, r *http.Request) {
 		})
 	}
 
-	writeJSON2(w, http.StatusOK, dto)
+	writeJSON(w, http.StatusOK, dto)
 }
 
 // ServeDoc handles GET /api/v1/docs/{id}?lang= - the rendered-HTML single-page
@@ -94,7 +93,7 @@ func (h *DocsAPIHandler) ServeDocsList(w http.ResponseWriter, r *http.Request) {
 func (h *DocsAPIHandler) ServeDoc(w http.ResponseWriter, r *http.Request) {
 	id := r.PathValue("id")
 	if id == "" {
-		_ = writeError(w, http.StatusBadRequest, "documentation id is required")
+		writeDetail(w, http.StatusBadRequest, "documentation id is required")
 		return
 	}
 
@@ -105,37 +104,37 @@ func (h *DocsAPIHandler) ServeDoc(w http.ResponseWriter, r *http.Request) {
 
 	page, err := catalog.GetDocumentationPage(r.Context(), h.store, id, lang)
 	if errors.Is(err, catalog.ErrDocumentationPageNotFound) {
-		_ = writeError(w, http.StatusNotFound, "documentation page \""+id+"\" not found")
+		writeDetail(w, http.StatusNotFound, "documentation page \""+id+"\" not found")
 		return
 	}
 
 	if err != nil {
 		SetErrorMsg(w, "docs get failed", err)
-		_ = writeError(w, http.StatusInternalServerError, msgInternalServerError)
+		writeDetail(w, http.StatusInternalServerError, msgInternalServerError)
 		return
 	}
 
 	// Disabled pages are hidden from non-admins; admins read them to preview drafts.
 	if !page.Enabled && !h.callerIsAdmin(r) {
-		_ = writeError(w, http.StatusNotFound, "documentation page \""+id+"\" not found")
+		writeDetail(w, http.StatusNotFound, "documentation page \""+id+"\" not found")
 		return
 	}
 
 	if page.Audience == catalog.DocumentationAudienceAdmin {
 		identity, authErr := h.auth.Principal(r)
 		if authErr != nil {
-			writeAuthError(w, http.StatusUnauthorized, "unauthenticated", "authentication required")
+			writeAPIError(w, http.StatusUnauthorized, "unauthenticated", "authentication required")
 			return
 		}
 
 		if !identity.IsAdmin {
-			writeAuthError(w, http.StatusForbidden, "forbidden", "admin only")
+			writeAPIError(w, http.StatusForbidden, "forbidden", "admin only")
 			return
 		}
 	}
 
 	htmlBody := h.renderedHTML(id, page.Lang, stripTitleHeading(page.BodyMD, page.Title))
-	writeJSON2(w, http.StatusOK, docRenderedDTO{ID: page.ID, Lang: page.Lang, Title: page.Title, HTML: htmlBody})
+	writeJSON(w, http.StatusOK, docRenderedDTO{ID: page.ID, Lang: page.Lang, Title: page.Title, HTML: htmlBody})
 }
 
 // stripTitleHeading drops a leading "# <title>" line: the page already shows the
@@ -182,18 +181,4 @@ func (h *DocsAPIHandler) callerIsAdmin(r *http.Request) bool {
 	}
 
 	return identity.IsAdmin
-}
-
-// writeJSON2 marshals value and writes it with the given status. The public
-// docs endpoints use the plain errorResponse shape (via writeError) on
-// failure, not the admin error envelope, so this stays separate from
-// writeAdminJSON.
-func writeJSON2(w http.ResponseWriter, status int, value any) {
-	body, err := json.Marshal(value)
-	if err != nil {
-		_ = writeError(w, http.StatusInternalServerError, msgInternalServerError)
-		return
-	}
-
-	_ = writeJSON(w, status, body)
 }

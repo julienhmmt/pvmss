@@ -5,9 +5,11 @@ import (
 	"errors"
 	"path/filepath"
 	"pvmss/server/internal/cluster"
+	"pvmss/server/internal/clustertest"
 	"pvmss/server/internal/config"
 	"pvmss/server/internal/inventory"
 	"pvmss/server/internal/policy"
+	"pvmss/server/internal/pvemock"
 	"pvmss/server/internal/store"
 	"slices"
 	"testing"
@@ -77,7 +79,7 @@ func TestNodeCapacities_ReturnsAllDiscoveredNodesSorted(t *testing.T) {
 		t.Fatalf("NodeCapacities: %v", err)
 	}
 
-	wantNodes := []string{cluster.FakeNode01, cluster.FakeNode02, cluster.FakeNode03}
+	wantNodes := []string{pvemock.Node01, pvemock.Node02, pvemock.Node03}
 	if len(caps) != len(wantNodes) {
 		t.Fatalf("capacityacity count = %d, want %d", len(caps), len(wantNodes))
 	}
@@ -116,7 +118,7 @@ func TestNodeCapacities_PhysicalFieldsFromDiscovery(t *testing.T) {
 		t.Fatalf("NodeCapacities: %v", err)
 	}
 
-	snap, snapErr := (cluster.Fake{}).Snapshot(context.Background())
+	snap, snapErr := clustertest.For(t).Snapshot(context.Background())
 	if snapErr != nil {
 		t.Fatalf("fake snapshot: %v", snapErr)
 	}
@@ -175,17 +177,21 @@ func TestNodeCapacities_UsageMatchesNodeCapacity(t *testing.T) {
 }
 
 type failingSnapshotClient struct {
-	cluster.Fake
+	*clustertest.Cluster
 }
 
 func (failingSnapshotClient) Snapshot(_ context.Context) (cluster.Snapshot, error) {
 	return cluster.Snapshot{}, errors.New("discovery unavailable")
 }
 
+func (failingSnapshotClient) Topology(_ context.Context) (cluster.Snapshot, error) {
+	return cluster.Snapshot{}, errors.New("discovery unavailable")
+}
+
 func TestNodeCapacities_ClientSnapshotErrorPropagates(t *testing.T) {
 	t.Parallel()
 
-	service, _ := newPolicyServiceWithClient(t, failingSnapshotClient{})
+	service, _ := newPolicyServiceWithClient(t, failingSnapshotClient{Cluster: clustertest.For(t)})
 
 	_, err := service.NodeCapacities(context.Background(), "default")
 	if err == nil {
@@ -213,15 +219,15 @@ func TestNodeCapacity_TableDriven(t *testing.T) {
 
 	service, projection := newPolicyService(t)
 
-	nodeMap := buildNodeMapFromFakeSnapshot()
+	nodeMap := buildNodeMap(t)
 
 	cases := []struct {
 		name string
 		node string
 	}{
-		{"node01", cluster.FakeNode01},
-		{"node02", cluster.FakeNode02},
-		{"node03", cluster.FakeNode03},
+		{"node01", pvemock.Node01},
+		{"node02", pvemock.Node02},
+		{"node03", pvemock.Node03},
 	}
 
 	for _, tc := range cases {
@@ -232,8 +238,10 @@ func TestNodeCapacity_TableDriven(t *testing.T) {
 	}
 }
 
-func buildNodeMapFromFakeSnapshot() map[string]cluster.Node {
-	snap, _ := (cluster.Fake{}).Snapshot(context.Background())
+func buildNodeMap(t *testing.T) map[string]cluster.Node {
+	t.Helper()
+
+	snap, _ := clustertest.For(t).Snapshot(context.Background())
 
 	nodeMap := make(map[string]cluster.Node, len(snap.Nodes))
 	for _, n := range snap.Nodes {

@@ -56,16 +56,15 @@ func TestConfigurationRedacted_RedactsAllSecrets(t *testing.T) {
 //nolint:paralleltest // serial: no shared state, but kept consistent with suite
 func TestConfigurationRedacted_NonSecretFieldsShowRealValue(t *testing.T) {
 	cfg := config.Configuration{
-		Host:          "0.0.0.0",
-		Port:          50001,
-		DBPath:        "/data/pvmss.db",
-		LogLevel:      "info",
-		LogFormat:     "json",
-		LogOutput:     "stdout",
-		WebDir:        "/app/web",
-		ClusterSource: "fake",
-		CookieSecure:  true,
-		ProxmoxURL:    "https://proxmox:8006",
+		Host:         "0.0.0.0",
+		Port:         50001,
+		DBPath:       "/data/pvmss.db",
+		LogLevel:     "info",
+		LogFormat:    "json",
+		LogOutput:    "stdout",
+		WebDir:       "/app/web",
+		CookieSecure: true,
+		ProxmoxURL:   "https://proxmox:8006",
 	}
 
 	fields := cfg.Redacted()
@@ -86,7 +85,6 @@ func TestConfigurationRedacted_NonSecretFieldsShowRealValue(t *testing.T) {
 		{"LogLevel", "LOG_LEVEL", cfg.LogLevel},
 		{"LogFormat", "LOG_FORMAT", cfg.LogFormat},
 		{"LogOutput", "LOG_OUTPUT", cfg.LogOutput},
-		{"ClusterSource", "PVMSS_CLUSTER_SOURCE", cfg.ClusterSource},
 		{"ProxmoxURL", "PROXMOX_URL", cfg.ProxmoxURL},
 	}
 

@@ -91,9 +91,9 @@ describe('recent items', () => {
 });
 
 describe('delegated navigation', () => {
-	it('limits operators to existing machines and quota decisions in administration', () => {
+	it('limits operators to existing machines, quota decisions and templates in administration', () => {
 		const links = navigationItems(true, 'operator').map((item) => item.href);
-		expect(links.filter((href) => href.startsWith('/admin'))).toEqual(['/admin/vms', '/admin/quota-requests']);
+		expect(links.filter((href) => href.startsWith('/admin'))).toEqual(['/admin/vms', '/admin/quota-requests', '/admin/templates']);
 		expect(links).toContain('/search');
 	});
 

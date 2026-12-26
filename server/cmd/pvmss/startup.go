@@ -15,7 +15,6 @@ import (
 	"pvmss/server/internal/inventory"
 	"pvmss/server/internal/store"
 	"pvmss/server/internal/telemetry"
-	"pvmss/server/internal/vm"
 	"time"
 )
 
@@ -66,13 +65,6 @@ func openStore(cfg config.Configuration, logger *slog.Logger) (*store.Store, err
 		return nil, err
 	}
 
-	if cfg.ClusterSource == cluster.SourceFake {
-		if err := st.SeedDemoAssignments(context.Background()); err != nil {
-			logger.Error("failed to seed demo assignments", "component", "main", "error", err)
-			return nil, err
-		}
-	}
-
 	return st, nil
 }
 
@@ -88,38 +80,32 @@ func reopenAfterQuarantine(cfg config.Configuration, logger *slog.Logger, cause 
 	return store.Open(cfg)
 }
 
-// initCluster builds the cluster registry from configured rows and resolves the
-// default cluster client. The registry owns per-cluster Client instances; the
-// default client is the one most handlers operate on.
+// initCluster builds the cluster registry, which owns one Client per
+// configured row.
 //
 // Display-name discovery is deferred to a background goroutine (see run) so a
 // down cluster cannot block startup.
-func initCluster(cfg config.Configuration, st *store.Store, logger *slog.Logger) (*cluster.Registry, cluster.Client, error) {
+func initCluster(st *store.Store, logger *slog.Logger) (*cluster.Registry, error) {
 	rows, err := st.ListClusters(context.Background())
 	if err != nil {
 		logger.Error("failed to list configured clusters", "component", "main", "error", err)
-		return nil, nil, err
+		return nil, err
 	}
-	clusterRegistry, err := cluster.NewRegistryWithLogger(cfg.ClusterSource, rows, logger)
+	clusterRegistry, err := cluster.NewRegistryWithLogger(rows, logger)
 	if err != nil {
 		logger.Error("failed to create cluster registry", "component", "main", "error", err)
-		return nil, nil, err
+		return nil, err
 	}
 	names := clusterRegistry.List()
 	if len(names) == 0 {
-		// Zero clusters is the first-run state when PVMSS_CLUSTER_SOURCE=proxmox
-		// carries no PROXMOX_* credentials: the server boots in setup mode and
-		// the wizard registers the first cluster over the API.
+		// Zero clusters is the first-run state without PROXMOX_* credentials:
+		// the server boots in setup mode and the wizard registers the first
+		// cluster over the API.
 		logger.Info("no clusters configured, starting in setup mode", "component", "main")
-		return clusterRegistry, nil, nil
+		return clusterRegistry, nil
 	}
-	clusterClient, err := clusterRegistry.Client(names[0])
-	if err != nil {
-		logger.Error("primary cluster is unavailable", "component", "main", "cluster", names[0], "error", err)
-		return nil, nil, err
-	}
-	logger.Debug("cluster registry initialized", "component", "cluster", "source", cfg.ClusterSource, "clusters", clusterRegistry.List())
-	return clusterRegistry, clusterClient, nil
+	logger.Debug("cluster registry initialized", "component", "cluster", "clusters", names)
+	return clusterRegistry, nil
 }
 
 // displayNameDiscoveryTimeout caps how long a single cluster's DisplayName
@@ -131,10 +117,7 @@ const displayNameDiscoveryTimeout = 5 * time.Second
 
 // discoverClusterDisplayNames populates the display_name column for Proxmox
 // clusters that don't already have one by calling Client.DisplayName() (the
-// real Proxmox cluster name from /cluster/status). Fake clusters are skipped:
-// their DisplayName() implementation just returns the internal logical name
-// ("default", "secondary"), which is the opposite of a human-readable label -
-// the fake seed already sets meaningful display names.
+// real Proxmox cluster name from /cluster/status).
 //
 // Runs in a background goroutine launched after the HTTP server starts
 // listening, so a down cluster cannot delay boot. Each cluster's call is
@@ -157,9 +140,6 @@ func discoverClusterDisplayNames(ctx context.Context, registry *cluster.Registry
 			logger.WarnContext(ctx, "display name discovery skipped: cluster not in registry", "component", "cluster", "cluster", row.Name, "error", err)
 			continue
 		}
-		if _, ok := client.(cluster.Fake); ok {
-			continue
-		}
 		callCtx, cancel := context.WithTimeout(ctx, displayNameDiscoveryTimeout)
 		displayName, err := client.DisplayName(callCtx)
 		cancel()
@@ -176,10 +156,9 @@ func discoverClusterDisplayNames(ctx context.Context, registry *cluster.Registry
 	}
 }
 
-// initInventory builds the inventory registry and resolves the first
-// cluster's projection, worker, and refresher. Each active cluster gets an
-// independent projection and refresh worker.
-func initInventory(cfg config.Configuration, clusterRegistry *cluster.Registry, logger *slog.Logger) (*inventory.Registry, *inventory.Projection, vm.IndexRefresher, *inventory.Refresher, error) {
+// initInventory builds the inventory registry: one independent projection and
+// refresh worker per active cluster.
+func initInventory(cfg config.Configuration, clusterRegistry *cluster.Registry, logger *slog.Logger) *inventory.Registry {
 	inventoryRegistry := inventory.NewRegistry(
 		clusterRegistry,
 		cfg.InventoryRefreshInterval,
@@ -188,38 +167,7 @@ func initInventory(cfg config.Configuration, clusterRegistry *cluster.Registry, 
 	)
 	inventoryRegistry.SetManualRefreshMinInterval(cfg.InventoryManualRefreshMinInterval)
 
-	names := clusterRegistry.List()
-	if len(names) == 0 {
-		return inventoryRegistry, nil, nil, nil, nil
-	}
-	defaultProjection, defaultWorker, defaultRefresher, err := resolvePrimaryInventory(inventoryRegistry, names[0])
-	if err != nil {
-		logger.Error("primary inventory is unavailable", "component", "main", "cluster", names[0], "error", err)
-		return nil, nil, nil, nil, err
-	}
-
-	return inventoryRegistry, defaultProjection, defaultWorker, defaultRefresher, nil
-}
-
-// resolvePrimaryInventory resolves the projection, per-call worker, and
-// refresher of the registry's primary cluster. Shared by startup and the
-// setup-mode router swap, which performs the same resolution lazily once the
-// wizard has registered the first cluster.
-func resolvePrimaryInventory(inventoryRegistry *inventory.Registry, primary string) (*inventory.Projection, vm.IndexRefresher, *inventory.Refresher, error) {
-	defaultProjection, err := inventoryRegistry.Projection(primary)
-	if err != nil {
-		return nil, nil, nil, err
-	}
-	if _, err := inventoryRegistry.Worker(primary); err != nil {
-		return nil, nil, nil, err
-	}
-	// The worker is rebuilt on every admin cluster edit; resolve it per call.
-	defaultWorker := registryClusterRefresh{registry: inventoryRegistry, name: primary}
-	defaultRefresher, err := inventoryRegistry.Refresher(primary)
-	if err != nil {
-		return nil, nil, nil, err
-	}
-	return defaultProjection, defaultWorker, defaultRefresher, nil
+	return inventoryRegistry
 }
 
 // resolveWebBuildDir returns the absolute path to the static web build directory.

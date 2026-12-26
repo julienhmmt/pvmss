@@ -1,28 +1,25 @@
 package httpapi
 
 import (
+	"context"
 	"fmt"
 	"net/http"
 	"pvmss/server/internal/cluster"
 	"pvmss/server/internal/inventory"
 	"pvmss/server/internal/vm"
+	"time"
 )
 
 // resolveCapability resolves a per-cluster client capability (Writer,
-// SnapshotReader, ConsoleRelay, ...) from a registry-backed ClientProvider,
-// keyed on the request's own :cluster path/query value. When clients is nil
-// (legacy single-cluster constructors and unit tests that construct a
-// handler directly with a bound capability), it returns fallback unchanged -
-// every WithRegistry constructor sets clients so the per-request path is the
-// one main.go actually exercises.
-//
-// Without this, a handler bound once at startup to the "default" cluster's
-// client would keep serving every cluster's requests through that one
-// client - a cross-cluster data leak when node names or vmids collide
-// between clusters (root cause behind the metrics-history fix).
-func resolveCapability[T any](clients cluster.ClientProvider, fallback T, clusterName, capability string) (T, error) {
+// SnapshotReader, ConsoleRelay, ...) keyed on the request's own :cluster
+// path/query value. A handler never keeps a client of its own: one bound at
+// startup would serve every cluster's requests - a cross-cluster data leak
+// when node names or vmids collide.
+func resolveCapability[T any](clients cluster.ClientProvider, clusterName, capability string) (T, error) {
 	if clients == nil {
-		return fallback, nil
+		var zero T
+
+		return zero, cluster.ErrClusterNotFound
 	}
 
 	if clusterName == "" {
@@ -52,18 +49,12 @@ func resolveCapability[T any](clients cluster.ClientProvider, fallback T, cluste
 }
 
 // ClusterRefresherResolver resolves the IndexRefresher for a named cluster -
-// the write-side sibling of registryResolver. Without it, a handler bound once
-// at startup to the default cluster's *inventory.Worker would refresh the
-// default cluster's projection after every write, even writes targeting a
-// non-default cluster (the same class of bug registryResolver closed for
-// reads).
+// the write-side sibling of registryResolver, so a write refreshes the index
+// of the cluster it targeted.
 type ClusterRefresherResolver interface {
 	RefresherFor(cluster string) (vm.IndexRefresher, error)
 }
 
-// registryRefresherResolver adapts the inventory Registry to
-// ClusterRefresherResolver - each cluster name resolves to that cluster's own
-// *inventory.Worker, which satisfies vm.IndexRefresher.
 type registryRefresherResolver struct {
 	registry *inventory.Registry
 }
@@ -77,11 +68,32 @@ func (r registryRefresherResolver) RefresherFor(clusterName string) (vm.IndexRef
 }
 
 // NewRegistryRefresherResolver adapts an inventory Registry to
-// ClusterRefresherResolver, for constructors that do not receive a
-// LookupSource (e.g. the tasks handler) but still must invalidate the right
-// cluster's projection after a task completes.
+// ClusterRefresherResolver: each cluster name resolves to its own worker.
 func NewRegistryRefresherResolver(registry *inventory.Registry) ClusterRefresherResolver {
 	return registryRefresherResolver{registry: registry}
+}
+
+// missingRefresher stands in for a cluster that left the registry while a
+// write on it was running: the write is done, there is no index to refresh.
+type missingRefresher struct{ err error }
+
+func (m missingRefresher) Refresh(context.Context) (time.Time, error) {
+	return time.Time{}, m.err
+}
+
+// refresherOrMissing never returns nil: for a cluster that left the registry,
+// the refresh itself reports the error.
+func refresherOrMissing(refreshers ClusterRefresherResolver, clusterName string) vm.IndexRefresher {
+	if refreshers == nil {
+		return missingRefresher{err: inventory.ErrClusterNotFound}
+	}
+
+	refresher, err := refreshers.RefresherFor(clusterName)
+	if err != nil {
+		return missingRefresher{err: err}
+	}
+
+	return refresher
 }
 
 // loadClusterIndex resolves the current Index for clusterName via resolver,
@@ -89,17 +101,38 @@ func NewRegistryRefresherResolver(registry *inventory.Registry) ClusterRefresher
 // failure: an unknown cluster name (404 cluster_not_found) or a known
 // cluster whose inventory has not been populated yet (503
 // inventory_not_ready).
-func loadClusterIndex(resolver vm.ClusterIndexResolver, clusterName string, writeErr func(status int, code, message string)) (*inventory.Index, bool) {
+func loadClusterIndex(w http.ResponseWriter, resolver vm.ClusterIndexResolver, clusterName string) (*inventory.Index, bool) {
 	index, err := resolver.IndexFor(clusterName)
 	if err != nil {
-		writeErr(http.StatusNotFound, "cluster_not_found", msgClusterNotFound)
+		writeAPIError(w, http.StatusNotFound, "cluster_not_found", msgClusterNotFound)
 		return nil, false
 	}
 
 	if index == nil {
-		writeErr(http.StatusServiceUnavailable, "inventory_not_ready", msgInventoryNotReady)
+		writeAPIError(w, http.StatusServiceUnavailable, "inventory_not_ready", msgInventoryNotReady)
 		return nil, false
 	}
 
 	return index, true
 }
+
+// clusterCapabilities is every interface resolveCapability is asked for, so a
+// client that misses one fails the build instead of a request.
+type clusterCapabilities interface {
+	cluster.Writer
+	cluster.Creator
+	cluster.CloudInitReader
+	cluster.SnapshotReader
+	cluster.SnapshotConfigReader
+	cluster.SnapshotWriter
+	cluster.Migrator
+	cluster.ConsoleRelay
+	cluster.TerminalRelay
+	cluster.MetricsHistoryReader
+	cluster.MetricsCurrentReader
+	cluster.VMStatusReader
+	cluster.GuestNetworkReader
+	vm.ISOLister
+}
+
+var _ clusterCapabilities = cluster.Proxmox{}

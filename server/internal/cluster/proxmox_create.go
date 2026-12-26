@@ -2,23 +2,20 @@ package cluster
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"net/http"
 	"net/url"
+	"regexp"
 	"strconv"
 	"strings"
 )
 
 // NextVMID delegates allocation to GET /cluster/nextid; collisions are retried because ids are not reserved.
 func (p Proxmox) NextVMID(ctx context.Context) (int, error) {
-	raw, err := p.rest().do(ctx, http.MethodGet, "/cluster/nextid", nil)
-	if err != nil {
-		return 0, err
-	}
-
 	var value any
-	if err := decodeData(raw, &value); err != nil {
-		return 0, fmt.Errorf("decode next vmid: %w", err)
+	if err := p.rest().read(ctx, http.MethodGet, "/cluster/nextid", nil, "next vmid", &value); err != nil {
+		return 0, err
 	}
 
 	switch v := value.(type) {
@@ -75,7 +72,7 @@ func (p Proxmox) CreateVM(ctx context.Context, spec VMSpec) (string, error) {
 	// ostype tunes Proxmox's clock and driver defaults; empty means Linux.
 	ostype := spec.OSType
 	if ostype == "" {
-		ostype = linuxOSType
+		ostype = "l26"
 	}
 
 	form.Set("ostype", ostype)
@@ -107,14 +104,9 @@ func (p Proxmox) CreateVM(ctx context.Context, spec VMSpec) (string, error) {
 		form.Set("start", "1")
 	}
 
-	raw, err := p.rest().do(ctx, http.MethodPost, fmt.Sprintf("/nodes/%s/qemu", url.PathEscape(spec.Node)), form)
-	if err != nil {
-		return "", wrapVMIDCollision(err)
-	}
-
 	var upid string
-	if err := decodeData(raw, &upid); err != nil {
-		return "", fmt.Errorf("decode create task: %w", err)
+	if err := p.rest().read(ctx, http.MethodPost, fmt.Sprintf("/nodes/%s/qemu", url.PathEscape(spec.Node)), form, "create task", &upid); err != nil {
+		return "", wrapVMIDCollision(err)
 	}
 
 	return upid, nil
@@ -220,17 +212,17 @@ func (p Proxmox) TaskStatus(ctx context.Context, upid string) (TaskStatus, error
 
 	rest := p.rest()
 
-	raw, err := rest.do(ctx, http.MethodGet, fmt.Sprintf("/nodes/%s/tasks/%s/status", url.PathEscape(node), url.PathEscape(upid)), nil)
-	if err != nil {
-		return TaskStatus{}, err
-	}
-
 	var status struct {
 		Status     string `json:"status"`     // "running" | "stopped"
 		ExitStatus string `json:"exitstatus"` // "OK" on success; present only once stopped
 	}
-	if err := decodeData(raw, &status); err != nil {
-		return TaskStatus{}, fmt.Errorf("decode task status: %w", err)
+	if err := rest.read(ctx, http.MethodGet, fmt.Sprintf("/nodes/%s/tasks/%s/status", url.PathEscape(node), url.PathEscape(upid)), nil, "task status", &status); err != nil {
+		// Proxmox answers 400, not 404, for a task that is unknown or purged.
+		if rejection, ok := errors.AsType[*RejectionError](err); ok && rejection.Status == http.StatusBadRequest {
+			return TaskStatus{}, fmt.Errorf("%w: task %s", ErrNotFound, upid)
+		}
+
+		return TaskStatus{}, err
 	}
 
 	// Best-effort: a log fetch failure should not hide the actual task state.
@@ -256,9 +248,13 @@ func (p Proxmox) TaskStatus(ctx context.Context, upid string) (TaskStatus, error
 	return result, nil
 }
 
+var upidNode = regexp.MustCompile(`^[A-Za-z0-9](?:[A-Za-z0-9.-]*[A-Za-z0-9])?$`)
+
 func proxmoxUPIDNode(upid string) (string, error) {
 	parts := strings.Split(upid, ":")
-	if len(parts) < 2 || parts[0] != "UPID" || parts[1] == "" {
+	// The UPID comes from the caller and pveproxy decodes escaped slashes
+	// before routing, so nothing that could shape the path is let through.
+	if len(parts) < 2 || parts[0] != "UPID" || !upidNode.MatchString(parts[1]) || strings.ContainsAny(upid, "/\\ \t\r\n") {
 		return "", fmt.Errorf("%w: malformed upid %q", ErrNotFound, upid)
 	}
 
@@ -266,16 +262,11 @@ func proxmoxUPIDNode(upid string) (string, error) {
 }
 
 func proxmoxTaskLog(ctx context.Context, rest proxmoxRESTClient, node, upid string) ([]string, error) {
-	raw, err := rest.do(ctx, http.MethodGet, fmt.Sprintf("/nodes/%s/tasks/%s/log", url.PathEscape(node), url.PathEscape(upid)), nil)
-	if err != nil {
-		return nil, err
-	}
-
 	var rows []struct {
 		T string `json:"t"`
 	}
-	if err := decodeData(raw, &rows); err != nil {
-		return nil, fmt.Errorf("decode task log: %w", err)
+	if err := rest.read(ctx, http.MethodGet, fmt.Sprintf("/nodes/%s/tasks/%s/log", url.PathEscape(node), url.PathEscape(upid)), nil, "task log", &rows); err != nil {
+		return nil, err
 	}
 
 	lines := make([]string, 0, len(rows))
@@ -288,14 +279,9 @@ func proxmoxTaskLog(ctx context.Context, rest proxmoxRESTClient, node, upid stri
 
 // UsedVMIDs lists every qemu and lxc id reported by the cluster.
 func (p Proxmox) UsedVMIDs(ctx context.Context) ([]int, error) {
-	raw, err := p.rest().do(ctx, http.MethodGet, proxmoxClusterResourcesPath, url.Values{proxmoxResourceTypeParam: {"vm"}})
-	if err != nil {
-		return nil, err
-	}
-
 	var rows []proxmoxResourceRow
-	if err := decodeData(raw, &rows); err != nil {
-		return nil, fmt.Errorf("decode used vmids: %w", err)
+	if err := p.rest().read(ctx, http.MethodGet, proxmoxClusterResourcesPath, url.Values{proxmoxResourceTypeParam: {"vm"}}, "used vmids", &rows); err != nil {
+		return nil, err
 	}
 
 	ids := make([]int, 0, len(rows))

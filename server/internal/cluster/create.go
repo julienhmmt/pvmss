@@ -20,18 +20,17 @@ type Creator interface {
 
 // CloneSpec is the validated specification of a clone operation.
 // Pool is always the actor's own tenancy anchor, never client-supplied.
-// SourceDisks lets the fake materialize faithful clones; TargetNode is reserved for future cross-node support.
+// TargetNode is reserved for future cross-node support.
 type CloneSpec struct {
-	SourceVMID  int
-	SourceNode  string
-	NewVMID     int
-	Name        string
-	Full        bool
-	Storage     string
-	Pool        string
-	DiskBus     string
-	SourceDisks []Disk
-	TargetNode  string
+	SourceVMID int
+	SourceNode string
+	NewVMID    int
+	Name       string
+	Full       bool
+	Storage    string
+	Pool       string
+	DiskBus    string
+	TargetNode string
 }
 
 // biosOVMF is the Proxmox bios value selecting UEFI firmware.

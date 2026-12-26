@@ -109,7 +109,7 @@ func (p Proxmox) SnapshotFrom(ctx context.Context, prev Snapshot) (Snapshot, err
 		}
 	}
 
-	vms, err := hydrateChangedVMs(ctx, rest, snap.VMs, prev.VMs)
+	vms, err := hydrateChangedVMs(ctx, rest, snap, prev.VMs)
 	if err != nil {
 		return Snapshot{}, err
 	}
@@ -120,7 +120,15 @@ func (p Proxmox) SnapshotFrom(ctx context.Context, prev Snapshot) (Snapshot, err
 }
 
 // hydrateChangedVMs reuses unchanged hydration, preserves order, and drops VMs gone before their config read.
-func hydrateChangedVMs(ctx context.Context, rest proxmoxRESTClient, vms, prev []VM) ([]VM, error) {
+// VMs on an offline node keep their last known config, so one node down does not fail the whole cluster.
+func hydrateChangedVMs(ctx context.Context, rest proxmoxRESTClient, snap Snapshot, prev []VM) ([]VM, error) {
+	vms := snap.VMs
+
+	offline := make(map[string]bool)
+	for _, node := range snap.Nodes {
+		offline[node.Name] = node.Status == NodeOffline
+	}
+
 	prevByID := make(map[int]VM, len(prev))
 	for _, vm := range prev {
 		prevByID[vm.VMID] = vm
@@ -132,6 +140,12 @@ func hydrateChangedVMs(ctx context.Context, rest proxmoxRESTClient, vms, prev []
 
 	for i, vm := range vms {
 		old, ok := prevByID[vm.VMID]
+		if offline[vm.Node] {
+			vms[i], reused[i] = withoutConfigRead(vm, old), true
+
+			continue
+		}
+
 		if !ok || old.ResourceDigest != vm.ResourceDigest {
 			stale = append(stale, vm)
 
@@ -158,11 +172,29 @@ func hydrateChangedVMs(ctx context.Context, rest proxmoxRESTClient, vms, prev []
 		if reused[i] {
 			out = append(out, vm)
 		} else if h, ok := fresh[vm.VMID]; ok {
+			if h.ResourceDigest == "" {
+				h = withoutConfigRead(h, prevByID[vm.VMID])
+			}
+
 			out = append(out, h)
 		}
 	}
 
 	return out, nil
+}
+
+// withoutConfigRead merges a resources row with the config of the previous snapshot, if any.
+// The empty digest makes the next refresh read the config again.
+func withoutConfigRead(row, old VM) VM {
+	if old.VMID == row.VMID {
+		old.Node, old.Status, old.Pool = row.Node, row.Status, row.Pool
+		old.Uptime, old.CPUUsage, old.MemoryUsed = row.Uptime, row.CPUUsage, row.MemoryUsed
+		row = old
+	}
+
+	row.ResourceDigest = ""
+
+	return row
 }
 
 // Topology reads cluster resources without VM hydration or the version read.
@@ -202,6 +234,7 @@ func proxmoxResources(ctx context.Context, rest proxmoxRESTClient) (Snapshot, er
 const hydrateConcurrency = 8
 
 // hydrateVMs bounds concurrent config reads, drops VMs that vanish, preserves order, and aborts on other failures.
+// A VM whose node does not answer comes back with an empty ResourceDigest.
 func hydrateVMs(ctx context.Context, rest proxmoxRESTClient, vms []VM) ([]VM, error) {
 	ctx, cancel := context.WithCancel(ctx)
 	defer cancel()
@@ -228,6 +261,9 @@ func hydrateVMs(ctx context.Context, rest proxmoxRESTClient, vms []VM) ([]VM, er
 				gone[i] = true
 
 				logctx.From(ctx).DebugContext(ctx, "vm gone before hydration", "vmid", vms[i].VMID, "node", vms[i].Node)
+			case isNodeUnavailable(err):
+				// The node went down before the cluster noticed: the caller keeps the last known config.
+				vms[i].ResourceDigest = ""
 			default:
 				mu.Lock()
 

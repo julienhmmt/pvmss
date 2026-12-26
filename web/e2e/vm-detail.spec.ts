@@ -15,7 +15,7 @@ async function signInAlice(request: APIRequestContext): Promise<void> {
 
 test.describe('T05 VM detail & actions (closes S01)', () => {
 	// The specs below mutate VMs (start, rename, delete), so they act on VMs
-	// they create. The fake dataset is shared by the whole run, so touching a
+	// they create. The mock dataset is shared by the whole run, so touching a
 	// fixture would break every later spec that asserts the pristine set.
 	test.afterEach(async ({ request }) => {
 		await signInAlice(request);
@@ -86,6 +86,13 @@ test.describe('T05 VM detail & actions (closes S01)', () => {
 		await expect(page.getByTestId('vm-metrics-charts')).toBeVisible({ timeout: 10000 });
 		await expect(page.getByTestId('line-chart')).toHaveCount(4);
 
+		// Pointing at one chart reads the same moment on all four.
+		await page.getByTestId('line-chart').first().hover();
+		await expect(page.getByTestId('vm-metrics-cpu-peak')).not.toContainText('peak');
+		await expect(page.getByTestId('vm-metrics-net-peak')).not.toContainText('peak');
+		await page.locator('#metrics-heading').hover();
+		await expect(page.getByTestId('vm-metrics-cpu-peak')).toContainText('peak');
+
 		// Default range is "hour" - pressed state reflects it.
 		await expect(page.getByTestId('vm-metrics-range-hour')).toHaveAttribute('aria-pressed', 'true');
 
@@ -112,6 +119,26 @@ test.describe('T05 VM detail & actions (closes S01)', () => {
 
 		// After the action, the status reconciles to running.
 		await expect(page.getByTestId('vm-status')).toContainText(/running/i);
+	});
+
+	test('changes the login of a cloud-init machine', async ({ page }) => {
+		await signInAlice(page.request);
+		const before = (await (await page.request.get('/api/v1/vms/default/101/cloudinit')).json()) as { user: string; sshKeys: string[] };
+		await page.goto('/vms/default/101');
+		try {
+			await page.getByTestId('vm-login-edit').click();
+			const dialog = page.getByRole('dialog');
+			await dialog.getByLabel('User name').fill('root');
+			await page.getByTestId('vm-login-save').click();
+			await expect(dialog.getByText(/"root" and words such as/)).toBeVisible();
+			await dialog.getByLabel('User name').fill('alice');
+			await page.getByTestId('vm-login-save').click();
+			await expect(dialog).toHaveCount(0);
+			await expect(page.getByTestId('vm-login-summary')).toContainText('User: alice.');
+		} finally {
+			// Fixture 101 is shared by the whole run.
+			await page.request.put('/api/v1/vms/default/101/cloudinit', { headers: await csrfHeaders(page.request), data: { user: before.user, sshKeys: before.sshKeys } });
+		}
 	});
 
 	test('delete opens a confirmation dialog, confirms, and the VM disappears', async ({ page }) => {
@@ -193,14 +220,14 @@ test.describe('T05 VM detail & actions (closes S01)', () => {
 		await expect(page.getByTestId('vm-metrics-charts')).toBeVisible({ timeout: 10000 });
 		await expect(page.getByTestId('line-chart')).toHaveCount(4);
 
-		const cpuChart = page.getByTestId('line-chart').first();
-		const cpuPath = cpuChart.locator('path');
+		// The filled area comes first, the line last.
+		const cpuPath = page.getByTestId('line-chart').first().locator('path').last();
 		const initialPath = await cpuPath.getAttribute('d');
 
 		// The running VM opens an SSE stream; within a few seconds a live tick
 		// arrives and the SVG path changes.
 		await expect
-			.poll(async () => cpuChart.getAttribute('d'), {
+			.poll(async () => cpuPath.getAttribute('d'), {
 				timeout: 10000,
 				message: 'expected the CPU chart to receive a live tick'
 			})

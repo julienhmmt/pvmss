@@ -6,7 +6,9 @@ import (
 	"log/slog"
 	"pvmss/server/internal/auth"
 	"pvmss/server/internal/cluster"
+	"pvmss/server/internal/clustertest"
 	"pvmss/server/internal/inventory"
+	"pvmss/server/internal/pvemock"
 	"pvmss/server/internal/store"
 	"pvmss/server/internal/vm"
 	"testing"
@@ -44,7 +46,7 @@ func setLease(t *testing.T, st *store.Store, vmid int, expires time.Time) {
 	// A VMID with no VM (orphan lease) keeps an empty identity.
 	machine, _ := buildResolveIndex(t).Lookup(testClusterName, vmid)
 
-	lease := store.VMLease{Cluster: testClusterName, VMID: vmid, ExpiresAt: expires, Pool: machine.Pool, Identity: cluster.FakeCreationTime}
+	lease := store.VMLease{Cluster: testClusterName, VMID: vmid, ExpiresAt: expires, Pool: machine.Pool, Identity: "uuid:" + pvemock.MachineUUID(vmid)}
 	if err := st.SetVMLease(context.Background(), lease); err != nil {
 		t.Fatalf("SetVMLease(%d): %v", vmid, err)
 	}
@@ -75,7 +77,7 @@ func leaseExists(t *testing.T, st *store.Store, vmid int) bool {
 	return true
 }
 
-func vmPresent(t *testing.T, fake *cluster.Fake, vmid int) bool {
+func vmPresent(t *testing.T, fake *clustertest.Cluster, vmid int) bool {
 	t.Helper()
 
 	snap, err := fake.Snapshot(context.Background())
@@ -149,7 +151,7 @@ func TestSweep_LockedVMKeptForNextCycle(t *testing.T) {
 
 	setLease(t, st, 101, now.Add(-leaseDayDuration))
 
-	locked := failingWriter{Fake: *fake, deleteErr: errors.New("VM is locked (backup)")}
+	locked := failingWriter{Cluster: fake, deleteErr: errors.New("VM is locked (backup)")}
 	if got := vm.SweepExpiredLeases(context.Background(), leaseSweepDeps(st, idx, locked, nil), now); got != 0 {
 		t.Fatalf("deleted = %d, want 0 while locked", got)
 	}
@@ -434,27 +436,27 @@ func TestStartLease_OverwritesStaleRow(t *testing.T) {
 	}
 }
 
-// metaWriter is the fake cluster with the VM config's meta property replaced,
-// to model a VMID reused by a different VM (another creation time) or a
+// smbiosWriter is the mock cluster with the VM config's smbios1 property
+// replaced, to model a VMID reused by a different VM (another UUID) or a
 // config without an identity.
-type metaWriter struct {
-	cluster.Fake
-	meta string
+type smbiosWriter struct {
+	*clustertest.Cluster
+	smbios string
 }
 
-func (w metaWriter) SnapshotConfig(ctx context.Context, node string, vmid int, name string) (map[string]string, error) {
-	cfg, err := w.Fake.SnapshotConfig(ctx, node, vmid, name)
+func (w smbiosWriter) SnapshotConfig(ctx context.Context, node string, vmid int, name string) (map[string]string, error) {
+	cfg, err := w.Cluster.SnapshotConfig(ctx, node, vmid, name)
 	if err != nil {
 		return nil, err
 	}
 
-	cfg[metaKey] = w.meta
+	cfg["smbios1"] = w.smbios
 
 	return cfg, nil
 }
 
 // A recycled VMID inside the same pool: the lease was bound to the previous
-// VM's creation time. The live VM has another one, so nothing is deleted and
+// VM's machine UUID. The live VM has another one, so nothing is deleted and
 // the row is dropped.
 //
 //nolint:paralleltest // serial: shared fake VM fixture
@@ -468,7 +470,7 @@ func TestSweep_RecycledVMIDSamePoolNotDeleted(t *testing.T) {
 
 	setLease(t, st, 101, now.Add(-leaseDayDuration))
 
-	writer := metaWriter{Fake: *fake, meta: "creation-time=1800000000,vmgenid=11111111-1111-1111-1111-111111111111"}
+	writer := smbiosWriter{Cluster: fake, smbios: "uuid=11111111-1111-1111-1111-111111111111"}
 	if got := vm.SweepExpiredLeases(context.Background(), leaseSweepDeps(st, idx, writer, nil), now); got != 0 {
 		t.Fatalf("deleted = %d, want 0 for a recycled VMID", got)
 	}
@@ -496,7 +498,7 @@ func TestSweep_MissingIdentityNotDeleted(t *testing.T) {
 
 	setLease(t, st, 101, now.Add(-leaseDayDuration))
 
-	writer := metaWriter{Fake: *fake, meta: ""}
+	writer := smbiosWriter{Cluster: fake, smbios: ""}
 	if got := vm.SweepExpiredLeases(context.Background(), leaseSweepDeps(st, idx, writer, nil), now); got != 0 {
 		t.Fatalf("deleted = %d, want 0 without a live identity", got)
 	}
@@ -542,24 +544,18 @@ func TestSweep_UnboundLeaseNotDeleted(t *testing.T) {
 	}
 }
 
-func TestCreationIdentity(t *testing.T) {
+func TestMachineIdentity(t *testing.T) {
 	t.Parallel()
 
-	cases := map[string]struct {
-		cfg  map[string]string
-		want string
-	}{
-		"creation time":      {map[string]string{metaKey: "creation-time=1700000000,vmgenid=abc"}, "1700000000"},
-		"vmgenid fallback":   {map[string]string{metaKey: "vmgenid=abc"}, "abc"},
-		"no meta":            {map[string]string{}, ""},
-		"meta without value": {map[string]string{metaKey: "garbage"}, ""},
-		"top-level vmgenid":  {map[string]string{"vmgenid": "top"}, "top"},
-		"meta beats vmgenid": {map[string]string{metaKey: "ctime=7", "vmgenid": "top"}, "7"},
-	}
-
-	for name, tc := range cases {
-		if got := vm.CreationIdentity(tc.cfg); got != tc.want {
-			t.Errorf("%s: VMIdentity = %q, want %q", name, got, tc.want)
+	for smbios, want := range map[string]string{
+		"uuid=ABCD-1":                        "uuid:abcd-1",
+		"base64=1,manufacturer=eA==,uuid=ab": "uuid:ab",
+		"manufacturer=eA==":                  "",
+		"uuid=":                              "",
+		"":                                   "",
+	} {
+		if got := vm.MachineIdentity(map[string]string{"smbios1": smbios, metaKey: "ctime=7", "vmgenid": "x"}); got != want {
+			t.Errorf("%q: identity = %q, want %q", smbios, got, want)
 		}
 	}
 }
@@ -588,7 +584,7 @@ func TestExtendLease_KeepsBoundIdentity(t *testing.T) {
 		t.Fatalf("GetVMLease: %v", err)
 	}
 
-	if got.Identity != cluster.FakeCreationTime {
-		t.Errorf("identity = %q after extend, want %q", got.Identity, cluster.FakeCreationTime)
+	if want := "uuid:" + pvemock.MachineUUID(101); got.Identity != want {
+		t.Errorf("identity = %q after extend, want %q", got.Identity, want)
 	}
 }

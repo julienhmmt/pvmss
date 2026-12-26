@@ -4,13 +4,15 @@ import (
 	"encoding/json"
 	"net/http"
 	"net/http/httptest"
-	"pvmss/server/internal/cluster"
+	"pvmss/server/internal/clustertest"
+	"pvmss/server/internal/pvemock"
+	"strings"
 	"testing"
 )
 
 //nolint:paralleltest // serial: shared fake cluster dataset
 func TestVMDetail_Network_ChangesApprovedBridge(t *testing.T) {
-	cluster.ResetFake()
+	clustertest.New(t)
 
 	handler, authHandler, _, _ := newVMDetailHandler(t)
 	request := detailRequest(http.MethodPut, "/api/v1/vms/default/101/network", `{"interfaces":[{"index":0,"bridge":"vmbr1","model":"virtio"}]}`, aliceCookie(t, authHandler))
@@ -21,12 +23,12 @@ func TestVMDetail_Network_ChangesApprovedBridge(t *testing.T) {
 		t.Fatalf("status = %d, want %d; body=%s", recorder.Code, http.StatusOK, recorder.Body.String())
 	}
 
-	assertSingleFakeCall(t, 101, "update_network")
+	assertSingleFakeCall(t, 101, "config net0")
 }
 
 //nolint:paralleltest // serial: shared fake cluster dataset
 func TestVMDetail_Get_RunningVMReportsGuestIPs(t *testing.T) {
-	cluster.ResetFake()
+	clustertest.New(t)
 
 	handler, authHandler, _, _ := newVMDetailHandler(t)
 	request := detailRequest(http.MethodGet, "/api/v1/vms/default/100", "", aliceCookie(t, authHandler))
@@ -63,7 +65,7 @@ func TestVMDetail_Get_RunningVMReportsGuestIPs(t *testing.T) {
 
 //nolint:paralleltest // serial: shared fake cluster dataset
 func TestVMDetail_Get_StoppedVMReportsNoIPs(t *testing.T) {
-	cluster.ResetFake()
+	clustertest.New(t)
 
 	handler, authHandler, _, _ := newVMDetailHandler(t)
 	request := detailRequest(http.MethodGet, "/api/v1/vms/default/101", "", aliceCookie(t, authHandler))
@@ -99,7 +101,7 @@ func TestVMDetail_Get_StoppedVMReportsNoIPs(t *testing.T) {
 
 //nolint:paralleltest // serial: shared fake cluster dataset
 func TestVMDetail_Get_AgentDisabledExplainsAbsentIPs(t *testing.T) {
-	cluster.ResetFake()
+	clustertest.New(t)
 
 	handler, authHandler, _, _ := newVMDetailHandler(t)
 	request := detailRequest(http.MethodGet, "/api/v1/vms/default/103", "", bobCookie(t, authHandler))
@@ -122,8 +124,8 @@ func TestVMDetail_Get_AgentDisabledExplainsAbsentIPs(t *testing.T) {
 	}
 
 	// A disabled channel is known from the config - no agent probe may run.
-	for _, call := range cluster.FakeCallsFor(103) {
-		if call.Action == "guest_network_interfaces" {
+	for _, call := range clustertest.For(t).Mock.Requests() {
+		if strings.Contains(call.Path, "/qemu/103/agent/") {
 			t.Fatal("guest agent probed a VM whose config disables the channel")
 		}
 	}
@@ -131,10 +133,10 @@ func TestVMDetail_Get_AgentDisabledExplainsAbsentIPs(t *testing.T) {
 
 //nolint:paralleltest // serial: shared fake cluster dataset + failure knob
 func TestVMDetail_Get_AgentUnreachableExplainsAbsentIPs(t *testing.T) {
-	cluster.ResetFake()
+	clustertest.New(t)
 
-	cluster.SetFakeGuestAgentPingFailures(1)
-	defer cluster.SetFakeGuestAgentPingFailures(0)
+	clustertest.For(t).Mock.Fail(http.MethodGet, "/nodes/"+pvemock.Node01+"/qemu/100/agent/network-get-interfaces",
+		http.StatusInternalServerError, "QEMU guest agent is not running", 100)
 
 	handler, authHandler, _, _ := newVMDetailHandler(t)
 	request := detailRequest(http.MethodGet, "/api/v1/vms/default/100", "", aliceCookie(t, authHandler))
@@ -166,7 +168,7 @@ func TestVMDetail_Get_AgentUnreachableExplainsAbsentIPs(t *testing.T) {
 
 //nolint:paralleltest // serial: shared fake cluster dataset
 func TestVMDetail_Network_RejectsForgedGuestFields(t *testing.T) {
-	cluster.ResetFake()
+	clustertest.New(t)
 
 	handler, authHandler, _, _ := newVMDetailHandler(t)
 	request := detailRequest(http.MethodPut, "/api/v1/vms/default/101/network", `{"interfaces":[{"index":0,"bridge":"vmbr1","model":"virtio","mac":"00:00:00:00:00:00"}]}`, aliceCookie(t, authHandler))
@@ -177,7 +179,7 @@ func TestVMDetail_Network_RejectsForgedGuestFields(t *testing.T) {
 		t.Fatalf("status = %d, want %d; body=%s", recorder.Code, http.StatusBadRequest, recorder.Body.String())
 	}
 
-	if calls := cluster.FakeCallsFor(101); len(calls) != 0 {
+	if calls := clustertest.For(t).WritesTo(101); len(calls) != 0 {
 		t.Fatalf("fake calls = %+v, want none", calls)
 	}
 }

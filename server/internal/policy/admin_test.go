@@ -3,8 +3,8 @@ package policy_test
 import (
 	"context"
 	"errors"
-	"pvmss/server/internal/cluster"
 	"pvmss/server/internal/policy"
+	"pvmss/server/internal/pvemock"
 	"testing"
 )
 
@@ -202,7 +202,7 @@ func TestSetNodeCapacity_RejectsUsagePhysicalAndAcceptsZero(t *testing.T) {
 	service, _ := newPolicyService(t)
 	ctx := context.Background()
 
-	current, err := service.NodeCapacity(ctx, "default", cluster.FakeNode02)
+	current, err := service.NodeCapacity(ctx, "default", pvemock.Node02)
 	if err != nil {
 		t.Fatalf("NodeCapacity: %v", err)
 	}
@@ -211,18 +211,18 @@ func TestSetNodeCapacity_RejectsUsagePhysicalAndAcceptsZero(t *testing.T) {
 	below.MaxVCPUs = current.UsedVCPUs - 1
 
 	below.MaxVCPUs = max(below.MaxVCPUs, 1)
-	if err := service.SetNodeCapacity(ctx, "default", cluster.FakeNode02, below); !errors.Is(err, policy.ErrBelowCurrentUsage) {
+	if err := service.SetNodeCapacity(ctx, "default", pvemock.Node02, below); !errors.Is(err, policy.ErrBelowCurrentUsage) {
 		t.Fatalf("below-usage error = %v, want ErrBelowCurrentUsage", err)
 	}
 
 	above := current
 
 	above.MaxVCPUs = current.PhysicalVCPUs + 1
-	if err := service.SetNodeCapacity(ctx, "default", cluster.FakeNode02, above); !errors.Is(err, policy.ErrAboveNodeCapacity) {
+	if err := service.SetNodeCapacity(ctx, "default", pvemock.Node02, above); !errors.Is(err, policy.ErrAboveNodeCapacity) {
 		t.Fatalf("above-physical error = %v, want ErrAboveNodeCapacity", err)
 	}
 
-	if err := service.SetNodeCapacity(ctx, "default", cluster.FakeNode02, policy.Capacity{}); err != nil {
+	if err := service.SetNodeCapacity(ctx, "default", pvemock.Node02, policy.Capacity{}); err != nil {
 		t.Fatalf("zero capacity should be accepted: %v", err)
 	}
 }

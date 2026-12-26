@@ -2,7 +2,6 @@ package vm
 
 import (
 	"context"
-	"encoding/json"
 	"errors"
 	"fmt"
 	"log/slog"
@@ -101,13 +100,11 @@ func ExtendLease(ctx context.Context, source inventory.LookupSource, st *store.S
 		return store.VMLease{}, fmt.Errorf("extend vm lease: %w", err)
 	}
 
-	detail := leaseDetail(
+	detail := store.AuditDetail(
 		fmt.Sprintf("lease extended by %d day(s)", days),
-		map[string]any{"field": "expiresAt", "old": current.ExpiresAt.Format(time.RFC3339), "new": next.ExpiresAt.Format(time.RFC3339)},
+		store.AuditChange("expiresAt", current.ExpiresAt.Format(time.RFC3339), next.ExpiresAt.Format(time.RFC3339)),
 	)
-	if err := st.RecordAdminAction(ctx, req.Actor.Username, "vm.lease_extended", "vm", FormatVMRef(req.ClusterName, req.VMID), detail, req.IP); err != nil {
-		return store.VMLease{}, fmt.Errorf(auditWrapFmt, err)
-	}
+	st.RecordAdminAction(ctx, req.Actor.Username, "vm.lease_extended", "vm", FormatVMRef(req.ClusterName, req.VMID), detail, req.IP)
 
 	return next, nil
 }
@@ -123,51 +120,34 @@ func RemoveLease(ctx context.Context, st *store.Store, actor auth.Identity, clus
 		return err
 	}
 
-	detail := leaseDetail("lease removed by administrator", map[string]any{"field": "expiresAt", "old": "set", "new": "none"})
-	if err := st.RecordAdminAction(ctx, actor.Username, "vm.lease_removed", "vm", FormatVMRef(clusterName, vmid), detail, ip); err != nil {
-		return fmt.Errorf(auditWrapFmt, err)
-	}
+	detail := store.AuditDetail("lease removed by administrator", store.AuditChange("expiresAt", "set", "none"))
+	st.RecordAdminAction(ctx, actor.Username, "vm.lease_removed", "vm", FormatVMRef(clusterName, vmid), detail, ip)
 
 	return nil
 }
 
-// leaseDetail builds the structured audit detail the admin_audit viewer
-// expects: {"summary": "...", "changes": [...]}.
-func leaseDetail(summary string, change map[string]any) string {
-	payload, err := json.Marshal(map[string]any{"summary": summary, "changes": []any{change}})
-	if err != nil {
-		return fmt.Sprintf(`{"summary":%q,"changes":[]}`, summary)
-	}
+// ErrNoVMIdentity reports that the live VM config carries no machine UUID.
+var ErrNoVMIdentity = errors.New("vm machine uuid not found")
 
-	return string(payload)
-}
+// machineIdentityPrefix sets machine UUIDs apart from the creation times that
+// PVMSS 1.1 bound to leases.
+const machineIdentityPrefix = "uuid:"
 
-// ErrNoVMIdentity reports that the live VM config carries no creation identity.
-var ErrNoVMIdentity = errors.New("vm creation identity not found")
-
-// CreationIdentity extracts a VM's creation identity from its flat config: the
-// creation time from the meta property, or the vmgenid when that is absent.
-// Empty when the config has neither.
-func CreationIdentity(cfg map[string]string) string {
-	fields := map[string]string{}
-
-	for part := range strings.SplitSeq(cfg["meta"], ",") {
-		key, value, ok := strings.Cut(part, "=")
-		if ok {
-			fields[strings.TrimSpace(key)] = strings.TrimSpace(value)
+// MachineIdentity returns the SMBIOS UUID of a VM from its flat config, or ""
+// without one. Proxmox draws a new UUID for every created or cloned VM. The
+// creation time does not identify a VM: a clone keeps the one of its source.
+func MachineIdentity(cfg map[string]string) string {
+	for part := range strings.SplitSeq(cfg["smbios1"], ",") {
+		key, value, _ := strings.Cut(part, "=")
+		if strings.TrimSpace(key) == "uuid" && strings.TrimSpace(value) != "" {
+			return machineIdentityPrefix + strings.ToLower(strings.TrimSpace(value))
 		}
 	}
 
-	for _, key := range []string{"creation-time", "ctime", "vmgenid"} {
-		if fields[key] != "" {
-			return fields[key]
-		}
-	}
-
-	return cfg["vmgenid"]
+	return ""
 }
 
-// BindLeaseIdentity records the VM's live creation identity on its lease. A
+// BindLeaseIdentity records the VM's live machine UUID on its lease. A
 // VM without a lease is a no-op. The identity is read from the current config.
 func BindLeaseIdentity(ctx context.Context, st *store.Store, reader cluster.SnapshotConfigReader, clusterName, node string, vmid int) error {
 	if _, err := st.GetVMLease(ctx, clusterName, vmid); errors.Is(err, store.ErrLeaseNotFound) {
@@ -181,7 +161,7 @@ func BindLeaseIdentity(ctx context.Context, st *store.Store, reader cluster.Snap
 		return fmt.Errorf("read vm config: %w", err)
 	}
 
-	identity := CreationIdentity(cfg)
+	identity := MachineIdentity(cfg)
 	if identity == "" {
 		return ErrNoVMIdentity
 	}

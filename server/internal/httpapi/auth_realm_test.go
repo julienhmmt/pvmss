@@ -4,7 +4,7 @@ import (
 	"encoding/json"
 	"net/http"
 	"pvmss/server/internal/auth"
-	"pvmss/server/internal/cluster"
+	"pvmss/server/internal/pvemock"
 	"strings"
 	"testing"
 )
@@ -28,7 +28,7 @@ func TestAuth_Login_PVEAdminIdentity(t *testing.T) {
 		t.Fatalf("decode identity: %v", err)
 	}
 
-	if identity.Username != cluster.FakeUserAdmin || !identity.IsAdmin || identity.Pool != "" {
+	if identity.Username != pvemock.UserAdmin || !identity.IsAdmin || identity.Pool != "" {
 		t.Fatalf("identity = %+v, want cluster admin with no pool", identity)
 	}
 
@@ -42,7 +42,7 @@ func TestAuth_Login_RealmSelection(t *testing.T) {
 
 	handler := newAuthHandler(t)
 
-	// The selected realm is applied to a bare username: the fake has no
+	// The selected realm is applied to a bare username: the mock has no
 	// pam account, so the pve credentials must not authenticate as pam.
 	pam := serveJSON(handler.Login, "/api/v1/auth/login", `{"username":"alice","password":"pvmss-alice","realm":"pam"}`)
 	if pam.Code != http.StatusUnauthorized {

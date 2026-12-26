@@ -32,37 +32,33 @@ func (h *AdminCatalog) serveCatalogDelete(w http.ResponseWriter, r *http.Request
 	id := r.PathValue("id")
 
 	if id == "" {
-		writeAdminError(w, http.StatusBadRequest, "invalid_request", idLabel+" id is required")
+		writeAPIError(w, http.StatusBadRequest, "invalid_request", idLabel+" id is required")
 
 		return
 	}
 
-	clusterName, clusterErr := ResolveClusterParam(r, h.clusters)
-	if clusterErr != nil {
-		status, code, message := clusterParamError(clusterErr)
-		writeAdminError(w, status, code, message)
-
+	clusterName, ok := requireCluster(w, queryCluster(r), h.clusters)
+	if !ok {
 		return
 	}
 
 	err := del(r.Context(), h.store, clusterName, id)
 	if errors.Is(err, notFound) {
-		writeAdminError(w, http.StatusNotFound, "not_found", kind+" \""+id+"\" not found")
+		writeAPIError(w, http.StatusNotFound, "not_found", kind+" \""+id+"\" not found")
 
 		return
 	}
 
 	if err != nil {
-		SetErrorMsg(w, "admin delete "+kind+" failed", err)
-		writeAdminError(w, http.StatusInternalServerError, "internal_error", "internal server error")
+		writeInternalError(w, "admin delete "+kind+" failed", err)
 
 		return
 	}
 
-	h.recordAdminAction(r, catalogActionSlug(kind)+".delete", catalogTargetType(kind), id,
+	h.auth.recordAdminAction(r, h.store, catalogActionSlug(kind)+".delete", catalogTargetType(kind), id,
 		fmt.Sprintf("deleted %s %s on cluster %s", kind, id, clusterName),
 		[]any{map[string]any{auditKeyCluster: clusterName, "id": id}})
-	writeAdminJSON(w, http.StatusOK, statusResponse{Status: statusDeleted})
+	writeJSON(w, http.StatusOK, statusResponse{Status: statusDeleted})
 }
 
 // serveCatalogToggle handles the common toggle flow: validate the path id,
@@ -73,44 +69,40 @@ func (h *AdminCatalog) serveCatalogToggle(w http.ResponseWriter, r *http.Request
 	id := r.PathValue("id")
 
 	if id == "" {
-		writeAdminError(w, http.StatusBadRequest, "invalid_request", idLabel+" id is required")
+		writeAPIError(w, http.StatusBadRequest, "invalid_request", idLabel+" id is required")
 
 		return
 	}
 
 	var req catalogToggleRequest
 	if err := decodeJSON(w, r, &req); err != nil {
-		writeAdminError(w, http.StatusBadRequest, "invalid_request", "invalid request body")
+		writeAPIError(w, http.StatusBadRequest, "invalid_request", "invalid request body")
 
 		return
 	}
 
-	clusterName, clusterErr := ResolveClusterValue(req.Cluster, h.clusters)
-	if clusterErr != nil {
-		status, code, message := clusterParamError(clusterErr)
-		writeAdminError(w, status, code, message)
-
+	clusterName, ok := requireCluster(w, req.Cluster, h.clusters)
+	if !ok {
 		return
 	}
 
 	err := toggle(r.Context(), h.store, clusterName, id, req.Enabled)
 	if errors.Is(err, notFound) {
-		writeAdminError(w, http.StatusNotFound, "not_found", kind+" \""+id+"\" not found")
+		writeAPIError(w, http.StatusNotFound, "not_found", kind+" \""+id+"\" not found")
 
 		return
 	}
 
 	if err != nil {
-		SetErrorMsg(w, "admin toggle "+kind+" failed", err)
-		writeAdminError(w, http.StatusInternalServerError, "internal_error", "internal server error")
+		writeInternalError(w, "admin toggle "+kind+" failed", err)
 
 		return
 	}
 
-	h.recordAdminAction(r, catalogActionSlug(kind)+".toggle", catalogTargetType(kind), id,
+	h.auth.recordAdminAction(r, h.store, catalogActionSlug(kind)+".toggle", catalogTargetType(kind), id,
 		fmt.Sprintf("toggled %s %s on cluster %s to enabled=%v", kind, id, clusterName, req.Enabled),
 		[]any{map[string]any{auditKeyCluster: clusterName, "id": id, auditKeyEnabled: req.Enabled}})
-	writeAdminJSON(w, http.StatusOK, catalogToggleResponse{ID: id, Enabled: req.Enabled})
+	writeJSON(w, http.StatusOK, catalogToggleResponse{ID: id, Enabled: req.Enabled})
 }
 
 func catalogActionSlug(kind string) string {

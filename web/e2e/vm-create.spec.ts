@@ -8,7 +8,7 @@ async function signInAlice(request: APIRequestContext): Promise<void> {
 	expect(response.status()).toBe(200);
 }
 
-// The Playwright server process holds the fake dataset in memory across test
+// The Playwright server process holds the mock dataset in memory across test
 // files, so VMs created here must be deleted again - T04's list specs assert
 // exact row counts. The registry is per worker and per test: a blanket
 // prefix sweep raced under fullyParallel, where a finished test's afterEach
@@ -281,7 +281,7 @@ test.describe('T06 VM creation', () => {
 				cluster: 'default',
 				name: 'web-e2e-04',
 				profileId: 'small',
-				pool: 'pool-bob'
+				pool: 'pvmss-bob'
 			}
 		});
 		expect([202, 400]).toContain(response.status());
@@ -294,9 +294,158 @@ test.describe('T06 VM creation', () => {
 			// check happens in the Go suite - here it suffices that creation did
 			// not adopt the forged value when observable.
 			if (createdVm !== undefined) {
-				expect(createdVm.pool).toBe('pool-alice');
+				expect(createdVm.pool).toBe('pvmss-alice');
 			}
 		}
+	});
+
+	test('a cloud-init template takes the login typed in the simple form', async ({ page }) => {
+		// Approving twice is harmless: admin-catalog.spec.ts leaves it approved.
+		const admin = await page.request.post('/api/v1/auth/admin-login', { data: { password: 'pvmss-e2e-admin' } });
+		expect(admin.status()).toBe(200);
+		const approval = await page.request.post('/api/v1/admin/templates/toggle', {
+			headers: await csrfHeaders(page.request),
+			data: { cluster: 'default', vmid: 9000, enabled: true }
+		});
+		expect(approval.status(), await approval.text()).toBe(200);
+
+		await signInAlice(page.request);
+		await page.goto('/vms/create');
+		await page.getByRole('button', { name: /Simple/ }).click();
+		await page.getByRole('radio', { name: /Ready-made system/ }).check({ force: true });
+		const login = page.getByTestId('vm-create-login');
+		await expect(login).toHaveCount(0);
+		await page.getByLabel('Template').selectOption('9000');
+
+		const name = `web-e2e-login-${Date.now() % 100000}`;
+		await page.getByTestId('vm-create-name').fill(name);
+		await login.getByLabel('User name').fill('alice');
+		const password = login.getByLabel('Password', { exact: true });
+		await password.fill('short');
+		await password.blur();
+		await expect(login.getByRole('alert')).toContainText('8 to 128 characters');
+
+		await password.fill('correct horse');
+		await expect(login.getByRole('alert')).toHaveCount(0);
+		submittedNames.push(name);
+		const accepted = page.waitForResponse((response) => response.url().endsWith('/api/v1/vms') && response.request().method() === 'POST');
+		await page.getByTestId('vm-create-submit').click();
+		const response = await accepted;
+		expect(response.status(), await response.text()).toBe(202);
+		const created = (await response.json()) as { vmid: number; warnings?: string[] };
+		expect(created.warnings).toBeUndefined();
+
+		await expect
+			.poll(async () => {
+				const config = await page.request.get(`/api/v1/vms/default/${created.vmid}/cloudinit`);
+				return config.ok() ? ((await config.json()) as { user: string }).user : '';
+			})
+			.toBe('alice');
+	});
+
+	test('an address range gives a new machine a fixed address', async ({ page }) => {
+		const signInAdmin = async (): Promise<void> => {
+			const admin = await page.request.post('/api/v1/auth/admin-login', { data: { password: 'pvmss-e2e-admin' } });
+			expect(admin.status()).toBe(200);
+		};
+		await signInAdmin();
+		await page.goto('/admin/bridges');
+		await page.getByTestId('ip-range-add').click();
+		const dialog = page.getByRole('dialog');
+		await dialog.getByLabel('Bridge').selectOption('vmbr0');
+		await dialog.getByLabel('First address').fill('10.20.0.20');
+		await dialog.getByLabel('Last address').fill('10.20.0.10');
+		await dialog.getByLabel('Gateway').fill('10.20.0.1');
+		await page.getByTestId('ip-range-save').click();
+		await expect(dialog.getByRole('alert')).toContainText('Range refused');
+		await dialog.getByLabel('First address').fill('10.20.0.10');
+		await dialog.getByLabel('Last address').fill('10.20.0.20');
+		await page.getByTestId('ip-range-save').click();
+		await expect(page.getByTestId('ip-range-row')).toContainText('0 / 11');
+
+		await signInAlice(page.request);
+		await page.goto('/vms/create');
+		await page.getByRole('button', { name: /Simple/ }).click();
+		await page.getByRole('radio', { name: /Ready-made system/ }).check({ force: true });
+		await page.getByLabel('Template').selectOption('9000');
+		await expect(page.getByTestId('vm-create-fixed-address')).toBeVisible();
+		const name = `web-e2e-address-${Date.now() % 100000}`;
+		await page.getByTestId('vm-create-name').fill(name);
+		submittedNames.push(name);
+		const accepted = page.waitForResponse((response) => response.url().endsWith('/api/v1/vms') && response.request().method() === 'POST');
+		await page.getByTestId('vm-create-submit').click();
+		const response = await accepted;
+		expect(response.status(), await response.text()).toBe(202);
+		const created = (await response.json()) as { vmid: number; warnings?: string[] };
+		expect(created.warnings).toBeUndefined();
+		await expect
+			.poll(async () => (await page.request.get(`/api/v1/vms/default/${created.vmid}/cloudinit`)).status())
+			.toBe(200);
+		await page.goto(`/vms/default/${created.vmid}`);
+		await expect(page.getByTestId('vm-fixed-address')).toContainText('10.20.0.10/24');
+
+		await signInAdmin();
+		await page.goto('/admin/bridges');
+		await expect(page.getByTestId('ip-range-row')).toContainText('1 / 11');
+		await page.getByRole('button', { name: 'Delete the range of vmbr0' }).click();
+		await page.getByTestId('ip-range-remove-confirm').click();
+		await expect(page.getByTestId('ip-range-row')).toHaveCount(0);
+	});
+
+	test('a template built from a cloud image is offered to users', async ({ page }) => {
+		const admin = await page.request.post('/api/v1/auth/admin-login', { data: { password: 'pvmss-e2e-admin' } });
+		expect(admin.status()).toBe(200);
+		// The image is on the first node. Its approvals are shared server state:
+		// give them back as they were for the later specs.
+		const toggle = async (kind: string, item: object, enabled: boolean): Promise<void> => {
+			const response = await page.request.post(`/api/v1/admin/${kind}/toggle`, {
+				headers: await csrfHeaders(page.request),
+				data: { cluster: 'default', ...item, enabled }
+			});
+			expect(response.status(), await response.text()).toBe(200);
+		};
+		const storage = { name: 'local-lvm', node: 'pve-node-01' };
+		const bridge = { name: 'vmbr0', node: 'pve-node-01' };
+		const before = (await (await page.request.get('/api/v1/admin/cloud-images?cluster=default')).json()) as {
+			nodes: { name: string; approved: boolean; diskStorages: string[]; bridges: { name: string }[] }[];
+		};
+		const first = before.nodes.find((node) => node.name === 'pve-node-01');
+		const node = { name: 'pve-node-01' };
+		await toggle('nodes', node, true);
+		await toggle('storages', storage, true);
+		await toggle('bridges', bridge, true);
+		await page.goto('/admin/cloud-images');
+		// Shared by two nodes, listed once.
+		await page.getByTestId('cloud-image-search').fill('ubuntu');
+		await expect(page.getByTestId('cloud-image-row')).toHaveText(/pve-node-01\s*pve-node-02/);
+		await page.getByTestId('cloud-image-reset-filters').click();
+		await page
+			.getByTestId('cloud-image-row')
+			.filter({ hasText: 'debian-13-genericcloud-amd64.qcow2' })
+			.getByTestId('cloud-image-add')
+			.click();
+		await expect(page.getByLabel('Source')).toContainText('debian-13-genericcloud-amd64.qcow2');
+		await expect(page.getByLabel('Template node')).toHaveValue('pve-node-01');
+		const name = `e2e-image-${Date.now() % 100000}`;
+		await page.getByLabel('Template name').fill(name);
+		await page.getByTestId('cloud-image-start').click();
+		const row = page.getByTestId('cloud-image-build').filter({ hasText: name });
+		await expect(row).toContainText('Created and approved', { timeout: 30_000 });
+		await page.goto('/admin/templates');
+		await expect(page.getByTestId('template-name').filter({ hasText: name })).toBeVisible();
+		const [build] = (await (await page.request.get('/api/v1/admin/template-builds?cluster=default')).json()) as [{ vmid: number }];
+		await toggle('storages', storage, first?.diskStorages.includes(storage.name) ?? false);
+		await toggle('bridges', bridge, first?.bridges.some((item) => item.name === bridge.name) ?? false);
+
+		await signInAlice(page.request);
+		await page.goto('/vms/create');
+		await page.getByRole('button', { name: /Simple/ }).click();
+		await page.getByRole('radio', { name: /Ready-made system/ }).check({ force: true });
+		await expect(page.getByLabel('Template').locator('optgroup[label^="Cloud images"] option', { hasText: name })).toHaveCount(1);
+
+		await page.request.post('/api/v1/auth/admin-login', { data: { password: 'pvmss-e2e-admin' } });
+		await toggle('templates', { vmid: build.vmid }, false);
+		await toggle('nodes', node, first?.approved ?? false);
 	});
 
 	test('admin cannot create a VM: the self-service portal requires a pool', async ({ page }) => {

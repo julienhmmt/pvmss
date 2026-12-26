@@ -31,7 +31,7 @@ const ROUTES: Route[] = [
 	{ path: '/dashboard', signIn: signInAlice, ready: '[data-testid="dashboard-fleet-vm-off"]' },
 	// The wizard is behind the mode chooser.
 	{ path: '/vms/create', signIn: signInAlice, ready: '[data-testid="source-card-template"]', open: (page) => page.getByRole('button', { name: /Simple/ }).click() },
-	// VM 100 runs in the fake dataset, so its metrics stream shows "Live".
+	// VM 100 runs in the mock dataset, so its metrics stream shows "Live".
 	// The badge sits on the Overview panel - switching tabs hides it, so the
 	// scan covers the overview and the folder tab bar together.
 	{ path: '/vms/default/100', signIn: signInAlice, ready: '[data-testid="vm-metrics-stream-live"]' },

@@ -49,12 +49,6 @@ func TestHealth(t *testing.T) {
 				},
 			},
 		},
-		{
-			name:       "method not allowed",
-			method:     http.MethodPost,
-			pinger:     fakeHealthPinger{err: nil},
-			wantStatus: http.StatusMethodNotAllowed,
-		},
 	}
 
 	for _, c := range healthCases {
@@ -117,15 +111,10 @@ func (f fakeHealthPinger) Ping(_ context.Context) error {
 // fakeFreshnessChecker implements httpapi.ClusterFreshnessChecker for tests.
 type fakeFreshnessChecker struct {
 	clusters []httpapi.ClusterFreshness
-	demoMode bool
 }
 
 func (f fakeFreshnessChecker) Clusters() []httpapi.ClusterFreshness {
 	return f.clusters
-}
-
-func (f fakeFreshnessChecker) DemoMode() bool {
-	return f.demoMode
 }
 
 // clustersCase is a single row of the TestHealth_ClustersAggregate table.
@@ -136,7 +125,6 @@ type clustersCase struct {
 	wantStatus       int
 	wantClustersStat string
 	wantClustersDtl  string
-	wantDemoMode     bool
 }
 
 // healthCase is a single row of the TestHealth table (basic database + method check).
@@ -221,7 +209,7 @@ func assertDatabaseCheck(t *testing.T, gotDB httpapi.CheckResult, c healthCase) 
 
 // runClustersCase executes one TestHealth_ClustersAggregate row: it builds the
 // request, invokes the health handler, decodes the response, and asserts the
-// status, clusters check, and demoMode. Extracted from the table loop to keep
+// status and clusters check. Extracted from the table loop to keep
 // the test's Cognitive Complexity under the go:S3776 threshold.
 func runClustersCase(t *testing.T, tc clustersCase) {
 	t.Helper()
@@ -242,10 +230,6 @@ func runClustersCase(t *testing.T, tc clustersCase) {
 	var resp httpapi.HealthResponse
 	if err := json.Unmarshal(body, &resp); err != nil {
 		t.Fatalf("decode response: %v", err)
-	}
-
-	if resp.DemoMode != tc.wantDemoMode {
-		t.Fatalf("demoMode = %v, want %v", resp.DemoMode, tc.wantDemoMode)
 	}
 
 	gotClusters := resp.Checks["clusters"]
@@ -277,7 +261,6 @@ func TestHealth_ClustersAggregate(t *testing.T) {
 			wantStatus:       http.StatusOK,
 			wantClustersStat: healthStatusHealthy,
 			wantClustersDtl:  "",
-			wantDemoMode:     false,
 		},
 		{
 			name:             "one cluster stale → clusters unhealthy, detail is a count not a name",
@@ -286,7 +269,6 @@ func TestHealth_ClustersAggregate(t *testing.T) {
 			wantStatus:       http.StatusOK,
 			wantClustersStat: "unhealthy",
 			wantClustersDtl:  "1 of 2 clusters unreachable",
-			wantDemoMode:     false,
 		},
 		{
 			name:             "database unhealthy → 503, top-level unhealthy (unchanged T00 rule)",
@@ -294,15 +276,6 @@ func TestHealth_ClustersAggregate(t *testing.T) {
 			freshness:        fakeFreshnessChecker{clusters: []httpapi.ClusterFreshness{{Name: "a", RefreshedAt: time.Now()}}},
 			wantStatus:       http.StatusServiceUnavailable,
 			wantClustersStat: healthStatusHealthy,
-			wantDemoMode:     false,
-		},
-		{
-			name:             "demoMode true when ClusterSource is fake",
-			pinger:           fakeHealthPinger{err: nil},
-			freshness:        fakeFreshnessChecker{clusters: []httpapi.ClusterFreshness{{Name: "demo", RefreshedAt: time.Now()}}, demoMode: true},
-			wantStatus:       http.StatusOK,
-			wantClustersStat: healthStatusHealthy,
-			wantDemoMode:     true,
 		},
 		{
 			name:             "zero clusters configured → clusters healthy (no stale possible)",
@@ -310,7 +283,6 @@ func TestHealth_ClustersAggregate(t *testing.T) {
 			freshness:        fakeFreshnessChecker{clusters: nil},
 			wantStatus:       http.StatusOK,
 			wantClustersStat: healthStatusHealthy,
-			wantDemoMode:     false,
 		},
 	}
 

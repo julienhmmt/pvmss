@@ -3,10 +3,8 @@ package httpapi
 import (
 	"context"
 	"database/sql"
-	"encoding/json"
 	"errors"
 	"fmt"
-	"log/slog"
 	"maps"
 	"net/http"
 	"pvmss/server/internal/cluster"
@@ -38,7 +36,7 @@ func (h *Auth) realmPolicy(ctx context.Context, client cluster.Client, clusterNa
 		return policy, nil
 	}
 
-	auditDiscovery(ctx, h.clusterStore, h.log, "system", "", clusterName, ended)
+	auditDiscovery(ctx, h.clusterStore, "system", "", clusterName, ended)
 
 	return h.clusterStore.RealmPolicy(ctx, clusterName)
 }
@@ -59,14 +57,12 @@ func discoverRealms(ctx context.Context, st *store.Store, client cluster.Client,
 
 // auditDiscovery records the realms a discovery closed. ReconcileRealms
 // reports one entry per closed realm.
-func auditDiscovery(ctx context.Context, st *store.Store, log *slog.Logger, actor, ip, clusterName string, ended map[string]int) {
+func auditDiscovery(ctx context.Context, st *store.Store, actor, ip, clusterName string, ended map[string]int) {
 	for realm, sessions := range ended {
 		summary := fmt.Sprintf("closed realm %s on cluster %s after discovery", realm, clusterName)
-		detail := detailJSON(summary, []any{map[string]any{auditKeyCluster: clusterName, keyRealm: realm, keySessionsEnded: sessions}})
+		detail := store.AuditDetail(summary, map[string]any{auditKeyCluster: clusterName, keyRealm: realm, keySessionsEnded: sessions})
 
-		if err := st.RecordAdminAction(ctx, actor, "admin.clusters.realm_closed", "cluster", clusterName, detail, ip); err != nil {
-			logctx.FromOr(ctx, log).WarnContext(ctx, "realm audit failed", "component", "httpapi", "error", err)
-		}
+		st.RecordAdminAction(ctx, actor, "admin.clusters.realm_closed", "cluster", clusterName, detail, ip)
 	}
 }
 
@@ -93,8 +89,7 @@ func (h *Auth) realmAccess(ctx context.Context, client cluster.Client, clusterNa
 // failure. The precise reason goes to the audit log only.
 func (h *Auth) admitRealm(w http.ResponseWriter, r *http.Request, username string, allowed bool, err error) bool {
 	if err != nil {
-		SetErrorMsg(w, "read realm policy", err)
-		writeAuthError(w, http.StatusInternalServerError, "internal_error", msgInternalServerError)
+		writeInternalError(w, "read realm policy", err)
 
 		return false
 	}
@@ -102,7 +97,7 @@ func (h *Auth) admitRealm(w http.ResponseWriter, r *http.Request, username strin
 	if !allowed {
 		SetError(w, errRealmClosed)
 		h.recordRealmRefused(r, username)
-		writeAuthError(w, http.StatusUnauthorized, "invalid_credentials", msgInvalidCredentials)
+		writeAPIError(w, http.StatusUnauthorized, "invalid_credentials", msgInvalidCredentials)
 	}
 
 	return allowed
@@ -113,8 +108,8 @@ func (h *Auth) recordRealmRefused(r *http.Request, username string) {
 		return
 	}
 
-	detail, _ := json.Marshal(map[string]any{auditKeySummary: fmt.Sprintf("login refused for user %q: realm %q is disabled", username, store.RealmOf(username)), auditKeyChanges: []any{}})
-	_ = h.clusterStore.RecordAdminAction(r.Context(), username, "auth.login_failed", "auth", username, string(detail), clientIP(r, h.trustedProxyHops))
+	detail := store.AuditDetail(fmt.Sprintf("login refused for user %q: realm %q is disabled", username, store.RealmOf(username)))
+	h.clusterStore.RecordAdminAction(r.Context(), username, "auth.login_failed", "auth", username, detail, h.clientIP(r))
 }
 
 // loginRealm is one choice of the sign-in picker.

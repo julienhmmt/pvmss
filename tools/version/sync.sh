@@ -20,6 +20,8 @@ SPOTS=(
 	'web/package.json|(?m)^\t"version": "\K[0-9][0-9.]*(?=")'
 	'helm/Chart.yaml|(?m)^version: \K[0-9][0-9.]*(?=$)'
 	'helm/Chart.yaml|(?m)^appVersion: "\K[0-9][0-9.]*(?=")'
+	'helm/Chart.yaml|jhmmt/pvmss:\K[0-9][0-9.]*'
+	'helm/README.md|--version \K[0-9][0-9.]*'
 	'README.md|jhmmt/pvmss:\K[0-9][0-9.]*'
 	'README.md|\*\*PVMSS \K[0-9][0-9.]*(?=\*\*)'
 	'README.fr.md|jhmmt/pvmss:\K[0-9][0-9.]*'

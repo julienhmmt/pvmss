@@ -10,6 +10,7 @@ import (
 	"pvmss/server/internal/cluster"
 	"pvmss/server/internal/httpapi"
 	"pvmss/server/internal/inventory"
+	"pvmss/server/internal/pvemock"
 	"testing"
 	"time"
 )
@@ -17,7 +18,7 @@ import (
 //nolint:paralleltest // serial: shared inventory fixture
 func TestClusterRefresh_Success(t *testing.T) {
 	client := &stubClusterClient{snapshot: cluster.Snapshot{
-		Nodes: []cluster.Node{{Name: cluster.FakeNode01, Status: cluster.NodeOnline}},
+		Nodes: []cluster.Node{{Name: pvemock.Node01, Status: cluster.NodeOnline}},
 	}}
 	projection := inventory.NewProjection()
 	worker := inventory.NewWorker(client, projection, time.Hour, slog.New(slog.NewJSONHandler(os.Stderr, nil)))
@@ -52,7 +53,7 @@ func TestClusterRefresh_Success(t *testing.T) {
 //nolint:paralleltest // serial: shared inventory fixture
 func TestClusterRefresh_TooSoon(t *testing.T) {
 	client := &stubClusterClient{snapshot: cluster.Snapshot{
-		Nodes: []cluster.Node{{Name: cluster.FakeNode01, Status: cluster.NodeOnline}},
+		Nodes: []cluster.Node{{Name: pvemock.Node01, Status: cluster.NodeOnline}},
 	}}
 	projection := inventory.NewProjection()
 	worker := inventory.NewWorker(client, projection, time.Hour, slog.New(slog.NewJSONHandler(os.Stderr, nil)))
@@ -111,7 +112,7 @@ func TestClusterRefresh_TooSoon(t *testing.T) {
 //nolint:paralleltest // serial: shared inventory fixture
 func TestClusterRefresh_TooSoonMakesZeroClientCalls(t *testing.T) {
 	client := &stubClusterClient{snapshot: cluster.Snapshot{
-		Nodes: []cluster.Node{{Name: cluster.FakeNode01}},
+		Nodes: []cluster.Node{{Name: pvemock.Node01}},
 	}}
 	projection := inventory.NewProjection()
 	worker := inventory.NewWorker(client, projection, time.Hour, slog.New(slog.NewJSONHandler(os.Stderr, nil)))
@@ -184,25 +185,5 @@ func waitForProjection(t *testing.T, projection *inventory.Projection, timeout t
 		default:
 			time.Sleep(5 * time.Millisecond)
 		}
-	}
-}
-
-//nolint:paralleltest // serial: shared inventory fixture
-func TestClusterRefresh_MethodNotAllowed(t *testing.T) {
-	client := &stubClusterClient{}
-	projection := inventory.NewProjection()
-	worker := inventory.NewWorker(client, projection, time.Hour, slog.New(slog.NewJSONHandler(os.Stderr, nil)))
-	refresher := inventory.NewRefresher(worker, 5*time.Second)
-	logger := slog.New(slog.NewJSONHandler(os.Stdout, nil))
-	auth := nodesTestAuth(t)
-	h := httpapi.NewClusterRefreshWithRegistry(refreshRegistryFor(projection, refresher), nil, auth, logger)
-
-	w := httptest.NewRecorder()
-	r := httptest.NewRequest(http.MethodGet, "/api/v1/cluster/refresh", nil)
-	r.AddCookie(aliceCookie(t, auth))
-	h.ServeHTTP(w, r)
-
-	if w.Code != http.StatusMethodNotAllowed {
-		t.Fatalf("status = %d, want %d", w.Code, http.StatusMethodNotAllowed)
 	}
 }

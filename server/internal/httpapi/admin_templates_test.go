@@ -7,7 +7,9 @@ import (
 	"net/http"
 	"pvmss/server/internal/catalog"
 	"pvmss/server/internal/cluster"
+	"pvmss/server/internal/clustertest"
 	"pvmss/server/internal/httpapi"
+	"pvmss/server/internal/pvemock"
 	"pvmss/server/internal/store"
 	"testing"
 )
@@ -161,7 +163,7 @@ func TestAdminTemplates_ListDiscoveryWinsOnValues(t *testing.T) {
 	// Override the stored row's values so they drift from discovery (fake
 	// reports local-lvm / 8 GB / scsi for 9000).
 	if err := st.UpdateTemplate(context.Background(), "default", 9000, store.TemplateValues{
-		Node: cluster.FakeNode02, Name: "debian-12-cloud",
+		Node: pvemock.Node02, Name: "debian-12-cloud",
 		DiskStorage: "overridden-storage", DiskSizeGB: 99, DiskBus: string(cluster.DiskBusVirtio),
 	}); err != nil {
 		t.Fatalf("UpdateTemplate: %v", err)
@@ -188,7 +190,7 @@ func TestAdminTemplates_ListDiscoveryWinsOnValues(t *testing.T) {
 }
 
 // assertDiscoveredTemplateValues verifies that template 9000's list entry
-// carries the fake's discovered values, not the drifted stored ones.
+// carries the mock's discovered values, not the drifted stored ones.
 func assertDiscoveredTemplateValues(t *testing.T, tmpl adminTemplateDTO) {
 	t.Helper()
 
@@ -210,112 +212,6 @@ func assertDiscoveredTemplateValues(t *testing.T, tmpl adminTemplateDTO) {
 
 	if !tmpl.Enabled {
 		t.Error("template 9000 enabled must come from the stored row (true)")
-	}
-}
-
-//nolint:paralleltest // serial: shared fake dataset and database fixture
-func TestAdminTemplates_UpdateOverridesDiscovery(t *testing.T) {
-	handler, authHandler, _ := newAdminHandler(t)
-	cookie := adminCookie(t, authHandler)
-
-	rec := adminPost(t, handler, authHandler, cookie, "/api/v1/admin/templates/toggle",
-		`{"cluster":"default","vmid":9000,"enabled":true}`)
-	if rec.Code != http.StatusOK {
-		t.Fatalf("toggle status = %d: %s", rec.Code, rec.Body.String())
-	}
-
-	// Override the values via the new PUT endpoint. The fake reports
-	// local-lvm / 8 GB / scsi for 9000; we pin overriddenStorage / 4 GB / virtio.
-	const (
-		overriddenStorage = "local"
-		overriddenBus     = "virtio"
-		overriddenDiskGB  = 4
-	)
-
-	update := adminPut(t, handler, authHandler, cookie, "/api/v1/admin/templates/default/9000",
-		`{"node":"pve-node-02","name":"debian-12-cloud","diskStorage":"local","diskSizeGB":4,"diskBus":"virtio"}`)
-	if update.Code != http.StatusOK {
-		t.Fatalf("update status = %d: %s", update.Code, update.Body.String())
-	}
-
-	var resp adminTemplateDTO
-	if err := json.Unmarshal(update.Body.Bytes(), &resp); err != nil {
-		t.Fatalf("decode update response: %v", err)
-	}
-
-	if resp.DiskStorage != overriddenStorage || resp.DiskSizeGB != overriddenDiskGB || resp.DiskBus != overriddenBus {
-		t.Fatalf("update response = %+v, want overridden values", resp)
-	}
-
-	list := adminGet(t, handler, authHandler, cookie, "/api/v1/admin/templates?cluster=default")
-	if list.Code != http.StatusOK {
-		t.Fatalf("list status = %d", list.Code)
-	}
-
-	var templates []adminTemplateDTO
-	if err := json.Unmarshal(list.Body.Bytes(), &templates); err != nil {
-		t.Fatalf("decode: %v", err)
-	}
-
-	assertTemplateOverriddenValues(t, templates, 9000, overriddenStorage, overriddenDiskGB, overriddenBus)
-}
-
-// assertTemplateOverriddenValues finds the template by vmid and checks its
-// disk fields match the overridden values (override must win over discovery).
-func assertTemplateOverriddenValues(t *testing.T, templates []adminTemplateDTO, vmid int, wantStorage string, wantDiskGB int, wantBus string) {
-	t.Helper()
-
-	for _, tmpl := range templates {
-		if tmpl.VMID != vmid {
-			continue
-		}
-
-		if tmpl.DiskStorage != wantStorage {
-			t.Errorf("template %d diskStorage = %q, want %q (override must win over discovery)", vmid, tmpl.DiskStorage, wantStorage)
-		}
-
-		if tmpl.DiskSizeGB != wantDiskGB {
-			t.Errorf("template %d diskSizeGB = %d, want %d (override must win over discovery)", vmid, tmpl.DiskSizeGB, wantDiskGB)
-		}
-
-		if tmpl.DiskBus != wantBus {
-			t.Errorf("template %d diskBus = %q, want %q (override must win over discovery)", vmid, tmpl.DiskBus, wantBus)
-		}
-
-		return
-	}
-
-	t.Fatalf("template %d not in list after override", vmid)
-}
-
-//nolint:paralleltest // serial: shared fake dataset and database fixture
-func TestAdminTemplates_UpdateUnknownReturns404(t *testing.T) {
-	handler, authHandler, _ := newAdminHandler(t)
-	cookie := adminCookie(t, authHandler)
-
-	rec := adminPut(t, handler, authHandler, cookie, "/api/v1/admin/templates/default/99999",
-		`{"node":"pve-node-02","name":"x","diskStorage":"local","diskSizeGB":4,"diskBus":"scsi"}`)
-	if rec.Code != http.StatusNotFound {
-		t.Fatalf("status = %d, want %d: %s", rec.Code, http.StatusNotFound, rec.Body.String())
-	}
-}
-
-//nolint:paralleltest // serial: shared fake dataset and database fixture
-func TestAdminTemplates_UpdateInvalidBodyReturns400(t *testing.T) {
-	handler, authHandler, _ := newAdminHandler(t)
-	cookie := adminCookie(t, authHandler)
-
-	// Approve so the row exists; the validation runs before the lookup.
-	rec := adminPost(t, handler, authHandler, cookie, "/api/v1/admin/templates/toggle",
-		`{"cluster":"default","vmid":9000,"enabled":true}`)
-	if rec.Code != http.StatusOK {
-		t.Fatalf("toggle status = %d: %s", rec.Code, rec.Body.String())
-	}
-
-	bad := adminPut(t, handler, authHandler, cookie, "/api/v1/admin/templates/default/9000",
-		`{"node":"","name":"x","diskStorage":"","diskSizeGB":4,"diskBus":""}`)
-	if bad.Code != http.StatusBadRequest {
-		t.Fatalf("status = %d, want %d: %s", bad.Code, http.StatusBadRequest, bad.Body.String())
 	}
 }
 
@@ -357,7 +253,7 @@ func TestAdminTemplates_ToggleMissingVMIDReturns400(t *testing.T) {
 // unreachableTemplateClient wraps Fake but makes ListTemplates return
 // ErrUnreachable, simulating a cluster that cannot be reached.
 type unreachableTemplateClient struct {
-	cluster.Fake
+	*clustertest.Cluster
 }
 
 func (unreachableTemplateClient) ListTemplates(_ context.Context) ([]cluster.TemplateVM, error) {
@@ -369,7 +265,7 @@ func TestAdminTemplates_ListClusterUnreachableReturns503(t *testing.T) {
 	authHandler := newAuthHandler(t)
 	st := newAdminStore(t)
 	logger := slog.New(slog.NewTextHandler(testWriter{t}, nil))
-	handler := httpapi.NewAdminCatalogWithRegistry(authHandler, st, singleClientProvider(unreachableTemplateClient{}), nil, logger)
+	handler := httpapi.NewAdminCatalogWithRegistry(authHandler, st, singleClientProvider(unreachableTemplateClient{Cluster: clustertest.For(t)}), nil, logger)
 	cookie := adminCookie(t, authHandler)
 
 	rec := adminGet(t, handler, authHandler, cookie, "/api/v1/admin/templates?cluster=default")
@@ -385,7 +281,7 @@ func TestAdminTemplates_DeleteRemovesOrphanApproval(t *testing.T) {
 	ctx := context.Background()
 
 	if err := st.InsertTemplate(ctx, "default", 9000, store.TemplateValues{
-		Node: cluster.FakeNode02, Name: "debian-12-cloud",
+		Node: pvemock.Node02, Name: "debian-12-cloud",
 		DiskStorage: "local-lvm", DiskSizeGB: 8, DiskBus: string(cluster.DiskBusSCSI),
 	}, true); err != nil {
 		t.Fatalf("InsertTemplate: %v", err)
@@ -427,11 +323,11 @@ func TestAdminTemplates_DeleteRemovesOrphanApproval(t *testing.T) {
 
 // unreadableTemplateHTTPClient serves one unreadable template.
 type unreadableTemplateHTTPClient struct {
-	cluster.Fake
+	*clustertest.Cluster
 }
 
 func (unreadableTemplateHTTPClient) TemplateByVMID(_ context.Context, vmid int) (cluster.TemplateVM, error) {
-	return cluster.TemplateVM{VMID: vmid, Node: cluster.FakeNode02, Name: "unreadable", DiskUnreadable: true}, nil
+	return cluster.TemplateVM{VMID: vmid, Node: pvemock.Node02, Name: "unreadable", DiskUnreadable: true}, nil
 }
 
 //nolint:paralleltest // serial: database-backed handler fixture
@@ -439,7 +335,7 @@ func TestAdminTemplates_ToggleUnreadable(t *testing.T) {
 	authHandler := newAuthHandler(t)
 	st := newAdminStore(t)
 	logger := slog.New(slog.NewTextHandler(testWriter{t}, nil))
-	handler := httpapi.NewAdminCatalogWithRegistry(authHandler, st, singleClientProvider(unreadableTemplateHTTPClient{}), nil, logger)
+	handler := httpapi.NewAdminCatalogWithRegistry(authHandler, st, singleClientProvider(unreadableTemplateHTTPClient{Cluster: clustertest.For(t)}), nil, logger)
 	cookie := adminCookie(t, authHandler)
 
 	rec := adminPost(t, handler, authHandler, cookie, "/api/v1/admin/templates/toggle",

@@ -1,4 +1,5 @@
 <script lang="ts">
+	import { normalizeVmName, willLowercaseVmName } from './vm-name';
 	import { formatDate } from '#lib/shared/format-date.js';
 	import { getVmDetailContext } from './detail.svelte';
 	import VmActionBar from './VmActionBar.svelte';
@@ -13,6 +14,7 @@
 
 	import VmSnapshotsTab from './VmSnapshotsTab.svelte';
 	import VmActivityTab from './VmActivityTab.svelte';
+	import VmLoginCard from './VmLoginCard.svelte';
 	import VmMetricsRow from './VmMetricsRow.svelte';
 	import VmConnectTab from './VmConnectTab.svelte';
 	import VmStateBanners from './VmStateBanners.svelte';
@@ -26,7 +28,8 @@
 	import { getChromeContext } from '#lib/features/chrome/chrome.svelte.js';
 	import { announceEjectedIso } from '#lib/features/notifications/notifications.svelte.js';
 	import { page } from '$app/state';
-	import { afterNavigate, beforeNavigate, goto, replaceState } from '$app/navigation';
+	import { beforeNavigate, goto } from '$app/navigation';
+	import { currentUrl, writeUrl } from '#lib/shared/shallow-url.js';
 	import { resolve } from '$app/paths';
 	import Button from '#lib/shared/ui/Button.svelte';
 	import ButtonLink from '#lib/shared/ui/ButtonLink.svelte';
@@ -73,7 +76,7 @@
 
 	// Flat detail tabs (DESIGN.md §6.4): Overview answers "is it ready, and how
 	// do I connect?"; the rest are one panel each. The active tab is local
-	// state mirrored into the URL via replaceState (shallow, no navigation):
+	// state mirrored into the URL via writeUrl (shallow, no navigation):
 	// deep links (?tab=) and reloads land on the right panel, and the switch
 	// can never be swallowed by the unsaved-draft navigation guard.
 	const PANEL_TABS = ['disks', 'network', 'hardware', 'snapshots'] as const;
@@ -104,23 +107,17 @@
 		return 'overview';
 	}
 
-	let activeTab: MainTab = $state(parseTab(page.url.searchParams));
-
-	// Real navigations (deep link, back/forward) re-read the query string;
-	// replaceState writes below do not fire this, so they cannot clobber it.
-	afterNavigate(() => {
-		activeTab = parseTab(page.url.searchParams);
-	});
+	let activeTab: MainTab = $derived(parseTab(currentUrl().searchParams));
 
 	function selectTab(id: string): void {
 		activeTab = id === 'activity' || isPanelTab(id) ? id : 'overview';
 		// The default tab omits ?tab= to keep URLs clean; `sub` is a legacy
 		// parameter that no longer selects anything.
-		const url = new URL(window.location.href);
+		const url = new URL(currentUrl().href);
 		if (activeTab === 'overview') url.searchParams.delete('tab');
 		else url.searchParams.set('tab', activeTab);
 		url.searchParams.delete('sub');
-		replaceState(`${url.pathname}${url.search}`, page.state);
+		writeUrl(url, { replace: true });
 	}
 
 	const status = $derived(
@@ -175,7 +172,7 @@
 		if (!editingName) return;
 		editingName = false;
 		if (store.entity === null || nameDraft === store.entity.name) return;
-		await store.patch(nameDraft, null);
+		await store.patch(normalizeVmName(nameDraft), null);
 	}
 
 	function cancelName(): void {
@@ -289,6 +286,7 @@
 								bind:value={nameDraft}
 								onkeydown={handleNameKeydown}
 								aria-label={m['vms.detail.clickToRename']()}
+								aria-describedby={willLowercaseVmName(nameDraft) ? 'vm-name-lowercased' : undefined}
 								data-testid="vm-name-edit"
 							/>
 							<Button size="sm" onclick={() => void commitName()} data-testid="vm-name-save">
@@ -321,6 +319,9 @@
 							</button>
 						{/if}
 					</h1>
+					{#if editingName && willLowercaseVmName(nameDraft)}
+						<p id="vm-name-lowercased" role="status" class="mt-1 text-xs font-medium text-warning-soft-foreground">{m['vms.nameLowercased']({ name: normalizeVmName(nameDraft) })}</p>
+					{/if}
 					<p class="mt-1 text-sm text-muted-foreground">
 						{m['vms.detail.identityLine']({ cpu: entity.cpuCores, memory: compactBytes(entity.memoryTotal), disk: compactBytes(entity.diskTotal) })}
 						· <span class="font-mono">VM {entity.vmid}</span>
@@ -420,6 +421,7 @@
 		<div class="grid content-start gap-5 lg:grid-cols-[minmax(0,1fr)_300px]">
 			<div class="grid content-start gap-5">
 				<VmConnectTab {status} onStart={readOnly ? undefined : () => void power('start')} />
+				{#if !readOnly && !session.restricted}<VmLoginCard />{/if}
 				<VmMetricsRow />
 			</div>
 

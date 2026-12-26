@@ -20,7 +20,7 @@ async function signInAdmin(page: Page): Promise<void> {
 
 const PUBLIC_ROUTES = ['/login', '/admin/login'];
 const USER_ROUTES = ['/vms', '/vms/default/100', '/vms/create'];
-const ADMIN_ROUTES = ['/admin', '/admin/vms', '/admin/nodes', '/admin/templates', '/admin/profiles', '/admin/tags', '/admin/policy', '/admin/clusters'];
+const ADMIN_ROUTES = ['/admin', '/admin/vms', '/admin/nodes', '/admin/templates', '/admin/cloud-images', '/admin/cloud-images/new', '/admin/profiles', '/admin/tags', '/admin/policy', '/admin/clusters'];
 
 interface RouteScenario {
 	path: string;

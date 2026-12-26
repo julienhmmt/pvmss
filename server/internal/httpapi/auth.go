@@ -157,22 +157,21 @@ func (h *Auth) Login(w http.ResponseWriter, r *http.Request) {
 	}
 	client, clusterName, err := h.loginClient(request.Cluster)
 	if errors.Is(err, errAuthClusterRequired) {
-		writeAuthError(w, http.StatusBadRequest, "cluster_required", "cluster is required when multiple clusters are configured")
+		writeAPIError(w, http.StatusBadRequest, "cluster_required", "cluster is required when multiple clusters are configured")
 		return
 	}
 	if errors.Is(err, cluster.ErrClusterNotFound) {
-		writeAuthError(w, http.StatusBadRequest, "invalid_cluster", "unknown cluster")
+		writeAPIError(w, http.StatusBadRequest, "invalid_cluster", "unknown cluster")
 		return
 	}
 	if err != nil {
-		SetErrorMsg(w, "select cluster for login failed", err)
-		writeAuthError(w, http.StatusInternalServerError, "internal_error", msgInternalServerError)
+		writeInternalError(w, "select cluster for login failed", err)
 		return
 	}
 
 	if !h.isClusterAvailable(clusterName) {
 		logctx.FromOr(r.Context(), h.log).InfoContext(r.Context(), "cluster unavailable, rejecting user login", "component", "httpapi", "cluster", clusterName)
-		writeAuthError(w, http.StatusServiceUnavailable, "cluster_unavailable", msgClusterUnavailable)
+		writeAPIError(w, http.StatusServiceUnavailable, "cluster_unavailable", msgClusterUnavailable)
 		return
 	}
 
@@ -180,10 +179,10 @@ func (h *Auth) Login(w http.ResponseWriter, r *http.Request) {
 	// userRateLimiter key, so the same name on two clusters stays two
 	// distinct budgets. Mirroring bootstrapLogin, a throttled request gets a
 	// 429 and a log line but no audit row.
-	pveKey := clusterName + "|" + username
+	pveKey := pveFailureKey(clusterName, username)
 	if h.pveFailures.exhausted(pveKey, time.Now()) {
 		logctx.FromOr(r.Context(), h.log).WarnContext(r.Context(), "pve login throttled", "component", "httpapi", "event", "auth", "result", "throttled", "user", username)
-		writeAuthError(w, http.StatusTooManyRequests, "rate_limited", "too many requests, try again later")
+		writeAPIError(w, http.StatusTooManyRequests, "rate_limited", "too many requests, try again later")
 		return
 	}
 
@@ -222,14 +221,13 @@ func (h *Auth) finishLogin(w http.ResponseWriter, r *http.Request, client cluste
 	if h.clusterStore != nil {
 		row, err := h.clusterStore.GetClusterSummary(r.Context(), clusterName)
 		if err != nil {
-			SetErrorMsg(w, "read cluster login policy", err)
-			writeAuthError(w, http.StatusInternalServerError, "internal_error", msgInternalServerError)
+			writeInternalError(w, "read cluster login policy", err)
 			return
 		}
 		if row.RequireTOTP && !verified {
 			h.auditTOTP(r, pendingLogin{username: result.Username, cluster: clusterName}, "auth.totp_required")
 			SetError(w, errors.New("cluster requires totp"))
-			writeAuthError(w, http.StatusUnauthorized, "totp_required", "configure TOTP in Proxmox")
+			writeAPIError(w, http.StatusUnauthorized, "totp_required", "configure TOTP in Proxmox")
 			return
 		}
 		if row.DisplayName != "" {
@@ -251,7 +249,7 @@ func (h *Auth) rejectUnassigned(w http.ResponseWriter, r *http.Request, clusterN
 	granted, err := h.hasGrant(r.Context(), clusterName, id)
 	if err != nil {
 		SetErrorMsg(w, "read pool assignment", err)
-		writeAuthError(w, http.StatusServiceUnavailable, "cluster_unavailable", msgClusterUnavailable)
+		writeAPIError(w, http.StatusServiceUnavailable, "cluster_unavailable", msgClusterUnavailable)
 
 		return true
 	}
@@ -261,8 +259,8 @@ func (h *Auth) rejectUnassigned(w http.ResponseWriter, r *http.Request, clusterN
 	}
 
 	SetError(w, errors.New("account has no assigned pool"))
-	h.recordLoginFailed(r.Context(), id.Username, clientIP(r, h.trustedProxyHops))
-	writeAuthError(w, http.StatusForbidden, "no_pool_access", "this account has no access, contact your administrator")
+	h.recordLoginFailed(r.Context(), id.Username, h.clientIP(r))
+	writeAPIError(w, http.StatusForbidden, "no_pool_access", "this account has no access, contact your administrator")
 
 	return true
 }
@@ -298,37 +296,32 @@ func (h *Auth) hasGrant(ctx context.Context, clusterName string, id cluster.Iden
 // username. It writes the error response and returns false when the request
 // must stop before authentication.
 func parseLoginRequest(w http.ResponseWriter, r *http.Request) (loginRequest, string, bool) {
-	if r.Method != http.MethodPost {
-		writeAuthError(w, http.StatusMethodNotAllowed, "method_not_allowed", msgMethodNotAllowed)
-		return loginRequest{}, "", false
-	}
-
 	var request loginRequest
 	if err := decodeJSON(w, r, &request); err != nil {
-		writeAuthError(w, http.StatusBadRequest, "invalid_request", "invalid login request")
+		writeAPIError(w, http.StatusBadRequest, "invalid_request", "invalid login request")
 		return loginRequest{}, "", false
 	}
 
 	if request.ChallengeID != "" {
 		if !request.validChallengeResponse() {
-			writeAuthError(w, http.StatusBadRequest, "invalid_request", "invalid challenge response")
+			writeAPIError(w, http.StatusBadRequest, "invalid_request", "invalid challenge response")
 			return loginRequest{}, "", false
 		}
 		return request, "", true
 	}
 	request.Username = strings.TrimSpace(request.Username)
 	if request.Username == "" || request.Password == "" {
-		writeAuthError(w, http.StatusBadRequest, "invalid_request", "username and password are required")
+		writeAPIError(w, http.StatusBadRequest, "invalid_request", "username and password are required")
 		return loginRequest{}, "", false
 	}
 
 	username, err := normalizePVEUsername(request.Username, request.Realm)
 	if errors.Is(err, errRealmUnsupported) {
-		writeAuthError(w, http.StatusBadRequest, "realm_unsupported", msgRealmUnsupported)
+		writeAPIError(w, http.StatusBadRequest, "realm_unsupported", msgRealmUnsupported)
 		return loginRequest{}, "", false
 	}
 	if err != nil {
-		writeAuthError(w, http.StatusBadRequest, "invalid_request", "username and realm disagree")
+		writeAPIError(w, http.StatusBadRequest, "invalid_request", "username and realm disagree")
 		return loginRequest{}, "", false
 	}
 
@@ -341,14 +334,9 @@ func parseLoginRequest(w http.ResponseWriter, r *http.Request) (loginRequest, st
 // disabled account and a locked account all answer the same generic error:
 // the endpoint must not become a username oracle.
 func (h *Auth) AdminLogin(w http.ResponseWriter, r *http.Request) {
-	if r.Method != http.MethodPost {
-		writeAuthError(w, http.StatusMethodNotAllowed, "method_not_allowed", msgMethodNotAllowed)
-		return
-	}
-
 	var request adminLoginRequest
 	if err := decodeJSON(w, r, &request); err != nil {
-		writeAuthError(w, http.StatusBadRequest, "invalid_request", "invalid login request")
+		writeAPIError(w, http.StatusBadRequest, "invalid_request", "invalid login request")
 		return
 	}
 
@@ -364,10 +352,10 @@ func (h *Auth) AdminLogin(w http.ResponseWriter, r *http.Request) {
 // bootstrapLogin checks ADMIN_PASSWORD_HASH. The bootstrap admin is the
 // immutable owner: it is never locked, disabled, or listed in local_accounts.
 func (h *Auth) bootstrapLogin(w http.ResponseWriter, r *http.Request, password string) {
-	ip := clientIP(r, h.trustedProxyHops)
-	if h.bootstrapFailures.exhausted(ip, time.Now()) {
+	key := clientIPKey(r, h.trustedProxyHops)
+	if h.bootstrapFailures.exhausted(key, time.Now()) {
 		logctx.FromOr(r.Context(), h.log).WarnContext(r.Context(), "bootstrap login throttled", "component", "httpapi", "event", "auth", "result", "throttled", "user", bootstrapUsername)
-		writeAuthError(w, http.StatusTooManyRequests, "rate_limited", "too many requests, try again later")
+		writeAPIError(w, http.StatusTooManyRequests, "rate_limited", "too many requests, try again later")
 		return
 	}
 
@@ -380,16 +368,16 @@ func (h *Auth) bootstrapLogin(w http.ResponseWriter, r *http.Request, password s
 
 	matches := bcrypt.CompareHashAndPassword(hash, []byte(password)) == nil
 	if password == "" || h.adminHash == "" || !matches {
-		h.bootstrapFailures.allow(ip, time.Now())
+		h.bootstrapFailures.allow(key, time.Now())
 		// Admin login failures write no audit row (keeps /activity unchanged),
 		// so the log stream is the only record. Never log the password.
 		telemetry.RecordLogin(r.Context(), "failure")
 		logctx.FromOr(r.Context(), h.log).WarnContext(r.Context(), "login failed", "component", "httpapi", "event", "auth", "result", "failure", "user", bootstrapUsername)
-		writeAuthError(w, http.StatusUnauthorized, "invalid_credentials", msgInvalidCredentials)
+		writeAPIError(w, http.StatusUnauthorized, "invalid_credentials", msgInvalidCredentials)
 		return
 	}
 
-	h.bootstrapFailures.reset(ip)
+	h.bootstrapFailures.reset(key)
 	h.startSession(w, r, auth.Identity{Username: bootstrapUsername, DisplayName: bootstrapUsername, IsAdmin: true, Provider: auth.ProviderBootstrap, IsOwner: true})
 }
 
@@ -398,7 +386,7 @@ func (h *Auth) bootstrapLogin(w http.ResponseWriter, r *http.Request, password s
 // account rejection leaves an audit row for the owner.
 func (h *Auth) localAccountLogin(w http.ResponseWriter, r *http.Request, username, password string) {
 	if h.clusterStore == nil {
-		writeAuthError(w, http.StatusUnauthorized, "invalid_credentials", msgInvalidCredentials)
+		writeAPIError(w, http.StatusUnauthorized, "invalid_credentials", msgInvalidCredentials)
 		return
 	}
 
@@ -451,10 +439,10 @@ func (h *Auth) rejectLocalLogin(w http.ResponseWriter, r *http.Request, username
 	logctx.FromOr(r.Context(), h.log).WarnContext(r.Context(), "local login failed", "component", "httpapi", "event", "auth", "result", "failure", "user", username, "reason", reason)
 
 	if h.clusterStore != nil {
-		_ = h.clusterStore.RecordAdminAction(r.Context(), username, "auth.login_failed", "auth", username, loginFailedDetail(username), clientIP(r, h.trustedProxyHops))
+		h.clusterStore.RecordAdminAction(r.Context(), username, "auth.login_failed", "auth", username, loginFailedDetail(username), h.clientIP(r))
 	}
 
-	writeAuthError(w, http.StatusUnauthorized, "invalid_credentials", msgInvalidCredentials)
+	writeAPIError(w, http.StatusUnauthorized, "invalid_credentials", msgInvalidCredentials)
 }
 
 // isOwner resolves the owner privilege carried by IsOwner: the bootstrap
@@ -481,15 +469,14 @@ func (h *Auth) startSession(w http.ResponseWriter, r *http.Request, identity aut
 			return
 		}
 
-		SetErrorMsg(w, "failed to create session", err)
-		writeAuthError(w, http.StatusInternalServerError, "internal_error", msgInternalServerError)
+		writeInternalError(w, "failed to create session", err)
 
 		return
 	}
 
 	telemetry.RecordLogin(r.Context(), "success")
 	logctx.FromOr(r.Context(), h.log).InfoContext(r.Context(), "login succeeded", "component", "httpapi", "event", "auth", "result", "success", "user", identity.Username)
-	writeAuthJSON(w, http.StatusOK, identity)
+	writeJSON(w, http.StatusOK, identity)
 }
 
 // This flag is a UI hint. VM writes always recheck live privileges.
@@ -521,7 +508,7 @@ func creationBlocked(ctx context.Context, client cluster.Client, username string
 func (h *Auth) Me(w http.ResponseWriter, r *http.Request) {
 	identity, err := h.Principal(r)
 	if err != nil {
-		writeAuthError(w, http.StatusUnauthorized, "unauthenticated", msgAuthRequired)
+		writeAPIError(w, http.StatusUnauthorized, "unauthenticated", msgAuthRequired)
 		return
 	}
 
@@ -535,7 +522,7 @@ func (h *Auth) Me(w http.ResponseWriter, r *http.Request) {
 		identity.DisplayName = userDisplayName(identity.Username)
 	}
 
-	writeAuthJSON(w, http.StatusOK, identity)
+	writeJSON(w, http.StatusOK, identity)
 }
 
 // refreshClusterDisplayName re-reads the cluster row's DisplayName so the
@@ -562,7 +549,7 @@ func (h *Auth) refreshClusterDisplayName(ctx context.Context, identity auth.Iden
 func (h *Auth) Require(next http.Handler) http.Handler {
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		if _, err := h.Principal(r); err != nil {
-			writeAuthError(w, http.StatusUnauthorized, "unauthenticated", msgAuthRequired)
+			writeAPIError(w, http.StatusUnauthorized, "unauthenticated", msgAuthRequired)
 			return
 		}
 
@@ -582,12 +569,12 @@ func (h *Auth) RequireAdmin(next http.Handler) http.Handler {
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		identity, err := h.Principal(r)
 		if err != nil {
-			writeAuthError(w, http.StatusUnauthorized, "unauthenticated", msgAuthRequired)
+			writeAPIError(w, http.StatusUnauthorized, "unauthenticated", msgAuthRequired)
 			return
 		}
 
 		if !identity.IsAdmin {
-			writeAuthError(w, http.StatusForbidden, "forbidden", msgAdminOnly)
+			writeAPIError(w, http.StatusForbidden, "forbidden", msgAdminOnly)
 			return
 		}
 
@@ -625,17 +612,11 @@ func (h *Auth) Principal(r *http.Request) (auth.Identity, error) {
 
 // Logout revokes the authenticated browser session.
 func (h *Auth) Logout(w http.ResponseWriter, r *http.Request) {
-	if r.Method != http.MethodPost {
-		writeAuthError(w, http.StatusMethodNotAllowed, "method_not_allowed", msgMethodNotAllowed)
-		return
-	}
-
 	// Resolve first so the request logger carries the user being logged out.
 	_, _ = h.Principal(r)
 
 	if err := h.sessions.Logout(r.Context(), w, r); err != nil {
-		SetErrorMsg(w, "failed to revoke session", err)
-		writeAuthError(w, http.StatusInternalServerError, "internal_error", msgInternalServerError)
+		writeInternalError(w, "failed to revoke session", err)
 
 		return
 	}
@@ -651,18 +632,18 @@ func (h *Auth) Logout(w http.ResponseWriter, r *http.Request) {
 func (h *Auth) ChangePassword(w http.ResponseWriter, r *http.Request) {
 	identity, err := h.sessions.Resolve(r.Context(), r)
 	if err != nil {
-		writeAuthError(w, http.StatusUnauthorized, "unauthenticated", msgAuthRequired)
+		writeAPIError(w, http.StatusUnauthorized, "unauthenticated", msgAuthRequired)
 		return
 	}
 
 	var request changePasswordRequest
 	if err := decodeJSON(w, r, &request); err != nil {
-		writeAuthError(w, http.StatusBadRequest, "invalid_request", "invalid password change request")
+		writeAPIError(w, http.StatusBadRequest, "invalid_request", "invalid password change request")
 		return
 	}
 
 	if err := validatePassword(request.NewPassword); err != nil {
-		writeAuthError(w, http.StatusBadRequest, "invalid_request", err.Error())
+		writeAPIError(w, http.StatusBadRequest, "invalid_request", err.Error())
 		return
 	}
 
@@ -670,13 +651,13 @@ func (h *Auth) ChangePassword(w http.ResponseWriter, r *http.Request) {
 	case auth.ProviderBootstrap:
 		// The bootstrap secret is rotated through ADMIN_PASSWORD_HASH and a
 		// restart, never from the UI: that is what keeps it a recovery path.
-		writeAuthError(w, http.StatusBadRequest, "invalid_request", "the bootstrap administrator password is rotated through ADMIN_PASSWORD_HASH")
+		writeAPIError(w, http.StatusBadRequest, "invalid_request", "the bootstrap administrator password is rotated through ADMIN_PASSWORD_HASH")
 	case auth.ProviderLocal:
 		h.changeLocalPassword(w, r, identity, request)
 	case auth.ProviderPVE:
 		h.changeClusterPassword(w, r, identity, request)
 	case auth.ProviderOIDC:
-		writeAuthError(w, http.StatusBadRequest, "provider_unsupported", "the password of an SSO account is managed by its identity provider")
+		writeAPIError(w, http.StatusBadRequest, "provider_unsupported", "the password of an SSO account is managed by its identity provider")
 	}
 }
 
@@ -685,31 +666,29 @@ func (h *Auth) ChangePassword(w http.ResponseWriter, r *http.Request) {
 // a stolen cookie dies with the old secret.
 func (h *Auth) changeLocalPassword(w http.ResponseWriter, r *http.Request, identity auth.Identity, request changePasswordRequest) {
 	if h.clusterStore == nil {
-		writeAuthError(w, http.StatusUnauthorized, "invalid_credentials", msgInvalidCredentials)
+		writeAPIError(w, http.StatusUnauthorized, "invalid_credentials", msgInvalidCredentials)
 		return
 	}
 
 	account, err := h.clusterStore.LocalAccountByUsername(r.Context(), identity.Username)
 	if err != nil {
-		writeAuthError(w, http.StatusUnauthorized, "invalid_credentials", msgInvalidCredentials)
+		writeAPIError(w, http.StatusUnauthorized, "invalid_credentials", msgInvalidCredentials)
 		return
 	}
 
 	if bcrypt.CompareHashAndPassword([]byte(account.PasswordHash), []byte(request.OldPassword)) != nil {
-		writeAuthError(w, http.StatusUnauthorized, "invalid_credentials", msgInvalidCredentials)
+		writeAPIError(w, http.StatusUnauthorized, "invalid_credentials", msgInvalidCredentials)
 		return
 	}
 
 	hash, err := bcrypt.GenerateFromPassword([]byte(request.NewPassword), bcrypt.DefaultCost)
 	if err != nil {
-		SetErrorMsg(w, "hash local password failed", err)
-		writeAuthError(w, http.StatusInternalServerError, "internal_error", msgInternalServerError)
+		writeInternalError(w, "hash local password failed", err)
 		return
 	}
 
 	if err := h.clusterStore.SetLocalAccountPassword(r.Context(), account.ID, string(hash), time.Now()); err != nil {
-		SetErrorMsg(w, "update local password failed", err)
-		writeAuthError(w, http.StatusInternalServerError, "internal_error", msgInternalServerError)
+		writeInternalError(w, "update local password failed", err)
 		return
 	}
 
@@ -729,24 +708,24 @@ func (h *Auth) changeClusterPassword(w http.ResponseWriter, r *http.Request, ide
 	if h.clusters != nil && identity.Cluster != "" {
 		selected, selectErr := h.clusters.Client(identity.Cluster)
 		if selectErr != nil {
-			writeAuthError(w, http.StatusUnauthorized, "invalid_credentials", msgInvalidCredentials)
+			writeAPIError(w, http.StatusUnauthorized, "invalid_credentials", msgInvalidCredentials)
 			return
 		}
 		client = selected
 	}
 	if client == nil {
 		// Local admin session: no cluster account behind it.
-		writeAuthError(w, http.StatusBadRequest, "invalid_request", "password change requires a cluster account")
+		writeAPIError(w, http.StatusBadRequest, "invalid_request", "password change requires a cluster account")
 		return
 	}
 	if err := client.ChangePassword(r.Context(), identity.Username, request.OldPassword, request.NewPassword); err != nil {
 		SetErrorMsg(w, "password change failed", err)
 		// Proxmox asks for a second factor only once the password is accepted.
 		if _, pending := errors.AsType[*cluster.TOTPChallengeError](err); pending || errors.Is(err, cluster.ErrUnsupportedTFA) {
-			writeAuthError(w, http.StatusBadRequest, "password_change_blocked", "ask an administrator to change this password")
+			writeAPIError(w, http.StatusBadRequest, "password_change_blocked", "ask an administrator to change this password")
 			return
 		}
-		writeAuthError(w, http.StatusUnauthorized, "invalid_credentials", msgInvalidCredentials)
+		writeAPIError(w, http.StatusUnauthorized, "invalid_credentials", msgInvalidCredentials)
 
 		return
 	}
@@ -836,24 +815,23 @@ type authClusterDTO struct {
 // ServeClusters exposes the non-secret cluster choices needed before login.
 func (h *Auth) ServeClusters(w http.ResponseWriter, r *http.Request) {
 	if r.Method != http.MethodGet {
-		writeAuthError(w, http.StatusMethodNotAllowed, "method_not_allowed", msgMethodNotAllowed)
+		writeAPIError(w, http.StatusMethodNotAllowed, "method_not_allowed", msgMethodNotAllowed)
 		return
 	}
 	if h.clusterStore == nil {
-		writeAuthJSON(w, http.StatusOK, []authClusterDTO{})
+		writeJSON(w, http.StatusOK, []authClusterDTO{})
 		return
 	}
 	rows, err := h.clusterStore.ListClusterSummaries(r.Context())
 	if err != nil {
-		SetErrorMsg(w, "list login clusters failed", err)
-		writeAuthError(w, http.StatusInternalServerError, "internal_error", msgInternalServerError)
+		writeInternalError(w, "list login clusters failed", err)
 		return
 	}
 	result := make([]authClusterDTO, 0, len(rows))
 	for _, row := range rows {
 		result = append(result, authClusterDTO{Name: row.Name, DisplayName: row.DisplayName, OIDCRealm: h.openSSORealm(r.Context(), row.Name, row.OIDCRealm), VMCreationEnabled: row.VMCreationEnabled})
 	}
-	writeAuthJSON(w, http.StatusOK, result)
+	writeJSON(w, http.StatusOK, result)
 }
 
 // ServeRealms lists the password realms of one cluster for the sign-in picker:
@@ -861,19 +839,19 @@ func (h *Auth) ServeClusters(w http.ResponseWriter, r *http.Request) {
 func (h *Auth) ServeRealms(w http.ResponseWriter, r *http.Request) {
 	client, clusterName, err := h.loginClient(r.URL.Query().Get("cluster"))
 	if err != nil {
-		writeAuthError(w, http.StatusBadRequest, "invalid_cluster", "unknown cluster")
+		writeAPIError(w, http.StatusBadRequest, "invalid_cluster", "unknown cluster")
 		return
 	}
 
 	realms, err := h.loginRealms(r.Context(), client, clusterName)
 	if err != nil {
 		SetErrorMsg(w, "list login realms failed", err)
-		writeAuthError(w, http.StatusServiceUnavailable, "cluster_unavailable", msgClusterUnavailable)
+		writeAPIError(w, http.StatusServiceUnavailable, "cluster_unavailable", msgClusterUnavailable)
 
 		return
 	}
 
-	writeAuthJSON(w, http.StatusOK, realms)
+	writeJSON(w, http.StatusOK, realms)
 }
 
 func decodeJSON(w http.ResponseWriter, r *http.Request, dest any) error {
@@ -987,18 +965,16 @@ func withPoolPrefix(username string) (prefixed string, ok bool) {
 	return pools.PoolPrefix + local + "@" + realm, true
 }
 
-func writeAuthJSON(w http.ResponseWriter, status int, value any) {
-	body, err := json.Marshal(value)
-	if err != nil {
-		writeAuthError(w, http.StatusInternalServerError, "internal_error", msgInternalServerError)
-		return
+// pveFailureKey is the failure budget of one Proxmox account. authenticatePVE
+// tries a short name and its "pvmss-" form, and some realms ignore case, so
+// every spelling of an account shares one budget.
+func pveFailureKey(clusterName, username string) string {
+	username = strings.ToLower(username)
+	if prefixed, ok := withPoolPrefix(username); ok {
+		username = prefixed
 	}
 
-	_ = writeJSON(w, status, body)
-}
-
-func writeAuthError(w http.ResponseWriter, status int, code, message string) {
-	writeAuthJSON(w, status, authError{Code: code, Message: message})
+	return clusterName + "|" + username
 }
 
 // userDisplayName extracts the local part of a Proxmox username, stripping the
@@ -1015,17 +991,11 @@ func (h *Auth) recordLoginFailed(ctx context.Context, username, ip string) {
 		return
 	}
 
-	detail := loginFailedDetail(username)
-	_ = h.clusterStore.RecordAdminAction(ctx, username, "auth.login_failed", "auth", username, detail, ip)
+	h.clusterStore.RecordAdminAction(ctx, username, "auth.login_failed", "auth", username, loginFailedDetail(username), ip)
 }
 
 func loginFailedDetail(username string) string {
-	body, err := json.Marshal(map[string]any{auditKeySummary: fmt.Sprintf("login failed for user %q", username), auditKeyChanges: []any{}})
-	if err != nil {
-		return `{"summary":"login failed","changes":[]}`
-	}
-
-	return string(body)
+	return store.AuditDetail(fmt.Sprintf("login failed for user %q", username))
 }
 
 func (h *Auth) authenticateLogin(w http.ResponseWriter, r *http.Request, client cluster.Client, request loginRequest, pending pendingLogin, pveKey string) (cluster.Identity, bool) {
@@ -1040,19 +1010,19 @@ func (h *Auth) authenticateLogin(w http.ResponseWriter, r *http.Request, client 
 	}
 	if errors.Is(err, cluster.ErrUnsupportedTFA) {
 		SetErrorMsg(w, "pve authentication failed", err)
-		writeAuthError(w, http.StatusUnauthorized, "totp_unsupported", "unsupported second factor")
+		writeAPIError(w, http.StatusUnauthorized, "totp_unsupported", "unsupported second factor")
 		return cluster.Identity{}, false
 	}
 	if errors.Is(err, cluster.ErrPoolLookup) || errors.Is(err, cluster.ErrUnreachable) {
 		SetErrorMsg(w, "pve authentication unavailable", err)
-		writeAuthError(w, http.StatusServiceUnavailable, "cluster_unavailable", msgClusterUnavailable)
+		writeAPIError(w, http.StatusServiceUnavailable, "cluster_unavailable", msgClusterUnavailable)
 		return cluster.Identity{}, false
 	}
 	if err != nil {
 		SetErrorMsg(w, "pve authentication failed", err)
 		h.pveFailures.allow(pveKey, time.Now())
-		h.recordLoginFailed(r.Context(), username, clientIP(r, h.trustedProxyHops))
-		writeAuthError(w, http.StatusUnauthorized, "invalid_credentials", msgInvalidCredentials)
+		h.recordLoginFailed(r.Context(), username, h.clientIP(r))
+		writeAPIError(w, http.StatusUnauthorized, "invalid_credentials", msgInvalidCredentials)
 		return cluster.Identity{}, false
 	}
 

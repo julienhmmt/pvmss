@@ -12,7 +12,8 @@
 	import { m } from '#lib/paraglide/messages.js';
 
 	const session = getSessionContext();
-	const auditor = $derived(session?.role === 'auditor');
+	/** Auditors and operators see the approval; only administrators change it. */
+	const readOnly = $derived(session?.restricted ?? false);
 
 
 	interface Props {
@@ -48,7 +49,7 @@
 {#if missing}
 	<div class="flex items-center gap-2">
 		<span class="text-xs text-muted-foreground">{m['admin.catalog.missingBadge']()}</span>
-		{#if onRemove && !auditor}
+		{#if onRemove && !readOnly}
 			<Button variant="ghost" size="sm" onclick={onRemove} data-testid={removeTestId}>
 				{m['admin.catalog.remove']()}
 			</Button>
@@ -56,7 +57,7 @@
 	</div>
 {:else}
 	<span class="inline-flex items-center gap-2" aria-busy={pending}>
-		{#if !auditor}
+		{#if !readOnly}
 			<Switch
 				checked={enabled}
 				{disabled}
@@ -68,7 +69,7 @@
 			{#if pending}
 				…
 			{:else}
-				{enabled ? m['admin.catalog.approvedStatus']() : auditor ? m['policy.nodeNotApproved']() : m['admin.catalog.approveAction']()}
+				{enabled ? m['admin.catalog.approvedStatus']() : readOnly ? m['policy.nodeNotApproved']() : m['admin.catalog.approveAction']()}
 			{/if}
 		</span>
 	</span>

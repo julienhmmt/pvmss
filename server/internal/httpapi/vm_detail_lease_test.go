@@ -6,9 +6,10 @@ import (
 	"log/slog"
 	"net/http"
 	"net/http/httptest"
-	"pvmss/server/internal/cluster"
+	"pvmss/server/internal/clustertest"
 	"pvmss/server/internal/httpapi"
 	"pvmss/server/internal/inventory"
+	"pvmss/server/internal/pvemock"
 	"pvmss/server/internal/store"
 	"strings"
 	"testing"
@@ -17,9 +18,8 @@ import (
 
 func newLeaseDetail(t *testing.T) (*httpapi.VMDetail, *httpapi.Auth, *store.Store) {
 	t.Helper()
-	t.Cleanup(cluster.ResetFake)
 
-	fake := cluster.NewFake(auditTestCluster)
+	fake := clustertest.New(t)
 
 	snap, err := fake.Snapshot(context.Background())
 	if err != nil {
@@ -33,8 +33,12 @@ func newLeaseDetail(t *testing.T) (*httpapi.VMDetail, *httpapi.Auth, *store.Stor
 	worker := inventory.NewWorker(fake, projection, time.Hour, logger)
 
 	return httpapi.NewVMDetailWithRegistry(httpapi.VMDetailDeps{
-		Source: projectionRegistry(projection), Projection: projection, Auth: authHandler,
-		Writer: fake, Store: st, Refresher: worker, Log: logger,
+		Source:     projectionRegistry(projection),
+		Auth:       authHandler,
+		Clients:    singleClientProvider(fake),
+		Store:      st,
+		Refreshers: fixedRefresher{worker},
+		Log:        logger,
 	}, testPolicyService(st, projection)), authHandler, st
 }
 
@@ -76,6 +80,16 @@ func TestLeaseExtend_Success(t *testing.T) {
 	}
 
 	requireAuditClientIP(t, st, "vm.lease_extended")
+
+	// The extension also ties the lease to the VM it was asked for.
+	lease, err := st.GetVMLease(context.Background(), "default", 101)
+	if err != nil {
+		t.Fatalf("GetVMLease: %v", err)
+	}
+
+	if want := "uuid:" + pvemock.MachineUUID(101); lease.Identity != want {
+		t.Errorf("identity = %q, want %q", lease.Identity, want)
+	}
 }
 
 //nolint:paralleltest // serial: shared fake fixtures

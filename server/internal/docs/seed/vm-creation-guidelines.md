@@ -7,7 +7,7 @@ stricter limits.
 
 VM names are hostnames: lowercase, hyphenated, at most 63 characters, and
 unique within your pool. A descriptive name like `web-prod-01` is easier to find in the VM list and the
-activity log than `vm1`.
+activity log than `vm1`. PVMSS converts capital letters to lowercase.
 
 ## Sources
 
@@ -15,10 +15,23 @@ activity log than `vm1`.
   starts from the empty disk's fallback to the CD-ROM, and the VM boots from its
   disk once installed, even with the ISO still mounted.
 - **Template** - clones an approved Proxmox template. The VM stays on the
-  template's node, the disk cannot be smaller than the template's, and the
-  wizard tells you when the target storage forces a full copy instead of a
-  linked clone. The clone keeps the sign-in built into the template (SSH key
-  or password): PVMSS adds none, so ask your administrator for it.
+  template's node, and the disk cannot be smaller than the template's. If the
+  template supports cloud-init, choose your user name, a
+  password and SSH public keys in the wizard. Otherwise, or if you leave these
+  fields empty, the clone keeps the sign-in built into the template: ask your
+  administrator for it.
+
+### Does my VM depend on its template?
+
+PVMSS decides this for you when the VM is created:
+
+- **Cloud image**, or any template with a cloud-init drive: your VM gets its own
+  full copy of the disk. It keeps working if the template is deleted.
+- **Other template, same storage**: your VM shares the template's disk (a
+  *linked clone*). It is created faster, and the template cannot be deleted
+  while your VM exists.
+- **Other template, another storage**: your VM gets its own full copy. The
+  wizard tells you so.
 
 ## Resources
 

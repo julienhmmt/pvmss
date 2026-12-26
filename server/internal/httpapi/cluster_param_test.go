@@ -2,8 +2,6 @@
 package httpapi_test
 
 import (
-	"context"
-	"net/http/httptest"
 	"pvmss/server/internal/httpapi"
 	"testing"
 )
@@ -17,32 +15,31 @@ func (lister clusterNameLister) List() []string {
 }
 
 //nolint:paralleltest // table cases share the lister fixture; wire values are explicit
-func TestResolveClusterParam(t *testing.T) {
+func TestResolveClusterValue(t *testing.T) {
 	tests := []struct {
 		name      string
 		clusters  []string
-		query     string
+		requested string
 		want      string
 		wantError bool
 	}{
 		{name: "sole cluster defaults", clusters: []string{auditTestCluster}, want: auditTestCluster},
 		{name: "multiple clusters require choice", clusters: []string{auditTestCluster, crossSecondaryCluster}, wantError: true},
-		{name: "explicit choice passes through", clusters: []string{auditTestCluster, crossSecondaryCluster}, query: "?cluster=" + crossSecondaryCluster, want: crossSecondaryCluster},
-		{name: "unknown cluster rejected", clusters: []string{auditTestCluster}, query: "?cluster=ghost", wantError: true},
+		{name: "explicit choice passes through", clusters: []string{auditTestCluster, crossSecondaryCluster}, requested: crossSecondaryCluster, want: crossSecondaryCluster},
+		{name: "unknown cluster rejected", clusters: []string{auditTestCluster}, requested: "ghost", wantError: true},
 	}
 	for _, test := range tests {
 		t.Run(test.name, func(t *testing.T) {
 			t.Parallel()
-			request := httptest.NewRequestWithContext(context.Background(), "GET", "/api/v1/admin/nodes"+test.query, nil)
-			got, err := httpapi.ResolveClusterParam(request, clusterNameLister{names: test.clusters})
+			got, err := httpapi.ResolveClusterValue(test.requested, clusterNameLister{names: test.clusters})
 			if test.wantError {
 				if err == nil {
-					t.Fatal("ResolveClusterParam returned nil error")
+					t.Fatal("ResolveClusterValue returned nil error")
 				}
 				return
 			}
 			if err != nil {
-				t.Fatalf("ResolveClusterParam: %v", err)
+				t.Fatalf("ResolveClusterValue: %v", err)
 			}
 			if got != test.want {
 				t.Fatalf("cluster = %q, want %q", got, test.want)

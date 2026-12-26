@@ -42,6 +42,16 @@ describe('VmCreateStore.submit with a template disk minimum (issue 04)', () => {
 		expect((await store.submit())?.expectedStatus).toBe('stopped');
 	});
 
+	it('still expects a running VM when the warning does not say it was left stopped', async () => {
+		vi.stubGlobal('fetch', vi.fn().mockResolvedValue(new Response(JSON.stringify({ upid: 'task', warnings: ['the disk could not be resized'] }), {
+			status: 202, headers: { 'Content-Type': 'application/json' }
+		})));
+		const store: VmCreateStore = new VmCreateStore();
+		store.startAfterCreate = true;
+
+		expect((await store.submit())?.expectedStatus).toBe('running');
+	});
+
 	it('sends the request when the disk meets the template minimum', async () => {
 		vi.stubGlobal(
 			'fetch',

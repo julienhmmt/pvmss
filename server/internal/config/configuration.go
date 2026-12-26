@@ -26,7 +26,6 @@ type Configuration struct {
 	LogFormat         string
 	LogOutput         string
 	WebDir            string
-	ClusterSource     string
 	SessionSecret     string
 	AdminPasswordHash string
 	// MaxLocalAdmins caps the number of DB-backed local administrator accounts

@@ -1,6 +1,6 @@
 import { test, expect } from '@playwright/test';
 
-// The fake cluster's alice owns VM 100 and its RFB server completes the
+// The mock cluster's alice owns VM 100 and its RFB server completes the
 // handshake at once, so "connected" proves the WebSocket crossed the proxy
 // and stayed open long enough for RFB.
 test('VNC console connects through the proxy', async ({ page }) => {

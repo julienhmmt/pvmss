@@ -239,7 +239,7 @@ func TestAdminDashboard_SharedStorageCountedOnce(t *testing.T) {
 
 //nolint:paralleltest // serial: shared fake dataset
 func TestAdminDashboard_SharedFlagDedupesNonListedPlugin(t *testing.T) {
-	// A `dir` storage is not in sharedStoragePlugins; only the storage.cfg
+	// A `dir` storage is not in the shared plugin list; only the storage.cfg
 	// `shared` flag (cluster.Storage.Shared) can mark it shared.
 	authHandler := newAuthHandler(t)
 	st := auditAdminStore(t)

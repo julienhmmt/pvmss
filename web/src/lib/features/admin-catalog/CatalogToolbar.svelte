@@ -15,7 +15,7 @@
 	import { m } from '#lib/paraglide/messages.js';
 
 	const session = getSessionContext();
-	const auditor = $derived(session?.role === 'auditor');
+	const readOnly = $derived(session?.restricted ?? false);
 
 
 	type CatalogKind = 'nodes' | 'bridges' | 'storages' | 'isos' | 'templates';
@@ -396,7 +396,7 @@
 <span class="whitespace-nowrap text-xs text-muted-foreground" data-testid={config.countTestId}>
 	{config.countLabel(config.count(store))}
 </span>
-{#if !auditor}
+{#if !readOnly}
 	<Menu
 		label={m['admin.catalog.bulk.menu']()}
 		size="sm"

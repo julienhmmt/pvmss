@@ -33,7 +33,7 @@ grep -q 'helm/Chart.yaml' <<<"$out" || fail "--check did not name helm/Chart.yam
 "$SYNC" --check >/dev/null || fail "--check still fails after the rewrite"
 
 # A missing spot (sentence removed) must fail as well.
-sed -i.bak 's/For 1\.1\.0, use one replica/Use one replica/' "$WORK/docs/configuration.md"
+sed -i.bak -E 's/For [0-9.]+, use one replica/Use one replica/' "$WORK/docs/configuration.md"
 if out=$("$SYNC" --check 2>&1); then fail "--check passed with a missing spot"; fi
 grep -q 'docs/configuration.md' <<<"$out" || fail "missing spot not named: $out"
 cp "$ROOT/docs/configuration.md" "$WORK/docs/configuration.md"

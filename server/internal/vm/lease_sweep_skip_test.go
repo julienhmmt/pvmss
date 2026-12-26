@@ -5,6 +5,7 @@ import (
 	"errors"
 	"log/slog"
 	"pvmss/server/internal/cluster"
+	"pvmss/server/internal/clustertest"
 	"pvmss/server/internal/inventory"
 	"pvmss/server/internal/store"
 	"pvmss/server/internal/vm"
@@ -61,7 +62,7 @@ func TestSweep_PolicyReadErrorSkipsCluster(t *testing.T) {
 
 	deps := customLeaseDeps(st, nil, nil)
 	deps.Index = func(string) (*inventory.Index, error) { return idx, nil }
-	deps.Writer = func(string) (cluster.Writer, error) { return cluster.Fake{}, nil }
+	deps.Writer = func(string) (cluster.Writer, error) { return clustertest.For(t), nil }
 
 	if got := vm.SweepExpiredLeases(context.Background(), deps, time.Now().UTC()); got != 0 {
 		t.Fatalf("deleted = %d, want 0 on policy read failure", got)
@@ -75,7 +76,7 @@ func TestSweep_NoPolicyRowSkipsCluster(t *testing.T) {
 	idx := buildResolveIndex(t)
 	deps := customLeaseDeps(st, nil, nil)
 	deps.Index = func(string) (*inventory.Index, error) { return idx, nil }
-	deps.Writer = func(string) (cluster.Writer, error) { return cluster.Fake{}, nil }
+	deps.Writer = func(string) (cluster.Writer, error) { return clustertest.For(t), nil }
 
 	if got := vm.SweepExpiredLeases(context.Background(), deps, time.Now().UTC()); got != 0 {
 		t.Fatalf("deleted = %d, want 0 without a policy row", got)
@@ -85,7 +86,7 @@ func TestSweep_NoPolicyRowSkipsCluster(t *testing.T) {
 // configFailWriter can read VM status but fails the identity config read, so
 // the sweeper defers rather than delete a VM it cannot identify.
 type configFailWriter struct {
-	cluster.Fake
+	*clustertest.Cluster
 	failIdentity bool
 }
 
@@ -94,7 +95,7 @@ func (w configFailWriter) SnapshotConfig(ctx context.Context, node string, vmid 
 		return nil, errBoom
 	}
 
-	return w.Fake.SnapshotConfig(ctx, node, vmid, name)
+	return w.Cluster.SnapshotConfig(ctx, node, vmid, name)
 }
 
 //nolint:paralleltest // serial: shared fake VM fixture
@@ -107,7 +108,7 @@ func TestSweep_IdentityReadFailureKeepsLease(t *testing.T) {
 	now := time.Now().UTC()
 	setLease(t, st, 101, now.Add(-leaseDayDuration))
 
-	writer := configFailWriter{Fake: *fake, failIdentity: true}
+	writer := configFailWriter{Cluster: fake, failIdentity: true}
 	if got := vm.SweepExpiredLeases(context.Background(), leaseSweepDeps(st, idx, writer, nil), now); got != 0 {
 		t.Fatalf("deleted = %d, want 0 on identity read failure", got)
 	}
@@ -131,7 +132,7 @@ func TestSweep_IdentityMismatchDropsLease(t *testing.T) {
 		t.Fatal("Lookup: VM 101 missing from index")
 	}
 
-	stale := store.VMLease{Cluster: testClusterName, VMID: 101, ExpiresAt: now.Add(-leaseDayDuration), Pool: machine.Pool, Identity: "999-recycled"}
+	stale := store.VMLease{Cluster: testClusterName, VMID: 101, ExpiresAt: now.Add(-leaseDayDuration), Pool: machine.Pool, Identity: "uuid:999-recycled"}
 	if err := st.SetVMLease(context.Background(), stale); err != nil {
 		t.Fatalf("SetVMLease: %v", err)
 	}
@@ -187,7 +188,7 @@ func TestSweep_DeleteFailureKeepsLease(t *testing.T) {
 	now := time.Now().UTC()
 	setLease(t, st, 101, now.Add(-leaseDayDuration))
 
-	writer := failingWriter{deleteErr: errors.New("delete refused")}
+	writer := failingWriter{Cluster: clustertest.For(t), deleteErr: errors.New("delete refused")}
 	if got := vm.SweepExpiredLeases(context.Background(), leaseSweepDeps(st, idx, writer, nil), now); got != 0 {
 		t.Fatalf("deleted = %d, want 0 on delete failure", got)
 	}

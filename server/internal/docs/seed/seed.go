@@ -1,4 +1,4 @@
-// Package seed installs missing built-in documentation pages without overwriting admin edits.
+// Package seed installs and refreshes the built-in documentation pages without overwriting admin edits.
 package seed
 
 import (
@@ -112,23 +112,24 @@ var builtInPages = []seedPage{
 }
 
 // SeedDocumentationPages inserts every built-in page that does not already
-// exist (by (id, lang)). Existing rows - including admin-edited system pages -
-// are left untouched, so the seed is safe to run on every startup.
+// exist (by (id, lang)) and brings the others to the text of this build.
+// Pages an administrator edited are left untouched, so the seed is safe to run
+// on every startup.
 //
 //nolint:revive // the Seed verb documents the seeding action explicitly
 func SeedDocumentationPages(ctx context.Context, st *store.Store) error {
 	stamp := time.Now().UTC().Format(time.RFC3339Nano)
 
 	// Every page seeds its EN row from builtInPages; bilingual pages append
-	// their FR variant when one exists. insertSeedRow is itself idempotent per
-	// (id, lang), so re-running the seed never clobbers an existing row.
+	// their FR variant when one exists. applySeedRow is itself idempotent per
+	// (id, lang).
 	for _, p := range builtInPages {
-		if err := insertSeedRow(ctx, st, p.enVariant(), stamp); err != nil {
+		if err := applySeedRow(ctx, st, p.enVariant(), stamp); err != nil {
 			return err
 		}
 
 		if fr := frenchVariants(p.id); fr != nil {
-			if err := insertSeedRow(ctx, st, *fr, stamp); err != nil {
+			if err := applySeedRow(ctx, st, *fr, stamp); err != nil {
 				return err
 			}
 		}
@@ -172,21 +173,26 @@ func frenchVariants(id string) *seedVariant {
 	return nil
 }
 
-// insertSeedRow idempotently inserts one (id, lang) system page.
-func insertSeedRow(ctx context.Context, st *store.Store, v seedVariant, stamp string) error {
+// applySeedRow inserts one (id, lang) system page, or refreshes it when it
+// exists and nobody edited it.
+func applySeedRow(ctx context.Context, st *store.Store, v seedVariant, stamp string) error {
 	exists, err := st.DocumentationPageExists(ctx, v.id, v.lang)
 	if err != nil {
 		return fmt.Errorf("check seed page %q/%s: %w", v.id, v.lang, err)
-	}
-
-	if exists {
-		return nil
 	}
 
 	row := store.DocumentationPageRow{
 		ID: v.id, Lang: v.lang, Title: v.title, Category: v.category, BodyMD: v.bodyMD,
 		Audience: v.audience, Enabled: true, IsSystem: true, SortOrder: v.sortOrder,
 		CreatedAt: stamp, UpdatedAt: stamp,
+	}
+
+	if exists {
+		if _, err := st.RefreshSystemDocumentationPage(ctx, row); err != nil {
+			return fmt.Errorf("refresh seed page %q/%s: %w", v.id, v.lang, err)
+		}
+
+		return nil
 	}
 
 	if err := st.InsertDocumentationPage(ctx, row); err != nil {
