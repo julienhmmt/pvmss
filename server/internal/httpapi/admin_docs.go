@@ -7,7 +7,6 @@ import (
 	"net/http"
 	"pvmss/server/internal/catalog"
 	"pvmss/server/internal/store"
-	"time"
 )
 
 // AdminDocs serves the admin documentation CRUD endpoints: list
@@ -276,8 +275,7 @@ func (h *AdminDocs) ServeDocOrder(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	stamp := time.Now().UTC().Format(time.RFC3339Nano)
-	err := h.store.ReorderDocumentationPages(r.Context(), req.IDs, stamp)
+	err := h.store.ReorderDocumentationPages(r.Context(), req.IDs)
 	if errors.Is(err, store.ErrDocumentationOrderMismatch) {
 		writeAPIError(w, http.StatusBadRequest, codeDocInvalidOrder, msgDocInvalidOrder)
 		return

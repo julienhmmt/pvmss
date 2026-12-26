@@ -112,11 +112,36 @@ func (s *Store) DeleteDocumentationPage(ctx context.Context, id, lang string) er
 	)
 }
 
-// SetDocumentationPageEnabled updates one page's enabled state or returns sql.ErrNoRows.
-func (s *Store) SetDocumentationPageEnabled(ctx context.Context, id, lang string, enabled bool, updatedAt string) error {
+// RefreshSystemDocumentationPage gives a built-in page its current text, unless
+// an administrator edited the page. Seeding writes one stamp in both date
+// columns and only an edit moves updated_at, so equal dates mean "not edited".
+// The enabled state and the position are the administrator's and stay as is.
+// It reports whether the row changed.
+func (s *Store) RefreshSystemDocumentationPage(ctx context.Context, p DocumentationPageRow) (bool, error) {
+	result, err := s.db.ExecContext(ctx,
+		`UPDATE documentation_pages SET title = ?, category = ?, body_md = ?, audience = ?, created_at = ?, updated_at = ?
+		 WHERE id = ? AND lang = ? AND is_system = 1 AND created_at = updated_at
+		   AND (title, category, body_md, audience) IS NOT (?, ?, ?, ?)`,
+		p.Title, p.Category, p.BodyMD, p.Audience, p.UpdatedAt, p.UpdatedAt,
+		p.ID, p.Lang, p.Title, p.Category, p.BodyMD, p.Audience)
+	if err != nil {
+		return false, fmt.Errorf("refresh documentation page: %w", err)
+	}
+
+	affected, err := result.RowsAffected()
+	if err != nil {
+		return false, fmt.Errorf("count refreshed documentation pages: %w", err)
+	}
+
+	return affected > 0, nil
+}
+
+// SetDocumentationPageEnabled updates one page's enabled state or returns
+// sql.ErrNoRows. It leaves updated_at alone: see RefreshSystemDocumentationPage.
+func (s *Store) SetDocumentationPageEnabled(ctx context.Context, id, lang string, enabled bool) error {
 	return execUpdateOne(ctx, s.db,
-		`UPDATE documentation_pages SET enabled = ?, updated_at = ? WHERE id = ? AND lang = ?`,
-		[]any{enabled, updatedAt, id, lang},
+		`UPDATE documentation_pages SET enabled = ? WHERE id = ? AND lang = ?`,
+		[]any{enabled, id, lang},
 	)
 }
 
@@ -126,8 +151,10 @@ func (s *Store) DocumentationPageExists(ctx context.Context, id, lang string) (b
 		`SELECT COUNT(*) FROM documentation_pages WHERE id = ? AND lang = ?`, id, lang)
 }
 
-// ReorderDocumentationPages stores a complete page order atomically or returns ErrDocumentationOrderMismatch.
-func (s *Store) ReorderDocumentationPages(ctx context.Context, ids []string, updatedAt string) error {
+// ReorderDocumentationPages stores a complete page order atomically or returns
+// ErrDocumentationOrderMismatch. It leaves updated_at alone: see
+// RefreshSystemDocumentationPage.
+func (s *Store) ReorderDocumentationPages(ctx context.Context, ids []string) error {
 	tx, err := s.db.BeginTx(ctx, nil)
 	if err != nil {
 		return fmt.Errorf("begin reorder documentation pages: %w", err)
@@ -166,7 +193,7 @@ func (s *Store) ReorderDocumentationPages(ctx context.Context, ids []string, upd
 
 	for i, id := range ids {
 		if _, err := tx.ExecContext(ctx,
-			`UPDATE documentation_pages SET sort_order = ?, updated_at = ? WHERE id = ?`, i, updatedAt, id); err != nil {
+			`UPDATE documentation_pages SET sort_order = ? WHERE id = ?`, i, id); err != nil {
 			return fmt.Errorf("update documentation page order: %w", err)
 		}
 	}

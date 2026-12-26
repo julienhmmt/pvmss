@@ -551,6 +551,10 @@ its URL. **Save & View** opens the saved language. If saving fails, the
 editor keeps the draft and shows the error beside the save controls. Retry
 after correcting the problem.
 
+An upgrade refreshes the built-in pages at startup, except those an
+administrator saved from the editor. Turning a page off or moving it does not
+count as an edit, and both survive the refresh.
+
 ### Reorder documentation pages
 
 - **Audience** admin

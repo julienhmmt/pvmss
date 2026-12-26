@@ -286,7 +286,7 @@ the browser console.
 
 This page is one of several managed under **Documentation** (`/admin/docs`). Administrators can author, edit, toggle, and delete Markdown pages in English and French. Built-in pages are marked **system** and cannot be deleted, but their content may be edited. Drag a page's handle to reorder the list; reordering needs search, filters and sorting cleared. Each page has an audience of `user` (public) or `admin` (admin-only); admin-only pages are hidden from non-administrators in the public docs list and refused on direct access.
 
-Built-in pages are seeded once, when missing, and never overwritten on restart, so your edits survive upgrades. To pick up a newer built-in text after an upgrade, paste the new content from the release into the page.
+An upgrade brings built-in pages up to date, except those you edited: your text is never overwritten. To pick up the newer text of an edited page, paste the content from the release into it.
 
 ## Recovery (adopting a previous install)
 

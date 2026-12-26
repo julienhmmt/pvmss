@@ -299,7 +299,7 @@ propre compte pendant l'installation, depuis la console du navigateur.
 
 Cette page fait partie de celles gérées sous **Documentation** (`/admin/docs`). Les administrateurs peuvent créer, modifier, activer/désactiver et supprimer des pages Markdown en anglais et en français. Les pages intégrées sont marquées **système** et ne peuvent pas être supprimées, mais leur contenu est modifiable. Glissez la poignée d'une page pour réordonner la liste ; le réordonnancement exige une recherche, des filtres et un tri vides. Chaque page a une audience `user` (publique) ou `admin` (administrateurs) ; les pages admin sont masquées aux non-administrateurs et refusées en accès direct.
 
-Les pages intégrées sont insérées une seule fois, si elles manquent, et jamais écrasées au redémarrage : vos modifications survivent aux mises à jour. Pour récupérer un texte intégré plus récent, collez le nouveau contenu de la release dans la page.
+Une mise à jour actualise les pages intégrées, sauf celles que vous avez modifiées : votre texte n'est jamais écrasé. Pour récupérer le nouveau texte d'une page modifiée, collez-y le contenu de la release.
 
 ## Récupération (adoption d'une installation précédente)
 

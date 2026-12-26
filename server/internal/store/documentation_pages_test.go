@@ -99,7 +99,7 @@ func testDocStoreGetAndEnabledFilter(ctx context.Context, t *testing.T, st *stor
 		t.Fatalf("get de err = %v, want sql.ErrNoRows", err)
 	}
 
-	if err := st.SetDocumentationPageEnabled(ctx, "getting-started", "en", false, docTestStamp); err != nil {
+	if err := st.SetDocumentationPageEnabled(ctx, "getting-started", "en", false); err != nil {
 		t.Fatalf("disable: %v", err)
 	}
 
@@ -264,13 +264,13 @@ func TestReorderDocumentationPages(t *testing.T) {
 	}
 
 	for _, bad := range [][]string{{"c", "b"}, {"c", "b", "b"}, {"c", "b", "zz"}} {
-		if err := st.ReorderDocumentationPages(ctx, bad, docTestStamp); !errors.Is(err, store.ErrDocumentationOrderMismatch) {
+		if err := st.ReorderDocumentationPages(ctx, bad); !errors.Is(err, store.ErrDocumentationOrderMismatch) {
 			t.Fatalf("ids %v: err = %v, want mismatch", bad, err)
 		}
 	}
 	assertDocPageOrder(ctx, t, st, base)
 
-	if err := st.ReorderDocumentationPages(ctx, []string{"c", "a", "b"}, docTestStamp); err != nil {
+	if err := st.ReorderDocumentationPages(ctx, []string{"c", "a", "b"}); err != nil {
 		t.Fatalf("reorder: %v", err)
 	}
 	got, _ := st.DocumentationPagesEnabled(ctx)
