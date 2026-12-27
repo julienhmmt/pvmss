@@ -6,7 +6,7 @@
 | Machines | [Dashboard](#dashboard) · [Browse](#browse-my-vms) · [Create](#create-a-vm) · [Operate](#operate-a-single-vm) · [Console](#open-the-console) |
 | Maintenance | [Snapshots](#schedule-automatic-snapshots) · [Leases](#extend-a-vm-lease) · [Activity](#follow-activity) · [Quota](#request-a-quota-increase) |
 | Infrastructure | [Administration](#administration) · [Clusters](#cluster-management) · [Catalog](#approve-a-catalog-item) · [Migration](#migrate-a-vm-to-another-node) |
-| Support | [Documentation](#documentation) · [Users](#manage-pvmss-users) · [Settings](#audit-and-settings) · [Recovery](#adopt-leftovers-from-a-previous-install) |
+| Support | [Documentation](#documentation) · [Users](#manage-pvmss-users) · [Announcements](#announcements-and-maintenance-mode) · [Settings](#audit-and-settings) · [Recovery](#adopt-leftovers-from-a-previous-install) |
 
 ## Authentication
 
@@ -326,6 +326,35 @@ The detail API is `GET /api/v1/admin/clusters/{name}`.
   Old links stop working.
 - Disable creation with `PUT /api/v1/admin/clusters/{name}/vm-creation`. Create and clone return
   403 `vm_creation_disabled`. Existing machines remain operable.
+
+### Announcements and maintenance mode
+
+- **Audience** admin (auditors read the list)
+- **Entry** Sidebar → Administration → System → Announcements
+- **Route** `/admin/announcements`
+- **API** `GET /api/v1/admin/announcements` → `POST /api/v1/admin/announcements`, `PUT /api/v1/admin/announcements/{id}`, `DELETE /api/v1/admin/announcements/{id}`. Every page reads `GET /api/v1/announcements`.
+- **Steps** 1. Create an announcement: a plain-text message, a severity, and optional start and end dates in your local time. 2. Choose whether public pages show it and whether users can dismiss it. 3. To block PVMSS, tick **Maintenance**. Without dates it starts when you save and ends when you turn it off. With dates it starts and ends by itself.
+- **States** Active, scheduled, ended or off. Open pages follow within 30 seconds. An edited announcement shows again to users who dismissed it.
+- **Safety nets** A confirmation precedes a change that blocks users now. Turning a maintenance off needs none. Every change is audited (`announcement.*`).
+
+A maintenance shows its message only while it blocks. To warn users in
+advance, publish a separate announcement that names the date.
+
+While a maintenance runs:
+
+| Who or what | Effect |
+| --- | --- |
+| Users | Signed out. They see the message and the expected end, and every API route answers 503 `maintenance`. Password, TOTP and SSO sign-in are refused. |
+| Open consoles and live metrics | Closed within 30 seconds. |
+| Administrators, operators and auditors | Keep working and can sign in. A banner reminds them that the mode is on. This includes Proxmox administrators. |
+| VMs, and Proxmox tasks already accepted | Continue. |
+| Automatic snapshots | Paused. Due ones run after the end. |
+| Lease deletions | Paused, then held for 24 hours after the end, so users can renew a lease that expired meanwhile. |
+| `/health` | Unchanged. |
+
+The mode is stored in the database, so it survives a restart. A database
+import leaves announcements out. If no administrator can sign in, use
+[`PVMSS_MAINTENANCE_DISABLED`](configuration.md#leave-maintenance-mode-without-an-administrator).
 
 ### Audit and settings
 

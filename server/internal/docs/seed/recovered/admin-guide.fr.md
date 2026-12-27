@@ -81,6 +81,7 @@ Optionnelles :
 - `PVMSS_INVENTORY_REFRESH_TIMEOUT` - délai maximal d'un rafraîchissement (défaut `25s`).
 - `PVMSS_MAX_LIST_PAGE_SIZE` - taille de page maximale des listes (défaut `100`).
 - `PVMSS_MAX_LOCAL_ADMINS` - nombre maximal de comptes administrateurs locaux en base, de 1 à 50 (défaut `5`). L'administrateur bootstrap n'est pas compté.
+- `PVMSS_MAINTENANCE_DISABLED` - `true` laisse entrer les utilisateurs pendant une maintenance (défaut `false`). À utiliser quand aucun administrateur ne peut se connecter pour la désactiver.
 
 Pour les instructions de déploiement complètes (Docker, Kubernetes, Helm), voir le README du projet.
 

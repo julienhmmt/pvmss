@@ -78,6 +78,7 @@ Optional:
 - `PVMSS_INVENTORY_REFRESH_TIMEOUT` - per-refresh timeout (default `25s`).
 - `PVMSS_MAX_LIST_PAGE_SIZE` - maximum list page size (default `100`).
 - `PVMSS_MAX_LOCAL_ADMINS` - maximum number of DB local administrator accounts, 1 to 50 (default `5`). The bootstrap administrator is not counted.
+- `PVMSS_MAINTENANCE_DISABLED` - `true` lets users in during a maintenance (default `false`). Use it when no administrator can sign in to turn the maintenance off.
 
 For full deployment instructions (Docker, Kubernetes, Helm), see the project README.
 

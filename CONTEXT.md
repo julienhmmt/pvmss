@@ -57,6 +57,12 @@ for the audience and [features and workflows](docs/FEATURES.md) for user actions
 - **Rollback** stops the VM, restores snapshot disks and restarts it. Explain this interruption before confirmation. Without saved RAM the guest boots afresh.
 - **Snapshot with RAM state (vmstate)** lets rollback resume execution at the captured point. It requires a running VM and compatible storage for every disk. Explain why the option is unavailable.
 
+## Announcements and maintenance
+
+- **Announcement** is an admin-authored banner in plain text, with an optional start and end. It is shown to signed-in users, and on public pages when chosen.
+- **Maintenance mode** is the state while an enabled announcement that blocks access is within its dates. The server refuses everyone without an administrator, operator or auditor role. It covers the whole instance.
+- **Lease grace period** holds lease deletions for 24 hours after a maintenance ends.
+
 ## Diagnostics
 
 - **Request ID (requestId)** identifies one HTTP request in `X-Request-Id` and [request logs](docs/observability.md#reading-the-logs). A trace ID identifies an OpenTelemetry trace.

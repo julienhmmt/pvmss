@@ -2,6 +2,14 @@
 
 ## Unreleased
 
+- Announcements: administrators publish a banner with a severity and optional
+  dates, on public pages too if they choose.
+- Maintenance mode: an announcement can block PVMSS for users, by hand or on its
+  dates. Administrators, operators and auditors keep access. Lease deletions and
+  automatic snapshots pause. `PVMSS_MAINTENANCE_DISABLED=true` is the way out
+  when no administrator can sign in.
+- The database moves to schema version 4. Back it up before upgrading: 1.2
+  refuses to open it afterwards.
 - Try PVMSS without Proxmox: `docker compose -f docker-compose.demo.yml up --build`
   starts it on two simulated clusters. A security policy is in `SECURITY.md`.
 - When the machine list cannot be loaded, the sidebar says so and offers a retry
