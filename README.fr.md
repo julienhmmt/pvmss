@@ -26,9 +26,9 @@ _Filmé sur la démo, avec des données fictives. Les écrans de l’installateu
 </details>
 
 <details>
-<summary>Créer une VM depuis un modèle, jusqu'à la console</summary>
+<summary>Créer une VM depuis un modèle</summary>
 
-![Créer une VM depuis un modèle, jusqu'à la console](img/pvmss-v1.2.0-simple-vm-fr.gif)
+![Créer une VM depuis un modèle](img/pvmss-v1.2.0-simple-vm-fr.gif)
 
 </details>
 

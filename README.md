@@ -26,9 +26,9 @@ _Recorded on the demo with made-up data. The Debian installer screens come from 
 </details>
 
 <details>
-<summary>Create a VM from a template, up to the console</summary>
+<summary>Create a VM from a template</summary>
 
-![Create a VM from a template, up to the console](img/pvmss-v1.2.0-simple-vm-en.gif)
+![Create a VM from a template](img/pvmss-v1.2.0-simple-vm-en.gif)
 
 </details>
 
