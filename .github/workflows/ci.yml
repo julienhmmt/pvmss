@@ -8,10 +8,17 @@ on:
   push:
     branches: ["main"]
   pull_request:
+    types: [opened, synchronize, reopened, closed]
     branches: ["main"]
+
+# Closing a PR supersedes its checks without starting jobs on the merge commit.
+concurrency:
+  group: ci-${{ github.event_name }}-${{ github.event.number || (github.ref_type == 'tag' && github.run_id) || github.ref }}
+  cancel-in-progress: true
 
 jobs:
   go:
+    if: github.event.action != 'closed'
     defaults:
       run:
         working-directory: server
@@ -47,6 +54,7 @@ jobs:
         run: go run golang.org/x/vuln/cmd/govulncheck@v1.9.0 ./...
 
   version:
+    if: github.event.action != 'closed'
     runs-on: *ci-runner
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -67,7 +75,7 @@ jobs:
 
   image:
     # The release workflow builds and publishes its own image.
-    if: github.ref_type != 'tag'
+    if: github.event.action != 'closed' && github.ref_type != 'tag'
     runs-on: ubuntu-26.04
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -76,6 +84,7 @@ jobs:
         run: docker build .
 
   helm:
+    if: github.event.action != 'closed'
     runs-on: *ci-runner
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -90,6 +99,7 @@ jobs:
         run: helm lint ./helm --set secrets.sessionSecret=ci-only-dummy-session-secret-000000
 
   web:
+    if: github.event.action != 'closed'
     defaults:
       run:
         working-directory: web
