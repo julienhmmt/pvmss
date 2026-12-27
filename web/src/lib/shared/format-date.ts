@@ -59,6 +59,21 @@ export function dateTimeInputPattern(): string {
 		.join('');
 }
 
+/** Text for a date-time field that {@link parseDateTimeInput} reads back, to the minute. */
+export function formatDateTimeInput(date: Date): string {
+	const pad = (n: number, length = 2): string => String(n).padStart(length, '0');
+	const values: Record<FieldPart, string> = {
+		year: pad(date.getFullYear(), 4),
+		month: pad(date.getMonth() + 1),
+		day: pad(date.getDate()),
+		hour: pad(date.getHours()),
+		minute: pad(date.getMinutes())
+	};
+	return dateTimeParts()
+		.map((p) => (p.type in FIELD_TOKENS ? values[p.type as FieldPart] : p.value))
+		.join('');
+}
+
 /**
  * Parses a date-time typed in the interface locale's field order
  * (see {@link dateTimeInputPattern}). The time is optional (midnight).

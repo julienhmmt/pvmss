@@ -63,6 +63,7 @@ const ERROR_CODE_MAP: Record<string, () => string> = {
 	protected_tag: () => m['error.protected_tag'](),
 	boot_disk_protected: () => m['error.boot_disk_protected'](),
 	shutdown_timeout: () => m['error.shutdown_timeout'](),
+	maintenance: () => m['error.maintenance'](),
 	expired: () => m['error.expired'](),
 	empty_targets: () => m['error.empty_targets'](),
 	import_failed: () => m['error.import_failed'](),
