@@ -13,6 +13,19 @@ French version: [README.fr.md](README.fr.md)
 </picture>
 <!-- markdownlint-enable MD033 -->
 
+![Creating a VM from a template, then its connection details](img/pvmss-v1.2.0-demo.gif)
+
+## Try it without Proxmox
+
+With Git and Docker, on two simulated clusters:
+
+```bash
+git clone https://github.com/julienhmmt/pvmss && cd pvmss
+docker compose -f docker-compose.demo.yml up --build
+```
+
+The first build takes a few minutes. Open <http://localhost:50101> and sign in as `alice` / `pvmss-alice`. For the administrator side, follow **Administrator sign in** and use the password `pvmss-e2e-admin`. These passwords are public: keep the demo on your own machine.
+
 ## Table of contents
 
 1. [What it does](#what-it-does)
