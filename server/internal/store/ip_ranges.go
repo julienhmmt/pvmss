@@ -180,10 +180,11 @@ func (s *Store) HoldIPAddress(ctx context.Context, network IPNetwork, address st
 	return nil
 }
 
-// ReleaseIPAddress frees one address. An absent allocation is not an error.
-func (s *Store) ReleaseIPAddress(ctx context.Context, network IPNetwork, address string) error {
-	_, err := s.db.ExecContext(ctx, `DELETE FROM ip_allocations WHERE cluster = ? AND bridge = ? AND vlan = ? AND address = ?`,
-		network.Cluster, network.Bridge, network.VLAN, address)
+// ReleaseIPAddress frees one address held for vmid (0 = the VM is being created).
+// An address that is absent, or held for another VM, is left as it is.
+func (s *Store) ReleaseIPAddress(ctx context.Context, network IPNetwork, address string, vmid int) error {
+	_, err := s.db.ExecContext(ctx, `DELETE FROM ip_allocations WHERE cluster = ? AND bridge = ? AND vlan = ? AND address = ? AND vmid = ?`,
+		network.Cluster, network.Bridge, network.VLAN, address, vmid)
 	if err != nil {
 		return fmt.Errorf("release ip address: %w", err)
 	}

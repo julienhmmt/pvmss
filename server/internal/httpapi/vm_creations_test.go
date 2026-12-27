@@ -297,6 +297,10 @@ func TestVMCreations_InterruptedWhenNotResumable(t *testing.T) {
 				t.Errorf("status = %q, %v, want interrupted", status, err)
 			}
 
+			if entries, err := st.QueryAudit(context.Background()); err != nil || len(entries) != 1 || entries[0].Action != "vm_clone" {
+				t.Errorf("audit entries = %+v, %v, want one vm_clone", entries, err)
+			}
+
 			if got := len(clustertest.For(t).Writes()); got != writes {
 				t.Errorf("%d writes reached the VM", got-writes)
 			}

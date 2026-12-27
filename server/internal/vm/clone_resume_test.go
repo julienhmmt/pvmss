@@ -617,3 +617,97 @@ func (w haltedWriter) UpdateHardware(ctx context.Context, _ string, _, _, _, _ i
 
 	return ctx.Err()
 }
+
+// blindWriter cannot read the VM config, as when the cluster stops answering or
+// the shutdown cancels the read.
+type blindWriter struct {
+	*clustertest.Cluster
+	stop context.CancelFunc
+}
+
+func (w blindWriter) SnapshotConfig(ctx context.Context, _ string, _ int, _ string) (map[string]string, error) {
+	if w.stop == nil {
+		return nil, errors.New("injected read failure")
+	}
+
+	w.stop()
+	<-ctx.Done()
+
+	return nil, ctx.Err()
+}
+
+// A clone whose disks could not be read before the stop still gets its extra
+// disks, because no step had added one.
+//
+//nolint:paralleltest // mutates shared vm.CreateTaskPoll
+func TestResumeClone_ConfigUnreadBeforeRestart(t *testing.T) {
+	for _, stopped := range []bool{true, false} {
+		t.Run(map[bool]string{true: "read cut by the shutdown", false: "read failed"}[stopped], func(t *testing.T) {
+			shortenTaskPolls(t)
+
+			fixture := newCloneFixture(t)
+			record := newCloneRecord(t, savedClone, false)
+
+			if stopped {
+				shutdown, stop := context.WithCancel(context.Background())
+				defer stop()
+
+				releases := 0
+				deps := record.wire(fixture.deps())
+				deps.Hold = holdOn(shutdown, &releases)
+				deps.Writer = blindWriter{Cluster: fixture.fake, stop: stop}
+
+				if _, err := vm.Create(context.Background(), aliceIdentity(), testClusterName, templateExtraDisksRequest(), deps); !errors.Is(err, vm.ErrCreationPaused) {
+					t.Fatalf("Create = %v, want ErrCreationPaused", err)
+				}
+			} else {
+				createUntilKilled(t, fixture, record, blindWriter{Cluster: fixture.fake}, templateExtraDisksRequest())
+			}
+
+			result, err := resumeClone(fixture.restarted(), record.unfinished("vm_create"))
+			if err != nil || len(result.Warnings) != 0 {
+				t.Fatalf("ResumeClone = %+v, %v", result, err)
+			}
+
+			steps := clustertest.Steps(clustertest.For(t).WritesTo(record.result.VMID))
+			if count(steps, "config scsi1") != 1 || count(steps, addsSATADisk) != 1 || count(steps, actionStart) != 1 {
+				t.Errorf("steps = %q, want both disks and one start", steps)
+			}
+		})
+	}
+}
+
+// An address that went to another VM is never taken back from it.
+//
+//nolint:paralleltest // mutates shared vm.CreateTaskPoll
+func TestResumeClone_AddressOfAnotherVM(t *testing.T) {
+	shortenTaskPolls(t)
+
+	const otherVMID = 777
+
+	ctx := context.Background()
+	fixture := newCloneFixture(t)
+	network := fixture.setRange(t, "10.0.0.10", "10.0.0.12")
+	clone := pausedDuringClone(t, fixture, templateRequest(9000))
+
+	if err := fixture.store.BindIPAddress(ctx, network, "10.0.0.10", otherVMID); err != nil {
+		t.Fatal(err)
+	}
+
+	failing := fixture.restarted()
+	failing.Creator = failingTaskCreator{Cluster: fixture.fake}
+	failing.Writer = &deleteRecorder{Cluster: fixture.fake, vmName: "kept"}
+
+	if _, err := resumeClone(failing, clone); !errors.Is(err, vm.ErrClusterCreate) {
+		t.Fatalf("ResumeClone = %v, want ErrClusterCreate", err)
+	}
+
+	result, err := resumeClone(fixture.restarted(), clone)
+	if err != nil || len(result.Warnings) != 1 || !strings.Contains(result.Warnings[0], "network address") {
+		t.Errorf("ResumeClone = %+v, %v, want the address warning", result, err)
+	}
+
+	if got := fixture.allocations(t, network); len(got) != 1 || got["10.0.0.10"] != otherVMID {
+		t.Errorf("addresses = %v, want 10.0.0.10 still for vmid %d", got, otherVMID)
+	}
+}

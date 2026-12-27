@@ -46,7 +46,7 @@ type cloneJob struct {
 func runClone(ctx context.Context, deps CreateDeps, order cloneOrder) (CreateResult, error) {
 	vmid, upid, err := acceptClone(ctx, deps, order.spec)
 	if err != nil {
-		order.plan.Address.lease(order.cluster).release(ctx, deps)
+		order.plan.Address.lease(order.cluster).release(ctx, deps, 0)
 
 		return CreateResult{}, err
 	}
@@ -62,6 +62,11 @@ func runClone(ctx context.Context, deps CreateDeps, order cloneOrder) (CreateRes
 	}
 
 	progress := job.settled(ctx)
+	if job.paused(ctx) {
+		// The shutdown may have cut the read: the next start does it again.
+		return CreateResult{}, ErrCreationPaused
+	}
+
 	job.save(progress)
 
 	return job.finish(ctx, progress)
@@ -129,8 +134,15 @@ func (job cloneJob) awaitTask(ctx context.Context) error {
 	return awaitCloneTask(ctx, job.deps.Creator, job.result.UPID)
 }
 
+// releaseAddress frees the address of a clone that is gone. HoldClone ties it to
+// the VMID before a resume; a new clone only does so in its address step.
 func (job cloneJob) releaseAddress(ctx context.Context) {
-	job.plan.Address.lease(job.result.Cluster).release(ctx, job.deps)
+	holder := 0
+	if job.resumed {
+		holder = job.result.VMID
+	}
+
+	job.plan.Address.lease(job.result.Cluster).release(ctx, job.deps, holder)
 }
 
 func (job cloneJob) audit(ctx context.Context) {
@@ -159,8 +171,9 @@ func (job cloneJob) config(ctx context.Context) (map[string]string, error) {
 }
 
 // settled is the progress of a clone whose Proxmox task has ended. A config that
-// could not be read leaves the identity and the disks unknown: a later resume
-// then relies on the name, and adds no disk.
+// could not be read leaves the identity and the disks unknown: a restart
+// reads them again if no step has run since, and otherwise relies on the name and
+// adds no disk.
 func (job cloneJob) settled(ctx context.Context) CloneProgress {
 	cfg, err := job.config(ctx)
 	if err != nil {

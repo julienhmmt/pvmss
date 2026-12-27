@@ -35,6 +35,7 @@ func (h *VMCreate) ResumeCreations(ctx context.Context) {
 		if err != nil {
 			h.log.WarnContext(ctx, "vm creation interrupted by the last stop, check its settings", "component", "httpapi", "cluster", row.Cluster, "vmid", row.VMID, "name", row.Name, "actor", row.Actor, "error", err)
 			run.record(ctx, store.CreationInterrupted, nil, "")
+			h.store.RecordAction(ctx, row.Actor, row.Cluster, row.VMID, row.Kind)
 
 			continue
 		}

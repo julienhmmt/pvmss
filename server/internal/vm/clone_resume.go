@@ -81,7 +81,9 @@ func (job cloneJob) resume(ctx context.Context, progress CloneProgress) (CreateR
 		return CreateResult{}, job.giveUp(ctx, progress, err)
 	}
 
-	if !cloned {
+	// No step has changed the VM since the clone, so its disks are still those of
+	// its source.
+	if !cloned || (progress.Step == stepClone && progress.DiskKeys == nil) {
 		progress = settledOn(cfg)
 		job.save(progress)
 	}
