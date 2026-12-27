@@ -214,6 +214,8 @@ type CreateDeps struct {
 	// VMID is spent. Nil skips the
 	// backstop (unit tests without the live path).
 	Templates TemplateReader
+	// Hold ties the creation to the server shutdown. Nil runs it untied.
+	Hold ShutdownHold
 }
 
 // TemplateReader is the clone path's single-template discovery capability
@@ -263,6 +265,14 @@ func Create(ctx context.Context, actor auth.Identity, clusterName string, req Cr
 		return CreateResult{}, err
 	}
 
+	ctx, done, err := detachCreate(ctx, deps.Hold)
+	if err != nil {
+		release()
+
+		return CreateResult{}, err
+	}
+	defer done()
+
 	result, err := createFromSource(ctx, policyService, deps, clusterName, actor, req)
 	if err != nil {
 		release()
@@ -272,7 +282,7 @@ func Create(ctx context.Context, actor auth.Identity, clusterName string, req Cr
 
 	// The VM is already dispatched, so a lease write failure must not fail
 	// the create. It is logged so the VM is visibly unleased.
-	LeaseAfterDispatch(ctx, deps.Store, deps.Log, clusterName, result.VMID, gabarit.LeaseDays, actor.Pool)
+	LeaseAfterDispatch(context.WithoutCancel(ctx), deps.Store, deps.Log, clusterName, result.VMID, gabarit.LeaseDays, actor.Pool)
 
 	return result, nil
 }

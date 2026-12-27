@@ -79,14 +79,15 @@ func createFromTemplate(ctx context.Context, policyService *policy.Policy, deps 
 		Address:          lease,
 	}, &result)
 
-	deps.Audit.RecordAction(ctx, actor.Username, clusterName, result.VMID, "vm_create")
+	deps.Audit.RecordAction(context.WithoutCancel(ctx), actor.Username, clusterName, result.VMID, "vm_create")
 
 	return result, nil
 }
 
 // runClone spends a VMID on spec and waits for the clone, because the
 // configuration requires a completed one. A failed clone is purged to release
-// its quota; auditFailed also records it as a creation.
+// its quota; auditFailed also records it as a creation. A clone still running
+// when the wait ends is kept and always recorded.
 func runClone(ctx context.Context, deps CreateDeps, clusterName string, actor auth.Identity, spec cluster.CloneSpec, auditFailed bool) (CreateResult, error) {
 	vmid, err := allocateVMID(ctx, deps)
 	if err != nil {
@@ -103,8 +104,8 @@ func runClone(ctx context.Context, deps CreateDeps, clusterName string, actor au
 	if waitErr := awaitCloneTask(ctx, deps.Creator, upid); waitErr != nil {
 		cleanupFailedClone(ctx, deps, actor, clusterName, finalVMID, spec.SourceNode, spec.Name, waitErr)
 
-		if auditFailed {
-			deps.Audit.RecordAction(ctx, actor.Username, clusterName, finalVMID, "vm_create")
+		if auditFailed || cloneStillRunning(waitErr) {
+			deps.Audit.RecordAction(context.WithoutCancel(ctx), actor.Username, clusterName, finalVMID, "vm_create")
 		}
 
 		return CreateResult{}, fmt.Errorf("%w: clone task: %w", ErrClusterCreate, waitErr)

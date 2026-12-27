@@ -11,10 +11,9 @@ import (
 	"time"
 )
 
-// createWriteDeadlineMargin covers the post-clone/create configuration steps
-// (hardware overrides, disk resize, cloud-init push) that run after
-// vm.WaitCreateTask returns, before the response is written.
-const createWriteDeadlineMargin = 2 * time.Minute
+// createWriteDeadlineMargin covers the configuration steps that run after
+// vm.WaitCreateTask returns, plus the checks before the clone.
+const createWriteDeadlineMargin = vm.CreateConfigMargin + 30*time.Second
 
 // VMCreate serves POST /api/v1/vms (the single creation endpoint for both
 // simple and detailed modes) and GET /api/v1/vm-create/catalog.
@@ -32,6 +31,7 @@ type VMCreate struct {
 	// tray's poll landing after the list load.
 	refreshers    ClusterRefresherResolver
 	runPostCreate func(func(context.Context))
+	hold          vm.ShutdownHold
 	// resolver serves the clone route's source lookup (SetInventorySource).
 	resolver vm.ClusterIndexResolver
 }
@@ -44,6 +44,11 @@ func (h *VMCreate) SetInventoryRefreshers(refreshers ClusterRefresherResolver) {
 // SetPostCreateRunner joins detached jobs to the server shutdown lifecycle.
 func (h *VMCreate) SetPostCreateRunner(run func(func(context.Context))) {
 	h.runPostCreate = run
+}
+
+// SetShutdownHold makes the server shutdown wait for running creations.
+func (h *VMCreate) SetShutdownHold(hold vm.ShutdownHold) {
+	h.hold = hold
 }
 
 func (h *VMCreate) postCreate(ctx context.Context, job func(context.Context)) {
@@ -74,6 +79,15 @@ var createRefreshBackoff = []time.Duration{0, 2 * time.Second, 4 * time.Second}
 // createRefreshSlack covers the refresh attempts after the task wait, on top
 // of vm.MaxCreateTaskWait.
 const createRefreshSlack = 30 * time.Second
+
+// settleCreate runs the background work of a created VM. The user may have left
+// the page during the clone, so it never reads the request's cancellation.
+func (h *VMCreate) settleCreate(ctx context.Context, target createTarget, result vm.CreateResult) {
+	ctx = context.WithoutCancel(ctx)
+
+	h.refreshAfterCreate(ctx, target.creator, target.clusterName, result.UPID)
+	h.bindLeaseAfterCreate(ctx, target, result)
+}
 
 // refreshAfterCreate hands the post-create projection rebuild to a background
 // goroutine. The create task is still running when the handler has the UPID,
@@ -309,14 +323,14 @@ func (h *VMCreate) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		Log:       h.log,
 		Policy:    h.policy,
 		Templates: templates,
+		Hold:      h.hold,
 	})
 	if err != nil {
 		h.writeCreateFailure(w, err)
 		return
 	}
 
-	h.refreshAfterCreate(r.Context(), target.creator, target.clusterName, result.UPID)
-	h.bindLeaseAfterCreate(r.Context(), target, result)
+	h.settleCreate(r.Context(), target, result)
 
 	writeJSON(w, http.StatusAccepted, createResultDTO{
 		Cluster:  result.Cluster,

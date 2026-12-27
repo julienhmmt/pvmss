@@ -66,14 +66,14 @@ func (h *VMCreate) ServeClone(w http.ResponseWriter, r *http.Request) {
 		Audit:     h.store,
 		Log:       h.log,
 		Policy:    h.policy,
+		Hold:      h.hold,
 	})
 	if err != nil {
 		h.writeCloneFailure(w, err)
 		return
 	}
 
-	h.refreshAfterCreate(r.Context(), target.creator, target.clusterName, result.UPID)
-	h.bindLeaseAfterCreate(r.Context(), target, result)
+	h.settleCreate(r.Context(), target, result)
 
 	writeJSON(w, http.StatusAccepted, createResultDTO{
 		Cluster: result.Cluster,

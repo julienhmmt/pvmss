@@ -1,0 +1,44 @@
+package vm
+
+import (
+	"context"
+	"errors"
+	"time"
+)
+
+// CreateConfigMargin is the time left for the steps after a clone (hardware,
+// address, login, disks, start) on top of MaxCreateTaskWait.
+const CreateConfigMargin = 2 * time.Minute
+
+// ErrShuttingDown means PVMSS is stopping and takes no new creation.
+var ErrShuttingDown = errors.New("server is shutting down")
+
+// ShutdownHold makes the server shutdown wait for the caller. The returned
+// context ends when the caller must stop; release ends the hold. ok is false
+// when the shutdown has already begun.
+type ShutdownHold func() (shutdown context.Context, release func(), ok bool)
+
+// detachCreate returns the context a creation runs on once its name and quota
+// are reserved. The user leaving the page cannot cancel it: only its time limit
+// and the server shutdown can. The caller must call done when the creation ends.
+func detachCreate(ctx context.Context, hold ShutdownHold) (detached context.Context, done func(), err error) {
+	detached, cancel := context.WithTimeout(context.WithoutCancel(ctx), MaxCreateTaskWait+CreateConfigMargin)
+	if hold == nil {
+		return detached, cancel, nil
+	}
+
+	shutdown, release, ok := hold()
+	if !ok {
+		cancel()
+
+		return nil, nil, ErrShuttingDown
+	}
+
+	stop := context.AfterFunc(shutdown, cancel)
+
+	return detached, func() {
+		stop()
+		cancel()
+		release()
+	}, nil
+}

@@ -16,6 +16,8 @@
   one per node, and no longer cuts the quick action titles.
 - Stopped machines are readable on the dashboard, and the home page, the machine
   list and the machine pages fit narrow phones.
+- A machine made from a template, or duplicated, is finished even if you close the
+  page: settings, disks, address, sign-in, start, expiry date and audit entry.
 - French uses one word per thing: instantané, étiquette, pont, en marche.
 
 ## 1.2.0 (2026-12-26)

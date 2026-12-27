@@ -168,6 +168,7 @@ var createErrors = errorTable{
 	{err: vm.ErrPrivilegeLookup, status: http.StatusServiceUnavailable, code: "privileges_unavailable", message: "cannot verify VM creation privileges", log: "cluster create failed"},
 	{err: vm.ErrAdminCannotCreate, status: http.StatusForbidden, code: "admin_cannot_create", message: "administrators cannot create VMs"},
 	{err: vm.ErrNoPool, status: http.StatusForbidden, code: "no_pool", message: "this account cannot own VMs"},
+	{err: vm.ErrShuttingDown, status: http.StatusServiceUnavailable, code: "shutting_down", message: "PVMSS is restarting, retry in a minute"},
 	{err: policy.ErrInventoryNotReady, status: http.StatusServiceUnavailable, code: "inventory_not_ready", message: "inventory is still loading, retry in a few seconds"},
 	{err: policy.ErrQuotaExceeded, status: http.StatusBadRequest, code: "quota_exceeded"},
 	{err: policy.ErrGabaritExceeded, status: http.StatusBadRequest, code: "gabarit_exceeded"},

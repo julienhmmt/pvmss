@@ -176,6 +176,10 @@ func run() int {
 	deps.runPostCreate = func(job func(context.Context)) {
 		jobs.start(func() { job(postCreateCtx) })
 	}
+	deps.holdShutdown = func() (context.Context, func(), bool) {
+		release, ok := jobs.hold()
+		return postCreateCtx, release, ok
+	}
 	build := func() http.Handler { return buildRouter(deps) }
 	var handler http.Handler
 	if len(clusterRegistry.List()) == 0 {
