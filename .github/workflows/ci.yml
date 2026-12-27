@@ -13,6 +13,7 @@ on:
 
 # Closing a PR supersedes its checks without starting jobs on the merge commit.
 concurrency:
+  # release.yml calls CI on tags. Each release run needs its own group.
   group: ci-${{ github.event_name }}-${{ github.event.number || (github.ref_type == 'tag' && github.run_id) || github.ref }}
   cancel-in-progress: true
 
