@@ -201,8 +201,11 @@ test.describe('T04 VM list', () => {
 			await page.route('**/api/v1/vms?*', async (route) => {
 				const response = await route.fetch();
 				const result: { items: { name: string; tags: string[] }[] } = await response.json() as { items: { name: string; tags: string[] }[] };
-				result.items[0]!.name = 'pvmss-test-img';
-				result.items[0]!.tags = ['pvmss', 'pvmss-image'];
+				// The notification bell asks for expiring leases on the same path: none here.
+				if (result.items[0]) {
+					result.items[0].name = 'pvmss-test-img';
+					result.items[0].tags = ['pvmss', 'pvmss-image'];
+				}
 				await route.fulfill({ response, json: result });
 			});
 			await page.setViewportSize({ width, height: 900 });
