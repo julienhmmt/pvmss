@@ -71,6 +71,7 @@ var upgrades = []string{
 	 UPDATE clusters SET realm_policy = NULL WHERE removed_at IS NULL;
 	 ALTER TABLE managed_pools ADD COLUMN approved_generation INTEGER NOT NULL DEFAULT 0;`,
 	ipTables,
+	notificationTables,
 }
 
 // ipTables hold the address ranges given to new VMs (vlan 0 = untagged) and the
@@ -109,7 +110,7 @@ func upgradeSchema(ctx context.Context, tx *sql.Tx) error {
 	}
 
 	// A newer database is refused, not run against this build's older schema.
-	// This is a rollback from a later release, or a dev database stamped 4.
+	// This is a rollback from a later release, or a dev database stamped higher.
 	if version > len(upgrades) {
 		return fmt.Errorf("%w: schema version %d is newer than this build supports (%d)", ErrIncompatibleSchema, version, len(upgrades))
 	}
@@ -129,7 +130,7 @@ func upgradeSchema(ctx context.Context, tx *sql.Tx) error {
 
 const schema = `
 PRAGMA application_id = 0x50564D31;
-PRAGMA user_version = 3;
+PRAGMA user_version = 4;
 
 CREATE TABLE sessions (
 	token_hash BLOB PRIMARY KEY,
@@ -453,4 +454,4 @@ CREATE TABLE cluster_test_results (
 	duration_ms INTEGER
 );
 CREATE INDEX cluster_test_results_cluster ON cluster_test_results (cluster, tested_at DESC, id DESC);
-` + ipTables
+` + ipTables + notificationTables

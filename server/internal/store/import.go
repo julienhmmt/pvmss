@@ -47,6 +47,9 @@ var excludedImportTables = map[string]string{
 	"vm_snapshot_schedules": "per-VM runtime state keyed by cluster VMID; last_run_at is sweeper state",
 	"onboarding_done":       "UI checklist bookkeeping; re-mark steps after a restore",
 	"cluster_test_results":  "connection test history, not configuration",
+	"notification_webhook":  "holds the webhook URL and signing secret; re-enter them in the UI",
+	"notification_outbox":   "delivery queue; importing it would send old notifications again",
+	"cluster_incidents":     "runtime state of the cluster outage notifications",
 }
 
 // importTempPattern names staged upload copies next to the live database.

@@ -108,6 +108,12 @@ sum by (route) (count_over_time({app="pvmss"} | json | message="http request" | 
 {app="pvmss"} | json | requestId="3f9c0b1a2d4e4b7a9c1d2e3f4a5b6c7d"
 ```
 
+**Outgoing webhook.** Delivery problems have `component=notify`: a `notification_retry`
+warning per failed attempt, then a `notification_failed` error when PVMSS gives
+up. `reason` is a short code such as `http_404`, `timeout` or `blocked_address`.
+The URL, the message and the receiver's answer are never logged. See
+[outgoing webhook](configuration.md#outgoing-webhook).
+
 ## Ship logs to a SIEM
 
 PVMSS can send the same records it writes to stdout to a syslog receiver over
@@ -536,6 +542,7 @@ it with a NetworkPolicy. The main port answers `/metrics` with 404.
 | `pvmss_vms`                                 | gauge             | `cluster`, `status`                                              |
 | `pvmss_vm_actions_total`                    | counter           | `action`, `result`                                               |
 | `pvmss_auth_logins_total`                   | counter           | `result`                                                         |
+| `pvmss_notifications_total`                 | counter           | `action` (the event name), `result`                              |
 | `go_*` (Go runtime: memory, GC, goroutines) | various           | none                                                             |
 
 Labels are limited to a fixed allowlist; `vmid`, `user` and `node` are never

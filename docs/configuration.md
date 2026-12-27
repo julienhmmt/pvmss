@@ -158,6 +158,88 @@ No longer read (startup warns for the SSH ones): `PVMSS_OFFLINE`, `PVMSS_ENV`,
 `JWT_SECRET`, `PROXMOX_VERIFY_SSL`, `LOG_FILE_PATH`, `PVMSS_SSH_KEY_FILE`,
 `PVMSS_SSH_USER`, `PVMSS_SSH_PORT`.
 
+## Outgoing webhook
+
+PVMSS can send events to one webhook. It is off by default, and an upgrade
+sends nothing. Set it up under **Admin > Settings > Notifications**; there is
+no environment variable. Only full administrators can see or change it.
+
+| Event | Sent when |
+| --- | --- |
+| `quota_request.created` | A user asks for a higher quota |
+| `quota_request.decided` | An administrator approves or denies the request |
+| `snapshot.failed` | A due automatic snapshot could not be taken. Sent once per missed snapshot, not on each retry. A cluster outage sends `cluster.unreachable` instead |
+| `cluster.unreachable` | A cluster has not answered for about two minutes. Sent once per outage |
+
+All events go to the same receiver: PVMSS does not send email or contact users.
+Messages contain user names, pool and VM names, and the reasons and comments
+people typed. Choose a channel only administrators can read.
+
+**Formats.** `JSON` is for your own service. `Slack`, `Microsoft Teams` and
+`Discord` post a readable message in English. For Teams, create the URL with the
+Workflows template that posts to a channel when a webhook request is received.
+
+**JSON body.** Fields that do not apply are left out. `-1` means unlimited.
+
+```json
+{
+  "id": "5f0c6a0e8d5b4c7f9a1e2d3c4b5a6978",
+  "event": "quota_request.decided",
+  "createdAt": "2027-01-04T09:30:00Z",
+  "data": {
+    "cluster": "default",
+    "pool": "pvmss-alice",
+    "user": "pvmss-alice@pve",
+    "requestId": 12,
+    "currentQuota": 3,
+    "requestedQuota": 5,
+    "grantedQuota": 5,
+    "status": "approved",
+    "reason": "Two more lab machines",
+    "decidedBy": "admin"
+  }
+}
+```
+
+`snapshot.failed` adds `vmid`, `vmName` and `failure` (`cap_reached`,
+`create_failed` or `cluster_unavailable`). `cluster.unreachable` adds `since`.
+
+**Signature.** The JSON format needs a signing secret of 16 to 256 characters.
+It is optional for chat tools, which do not check it. Each signed request has:
+
+| Header | Value |
+| --- | --- |
+| `X-PVMSS-Signature` | `t=<unix seconds>,v1=<hex>`, the HMAC-SHA256 of `<t>.<raw body>` with the secret |
+| `X-PVMSS-Event` | The event name, or `test` for the test button |
+| `X-PVMSS-Delivery` | The notification id, the same on every retry |
+
+To verify a request, compute the HMAC over the raw body, compare it in constant
+time, and refuse a `t` older than a few minutes.
+
+**Delivery.** Notifications are stored in SQLite and sent in the background, so a
+slow receiver never delays a user. An attempt lasts at most 8 seconds. After a
+network error, a 408, a 429 or a 5xx answer, PVMSS tries again after 1 minute,
+5 minutes, 30 minutes and 2 hours, then gives up. Any other answer, redirects
+included, is final. The settings page lists the latest 10 notifications, and
+PVMSS deletes them after 30 days.
+
+A notification being sent when PVMSS crashes is marked failed and not sent
+again, because it may have arrived. A receiver can still see the same
+notification twice if it handled a request but answered too late: ignore a
+`X-PVMSS-Delivery` you already processed.
+
+**Allowed destinations.** The URL must use `https`. PVMSS checks the address it
+connects to after DNS resolution, follows no redirect and ignores proxy
+variables. Loopback, link-local and cloud metadata addresses are always refused.
+Private networks (`10.0.0.0/8`, `172.16.0.0/12`, `192.168.0.0/16`,
+`100.64.0.0/10`, `fc00::/7`) and `http` need the **Allow private network
+addresses** option. With `http`, the URL and the message travel unencrypted.
+
+**Secrets.** The URL often contains a token, so it is encrypted at rest like the
+signing secret and the cluster tokens, with a key derived from `SESSION_SECRET`.
+The API returns only the host. After changing `SESSION_SECRET`, enter both again.
+A database import does not restore them.
+
 ## Running the binary without Docker
 
 Each release publishes `pvmss-<version>-linux-<arch>.tar.gz` (amd64 and arm64)

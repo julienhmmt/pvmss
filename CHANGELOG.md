@@ -2,6 +2,12 @@
 
 ## Unreleased
 
+- Send quota requests and decisions, failed automatic snapshots and cluster
+  outages to a webhook, as signed JSON or as a Slack, Teams or Discord message.
+  Off by default, under **Admin > Settings > Notifications**. See
+  [outgoing webhook](docs/configuration.md#outgoing-webhook) (#345).
+- The database moves to schema version 4. PVMSS 1.2 cannot open it afterwards:
+  back it up before upgrading.
 - Try PVMSS without Proxmox: `docker compose -f docker-compose.demo.yml up --build`
   starts it on two simulated clusters. A security policy is in `SECURITY.md`.
 - When the machine list cannot be loaded, the sidebar says so and offers a retry

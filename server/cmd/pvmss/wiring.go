@@ -11,6 +11,7 @@ import (
 	"pvmss/server/internal/config"
 	"pvmss/server/internal/httpapi"
 	"pvmss/server/internal/inventory"
+	"pvmss/server/internal/notify"
 	"pvmss/server/internal/policy"
 	"pvmss/server/internal/store"
 	"pvmss/server/internal/telemetry"
@@ -138,6 +139,7 @@ func buildRouter(deps routerDeps) http.Handler {
 		AdminDocs:        adminDocs,
 		AdminMigration:   adminMigration,
 		AdminAccounts:    adminAccounts,
+		Notifications:    httpapi.NewAdminNotifications(authHandler, st, notify.NewSender(), logger),
 		Setup:            setup,
 		TrustedProxyHops: cfg.TrustedProxyHops,
 		RateLimitMax:     cfg.RateLimitMax,

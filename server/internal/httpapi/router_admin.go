@@ -53,6 +53,10 @@ func registerAdminRoutes(mux routeRegistrar, cfg RouterConfig, adminProtect admi
 		mux.Handle("POST /api/v1/admin/vms/{cluster}/{vmid}/migrate", adminProtect(http.HandlerFunc(cfg.AdminMigration.ServeStart)))
 	}
 
+	if cfg.Notifications != nil {
+		registerAdminNotificationRoutes(mux, adminProtect, cfg.Notifications)
+	}
+
 	if cfg.AdminAccounts != nil {
 		registerAdminAccountRoutes(mux, adminProtect, cfg.AdminAccounts)
 	}

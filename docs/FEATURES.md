@@ -336,6 +336,18 @@ before changing retention. [Log level changes](observability.md#changing-the-lev
 last until restart. Only the owner can reveal masked configuration on
 `/admin/appinfo`, and the reveal is audited.
 
+### Send events to a webhook
+
+- **Audience** full administrator
+- **Entry** Admin > Settings > Notifications
+- **Route** `/admin/settings?tab=notifications`
+- **API** `GET /api/v1/admin/notifications/webhook` → `PUT /api/v1/admin/notifications/webhook` → `POST /api/v1/admin/notifications/webhook/test`
+- **Steps** 1. Choose the format (JSON, Slack, Teams or Discord), enter the URL and, for JSON, a signing secret. 2. Select the events. 3. Save, then send a test. 4. Turn on **Send notifications** and save.
+- **States** Off by default. The test uses the saved settings and works while sending is off. The page lists the latest 10 notifications with their status and the reason of a failure.
+- **Safety nets** The URL and the secret are encrypted and never returned. Internal addresses are refused. Delivery runs in the background with limited retries. Changes and tests are audited (`admin.webhook.update`, `admin.webhook.test`).
+
+See the [event list, message format and signature](configuration.md#outgoing-webhook).
+
 ### Create or edit a VM profile (expert mode)
 
 - **Audience** admin

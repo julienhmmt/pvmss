@@ -61,6 +61,7 @@ var clusterScopedTables = []string{
 	"ip_ranges",
 	"ip_allocations",
 	"cluster_test_results",
+	"cluster_incidents",
 }
 
 // ClusterRow is the in-memory representation of one managed cluster. TokenSecret
