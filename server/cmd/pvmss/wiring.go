@@ -79,6 +79,9 @@ func buildRouter(deps routerDeps) http.Handler {
 	vmCreate.SetShutdownHold(deps.holdShutdown)
 	vmCreate.SetInventoryRefreshers(refreshers)
 	vmCreate.SetInventorySource(inventoryRegistry)
+	// The router serves nothing yet, so no new VM can take the name, quota slot or
+	// address of a clone that the last stop cut short.
+	vmCreate.ResumeCreations(context.Background())
 	tasks := httpapi.NewTasksWithRegistry(authHandler, clusterRegistry, refreshers, logger)
 	snapshots := httpapi.NewVMSnapshotsWithRegistry(httpapi.VMSnapshotsRegistryDeps{Source: inventoryRegistry, Auth: authHandler, Clients: clusterRegistry, Store: st, Log: logger, Policy: policyService})
 	adminMigration := httpapi.NewAdminMigrationWithRegistry(httpapi.AdminMigrationRegistryDeps{Source: inventoryRegistry, Auth: authHandler, Clients: clusterRegistry, Store: st, Log: logger})

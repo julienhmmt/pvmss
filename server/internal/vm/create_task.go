@@ -101,9 +101,10 @@ func cloneStillRunning(waitErr error) bool {
 var ErrCloneUnsettled = errors.New("clone still running")
 
 // releaseSettled frees the name and quota of a failed creation. A clone still
-// running keeps them until the inventory shows its VM or the reservation expires.
+// running, or paused, keeps them until the inventory shows its VM or the
+// reservation expires.
 func releaseSettled(release func(), err error) {
-	if !errors.Is(err, ErrCloneUnsettled) {
+	if !errors.Is(err, ErrCloneUnsettled) && !errors.Is(err, ErrCreationPaused) {
 		release()
 	}
 }

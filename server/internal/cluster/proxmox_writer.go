@@ -162,9 +162,14 @@ func (p Proxmox) AddDisk(ctx context.Context, node string, vmid int, bus, storag
 		return "", err
 	}
 
-	_, err = rest.do(ctx, http.MethodPut, vmConfigPath(node, vmid), url.Values{
-		key: {fmt.Sprintf("%s:%d", storage, sizeGB)},
-	})
+	form := url.Values{key: {fmt.Sprintf("%s:%d", storage, sizeGB)}}
+	// Proxmox refuses the write if the config changed since it was read, instead
+	// of replacing a disk that another request put in the same slot.
+	if digest := cfg.str("digest"); digest != "" {
+		form.Set("digest", digest)
+	}
+
+	_, err = rest.do(ctx, http.MethodPut, vmConfigPath(node, vmid), form)
 	if err != nil {
 		return "", err
 	}

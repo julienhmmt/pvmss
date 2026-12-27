@@ -58,8 +58,8 @@ export const TASK_BUDGET_MS: Record<TaskKind, number> = {
 };
 
 /** How long the tray follows a clone. The server ends every creation, or marks
- *  it interrupted, within about 12 minutes. */
-export const CREATION_BUDGET_MS = 900_000;
+ *  it interrupted, within about 12 minutes, counted again from a restart. */
+export const CREATION_BUDGET_MS = 1_800_000;
 
 /** Non-404 poll errors must repeat this many times before the task is
  *  abandoned with an error toast. */

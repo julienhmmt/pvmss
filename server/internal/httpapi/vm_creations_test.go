@@ -169,7 +169,7 @@ func TestVMCreations_ExposesOnlyWhatItMust(t *testing.T) {
 	}
 
 	var stored string
-	if err := st.DB().QueryRowContext(context.Background(), `SELECT group_concat(name || upid || warnings || error) FROM vm_creations`).Scan(&stored); err != nil || strings.Contains(stored, "correct horse") {
+	if err := st.DB().QueryRowContext(context.Background(), `SELECT group_concat(name || upid || warnings || error || plan || progress) FROM vm_creations`).Scan(&stored); err != nil || strings.Contains(stored, "correct horse") {
 		t.Errorf("stored = %q, %v, want no password", stored, err)
 	}
 }
@@ -193,12 +193,9 @@ func TestVMCreations_ReportsAFailedClone(t *testing.T) {
 	}
 }
 
-// The shutdown waits for the outcome to be recorded before it lets go.
-//
-//nolint:paralleltest // serial: shared fake VM and database fixtures
-func TestVMCreations_ShutdownMarksInterrupted(t *testing.T) {
-	handler, authHandler, _ := newVMCreateHandlerWithClient(t, gatedClone{Cluster: clustertest.For(t)})
-	attachCloneInventory(t, handler)
+// startUntilStopped duplicates a VM and stops the server while Proxmox clones it.
+func startUntilStopped(t *testing.T, handler *httpapi.VMCreate, cookie *http.Cookie) creationRow {
+	t.Helper()
 
 	shutdown, stop := context.WithCancel(context.Background())
 	defer stop()
@@ -207,7 +204,6 @@ func TestVMCreations_ShutdownMarksInterrupted(t *testing.T) {
 
 	handler.SetShutdownHold(func() (context.Context, func(), bool) { return shutdown, func() { close(released) }, true })
 
-	cookie := loginCookie(t, authHandler, aliceLogin)
 	if response := postVMClone(t, handler, strconv.Itoa(cloneSourceVMID(t)), `{"name":"cut-short"}`, cookie); response.Code != http.StatusAccepted {
 		t.Fatalf("status = %d: %s", response.Code, response.Body.String())
 	}
@@ -220,14 +216,91 @@ func TestVMCreations_ShutdownMarksInterrupted(t *testing.T) {
 		t.Fatal("the creation kept the server from stopping")
 	}
 
-	if rows, _ := getCreations(t, handler, cookie); len(rows) != 1 || rows[0].Status != store.CreationInterrupted {
-		t.Errorf("creations = %+v, want one interrupted", rows)
+	rows, _ := getCreations(t, handler, cookie)
+	if len(rows) != 1 || rows[0].Status != store.CreationRunning {
+		t.Fatalf("creations = %+v, want one still running", rows)
 	}
+
+	return rows[0]
+}
+
+// A clone cut short by a stop is finished by the next start.
+//
+//nolint:paralleltest // serial: shared fake VM and database fixtures
+func TestVMCreations_ResumedAfterRestart(t *testing.T) {
+	open := make(chan struct{})
+	handler, authHandler, st := newVMCreateHandlerWithClient(t, gatedClone{Cluster: clustertest.For(t), open: open})
+	attachCloneInventory(t, handler)
+	seedLeasePolicy(t, st, 30)
+
+	cookie := loginCookie(t, authHandler, aliceLogin)
+	row := startUntilStopped(t, handler, cookie)
 
 	handler.SetShutdownHold(func() (context.Context, func(), bool) { return nil, nil, false })
 
 	if response := postVMClone(t, handler, strconv.Itoa(cloneSourceVMID(t)), `{"name":"too-late"}`, cookie); response.Code != http.StatusServiceUnavailable {
 		t.Errorf("status while stopping = %d, want 503", response.Code)
+	}
+
+	// A start that stops at once leaves the clone to the next one.
+	handler.ResumeCreations(context.Background())
+
+	if rows, _ := getCreations(t, handler, cookie); rows[0].Status != store.CreationRunning {
+		t.Fatalf("creations = %+v, want one still running", rows)
+	}
+
+	released := make(chan struct{})
+
+	handler.SetShutdownHold(func() (context.Context, func(), bool) {
+		return context.Background(), func() { close(released) }, true
+	})
+	close(open)
+	handler.ResumeCreations(context.Background())
+
+	if done := waitCreation(t, handler, cookie); done.Status != store.CreationDone || len(done.Warnings) != 0 {
+		t.Errorf("creation = %+v, want done without warnings", done)
+	}
+
+	<-released
+
+	if lease, err := st.GetVMLease(context.Background(), "default", row.VMID); err != nil || lease.Identity == "" {
+		t.Errorf("lease = %+v, %v, want one bound to the machine", lease, err)
+	}
+}
+
+// What cannot be resumed is closed, and its VM is left alone.
+//
+//nolint:paralleltest // serial: shared fake VM and database fixtures
+func TestVMCreations_InterruptedWhenNotResumable(t *testing.T) {
+	for name, change := range map[string]string{
+		"no plan":         `UPDATE vm_creations SET plan = ''`,
+		"broken progress": `UPDATE vm_creations SET progress = '{'`,
+		"too old":         `UPDATE vm_creations SET created_at = '2020-01-01T00:00:00Z'`,
+		"unreadable date": `UPDATE vm_creations SET created_at = 'yesterday'`,
+		"cluster is gone": `UPDATE vm_creations SET cluster = 'gone'`,
+	} {
+		t.Run(name, func(t *testing.T) {
+			handler, authHandler, st := newVMCreateHandlerWithClient(t, gatedClone{Cluster: clustertest.For(t)})
+			attachCloneInventory(t, handler)
+			startUntilStopped(t, handler, loginCookie(t, authHandler, aliceLogin))
+
+			if _, err := st.DB().ExecContext(context.Background(), change); err != nil {
+				t.Fatal(err)
+			}
+
+			writes := len(clustertest.For(t).Writes())
+
+			handler.ResumeCreations(context.Background())
+
+			var status string
+			if err := st.DB().QueryRowContext(context.Background(), `SELECT status FROM vm_creations`).Scan(&status); err != nil || status != store.CreationInterrupted {
+				t.Errorf("status = %q, %v, want interrupted", status, err)
+			}
+
+			if got := len(clustertest.For(t).Writes()); got != writes {
+				t.Errorf("%d writes reached the VM", got-writes)
+			}
+		})
 	}
 }
 

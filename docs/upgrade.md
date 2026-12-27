@@ -19,7 +19,7 @@ exist. Keep the copy until the new version has run cleanly.
 | 1.0     | 0              |
 | 1.1     | 2              |
 | 1.2     | 3              |
-| Next    | 4              |
+| Next    | 5              |
 
 Coming from 1.0, read both sections below.
 
