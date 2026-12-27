@@ -48,7 +48,7 @@
 	{#if detailed}
 		<p class="min-w-0 flex-1 basis-64">{leaseBanner(lease)}</p>
 	{:else}
-		<p class="flex min-w-0 items-center gap-1.5 text-xs font-medium text-warning">
+		<p class="flex min-w-0 items-center gap-1.5 text-xs font-medium text-warning-soft-foreground">
 			<CalendarIcon class="h-3.5 w-3.5 shrink-0" />
 			{leaseLabel(lease)}
 		</p>

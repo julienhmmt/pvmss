@@ -469,7 +469,7 @@
 						<div class="flex flex-wrap items-baseline justify-between gap-x-4 gap-y-2" data-testid="vm-lease">
 							<dt class="text-xs text-muted-foreground">{m['vms.detail.fieldLease']()}</dt>
 							<dd class="flex flex-wrap items-center gap-2">
-								<span class={warned ? 'font-medium text-warning' : ''}>{formatDate(entity.lease.expiresAt)}</span>
+								<span class={warned ? 'font-medium text-warning-soft-foreground' : ''}>{formatDate(entity.lease.expiresAt)}</span>
 								<!-- The notice above the tabs has the button once the lease needs attention. -->
 								{#if !session.restricted && !warned}
 									<Button variant="secondary" size="sm" onclick={() => void store.extendLease()} label={m['vms.lease.extend']()} disabled={store.leaseInFlight}>
