@@ -151,6 +151,17 @@ func (s *Store) StartLeaseGrace(ctx context.Context, lease VMLease, at time.Time
 	return n > 0, nil
 }
 
+// CancelLeaseGrace ends every running grace period of the cluster, for when its
+// leases are turned off.
+func (s *Store) CancelLeaseGrace(ctx context.Context, cluster string) error {
+	_, err := s.db.ExecContext(ctx, `UPDATE vm_leases SET grace_started_at = NULL WHERE cluster = ? AND grace_started_at IS NOT NULL`, cluster)
+	if err != nil {
+		return fmt.Errorf("cancel vm lease grace periods: %w", err)
+	}
+
+	return nil
+}
+
 // ListVMLeases returns every lease of the cluster.
 func (s *Store) ListVMLeases(ctx context.Context, cluster string) ([]VMLease, error) {
 	return s.queryLeases(ctx, leaseSelect+` ORDER BY vmid`, cluster)

@@ -311,3 +311,39 @@ func TestSweep_UnmatchedVMNotStopped(t *testing.T) {
 		})
 	}
 }
+
+// Turning leases off cancels a running grace period. Turned on again long
+// after, the owner gets a new one instead of losing a VM that is in use.
+//
+//nolint:paralleltest // serial: shared fake VM fixture
+func TestSweep_LeasesOffCancelGrace(t *testing.T) {
+	ctx := context.Background()
+	fake := startedCluster(t)
+	st := bulkTestStore(t)
+	enableGrace(t, st)
+
+	now := time.Now().UTC().Truncate(time.Second)
+	setLease(t, st, 101, now.Add(-leaseDayDuration))
+
+	deps := leaseSweepDeps(st, buildResolveIndex(t), fake, nil)
+	vm.SweepExpiredLeases(ctx, deps, now)
+
+	enableLeases(t, st, 0)
+	vm.SweepExpiredLeases(ctx, deps, now.Add(leaseDayDuration))
+	startVM(t, fake, 101)
+
+	enableGrace(t, st)
+
+	later := now.Add(60 * leaseDayDuration)
+	if got := vm.SweepExpiredLeases(ctx, deps, later); got != 0 {
+		t.Fatalf("deleted = %d, want a new grace period", got)
+	}
+
+	if got := vmStatus(t, fake, 101); got != cluster.VMStopped {
+		t.Errorf("status = %q, want stopped", got)
+	}
+
+	if got := graceStart(t, st, 101); !got.Equal(later) {
+		t.Errorf("grace start = %v, want %v", got, later)
+	}
+}

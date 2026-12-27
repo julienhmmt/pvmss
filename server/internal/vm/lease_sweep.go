@@ -96,6 +96,11 @@ func sweepCluster(ctx context.Context, deps LeaseSweepDeps, name string, now tim
 	}
 
 	if policy.LeaseDays <= 0 {
+		// Nor does it leave a deletion pending for the day leases come back.
+		if err := deps.Store.CancelLeaseGrace(ctx, name); err != nil {
+			deps.Log.ErrorContext(ctx, "lease sweep: cancel grace periods failed", "component", "vm", "event", "lease_sweep_failed", "cluster", name, "error", err)
+		}
+
 		return 0
 	}
 
