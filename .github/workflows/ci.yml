@@ -15,7 +15,15 @@ jobs:
     defaults:
       run:
         working-directory: server
-    runs-on: ubuntu-26.04
+    # Only owner pushes and owner PRs from this repository can use ARC.
+    runs-on: &ci-runner >-
+      ${{ github.repository == 'julienhmmt/pvmss' &&
+          github.actor == github.repository_owner &&
+          ((github.event_name == 'push' && github.ref_type == 'branch') ||
+           (github.event_name == 'pull_request' &&
+            github.event.pull_request.head.repo.full_name == github.repository &&
+            github.event.pull_request.user.login == github.repository_owner)) &&
+          'glenlivet-pvmss' || 'ubuntu-26.04' }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
 
@@ -39,7 +47,7 @@ jobs:
         run: go run golang.org/x/vuln/cmd/govulncheck@v1.9.0 ./...
 
   version:
-    runs-on: ubuntu-26.04
+    runs-on: *ci-runner
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
 
@@ -68,7 +76,7 @@ jobs:
         run: docker build .
 
   helm:
-    runs-on: ubuntu-26.04
+    runs-on: *ci-runner
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
 
@@ -85,7 +93,7 @@ jobs:
     defaults:
       run:
         working-directory: web
-    runs-on: ubuntu-26.04
+    runs-on: *ci-runner
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
 
