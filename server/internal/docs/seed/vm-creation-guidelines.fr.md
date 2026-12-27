@@ -33,6 +33,13 @@ PVMSS choisit pour vous à la création de la VM :
 - **Autre template, autre stockage** : votre VM reçoit sa propre copie complète.
   L'assistant vous le signale.
 
+### Puis-je fermer la page ?
+
+Oui. Dès que PVMSS annonce que votre VM est en route, il termine le travail sans
+la page : ressources, disques, adresse réseau, accès et démarrage. À votre
+retour, la cloche en haut de la page affiche le résultat et les étapes qui ont
+échoué. C'est aussi vrai quand vous dupliquez une VM.
+
 ## Ressources
 
 - Un clone conserve le processeur et la mémoire du modèle sauf si vous

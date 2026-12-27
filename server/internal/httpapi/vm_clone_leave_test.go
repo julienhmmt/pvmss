@@ -4,11 +4,11 @@ import (
 	"context"
 	"net/http"
 	"net/http/httptest"
-	"pvmss/server/internal/cluster"
 	"pvmss/server/internal/clustertest"
+	"pvmss/server/internal/store"
+	"slices"
 	"strconv"
 	"strings"
-	"sync"
 	"testing"
 	"time"
 )
@@ -27,85 +27,55 @@ func waitUntil(t *testing.T, what string, check func() bool) {
 	}
 }
 
-// waitingClone is a cluster whose clone task ends only once the user has left.
-type waitingClone struct {
-	*clustertest.Cluster
-	started func() // called at the first read of the task
-	left    <-chan struct{}
-}
-
-func (c waitingClone) TaskStatus(ctx context.Context, upid string) (cluster.TaskStatus, error) {
-	c.started()
-	<-c.left
-
-	return c.Cluster.TaskStatus(ctx, upid)
-}
-
-// The browser drops the connection while the clone runs. The copy still gets its
-// lease, bound to the new machine, and its audit entry.
+// The browser drops the connection once the clone is accepted. The copy still
+// gets its lease, bound to the new machine, and its audit entry.
 //
 //nolint:paralleltest // serial: shared fake VM and database fixtures
 func TestVMClone_FinishesAfterClientDisconnects(t *testing.T) {
-	ctx, leave := context.WithCancel(t.Context())
-	defer leave()
-
-	left, finished := make(chan struct{}), make(chan struct{})
-
-	handler, authHandler, st := newVMCreateHandlerWithClient(t, waitingClone{Cluster: clustertest.For(t), started: sync.OnceFunc(leave), left: left})
+	open := make(chan struct{})
+	handler, authHandler, st := newVMCreateHandlerWithClient(t, gatedClone{Cluster: clustertest.For(t), open: open})
 	attachCloneInventory(t, handler)
 	seedLeasePolicy(t, st, 30)
 
 	mux := http.NewServeMux()
-	mux.HandleFunc("POST /api/v1/vms/{cluster}/{vmid}/clone", func(w http.ResponseWriter, r *http.Request) {
-		defer close(finished)
-
-		stop := context.AfterFunc(r.Context(), func() { close(left) })
-		defer stop()
-
-		handler.ServeClone(w, r)
-	})
+	mux.HandleFunc("POST /api/v1/vms/{cluster}/{vmid}/clone", handler.ServeClone)
 
 	server := httptest.NewServer(mux)
-	defer server.Close()
-
+	cookie := loginCookie(t, authHandler, aliceLogin)
 	path := "/api/v1/vms/default/" + strconv.Itoa(cloneSourceVMID(t)) + "/clone"
 
-	request, err := http.NewRequestWithContext(ctx, http.MethodPost, server.URL+path, strings.NewReader(`{"name":"left-copy"}`))
+	request, err := http.NewRequestWithContext(t.Context(), http.MethodPost, server.URL+path, strings.NewReader(`{"name":"left-copy"}`))
 	if err != nil {
 		t.Fatalf("build request: %v", err)
 	}
 
 	request.Header.Set("Content-Type", "application/json")
-	request.AddCookie(loginCookie(t, authHandler, `{"username":"alice","password":"pvmss-alice"}`))
+	request.AddCookie(cookie)
 
 	response, err := http.DefaultClient.Do(request)
-	if err == nil {
-		_ = response.Body.Close()
-
-		t.Fatal("the client got an answer, want a dropped connection")
+	if err != nil {
+		t.Fatalf("clone: %v", err)
 	}
 
-	select {
-	case <-finished:
-	case <-time.After(5 * time.Second):
-		t.Fatal("the handler did not finish on a dropped connection")
+	_ = response.Body.Close()
+
+	// Every connection and request context is gone before the clone goes on.
+	server.CloseClientConnections()
+	server.Close()
+	close(open)
+
+	row := waitCreation(t, handler, cookie)
+	if row.Status != store.CreationDone || len(row.Warnings) != 0 {
+		t.Fatalf("creation = %+v, want done without warnings", row)
 	}
 
 	entries, err := st.QueryAudit(context.Background())
-	if err != nil {
-		t.Fatalf("QueryAudit: %v", err)
-	}
-
-	vmid := 0
-
-	for _, entry := range entries {
-		if entry.Action == "vm_clone" {
-			vmid = *entry.VMID
-		}
+	if err != nil || !slices.ContainsFunc(entries, func(entry store.AuditEntry) bool { return entry.Action == "vm_clone" && *entry.VMID == row.VMID }) {
+		t.Errorf("audit entries = %+v, %v, want a vm_clone for %d", entries, err, row.VMID)
 	}
 
 	waitUntil(t, "the lease identity", func() bool {
-		lease, err := st.GetVMLease(context.Background(), "default", vmid)
+		lease, err := st.GetVMLease(context.Background(), "default", row.VMID)
 
 		return err == nil && lease.Identity != ""
 	})

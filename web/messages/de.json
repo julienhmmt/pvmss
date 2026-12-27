@@ -1816,6 +1816,7 @@
 	"task.taskNoLongerKnown": "Die Aufgabe für die VM „{name}“ ist nicht mehr bekannt",
 	"task.finishedWithWarnings": "{name} mit Warnungen abgeschlossen",
 	"task.takingTooLong": "Dieser Vorgang dauert länger als erwartet. Er kann noch gelingen - wenn sich nichts ändert, wenden Sie sich an Ihren Administrator.",
+	"task.creationInterrupted": "PVMSS hat die Einrichtung von {name} nicht abgeschlossen. Einige Einstellungen können fehlen. Prüfen Sie sie vor dem Start. Wenn die Maschine nicht in Ihrer Liste steht, wenden Sie sich an Ihren Administrator.",
 	"chrome.sidebar.ariaLabel": "Primär",
 	"chrome.skipToContent": "Zum Inhalt springen",
 	"chrome.sidebar.brand": "PVMSS",

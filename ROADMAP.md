@@ -6,11 +6,12 @@ history and the [upgrade guide](docs/upgrade.md) for database compatibility.
 ## Open work
 
 - **Clones and PVMSS restarts.** Closing the browser no longer interrupts a
-  clone, but stopping PVMSS does: the VM is kept without its remaining settings,
-  and the server log names it. `server/internal/vm/create_template.go` waits for
-  every step before returning HTTP 202, so a user who left the page does not see
-  its warnings. Move the steps to a resumable server task that can safely retry
-  each step and report its result.
+  clone, but stopping PVMSS does: the VM is kept without its remaining settings
+  and marked `interrupted` in the `vm_creations` table. An interrupted template
+  clone has no `pvmss` tag, so its owner cannot see it. An interrupted copy can
+  keep the fixed address of its source. Resume these clones at startup, with
+  steps that can be retried safely. A cloud-init password is not stored, so a VM
+  waiting for one has to stay stopped with a warning.
 - **SSO behind a load balancer.** Test whether the callback must reach the
   Proxmox node that issued the OIDC state. Document any routing requirements
   in the [SSO guide](docs/oidc.md).

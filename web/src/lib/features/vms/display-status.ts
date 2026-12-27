@@ -61,7 +61,7 @@ const STOPPING_ACTIONS: ReadonlySet<VmAction> = new Set(['shutdown', 'stop']);
  *
  * 1. In-flight power action → `starting` / `stopping` (the VM is actively
  *    transitioning; this wins over a stale server status).
- * 2. In-flight `vm_create` task → `provisioning`.
+ * 2. In-flight `vm_create` or `vm_clone` task → `provisioning`.
  * 3. Session outcome ledger → `failed` (only when the VM is
  *    not running - a live VM is connectable regardless of a stale
  *    creation-time outcome).
@@ -76,7 +76,7 @@ export function displayStatus(vm: MachineDisplayInput, deps: DisplayStatusDeps):
 	}
 
 	const hasCreateTask = tray.tasks.some(
-		(task) => task.cluster === vm.cluster && task.vmid === vm.vmid && task.kind === 'vm_create'
+		(task) => task.cluster === vm.cluster && task.vmid === vm.vmid && (task.kind === 'vm_create' || task.kind === 'vm_clone')
 	);
 	if (hasCreateTask) return 'provisioning';
 

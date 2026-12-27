@@ -1816,6 +1816,7 @@
 	"task.taskNoLongerKnown": "Task for VM \"{name}\" is no longer known",
 	"task.finishedWithWarnings": "{name} finished with warnings",
 	"task.takingTooLong": "This operation is taking longer than expected. It may still succeed - if nothing changes, contact your administrator.",
+	"task.creationInterrupted": "PVMSS did not finish setting up {name}. Some settings may be missing. Check them before you start it. If the machine is not in your list, contact your administrator.",
 	"chrome.sidebar.ariaLabel": "Primary",
 	"chrome.skipToContent": "Skip to content",
 	"chrome.sidebar.brand": "PVMSS",

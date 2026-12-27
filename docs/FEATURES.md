@@ -145,7 +145,7 @@ See [service token permissions](configuration.md).
 - **Audience** Pool users
 - **Entry** Dashboard, machine list or a failed machine's review action
 - **Route** `/vms/create`
-- **API** `GET /api/v1/vm-create/catalog` and `GET /api/v1/vms?pageSize=100` → `POST /api/v1/vms` → `GET /api/v1/tasks/{upid}`
+- **API** `GET /api/v1/vm-create/catalog` and `GET /api/v1/vms?pageSize=100` → `POST /api/v1/vms` → `GET /api/v1/vm-creations` for a template clone, `GET /api/v1/tasks/{upid}` for an ISO
 - **Steps** Choose an approved ISO or template. In Simple mode select a size, name, tags and startup options beside the live summary. Detailed mode walks through Base, Disk, Hardware, Network and Review. Submit and follow the task tray.
 - **States** A loading skeleton gives way to the form, a catalog retry, an empty catalog notice or a [quota request](#request-a-quota-increase). Incomplete steps block submission. Inputs survive mode changes and recoverable errors until reload.
 - **Safety nets** The server checks catalog approvals, hostname uniqueness within the pool (`name_taken`), quota, size limits and live free space per storage. It retries VMID collisions and always adds the `pvmss` tag.
@@ -156,7 +156,7 @@ See [service token permissions](configuration.md).
 | --- | --- |
 | Sign-in | Clones of a Linux template with a cloud-init drive accept a user name, a password and SSH public keys (`cloudInit` on `POST /api/v1/vms`), written through native Proxmox options before the first start. If that fails, the clone stays stopped with a warning. `PUT /api/v1/vms/{cluster}/{vmid}/cloudinit` changes the login of an existing VM, from its Overview tab, for the next start by Proxmox. Without them, clones inherit template credentials. ISO users create an account during installation. See [cloud-init](upgrade.md#cloud-init-and-vm-access). |
 | Placement | Ready nodes need approved storage, a bridge and a source. Offline nodes are disabled. Automatic placement scores total disk demand. Clones stay on the template node. |
-| Template | The list separates templates with a cloud-init drive (cloud images), where users choose their own account, from the others. A template prepared by hand with that drive is listed with the cloud images. PVMSS picks the copy type, not the user: a full copy when the template has a cloud-init drive or when the target storage differs from the template's, a linked clone otherwise. The wizard says when the storage causes a full copy. Inherit CPU and memory unless a profile overrides them. The boot disk can grow. If adding a disk fails, the clone stays stopped with a warning and remaining steps are skipped. A failed hardware, disk resize or start step keeps the clone and shows a warning. If the `pvmss` tag cannot be set, the clone stays stopped and the warning says to contact the administrator, because PVMSS cannot list it. Leaving the page does not interrupt a creation: every step still runs, but its warnings are only shown on the page that started it. If PVMSS stops meanwhile, it keeps the VM, skips the remaining steps and names the VM in its log. |
+| Template | The list separates templates with a cloud-init drive (cloud images), where users choose their own account, from the others. A template prepared by hand with that drive is listed with the cloud images. PVMSS picks the copy type, not the user: a full copy when the template has a cloud-init drive or when the target storage differs from the template's, a linked clone otherwise. The wizard says when the storage causes a full copy. Inherit CPU and memory unless a profile overrides them. The boot disk can grow. If adding a disk fails, the clone stays stopped with a warning and remaining steps are skipped. A failed hardware, disk resize or start step keeps the clone and shows a warning. If the `pvmss` tag cannot be set, the clone stays stopped and the warning says to contact the administrator, because PVMSS cannot list it. See [leaving the page](#leaving-the-page-during-a-clone). |
 | Disks | Simple mode uses one boot disk. Detailed mode adds disks with individual bus, storage and size. Count inherited disks toward `maxDisksPerVM` (0 means unlimited) and all sizes toward `maxDiskPerVMGB`. Bus limits are VirtIO 16, SCSI 31, SATA 6 and IDE 2. |
 | ISO | Boot disk first, installer second. Linux is the default. Windows uses SATA and defaults to E1000. Windows 11 enables UEFI and TPM 2.0. UEFI starts with an empty key store. Simple mode always uses UEFI; only Detailed mode offers SeaBIOS. |
 | CPU | ISO installs prefer the highest common model across online nodes, in order `x86-64-v3`, `x86-64-v2-AES`, `host`. Unreadable flags default to `x86-64-v2-AES`. Clones retain the source model. |
@@ -194,10 +194,19 @@ rename and duplicate convert capital letters to lowercase first, and the form sa
 - **Audience** end user
 - **Entry** "Duplicate" item in the VM detail header overflow menu (`VmActionBar.svelte`)
 - **Route** `/vms/[cluster]/[vmid]` (dialog on the same page), then `/vms` once the task finishes
-- **API** `POST /api/v1/vms/{cluster}/{vmid}/clone` `{name}` (202 with UPID), then `GET /api/v1/tasks/{upid}` polled by the task tray
+- **API** `POST /api/v1/vms/{cluster}/{vmid}/clone` `{name}` (202 once Proxmox accepts the clone), then `GET /api/v1/vm-creations` polled by the task tray
 - **Steps** 1. Click Duplicate. 2. The dialog suggests `<name>-copy` (editable, DNS-label rules). 3. Confirm. 4. The task tray tracks the clone like a creation; the copy appears in the list once the task is done. The copy keeps the source's hardware, disks, NICs, tags and pool.
 - **States** Button disabled while another action is in flight. Dialog shows the server message for a taken name (`name_taken`) or an unapproved bridge (names it). A failed clone surfaces as a task error toast. Cloning a running VM is allowed and is documented as crash-consistent.
-- **Safety nets** `vm.Resolve()` gates the source (pool scoping); quota and name uniqueness reuse the create reservation; node capacity is checked on the source node; full clone only (a linked clone would share the source disks); the clone stays on the source node; administrators cannot clone (no personal pool). The copy is finished even if the user leaves the page.
+- **Safety nets** `vm.Resolve()` gates the source (pool scoping); quota and name uniqueness reuse the create reservation; node capacity is checked on the source node; full clone only (a linked clone would share the source disks); the clone stays on the source node; administrators cannot clone (no personal pool). See [leaving the page](#leaving-the-page-during-a-clone).
+
+### Leaving the page during a clone
+
+- **Audience** Pool users
+- **Entry** Any page, after a template creation or a duplication
+- **API** `GET /api/v1/vm-creations`: the caller's own clones on their cluster, running or finished in the last 7 days (`running`, `done`, `failed`, `interrupted`), with the `warnings` of failed steps
+- **Steps** 1. Start the clone. Refusals (quota, name, catalog) come back at once. 2. Leave, reload or close the page. 3. Come back: a clone still running is in the task tray and on the Activity page; a finished one is in the header bell with its warnings.
+- **States** The machine shows as being prepared while its clone is followed. A failed clone gives the Proxmox reason. An interrupted one asks the user to check the machine.
+- **Safety nets** The server finishes every step without the page. If PVMSS stops, or the clone takes more than 10 minutes, the VM is kept, the remaining steps are skipped, the creation is marked `interrupted` and the server log names the VM. PVMSS does not resume it. A cloud-init password is never stored or returned.
 
 ### Extend a VM lease
 

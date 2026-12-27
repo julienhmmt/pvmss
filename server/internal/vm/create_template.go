@@ -90,7 +90,7 @@ func createFromTemplate(ctx context.Context, policyService *policy.Policy, deps 
 // runClone spends a VMID on spec and waits for the clone, because the
 // configuration requires a completed one. A failed clone is purged to release
 // its quota; auditFailed also records it under action. A clone still running
-// when the wait ends is kept, always recorded, and reported as errCloneUnsettled.
+// when the wait ends is kept, always recorded, and reported as ErrCloneUnsettled.
 func runClone(ctx context.Context, deps CreateDeps, clusterName string, actor auth.Identity, spec cluster.CloneSpec, action string, auditFailed bool) (CreateResult, error) {
 	vmid, err := allocateVMID(ctx, deps)
 	if err != nil {
@@ -104,6 +104,11 @@ func runClone(ctx context.Context, deps CreateDeps, clusterName string, actor au
 		return CreateResult{}, err
 	}
 
+	result := CreateResult{Cluster: clusterName, VMID: finalVMID, Name: spec.Name, Node: spec.SourceNode, UPID: upid}
+	if deps.Accepted != nil {
+		deps.Accepted(result)
+	}
+
 	if waitErr := awaitCloneTask(ctx, deps.Creator, upid); waitErr != nil {
 		cleanupFailedClone(ctx, deps, actor, clusterName, finalVMID, spec.SourceNode, spec.Name, waitErr)
 
@@ -113,13 +118,13 @@ func runClone(ctx context.Context, deps CreateDeps, clusterName string, actor au
 		}
 
 		if running {
-			waitErr = fmt.Errorf("%w: %w", errCloneUnsettled, waitErr)
+			waitErr = fmt.Errorf("%w: %w", ErrCloneUnsettled, waitErr)
 		}
 
 		return CreateResult{}, fmt.Errorf("%w: clone task: %w", ErrClusterCreate, waitErr)
 	}
 
-	return CreateResult{Cluster: clusterName, VMID: finalVMID, Name: spec.Name, Node: spec.SourceNode, UPID: upid}, nil
+	return result, nil
 }
 
 // checkTemplateClone runs the last gates before a VMID is spent and returns

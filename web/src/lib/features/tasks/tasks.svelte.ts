@@ -2,6 +2,7 @@ import { getContext, setContext } from 'svelte';
 import { SvelteMap } from 'svelte/reactivity';
 import { get, post, ApiRequestError } from '#lib/shared/api/client.js';
 import { m } from '#lib/paraglide/messages.js';
+import { creationNotification, fetchCreations, leftStopped, type VmCreation } from '#lib/features/vm-create/creations.js';
 
 export type TaskKind = 'vm_create' | 'vm_clone' | 'vm_snapshot_create' | 'vm_snapshot_rollback' | 'vm_snapshot_delete' | 'vm_migrate';
 
@@ -15,6 +16,9 @@ export interface TrackedTask {
 	 *  non-default-cluster task is polled against the wrong cluster's client. */
 	cluster: string;
 	expectedStatus?: 'running' | 'stopped';
+	/** Set for a clone: PVMSS still applies settings after the Proxmox task, so
+	 *  the tray follows the creation instead of the UPID. */
+	creationId?: number;
 	/** Epoch ms by which the task should reach a terminal state. Past this
 	 *  deadline the tray stops following it with an informational toast - 
 	 *  the task may still be running (or have finished) server-side. */
@@ -33,8 +37,11 @@ export interface TaskStatusResponse {
 }
 
 export interface TaskToast {
-	kind: 'success' | 'error' | 'info';
+	kind: 'success' | 'warning' | 'error' | 'info';
 	message: string;
+	/** Set when the server keeps this outcome, so the bell lists it once. */
+	id?: string;
+	at?: string;
 }
 
 export const POLL_INTERVAL_MS = 1500;
@@ -49,6 +56,10 @@ export const TASK_BUDGET_MS: Record<TaskKind, number> = {
 	vm_snapshot_delete: 300_000,
 	vm_migrate: 1_800_000
 };
+
+/** How long the tray follows a clone. The server ends every creation, or marks
+ *  it interrupted, within about 12 minutes. */
+export const CREATION_BUDGET_MS = 900_000;
 
 /** Non-404 poll errors must repeat this many times before the task is
  *  abandoned with an error toast. */
@@ -107,8 +118,16 @@ export class TaskTrayStore {
 	 *  budget sets the deadline at which the tray stops following it. */
 	track(task: Omit<TrackedTask, 'deadline'>, onSettled?: (toast: TaskToast) => void): void {
 		if (onSettled) this.#settledCallbacks.set(task.upid, onSettled);
-		this.tasks = [...this.tasks, { ...task, deadline: Date.now() + TASK_BUDGET_MS[task.kind] }];
+		this.tasks = [...this.tasks, { ...task, deadline: Date.now() + (task.creationId === undefined ? TASK_BUDGET_MS[task.kind] : CREATION_BUDGET_MS) }];
 		this.#startPolling();
+	}
+
+	/** Follows again the clones still running when the page was left. */
+	resume(creations: readonly VmCreation[]): void {
+		for (const { id, upid, kind, vmid, name, cluster, status } of creations) {
+			if (status !== 'running' || this.tasks.some((task) => task.upid === upid)) continue;
+			this.track({ upid, kind, vmid, name, cluster, creationId: id });
+		}
 	}
 
 	/** Dismisses the current toast (auto-dismiss is the component's concern). */
@@ -167,6 +186,10 @@ export class TaskTrayStore {
 			return;
 		}
 		try {
+			if (task.creationId !== undefined) {
+				await this.#pollCreation(task, task.creationId);
+				return;
+			}
 			const status = await get<TaskStatusResponse>(
 				`/api/v1/tasks/${encodeURIComponent(task.upid)}?cluster=${encodeURIComponent(task.cluster)}`
 			);
@@ -203,6 +226,19 @@ export class TaskTrayStore {
 		}
 	}
 
+	async #pollCreation(task: TrackedTask, id: number): Promise<void> {
+		const creation = (await fetchCreations()).find((row) => row.id === id);
+		this.#consecutiveErrors.delete(task.upid);
+		if (creation === undefined) {
+			this.#finish(task, { kind: 'error', message: m['task.taskNoLongerKnown']({ name: task.name }) });
+			return;
+		}
+		const outcome = creationNotification(creation);
+		if (outcome === null) return;
+		if (creation.status === 'done') await refreshInventory();
+		this.#finish(leftStopped(creation) ? { ...task, expectedStatus: 'stopped' } : task, outcome);
+	}
+
 	#finish(task: TrackedTask, toast: TaskToast): void {
 		this.#consecutiveErrors.delete(task.upid);
 		this.#lastStatuses.delete(task.upid);
@@ -210,7 +246,7 @@ export class TaskTrayStore {
 		this.#settledCallbacks.delete(task.upid);
 		this.tasks = this.tasks.filter((pending) => pending.upid !== task.upid);
 		this.toast = toast;
-		if (toast.kind === 'success') {
+		if (toast.kind === 'success' || toast.kind === 'warning') {
 			for (const listener of this.#okListeners) listener(task);
 		}
 		if (toast.kind === 'error') {

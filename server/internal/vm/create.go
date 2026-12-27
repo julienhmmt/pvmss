@@ -216,6 +216,9 @@ type CreateDeps struct {
 	Templates TemplateReader
 	// Hold ties the creation to the server shutdown. Nil runs it untied.
 	Hold ShutdownHold
+	// Accepted is called once Proxmox has accepted a clone, before the wait: the
+	// VMID is known, the later steps are still to come. Nil skips it.
+	Accepted func(CreateResult)
 }
 
 // TemplateReader is the clone path's single-template discovery capability

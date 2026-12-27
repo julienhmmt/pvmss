@@ -97,13 +97,13 @@ func cloneStillRunning(waitErr error) bool {
 	return errors.Is(waitErr, ErrCreateTaskTimeout) || errors.Is(waitErr, context.DeadlineExceeded) || errors.Is(waitErr, context.Canceled)
 }
 
-// errCloneUnsettled marks a clone that was still running when the wait ended.
-var errCloneUnsettled = errors.New("clone still running")
+// ErrCloneUnsettled marks a clone that was still running when the wait ended.
+var ErrCloneUnsettled = errors.New("clone still running")
 
 // releaseSettled frees the name and quota of a failed creation. A clone still
 // running keeps them until the inventory shows its VM or the reservation expires.
 func releaseSettled(release func(), err error) {
-	if !errors.Is(err, errCloneUnsettled) {
+	if !errors.Is(err, ErrCloneUnsettled) {
 		release()
 	}
 }

@@ -11,10 +11,6 @@ import (
 	"time"
 )
 
-// createWriteDeadlineMargin covers the configuration steps that run after
-// vm.WaitCreateTask returns, plus the checks before the clone.
-const createWriteDeadlineMargin = vm.CreateConfigMargin + 30*time.Second
-
 // VMCreate serves POST /api/v1/vms (the single creation endpoint for both
 // simple and detailed modes) and GET /api/v1/vm-create/catalog.
 // All validation lives in vm.Create; this handler only decodes,
@@ -148,12 +144,14 @@ func NewVMCreateWithRegistry(
 }
 
 type createResultDTO struct {
-	Cluster  string   `json:"cluster"`
-	VMID     int      `json:"vmid"`
-	Name     string   `json:"name"`
-	Node     string   `json:"node"`
-	UPID     string   `json:"upid"`
-	Warnings []string `json:"warnings,omitempty"`
+	Cluster string `json:"cluster"`
+	VMID    int    `json:"vmid"`
+	Name    string `json:"name"`
+	Node    string `json:"node"`
+	UPID    string `json:"upid"`
+	// CreationID follows a clone in GET /api/v1/vm-creations. Absent for an ISO
+	// creation, which has no step after its Proxmox task.
+	CreationID int64 `json:"creationId,omitempty"`
 }
 
 type catalogStorageDTO struct {
@@ -280,16 +278,9 @@ func (h *VMCreate) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	// Creation blocks on vm.WaitCreateTask (up to vm.MaxCreateTaskWait) before
-	// writing any response - the server's global WriteTimeout (10s,
-	// cmd/pvmss/main.go) is nowhere near enough for a template clone or image
-	// import. Extend just this response's write deadline so a slow clone
-	// still reaches the client instead of the connection dying underneath a
-	// creation that actually succeeded (report: VM created in Proxmox, PVMSS
-	// showed "Échec de la création").
-	if rc := http.NewResponseController(w); rc != nil {
-		_ = rc.SetWriteDeadline(time.Now().Add(vm.MaxCreateTaskWait + createWriteDeadlineMargin))
-	}
+	// The checks before a clone read the live cluster, which can outlast the
+	// server's global WriteTimeout (10s, cmd/pvmss/main.go).
+	_ = http.NewResponseController(w).SetWriteDeadline(time.Now().Add(longWriteDeadline))
 
 	var req vm.CreateRequest
 	if err := decodeJSONLimit(w, r, &req, maxLoginRequestBytes); err != nil {
@@ -310,34 +301,13 @@ func (h *VMCreate) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 
 	ctx := policy.ContextWithAuditIP(r.Context(), h.auth.clientIP(r))
 
-	// The cluster client also serves the clone-time template reads (the
-	// freshness backstop and the isolation VLAN gate); nil if it cannot.
-	templates, _ := target.creator.(vm.TemplateReader)
-
-	result, err := vm.Create(ctx, identity, target.clusterName, req, vm.CreateDeps{
-		Store:     h.store,
-		Creator:   target.creator,
-		Writer:    target.writer,
-		FreeSpace: target.freeSpace,
-		Audit:     h.store,
-		Log:       h.log,
-		Policy:    h.policy,
-		Templates: templates,
-		Hold:      h.hold,
+	result, err := h.launch(ctx, identity, target, "vm_create", func(ctx context.Context, deps vm.CreateDeps) (vm.CreateResult, error) {
+		return vm.Create(ctx, identity, target.clusterName, req, deps)
 	})
 	if err != nil {
 		h.writeCreateFailure(w, err)
 		return
 	}
 
-	h.settleCreate(r.Context(), target, result)
-
-	writeJSON(w, http.StatusAccepted, createResultDTO{
-		Cluster:  result.Cluster,
-		VMID:     result.VMID,
-		Name:     result.Name,
-		Node:     result.Node,
-		UPID:     result.UPID,
-		Warnings: result.Warnings,
-	})
+	writeJSON(w, http.StatusAccepted, result)
 }

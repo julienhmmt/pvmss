@@ -33,6 +33,13 @@ PVMSS decides this for you when the VM is created:
 - **Other template, another storage**: your VM gets its own full copy. The
   wizard tells you so.
 
+### Can I close the page?
+
+Yes. Once PVMSS says that your VM is on its way, it finishes the work without
+the page: resources, disks, network address, sign-in and start. When you come
+back, the bell at the top of the page shows the result, and any step that
+failed. This also applies when you duplicate a VM.
+
 ## Resources
 
 - A template clone inherits CPU and memory unless you select a profile or

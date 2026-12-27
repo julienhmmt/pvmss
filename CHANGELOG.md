@@ -18,6 +18,12 @@
   list and the machine pages fit narrow phones.
 - A machine made from a template, or duplicated, is finished even if you close the
   page: settings, disks, address, sign-in, start, expiry date and audit entry.
+  When you come back, the bell shows the result and any warning.
+- API: `POST /api/v1/vms` with a template, and `POST .../clone`, now answer once
+  Proxmox accepts the clone. Follow it with `GET /api/v1/vm-creations`; the
+  `warnings` moved there.
+- The database moves to schema version 4. Back it up before upgrading: 1.2
+  refuses to open it afterwards.
 - French uses one word per thing: instantané, étiquette, pont, en marche.
 
 ## 1.2.0 (2026-12-26)

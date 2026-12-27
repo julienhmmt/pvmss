@@ -126,12 +126,8 @@ func run() int {
 
 	var jobs backgroundJobs
 	postCreateCtx, cancelPostCreate := context.WithCancel(context.Background())
-	// Running creations end as soon as HTTP has drained: they need the time left
-	// to record the VMs they leave behind before the process is killed.
-	creationsCtx, cancelCreations := context.WithCancel(context.Background())
 	defer func() {
 		cancelInventory()
-		cancelCreations()
 		if !jobs.drain(cancelPostCreate) {
 			logger.Warn("background jobs still running after shutdown deadline", "component", "main")
 		}
@@ -182,7 +178,7 @@ func run() int {
 	}
 	deps.holdShutdown = func() (context.Context, func(), bool) {
 		release, ok := jobs.hold()
-		return creationsCtx, release, ok
+		return postCreateCtx, release, ok
 	}
 	build := func() http.Handler { return buildRouter(deps) }
 	var handler http.Handler

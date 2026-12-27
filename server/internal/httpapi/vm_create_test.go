@@ -19,6 +19,7 @@ import (
 	"pvmss/server/internal/store"
 	"pvmss/server/internal/testfixture"
 	"strings"
+	"sync"
 	"testing"
 	"time"
 )
@@ -95,13 +96,38 @@ func newVMCreateHandlerWithClient(t *testing.T, client cluster.Client) (*httpapi
 
 	provider := vmCreateClientProvider{clients: map[string]cluster.Client{auditTestCluster: client}}
 
-	return httpapi.NewVMCreateWithRegistry(
+	handler := httpapi.NewVMCreateWithRegistry(
 		authHandler,
 		st,
 		provider,
 		logger,
 		testPolicyService(st, nil),
-	), authHandler, st
+	)
+	joinBackgroundWork(t, handler)
+
+	return handler, authHandler, st
+}
+
+// joinBackgroundWork ends the handler's background work with the test, before
+// the store closes.
+func joinBackgroundWork(t *testing.T, handler *httpapi.VMCreate) {
+	t.Helper()
+
+	var work sync.WaitGroup
+
+	shutdown, stop := context.WithCancel(context.Background())
+
+	handler.SetShutdownHold(func() (context.Context, func(), bool) {
+		work.Add(1)
+
+		return shutdown, work.Done, true
+	})
+	handler.SetPostCreateRunner(func(job func(context.Context)) { work.Go(func() { job(shutdown) }) })
+
+	t.Cleanup(func() {
+		stop()
+		work.Wait()
+	})
 }
 
 func seedBridgeApprovals(t *testing.T, st *store.Store) {

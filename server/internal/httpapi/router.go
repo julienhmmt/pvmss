@@ -249,6 +249,9 @@ func registerVMRoutes(mux routeRegistrar, cfg RouterConfig, protect protectFunc,
 	if cfg.VMCreate != nil {
 		mux.Handle("POST /api/v1/vms", protect(cfg.VMCreate, vmWriteLimiter))
 		mux.Handle("GET /api/v1/vm-create/catalog", http.HandlerFunc(cfg.VMCreate.ServeCatalog))
+		// Polled by the task tray: rate limit only, no CSRF.
+		creationPollLimiter := newUserRateLimiter(cfg.limitMax(taskPollRateLimitMaxRequests), taskPollRateLimitWindow, cfg.TrustedProxyHops, cfg.Store)
+		mux.Handle("GET /api/v1/vm-creations", creationPollLimiter.middleware(cfg.Auth, http.HandlerFunc(cfg.VMCreate.ServeCreations)))
 		mux.Handle("POST /api/v1/vms/{cluster}/{vmid}/clone", protect(http.HandlerFunc(cfg.VMCreate.ServeClone), vmWriteLimiter))
 	}
 
