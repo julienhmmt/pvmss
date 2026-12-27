@@ -128,6 +128,8 @@ export class TaskTrayStore {
 			if (status !== 'running' || this.tasks.some((task) => task.upid === upid)) continue;
 			this.track({ upid, kind, vmid, name, cluster, creationId: id });
 		}
+		// An expired session stops the polling but keeps the tasks.
+		if (this.tasks.length > 0) this.#startPolling();
 	}
 
 	/** Dismisses the current toast (auto-dismiss is the component's concern). */
@@ -213,6 +215,9 @@ export class TaskTrayStore {
 				this.#stopPolling();
 				return;
 			}
+			// The server records how a clone ends, even across a restart: keep
+			// asking until the deadline.
+			if (task.creationId !== undefined) return;
 			// Any other error (502 cluster error, network cut): log it instead
 			// of swallowing it, and abandon the task once it has failed
 			// MAX_CONSECUTIVE_ERRORS polls in a row.

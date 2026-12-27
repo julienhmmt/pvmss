@@ -206,7 +206,7 @@ rename and duplicate convert capital letters to lowercase first, and the form sa
 - **API** `GET /api/v1/vm-creations`: the caller's own clones on their cluster, running or finished in the last 7 days (`running`, `done`, `failed`, `interrupted`), with the `warnings` of failed steps
 - **Steps** 1. Start the clone. Refusals (quota, name, catalog) come back at once. 2. Leave, reload or close the page. 3. Come back: a clone still running is in the task tray and on the Activity page; a finished one is in the header bell with its warnings.
 - **States** The machine shows as being prepared while its clone is followed. A failed clone gives the Proxmox reason. An interrupted one asks the user to check the machine.
-- **Safety nets** The server finishes every step without the page. If PVMSS stops, or the clone takes more than 10 minutes, the VM is kept, the remaining steps are skipped, the creation is marked `interrupted` and the server log names the VM. PVMSS does not resume it. A cloud-init password is never stored or returned.
+- **Safety nets** The server finishes every step without the page. If PVMSS stops during the clone, or the clone takes more than 10 minutes, the VM is kept, the remaining steps are skipped, the creation is marked `interrupted` and the server log names the VM. If PVMSS stops during the later steps, the ones it skipped are reported as warnings. PVMSS does not resume either case. A cloud-init password is never stored or returned.
 
 ### Extend a VM lease
 

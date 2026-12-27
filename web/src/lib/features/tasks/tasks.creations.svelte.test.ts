@@ -63,6 +63,36 @@ describe('TaskTrayStore following a clone', () => {
 		expect(tray.toast?.message).toContain('storage full');
 	});
 
+	it('keeps following a clone while the server restarts', async () => {
+		let answer = (): Response => new Response('{}', { status: 502 });
+		vi.stubGlobal('fetch', vi.fn(() => Promise.resolve(answer())));
+		const tray = new TaskTrayStore();
+		tray.resume([running]);
+		await vi.advanceTimersByTimeAsync(POLL_INTERVAL_MS * 6);
+		expect(tray.tasks).toHaveLength(1);
+		expect(tray.toast).toBeNull();
+
+		answer = () => new Response(JSON.stringify({ items: [{ ...running, status: 'interrupted' }] }), { headers: { 'Content-Type': 'application/json' } });
+		await vi.advanceTimersByTimeAsync(POLL_INTERVAL_MS);
+		expect(tray.tasks).toHaveLength(0);
+		expect(tray.toast).toMatchObject({ id: 'creation-7', kind: 'error' });
+	});
+
+	it('follows a clone again after an expired session', async () => {
+		vi.stubGlobal('fetch', vi.fn(() => Promise.resolve(new Response('{}', { status: 401 }))));
+		const tray = new TaskTrayStore();
+		tray.resume([running]);
+		await vi.advanceTimersByTimeAsync(POLL_INTERVAL_MS);
+
+		serve(() => [{ ...running, status: 'done' }]);
+		await vi.advanceTimersByTimeAsync(POLL_INTERVAL_MS * 3);
+		expect(tray.tasks).toHaveLength(1);
+
+		tray.resume([running]);
+		await vi.advanceTimersByTimeAsync(POLL_INTERVAL_MS);
+		expect(tray.tasks).toHaveLength(0);
+	});
+
 	it('stops following a clone the server no longer knows', async () => {
 		serve(() => []);
 		const tray = new TaskTrayStore();
