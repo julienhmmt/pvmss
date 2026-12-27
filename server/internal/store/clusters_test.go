@@ -307,6 +307,7 @@ func TestCreateCluster_SeedsPolicyRow(t *testing.T) {
 	want := store.PolicyRow{
 		Cluster: "seeded-policy", MaxSockets: 1, MaxCores: 4, MaxMemoryMB: 16384,
 		MaxDiskPerVMGB: 256, MaxDisksPerVM: 2, MaxNetworkCards: 2, MaxSnapshots: 5,
+		LeaseWarningDays: 7, LeaseGraceDays: 7,
 		MaxVMPerUser: -1,
 	}
 	if got != want {

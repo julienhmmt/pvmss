@@ -27,18 +27,42 @@ type VMLease struct {
 	Pool      string
 	// Identity is the VM's SMBIOS UUID, bound after the create task finishes. Empty until bound; the sweeper never deletes an unbound lease.
 	Identity string
+	// GraceStartedAt is when PVMSS stopped the VM for its expired lease. Zero
+	// until then; the grace period before the deletion counts from it.
+	GraceStartedAt time.Time
+}
+
+const leaseSelect = `SELECT cluster, vmid, expires_at, pool, identity, grace_started_at FROM vm_leases WHERE cluster = ?`
+
+// scanLease reads one leaseSelect row.
+func scanLease(scan func(dest ...any) error) (VMLease, error) {
+	var (
+		lease   VMLease
+		expires string
+		grace   sql.NullString
+	)
+
+	if err := scan(&lease.Cluster, &lease.VMID, &expires, &lease.Pool, &lease.Identity, &grace); err != nil {
+		return VMLease{}, err
+	}
+
+	var err error
+	if lease.ExpiresAt, err = time.Parse(leaseTimeFormat, expires); err != nil {
+		return VMLease{}, fmt.Errorf("parse vm lease expiry: %w", err)
+	}
+
+	if grace.Valid {
+		if lease.GraceStartedAt, err = time.Parse(leaseTimeFormat, grace.String); err != nil {
+			return VMLease{}, fmt.Errorf("parse vm lease grace start: %w", err)
+		}
+	}
+
+	return lease, nil
 }
 
 // GetVMLease returns the lease of one VM, or ErrLeaseNotFound.
 func (s *Store) GetVMLease(ctx context.Context, cluster string, vmid int) (VMLease, error) {
-	var (
-		lease   VMLease
-		expires string
-	)
-
-	err := s.db.QueryRowContext(ctx,
-		`SELECT cluster, vmid, expires_at, pool, identity FROM vm_leases WHERE cluster = ? AND vmid = ?`,
-		cluster, vmid).Scan(&lease.Cluster, &lease.VMID, &expires, &lease.Pool, &lease.Identity)
+	lease, err := scanLease(s.db.QueryRowContext(ctx, leaseSelect+` AND vmid = ?`, cluster, vmid).Scan)
 	if errors.Is(err, sql.ErrNoRows) {
 		return VMLease{}, ErrLeaseNotFound
 	}
@@ -47,20 +71,16 @@ func (s *Store) GetVMLease(ctx context.Context, cluster string, vmid int) (VMLea
 		return VMLease{}, fmt.Errorf("query vm lease: %w", err)
 	}
 
-	lease.ExpiresAt, err = time.Parse(leaseTimeFormat, expires)
-	if err != nil {
-		return VMLease{}, fmt.Errorf("parse vm lease expiry: %w", err)
-	}
-
 	return lease, nil
 }
 
 // SetVMLease writes a VM's expiry, inserting the lease or replacing its expiry.
+// It starts a new lease: no warning sent, no grace period running.
 func (s *Store) SetVMLease(ctx context.Context, lease VMLease) error {
 	_, err := s.db.ExecContext(ctx, `
 		INSERT INTO vm_leases (cluster, vmid, expires_at, pool, identity) VALUES (?, ?, ?, ?, ?)
 		ON CONFLICT(cluster, vmid) DO UPDATE SET expires_at = excluded.expires_at, pool = excluded.pool, identity = excluded.identity,
-			notified_at = NULL`,
+			notified_at = NULL, grace_started_at = NULL`,
 		lease.Cluster, lease.VMID, lease.ExpiresAt.UTC().Format(leaseTimeFormat), lease.Pool, lease.Identity)
 	if err != nil {
 		return fmt.Errorf("upsert vm lease: %w", err)
@@ -79,10 +99,11 @@ func (s *Store) DeleteVMLease(ctx context.Context, cluster string, vmid int) err
 	return nil
 }
 
-// ExtendVMLease moves an existing lease's expiry and re-arms its warning. It
+// ExtendVMLease moves an existing lease's expiry and re-arms its warning.
+// It ends a running grace period, so the VM is no longer due for deletion, and
 // never touches the identity or pool. A missing row is ErrLeaseNotFound.
 func (s *Store) ExtendVMLease(ctx context.Context, cluster string, vmid int, expires time.Time) error {
-	res, err := s.db.ExecContext(ctx, `UPDATE vm_leases SET expires_at = ?, notified_at = NULL WHERE cluster = ? AND vmid = ?`,
+	res, err := s.db.ExecContext(ctx, `UPDATE vm_leases SET expires_at = ?, notified_at = NULL, grace_started_at = NULL WHERE cluster = ? AND vmid = ?`,
 		expires.UTC().Format(leaseTimeFormat), cluster, vmid)
 	if err != nil {
 		return fmt.Errorf("extend vm lease: %w", err)
@@ -110,14 +131,41 @@ func (s *Store) SetLeaseIdentity(ctx context.Context, cluster string, vmid int, 
 	return nil
 }
 
+// StartLeaseGrace records that the VM of an expired lease was stopped at the
+// given time. It writes only while the lease still has the expiry and identity
+// the caller read and no grace period runs, and reports whether it did: an
+// owner extension made meanwhile wins.
+func (s *Store) StartLeaseGrace(ctx context.Context, lease VMLease, at time.Time) (bool, error) {
+	res, err := s.db.ExecContext(ctx, `UPDATE vm_leases SET grace_started_at = ?
+		WHERE cluster = ? AND vmid = ? AND expires_at = ? AND identity = ? AND grace_started_at IS NULL`,
+		at.UTC().Format(leaseTimeFormat), lease.Cluster, lease.VMID, lease.ExpiresAt.UTC().Format(leaseTimeFormat), lease.Identity)
+	if err != nil {
+		return false, fmt.Errorf("start vm lease grace period: %w", err)
+	}
+
+	n, err := res.RowsAffected()
+	if err != nil {
+		return false, fmt.Errorf("start vm lease grace period: %w", err)
+	}
+
+	return n > 0, nil
+}
+
+// ListVMLeases returns every lease of the cluster.
+func (s *Store) ListVMLeases(ctx context.Context, cluster string) ([]VMLease, error) {
+	return s.queryLeases(ctx, leaseSelect+` ORDER BY vmid`, cluster)
+}
+
 // ListExpiredVMLeases returns the cluster's leases whose expiry is strictly
 // before now.
 func (s *Store) ListExpiredVMLeases(ctx context.Context, cluster string, now time.Time) ([]VMLease, error) {
-	rows, err := s.db.QueryContext(ctx,
-		`SELECT cluster, vmid, expires_at, pool, identity FROM vm_leases WHERE cluster = ? AND expires_at < ? ORDER BY vmid`,
-		cluster, now.UTC().Format(leaseTimeFormat))
+	return s.queryLeases(ctx, leaseSelect+` AND expires_at < ? ORDER BY vmid`, cluster, now.UTC().Format(leaseTimeFormat))
+}
+
+func (s *Store) queryLeases(ctx context.Context, query string, args ...any) ([]VMLease, error) {
+	rows, err := s.db.QueryContext(ctx, query, args...)
 	if err != nil {
-		return nil, fmt.Errorf("query expired vm leases: %w", err)
+		return nil, fmt.Errorf("query vm leases: %w", err)
 	}
 
 	defer func() { _ = rows.Close() }()
@@ -125,25 +173,16 @@ func (s *Store) ListExpiredVMLeases(ctx context.Context, cluster string, now tim
 	var leases []VMLease
 
 	for rows.Next() {
-		var (
-			lease   VMLease
-			expires string
-		)
-
-		if err := rows.Scan(&lease.Cluster, &lease.VMID, &expires, &lease.Pool, &lease.Identity); err != nil {
-			return nil, fmt.Errorf("scan expired vm lease: %w", err)
-		}
-
-		lease.ExpiresAt, err = time.Parse(leaseTimeFormat, expires)
+		lease, err := scanLease(rows.Scan)
 		if err != nil {
-			return nil, fmt.Errorf("parse vm lease expiry: %w", err)
+			return nil, fmt.Errorf("scan vm lease: %w", err)
 		}
 
 		leases = append(leases, lease)
 	}
 
 	if err := rows.Err(); err != nil {
-		return nil, fmt.Errorf("iterate expired vm leases: %w", err)
+		return nil, fmt.Errorf("iterate vm leases: %w", err)
 	}
 
 	return leases, nil

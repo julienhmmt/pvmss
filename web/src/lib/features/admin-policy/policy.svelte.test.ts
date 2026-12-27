@@ -94,11 +94,12 @@ describe('AdminPolicyStore quota overrides', () => {
 });
 
 describe('policy export file', () => {
-	const policy = {
+	const legacy = {
 		cluster: 'pve',
 		gabarit: { maxSockets: 4, maxCores: 8, maxMemoryMB: 16384, maxDiskPerVmGb: 500, maxDisksPerVm: 1, maxNetworkCards: 4, maxSnapshots: 5, isolationVlanTag: 0, vmidMin: 0, vmidMax: 0, leaseDays: 0 },
 		quota: { maxVmPerUser: 3 }
 	};
+	const policy = { ...legacy, gabarit: { ...legacy.gabarit, leaseWarningDays: 14, leaseGraceDays: 0 } };
 
 	it('round-trips the loaded policy', () => {
 		expect(parsePolicyExport(buildPolicyExport(policy))).toEqual({ gabarit: policy.gabarit, quota: policy.quota });
@@ -106,6 +107,11 @@ describe('policy export file', () => {
 
 	it('rejects another export kind', () => {
 		expect(() => parsePolicyExport(JSON.stringify({ kind: 'pvmss-profiles', version: 1, profiles: [] }))).toThrow();
+	});
+
+	it('accepts a file from before the lease timings existed and leaves them to the server', () => {
+		const file = JSON.stringify({ kind: 'pvmss-policy', version: 1, ...legacy });
+		expect(parsePolicyExport(file).gabarit).toEqual(legacy.gabarit);
 	});
 
 	it('rejects a file missing a gabarit field', () => {

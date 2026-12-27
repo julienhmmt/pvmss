@@ -81,7 +81,7 @@ actions.
 - **Rename** and edit the **description** (Markdown is rendered).
 - **Duplicate** - clone the VM under a new name, on the same node.
 - **Delete** - permanently delete the VM (confirmation dialog).
-- **Lease** - when your cluster enables leases, the expiry date shows under the header and **Extend lease** pushes it out (capped at the cluster's lease length).
+- **Lease** - when your cluster uses leases, your VM expires on the date shown under **Details**. PVMSS warns you some days before, then on the last day: in the notifications, on the dashboard, in the machine list and on the VM's page. Click **Extend lease** on any of them to push the date out (up to the cluster's lease length). An expired VM is stopped, then deleted with its disks after a grace period. Until then you can still extend the lease and start the VM again. Starting it without extending does not prevent the deletion.
 - **Metrics** - CPU, memory, disk, and network history over the last hour, day, or week, from the creation of the VM.
 
 Prefer **Shutdown** over **Force stop**. If shutdown does nothing, the QEMU guest

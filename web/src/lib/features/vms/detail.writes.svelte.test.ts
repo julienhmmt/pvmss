@@ -23,7 +23,7 @@ const writes: Write[] = [
 	['network', (s) => s.updateNetwork([]), `PUT ${base}/network`, 'writeError', 'networkInFlight'],
 	['hardware', (s) => s.updateHardware({ cores: 2 }), `PUT ${base}/hardware`, 'writeError', 'hardwareInFlight'],
 	['rename', (s) => s.patch('web-02', ''), `PATCH ${base}`, 'patchError', 'patchInFlight'],
-	['lease', (s) => s.extendLease(7), `PUT ${base}/lease`, 'leaseError', 'leaseInFlight']
+	['lease', (s) => s.extendLease(), `PUT ${base}/lease`, 'leaseError', 'leaseInFlight']
 ];
 
 afterEach(() => vi.unstubAllGlobals());

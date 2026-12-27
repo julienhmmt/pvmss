@@ -19,8 +19,18 @@ exist. Keep the copy until the new version has run cleanly.
 | 1.0     | 0              |
 | 1.1     | 2              |
 | 1.2     | 3              |
+| Next    | 4              |
 
 Coming from 1.0, read both sections below.
+
+## From 1.2 to the next release
+
+**Leases.** An expired VM is no longer deleted at once: PVMSS stops it, then
+deletes it after a grace period of 7 days. This also applies to clusters that
+already use leases, and to leases that expired before the upgrade: the first
+check stops these VMs and starts their grace period. Nothing is deleted at the
+first startup. To keep the old behaviour, set the grace period to 0 under
+**Policy** before a lease expires. Owners are now warned 7 days before the expiry.
 
 ## From 1.1 to 1.2
 

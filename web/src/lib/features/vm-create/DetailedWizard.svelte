@@ -4,6 +4,7 @@
 	import { getVmCreateContext, gabaritCeiling } from './create.svelte';
 	import StepBase from './_steps/StepBase.svelte';
 	import QuotaHint from './QuotaHint.svelte';
+	import NewLeaseHint from '#lib/features/vms/NewLeaseHint.svelte';
 	import StepHardware from './_steps/StepHardware.svelte';
 	import StepDisk from './_steps/StepDisk.svelte';
 	import StepNetwork from './_steps/StepNetwork.svelte';
@@ -258,6 +259,7 @@
 		<div bind:this={stepContainer}>
 			{#if current === 'Base'}
 				<QuotaHint quota={form.catalog?.quota} />
+				<NewLeaseHint leaseDays={form.catalog?.gabarit?.leaseDays} graceDays={form.catalog?.gabarit?.leaseGraceDays} />
 				<StepBase showErrors={stepAttempted.Base} />
 			{:else if current === 'Hardware'}
 				<StepHardware />

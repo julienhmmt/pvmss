@@ -17,6 +17,8 @@
 	import VmLoginCard from './VmLoginCard.svelte';
 	import VmMetricsRow from './VmMetricsRow.svelte';
 	import VmConnectTab from './VmConnectTab.svelte';
+	import LeaseNotice from './LeaseNotice.svelte';
+	import { leaseNeedsAttention } from './lease';
 	import VmStateBanners from './VmStateBanners.svelte';
 	import MachineStatusPill from './MachineStatusPill.svelte';
 	import { displayStatus } from './display-status';
@@ -403,6 +405,11 @@
 			onConfirmShutdown={() => void power('shutdown')}
 			onCancelShutdown={() => (confirmingShutdown = false)}
 		/>
+		{#if leaseNeedsAttention(entity.lease)}
+			<Alert tone="warning" role="status" pad="lg" data-testid="vm-lease-banner">
+				<LeaseNotice machine={entity} lease={entity.lease} detailed canExtend={!session.restricted} onExtended={(lease) => store.applyLease(lease)} />
+			</Alert>
+		{/if}
 		{#if store.actionError}
 			<Alert data-testid="vm-action-error">{store.actionError}</Alert>
 		{/if}
@@ -457,15 +464,15 @@
 							<dd class="font-mono">{entity.pool}</dd>
 						</div>
 					{/if}
-					{#if entity.expiresAt}
-						{const expiry = $derived(new Date(entity.expiresAt))}
-						{const daysLeft = $derived((expiry.getTime() - Date.now()) / 86_400_000)}
+					{#if entity.lease}
+						{const warned = $derived(leaseNeedsAttention(entity.lease))}
 						<div class="flex flex-wrap items-baseline justify-between gap-x-4 gap-y-2" data-testid="vm-lease">
 							<dt class="text-xs text-muted-foreground">{m['vms.detail.fieldLease']()}</dt>
 							<dd class="flex flex-wrap items-center gap-2">
-								<span class={daysLeft < 7 ? 'font-medium text-warning' : ''}>{formatDate(expiry)}</span>
-								{#if !session.restricted}
-									<Button variant="secondary" size="sm" onclick={() => void store.extendLease(30)} label={m['vms.lease.extend']()} disabled={store.leaseInFlight}>
+								<span class={warned ? 'font-medium text-warning' : ''}>{formatDate(entity.lease.expiresAt)}</span>
+								<!-- The notice above the tabs has the button once the lease needs attention. -->
+								{#if !session.restricted && !warned}
+									<Button variant="secondary" size="sm" onclick={() => void store.extendLease()} label={m['vms.lease.extend']()} disabled={store.leaseInFlight}>
 										{m['vms.lease.extend']()}
 									</Button>
 								{/if}

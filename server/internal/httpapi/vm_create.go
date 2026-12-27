@@ -212,6 +212,9 @@ type catalogGabaritDTO struct {
 	MaxNetworkCards  int `json:"maxNetworkCards"`
 	MaxSnapshots     int `json:"maxSnapshots"`
 	IsolationVLANTag int `json:"isolationVlanTag"`
+	// LeaseDays is 0 when a new VM does not expire.
+	LeaseDays      int `json:"leaseDays"`
+	LeaseGraceDays int `json:"leaseGraceDays"`
 }
 
 // catalogQuotaDTO is the caller's own VM count against the cluster's

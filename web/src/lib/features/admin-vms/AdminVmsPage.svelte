@@ -10,6 +10,8 @@
 	import { getVmListContext, type VmListItem, type VmStatus } from '#lib/features/vms/list.svelte.js';
 	import { displayStatus, type MachineDisplayStatus } from '#lib/features/vms/display-status.js';
 	import { compactBytes } from '#lib/features/vms/machine-row.js';
+	import LeaseNotice from '#lib/features/vms/LeaseNotice.svelte';
+	import { leaseNeedsAttention } from '#lib/features/vms/lease.js';
 	import MachineStatusPill from '#lib/features/vms/MachineStatusPill.svelte';
 	import type { VmAction } from '#lib/features/vms/detail.svelte.js';
 	import { getTaskTrayContext } from '#lib/features/tasks/tasks.svelte.js';
@@ -42,12 +44,19 @@
 
 	const PAGE_SIZES: readonly number[] = [10, 25, 50];
 
-	const STATUS_OPTIONS: readonly { value: VmStatus | ''; label: () => string }[] = [
+	const EXPIRING_VALUE = 'expiring';
+	const STATUS_OPTIONS: readonly { value: VmStatus | '' | typeof EXPIRING_VALUE; label: () => string }[] = [
 		{ value: '', label: () => m['vms.list.filterAll']() },
 		{ value: 'running', label: () => m['machine.status.running']() },
 		{ value: 'stopped', label: () => m['machine.status.stopped']() },
-		{ value: 'paused', label: () => m['machine.status.paused']() }
+		{ value: 'paused', label: () => m['machine.status.paused']() },
+		{ value: EXPIRING_VALUE, label: () => m['vms.list.filterExpiring']() }
 	];
+
+	function setStatusFilter(value: string): void {
+		if (value === EXPIRING_VALUE) store.setExpiring();
+		else store.setStatus(value as VmStatus | '');
+	}
 
 	/** The power actions offered per row (force stop and reset confirm first). */
 	type QuickAction = Extract<VmAction, 'start' | 'stop' | 'reset'>;
@@ -226,9 +235,9 @@
 			<Select
 				id="admin-vm-status-filter"
 				class="w-auto min-w-[9rem]"
-				value={store.status}
+				value={store.expiring ? EXPIRING_VALUE : store.status}
 				options={STATUS_OPTIONS.map((option) => ({ value: option.value, label: option.label() }))}
-				onchange={(event: Event) => store.setStatus((event.currentTarget as HTMLSelectElement).value as VmStatus | '')}
+				onchange={(event: Event) => setStatusFilter((event.currentTarget as HTMLSelectElement).value)}
 				data-testid="admin-vm-status-filter"
 			/>
 			<span class="ml-auto text-xs tabular-nums text-muted-foreground" data-testid="admin-vm-count">{countLabel}</span>
@@ -300,6 +309,11 @@
 									<p class="font-mono text-xs tabular-nums text-muted-foreground-subtle sm:hidden" data-testid="admin-vm-mobile-meta">
 										{machine.pool || m['admin.vms.unpooled']()} · {machine.node} · {m['vms.list.resourcesCompute']({ cpu: machine.cpuCores, memory: compactBytes(machine.memoryTotal) })}
 									</p>
+									{#if leaseNeedsAttention(machine.lease)}
+										<div class="relative z-10 mt-1.5 w-fit">
+											<LeaseNotice {machine} lease={machine.lease} canExtend={!readOnly} onExtended={() => void store.load()} />
+										</div>
+									{/if}
 								</div>
 							</div>
 						</td>

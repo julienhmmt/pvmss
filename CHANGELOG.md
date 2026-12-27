@@ -2,6 +2,14 @@
 
 ## Unreleased
 
+- Leases no longer end by surprise. Owners are warned in the notifications, on
+  the dashboard, in the machine list and on the machine's page, and can extend
+  from there. The creation and Duplicate forms say when the machine expires.
+- An expired machine is stopped first and deleted after a grace period, 7 days by
+  default, also for existing leases. The first warning and the grace period are
+  set per cluster under **Policy**. Administrators can filter the machines about
+  to expire. The database moves to schema version 4: see the
+  [upgrade guide](docs/upgrade.md#from-12-to-the-next-release) (#342).
 - Try PVMSS without Proxmox: `docker compose -f docker-compose.demo.yml up --build`
   starts it on two simulated clusters. A security policy is in `SECURITY.md`.
 - When the machine list cannot be loaded, the sidebar says so and offers a retry

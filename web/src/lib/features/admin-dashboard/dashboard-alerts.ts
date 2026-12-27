@@ -13,7 +13,8 @@ export interface DashboardAlert {
 		| 'storage_full'
 		| 'pool_at_quota'
 		| 'quota_requests_pending'
-		| 'snapshot_schedule_failed';
+		| 'snapshot_schedule_failed'
+		| 'leases_expiring';
 	severity: 'critical' | 'warning' | 'info';
 	cluster: string;
 	clusterKey?: string;
@@ -86,6 +87,8 @@ export function alertHref(alert: DashboardAlert): string {
 			return withQuery(resolve('/admin/policy'), { cluster: clusterKey });
 		case 'quota_requests_pending':
 			return resolve('/admin/quota-requests');
+		case 'leases_expiring':
+			return withQuery(resolve('/admin/vms'), { cluster: clusterKey, lease: 'expiring', sortBy: 'expiry' });
 		case 'snapshot_schedule_failed':
 			return withQuery(resolve('/vms/[cluster]/[vmid]', { cluster: clusterKey, vmid: alert.subject ?? '' }), { tab: 'snapshots' });
 	}
@@ -118,6 +121,8 @@ export function alertMessage(alert: DashboardAlert): string {
 			});
 		case 'quota_requests_pending':
 			return m['admin.dashboard.alert.quotaRequestsPending']({ count: alert.used ?? 0 });
+		case 'leases_expiring':
+			return m['admin.dashboard.alert.leasesExpiring']({ count: alert.used ?? 0 });
 		case 'snapshot_schedule_failed':
 			return m['admin.dashboard.alert.snapshotScheduleFailed']({ subject });
 	}

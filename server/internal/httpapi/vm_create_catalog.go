@@ -363,6 +363,7 @@ func (h *VMCreate) attachLimits(ctx context.Context, dto *catalogDTO, clusterNam
 		MaxSockets: gabarit.MaxSockets, MaxCores: gabarit.MaxCores, MaxMemoryMB: gabarit.MaxMemoryMB,
 		MaxDiskPerVMGB: gabarit.MaxDiskPerVMGB, MaxDisksPerVM: gabarit.MaxDisksPerVM, MaxNetworkCards: gabarit.MaxNetworkCards,
 		MaxSnapshots: gabarit.MaxSnapshots, IsolationVLANTag: gabarit.IsolationVLANTag,
+		LeaseDays: gabarit.LeaseDays, LeaseGraceDays: gabarit.LeaseGraceDays,
 	}
 
 	quota, err := h.policy.Quota(ctx, clusterName, identity)

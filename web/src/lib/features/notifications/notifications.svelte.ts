@@ -1,6 +1,8 @@
 import { m } from '#lib/paraglide/messages.js';
 import type { ToastRegion } from '#lib/shared/ui/toast.svelte.js';
 import type { EjectedIso } from '#lib/features/vms/detail.svelte.js';
+import type { VmListItem } from '#lib/features/vms/list.svelte.js';
+import { leaseDate, leaseNeedsAttention, type VmLease } from '#lib/features/vms/lease.js';
 import type { QuotaRequest } from '#lib/features/quota-requests/quota-requests.js';
 
 export interface AppNotification {
@@ -42,6 +44,34 @@ export function quotaNotification(
 	};
 }
 
+const LEASE_ID_PREFIX = 'lease-';
+
+function leaseIdPrefix(cluster: string, vmid: number): string {
+	return `${LEASE_ID_PREFIX}${cluster}:${vmid}:`;
+}
+
+function leaseMessage(lease: VmLease, name: string): string {
+	const params = { name, date: leaseDate(lease) };
+	if (lease.stage === 'grace') return m['notifications.leaseGrace'](params);
+	if (lease.stage === 'expired') return m['notifications.leaseExpired'](params);
+	return m['notifications.leaseSoon'](params);
+}
+
+/** A lease that needs attention as a notification; null otherwise. Each stage
+ *  is its own notice, dated at its start, so it turns the bell unread once. */
+export function leaseNotification(vm: VmListItem, href: string): AppNotification | null {
+	if (!leaseNeedsAttention(vm.lease)) return null;
+	return {
+		id: `${leaseIdPrefix(vm.cluster, vm.vmid)}${vm.lease.expiresAt}:${vm.lease.stage}`,
+		kind: vm.lease.stage === 'grace' ? 'error' : 'info',
+		message: leaseMessage(vm.lease, vm.name),
+		// Same format as the last-look time it is compared with.
+		// eslint-disable-next-line svelte/prefer-svelte-reactivity -- a one-off timestamp, never mutated
+		at: new Date(vm.lease.since ?? vm.lease.expiresAt).toISOString(),
+		href
+	};
+}
+
 /** The notice for an ISO the server ejected before starting `vm`. */
 export function isoEjectedNotification(ejected: EjectedIso, vm: string): AppNotification {
 	const params = { iso: ejected.file, vm };
@@ -69,8 +99,8 @@ export function announceEjectedIso(
 }
 
 /**
-* The header bell's feed for a pool user: quota decisions (from the server,
-* so they survive reloads) and task outcomes seen this session.
+* The header bell's feed for a pool user: quota decisions and leases (from
+* the server, so they survive reloads) and task outcomes seen this session.
 * shortcut: task outcomes are session-only; a server-side feed would be needed to see ones that ended while signed out.
 */
 export class NotificationsState {
@@ -97,6 +127,21 @@ export class NotificationsState {
 		this.items = [item, ...this.items]
 			.sort((a, b) => b.at.localeCompare(a.at))
 			.slice(0, MAX_ITEMS);
+	}
+
+	/** Replaces every lease notice with the server's current ones. */
+	setLeases(notices: readonly (AppNotification | null)[]): void {
+		this.#drop(LEASE_ID_PREFIX);
+		for (const notice of notices) this.add(notice);
+	}
+
+	/** Removes the notices of a machine whose lease was just extended. */
+	dropLease(cluster: string, vmid: number): void {
+		this.#drop(leaseIdPrefix(cluster, vmid));
+	}
+
+	#drop(idPrefix: string): void {
+		this.items = this.items.filter((item) => !item.id.startsWith(idPrefix));
 	}
 
 	// eslint-disable-next-line svelte/prefer-svelte-reactivity -- a one-off timestamp, never mutated
