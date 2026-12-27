@@ -26,6 +26,7 @@ func main() {
 	password := flag.String("seed-password", "", "local administrator password of that PVMSS")
 	cert := flag.String("seed-cert", "", "client certificate file for that PVMSS, if it asks for one")
 	key := flag.String("seed-key", "", "key file of the client certificate")
+	demo := flag.Bool("demo", false, "seed a catalog ready for trying PVMSS by hand")
 
 	flag.Parse()
 
@@ -76,6 +77,8 @@ func main() {
 		if err != nil {
 			log.Fatalf("pvemock: %v", err)
 		}
+
+		pvmss.demo = *demo
 
 		if err := pvmss.run(context.Background(), *password, mainURL, secondaryURL); err != nil {
 			log.Fatalf("pvemock: seed PVMSS: %v", err)

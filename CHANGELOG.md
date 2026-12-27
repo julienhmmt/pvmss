@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- Try PVMSS without Proxmox: `docker compose -f docker-compose.demo.yml up --build`
+  starts it on two simulated clusters. A security policy is in `SECURITY.md`.
 - When the machine list cannot be loaded, the sidebar says so and offers a retry
   instead of "No VMs yet", the dashboard shows a translated message, and a
   machine's page has a retry button.

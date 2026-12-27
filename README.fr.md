@@ -13,6 +13,44 @@ English version: [README.md](README.md)
 </picture>
 <!-- markdownlint-enable MD033 -->
 
+<!-- markdownlint-disable MD033 -->
+![Présentation de l'application](img/pvmss-v1.2.0-app-tour-fr.gif)
+
+_Filmé sur la démo, avec des données fictives. Les écrans de l’installateur Debian viennent d’une vraie console Proxmox._
+
+<details>
+<summary>Côté administrateur</summary>
+
+![Côté administrateur](img/pvmss-v1.2.0-admin-tour-fr.gif)
+
+</details>
+
+<details>
+<summary>Créer une VM depuis un modèle</summary>
+
+![Créer une VM depuis un modèle](img/pvmss-v1.2.0-simple-vm-fr.gif)
+
+</details>
+
+<details>
+<summary>Créer une VM en mode détaillé, jusqu'à la console</summary>
+
+![Créer une VM en mode détaillé, jusqu'à la console](img/pvmss-v1.2.0-detailed-vm-fr.gif)
+
+</details>
+<!-- markdownlint-enable MD033 -->
+
+## Essayer sans Proxmox
+
+Avec Git et Docker, sur deux clusters simulés :
+
+```bash
+git clone https://github.com/julienhmmt/pvmss && cd pvmss
+docker compose -f docker-compose.demo.yml up --build
+```
+
+La première construction prend quelques minutes. Ouvrez <http://localhost:50101> et connectez-vous avec `alice` / `pvmss-alice`. Pour la partie administration, suivez **Connexion administrateur** et utilisez le mot de passe `pvmss-e2e-admin`. Ces mots de passe sont publics : gardez la démo sur votre machine.
+
 ## Sommaire
 
 1. [Ce que fait PVMSS](#ce-que-fait-pvmss)
