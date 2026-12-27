@@ -13,7 +13,32 @@ English version: [README.md](README.md)
 </picture>
 <!-- markdownlint-enable MD033 -->
 
-![Création d'une VM à partir d'un modèle, puis ses informations de connexion](img/pvmss-v1.2.0-demo.gif)
+<!-- markdownlint-disable MD033 -->
+![Présentation de l'application](img/pvmss-v1.2.0-app-tour.gif)
+
+_Captures sur la démo : données fictives, écran de console simulé._
+
+<details>
+<summary>Côté administrateur</summary>
+
+![Côté administrateur](img/pvmss-v1.2.0-admin-tour.gif)
+
+</details>
+
+<details>
+<summary>Créer une VM depuis un modèle, jusqu'à la console</summary>
+
+![Créer une VM depuis un modèle, jusqu'à la console](img/pvmss-v1.2.0-simple-vm.gif)
+
+</details>
+
+<details>
+<summary>Créer une VM en mode détaillé, jusqu'à la console</summary>
+
+![Créer une VM en mode détaillé, jusqu'à la console](img/pvmss-v1.2.0-detailed-vm.gif)
+
+</details>
+<!-- markdownlint-enable MD033 -->
 
 ## Essayer sans Proxmox
 

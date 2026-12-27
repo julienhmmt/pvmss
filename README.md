@@ -13,7 +13,32 @@ French version: [README.fr.md](README.fr.md)
 </picture>
 <!-- markdownlint-enable MD033 -->
 
-![Creating a VM from a template, then its connection details](img/pvmss-v1.2.0-demo.gif)
+<!-- markdownlint-disable MD033 -->
+![Quick tour of the app](img/pvmss-v1.2.0-app-tour.gif)
+
+_Recorded on the demo: made-up data, simulated console screen._
+
+<details>
+<summary>The administrator side</summary>
+
+![The administrator side](img/pvmss-v1.2.0-admin-tour.gif)
+
+</details>
+
+<details>
+<summary>Create a VM from a template, up to the console</summary>
+
+![Create a VM from a template, up to the console](img/pvmss-v1.2.0-simple-vm.gif)
+
+</details>
+
+<details>
+<summary>Create a VM in detailed mode, up to the console</summary>
+
+![Create a VM in detailed mode, up to the console](img/pvmss-v1.2.0-detailed-vm.gif)
+
+</details>
+<!-- markdownlint-enable MD033 -->
 
 ## Try it without Proxmox
 
