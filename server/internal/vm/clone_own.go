@@ -78,7 +78,7 @@ func CloneOwn(ctx context.Context, actor auth.Identity, index inventory.LookupSo
 
 	result, err := dispatchClone(ctx, deps, clusterName, actor, source, name)
 	if err != nil {
-		release()
+		releaseSettled(release, err)
 
 		return CreateResult{}, err
 	}
@@ -196,7 +196,8 @@ func checkCloneCapacity(ctx context.Context, policyService *policy.Policy, clust
 
 // dispatchClone allocates a VMID, dispatches the full clone, and waits for the
 // task. The wait and the rollback of a failed clone match the create path
-// (runClone), and the caller releases the name and quota reservation.
+// (runClone), and the caller releases the name and quota reservation
+// (releaseSettled).
 func dispatchClone(ctx context.Context, deps CreateDeps, clusterName string, actor auth.Identity, source Entity, name string) (CreateResult, error) {
 	lease, err := leaseCopyAddress(ctx, deps, clusterName, source.NetworkInterfaces)
 	if err != nil {
@@ -207,7 +208,7 @@ func dispatchClone(ctx context.Context, deps CreateDeps, clusterName string, act
 		SourceVMID: source.VMID, SourceNode: source.Node, Name: name, Full: true, Pool: actor.Pool,
 	}
 
-	result, err := runClone(ctx, deps, clusterName, actor, spec, false)
+	result, err := runClone(ctx, deps, clusterName, actor, spec, auditVMClone, false)
 	if err != nil {
 		lease.release(ctx, deps)
 

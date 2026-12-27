@@ -275,7 +275,7 @@ func Create(ctx context.Context, actor auth.Identity, clusterName string, req Cr
 
 	result, err := createFromSource(ctx, policyService, deps, clusterName, actor, req)
 	if err != nil {
-		release()
+		releaseSettled(release, err)
 
 		return result, err
 	}

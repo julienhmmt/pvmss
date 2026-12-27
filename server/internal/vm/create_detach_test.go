@@ -9,6 +9,7 @@ import (
 	"pvmss/server/internal/vm"
 	"slices"
 	"testing"
+	"time"
 )
 
 // leavingCreator cancels the request at one moment of the clone, as a browser
@@ -185,12 +186,12 @@ func holdOn(shutdown context.Context, releases *int) vm.ShutdownHold {
 //nolint:paralleltest // mutates shared vm.CreateTaskPoll
 func TestClone_ShutdownDuringCloneKeepsVM(t *testing.T) {
 	run := map[string]func(*testing.T, cloneFixture, vm.CreateDeps) error{
-		"template": func(_ *testing.T, _ cloneFixture, deps vm.CreateDeps) error {
+		"vm_create": func(_ *testing.T, _ cloneFixture, deps vm.CreateDeps) error {
 			_, err := vm.Create(context.Background(), aliceIdentity(), testClusterName, templateRequest(9000), deps)
 
 			return err
 		},
-		"duplicate": func(t *testing.T, fixture cloneFixture, deps vm.CreateDeps) error {
+		"vm_clone": func(t *testing.T, fixture cloneFixture, deps vm.CreateDeps) error {
 			t.Helper()
 
 			_, err := vm.CloneOwn(context.Background(), aliceIdentity(), fixture.index, testClusterName, fixture.aliceSource(t).VMID, "clone-01", deps)
@@ -199,8 +200,8 @@ func TestClone_ShutdownDuringCloneKeepsVM(t *testing.T) {
 		},
 	}
 
-	for name, clone := range run {
-		t.Run(name, func(t *testing.T) {
+	for action, clone := range run {
+		t.Run(action, func(t *testing.T) {
 			shortenTaskPolls(t)
 
 			fixture := newCloneFixture(t)
@@ -229,8 +230,8 @@ func TestClone_ShutdownDuringCloneKeepsVM(t *testing.T) {
 			}
 
 			entries, err := fixture.store.QueryAudit(context.Background())
-			if err != nil || len(entries) != 1 || entries[0].Action != "vm_create" {
-				t.Errorf("audit entries = %+v, %v, want one vm_create", entries, err)
+			if err != nil || len(entries) != 1 || entries[0].Action != action {
+				t.Errorf("audit entries = %+v, %v, want one %s", entries, err, action)
 			}
 		})
 	}
@@ -293,5 +294,35 @@ func TestClone_RefusedOnceShuttingDown(t *testing.T) {
 
 	if _, err := vm.Create(context.Background(), aliceIdentity(), testClusterName, req, fixture.deps()); err != nil {
 		t.Errorf("the name stayed reserved: %v", err)
+	}
+}
+
+// A clone that outlives the wait still uses its name; a failed one frees it.
+//
+//nolint:paralleltest // mutates shared vm.CreateTaskPoll and vm.MaxCreateTaskWait
+func TestClone_UnsettledCloneKeepsItsName(t *testing.T) {
+	shortenTaskPolls(t)
+	shortenTaskWait(t, 20*time.Millisecond)
+
+	fixture := newCloneFixture(t)
+	source := fixture.aliceSource(t)
+
+	for name, creator := range map[string]cluster.Creator{
+		"running": runningTaskCreator{Cluster: fixture.fake},
+		"failed":  failingTaskCreator{Cluster: fixture.fake},
+	} {
+		deps := fixture.deps()
+		deps.Creator = creator
+
+		if _, err := vm.CloneOwn(context.Background(), aliceIdentity(), fixture.index, testClusterName, source.VMID, name, deps); !errors.Is(err, vm.ErrClusterCreate) {
+			t.Fatalf("%s: err = %v, want ErrClusterCreate", name, err)
+		}
+
+		req := named(templateRequest(9000), name)
+
+		_, err := vm.Create(context.Background(), aliceIdentity(), testClusterName, req, fixture.deps())
+		if taken := errors.Is(err, vm.ErrNameTaken); taken != (name == "running") {
+			t.Errorf("%s: reusing the name = %v", name, err)
+		}
 	}
 }

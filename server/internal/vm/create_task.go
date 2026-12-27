@@ -97,6 +97,17 @@ func cloneStillRunning(waitErr error) bool {
 	return errors.Is(waitErr, ErrCreateTaskTimeout) || errors.Is(waitErr, context.DeadlineExceeded) || errors.Is(waitErr, context.Canceled)
 }
 
+// errCloneUnsettled marks a clone that was still running when the wait ended.
+var errCloneUnsettled = errors.New("clone still running")
+
+// releaseSettled frees the name and quota of a failed creation. A clone still
+// running keeps them until the inventory shows its VM or the reservation expires.
+func releaseSettled(release func(), err error) {
+	if !errors.Is(err, errCloneUnsettled) {
+		release()
+	}
+}
+
 // cleanupFailedClone handles a clone whose task wait failed. A clone still
 // running is only logged for manual cleanup: Proxmox refuses to delete a locked
 // VM. Any other failure purges the half-made VM on a context the server
