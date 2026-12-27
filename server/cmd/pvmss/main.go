@@ -163,8 +163,15 @@ func run() int {
 			Policy:  policyService,
 			Log:     logger,
 			Now:     time.Now,
+			Paused:  snapshotSweepPaused(st, logger),
 		})
 	})
+
+	if cfg.MaintenanceDisabled {
+		logger.Warn("maintenance mode does not block users", "component", "main", "hint", "remove PVMSS_MAINTENANCE_DISABLED once the maintenance is turned off")
+	} else {
+		jobs.start(func() { runMaintenanceSignOut(inventoryCtx, st, maintenanceSignOutInterval, logger) })
+	}
 
 	sessions, err := auth.NewSessionManager(st, cfg.SessionSecret, cfg.CookieSecure)
 	if err != nil {

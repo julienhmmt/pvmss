@@ -107,6 +107,7 @@ func buildRouter(deps routerDeps) http.Handler {
 	setup := httpapi.NewSetup(st, cfg.AdminPasswordHash != "", logger)
 
 	authHandler.SetTrustedProxyHops(cfg.TrustedProxyHops)
+	authHandler.DisableMaintenanceBlock(cfg.MaintenanceDisabled)
 
 	return httpapi.NewRouter(httpapi.RouterConfig{
 		Health:           health,
@@ -136,6 +137,7 @@ func buildRouter(deps routerDeps) http.Handler {
 		AdminClusters:    adminClusters,
 		Docs:             docsHandler,
 		AdminDocs:        adminDocs,
+		Announcements:    httpapi.NewAnnouncements(authHandler, st, logger),
 		AdminMigration:   adminMigration,
 		AdminAccounts:    adminAccounts,
 		Setup:            setup,
@@ -167,11 +169,13 @@ func buildSetupRouter(deps routerDeps) http.Handler {
 	authHandler.SetClusterFreshnessChecker(freshness, 2*cfg.InventoryRefreshInterval)
 	health.SetAuthHandler(authHandler)
 	authHandler.SetTrustedProxyHops(cfg.TrustedProxyHops)
+	authHandler.DisableMaintenanceBlock(cfg.MaintenanceDisabled)
 	adminClusters := httpapi.NewAdminClusters(authHandler, st, deps.clusterRegistry, deps.inventoryRegistry, logger)
 	return httpapi.NewRouter(httpapi.RouterConfig{
 		Health:           health,
 		Auth:             authHandler,
 		AdminClusters:    adminClusters,
+		Announcements:    httpapi.NewAnnouncements(authHandler, st, logger),
 		Setup:            httpapi.NewSetup(st, cfg.AdminPasswordHash != "", logger),
 		WebBuildDir:      deps.webDir,
 		Log:              logger,

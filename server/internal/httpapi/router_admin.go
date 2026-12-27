@@ -48,6 +48,13 @@ func registerAdminRoutes(mux routeRegistrar, cfg RouterConfig, adminProtect admi
 		registerAdminDocsRoutes(mux, adminProtect, cfg.AdminDocs)
 	}
 
+	if cfg.Announcements != nil {
+		mux.Handle("GET /api/v1/admin/announcements", adminProtect(http.HandlerFunc(cfg.Announcements.ServeList)))
+		mux.Handle("POST /api/v1/admin/announcements", adminProtect(http.HandlerFunc(cfg.Announcements.ServeCreate)))
+		mux.Handle("PUT /api/v1/admin/announcements/{id}", adminProtect(http.HandlerFunc(cfg.Announcements.ServeUpdate)))
+		mux.Handle("DELETE /api/v1/admin/announcements/{id}", adminProtect(http.HandlerFunc(cfg.Announcements.ServeDelete)))
+	}
+
 	if cfg.AdminMigration != nil {
 		mux.Handle("GET /api/v1/admin/vms/{cluster}/{vmid}/migrate", adminProtect(http.HandlerFunc(cfg.AdminMigration.ServePreflight)))
 		mux.Handle("POST /api/v1/admin/vms/{cluster}/{vmid}/migrate", adminProtect(http.HandlerFunc(cfg.AdminMigration.ServeStart)))

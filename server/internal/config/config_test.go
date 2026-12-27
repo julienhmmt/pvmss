@@ -466,13 +466,14 @@ func TestLoad(t *testing.T) {
 		{
 			name: "explicit rate limit max",
 			env: map[string]string{
-				envPort:                "50001",
-				envDBPath:              testDBPath,
-				envLogLevel:            testLogLevel,
-				envLogFormat:           testLogFormat,
-				envLogOutput:           testLogOutput,
-				envClusterSource:       testCluster,
-				"PVMSS_RATE_LIMIT_MAX": "500",
+				envPort:                      "50001",
+				envDBPath:                    testDBPath,
+				envLogLevel:                  testLogLevel,
+				envLogFormat:                 testLogFormat,
+				envLogOutput:                 testLogOutput,
+				envClusterSource:             testCluster,
+				"PVMSS_RATE_LIMIT_MAX":       "500",
+				"PVMSS_MAINTENANCE_DISABLED": "true",
 			},
 			want: config.Configuration{
 				Host:                              testHost,
@@ -488,6 +489,7 @@ func TestLoad(t *testing.T) {
 				MaxLocalAdmins:                    5,
 				TrustedProxyHops:                  0,
 				RateLimitMax:                      500,
+				MaintenanceDisabled:               true,
 			},
 		},
 		{
@@ -585,6 +587,7 @@ func runLoadCase(t *testing.T, env map[string]string, want config.Configuration,
 	t.Setenv("PVMSS_INVENTORY_REFRESH_TIMEOUT", env["PVMSS_INVENTORY_REFRESH_TIMEOUT"])
 	t.Setenv("PVMSS_TRUSTED_PROXY_HOPS", env["PVMSS_TRUSTED_PROXY_HOPS"])
 	t.Setenv("PVMSS_RATE_LIMIT_MAX", env["PVMSS_RATE_LIMIT_MAX"])
+	t.Setenv("PVMSS_MAINTENANCE_DISABLED", env["PVMSS_MAINTENANCE_DISABLED"])
 	t.Setenv("PROXMOX_URL", env["PROXMOX_URL"])
 	t.Setenv("PROXMOX_API_TOKEN_NAME", env["PROXMOX_API_TOKEN_NAME"])
 	t.Setenv("PROXMOX_API_TOKEN_VALUE", env["PROXMOX_API_TOKEN_VALUE"])

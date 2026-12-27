@@ -212,6 +212,10 @@ func (h *Auth) openSSORealm(ctx context.Context, clusterName, realm string) stri
 // refuseEnrollment answers for an account that may not sign in: disabled,
 // ungranted, or in a closed realm.
 func (h *Auth) refuseEnrollment(w http.ResponseWriter, r *http.Request, client cluster.Client, clusterName string, id cluster.Identity) bool {
+	if h.refuseMaintenanceLogin(w, r, id.Username, id.IsAdmin) {
+		return true
+	}
+
 	if h.rejectAccount(w, r, clusterName, id) {
 		return true
 	}
