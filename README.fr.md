@@ -14,28 +14,28 @@ English version: [README.md](README.md)
 <!-- markdownlint-enable MD033 -->
 
 <!-- markdownlint-disable MD033 -->
-![Présentation de l'application](img/pvmss-v1.2.0-app-tour.gif)
+![Présentation de l'application](img/pvmss-v1.2.0-app-tour-fr.gif)
 
-_Captures sur la démo : données fictives, écran de console simulé._
+_Filmé sur la démo, avec des données fictives. Les écrans de l’installateur Debian viennent d’une vraie console Proxmox._
 
 <details>
 <summary>Côté administrateur</summary>
 
-![Côté administrateur](img/pvmss-v1.2.0-admin-tour.gif)
+![Côté administrateur](img/pvmss-v1.2.0-admin-tour-fr.gif)
 
 </details>
 
 <details>
 <summary>Créer une VM depuis un modèle, jusqu'à la console</summary>
 
-![Créer une VM depuis un modèle, jusqu'à la console](img/pvmss-v1.2.0-simple-vm.gif)
+![Créer une VM depuis un modèle, jusqu'à la console](img/pvmss-v1.2.0-simple-vm-fr.gif)
 
 </details>
 
 <details>
 <summary>Créer une VM en mode détaillé, jusqu'à la console</summary>
 
-![Créer une VM en mode détaillé, jusqu'à la console](img/pvmss-v1.2.0-detailed-vm.gif)
+![Créer une VM en mode détaillé, jusqu'à la console](img/pvmss-v1.2.0-detailed-vm-fr.gif)
 
 </details>
 <!-- markdownlint-enable MD033 -->

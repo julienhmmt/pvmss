@@ -14,28 +14,28 @@ French version: [README.fr.md](README.fr.md)
 <!-- markdownlint-enable MD033 -->
 
 <!-- markdownlint-disable MD033 -->
-![Quick tour of the app](img/pvmss-v1.2.0-app-tour.gif)
+![Quick tour of the app](img/pvmss-v1.2.0-app-tour-en.gif)
 
-_Recorded on the demo: made-up data, simulated console screen._
+_Recorded on the demo with made-up data. The Debian installer screens come from a real Proxmox console._
 
 <details>
 <summary>The administrator side</summary>
 
-![The administrator side](img/pvmss-v1.2.0-admin-tour.gif)
+![The administrator side](img/pvmss-v1.2.0-admin-tour-en.gif)
 
 </details>
 
 <details>
 <summary>Create a VM from a template, up to the console</summary>
 
-![Create a VM from a template, up to the console](img/pvmss-v1.2.0-simple-vm.gif)
+![Create a VM from a template, up to the console](img/pvmss-v1.2.0-simple-vm-en.gif)
 
 </details>
 
 <details>
 <summary>Create a VM in detailed mode, up to the console</summary>
 
-![Create a VM in detailed mode, up to the console](img/pvmss-v1.2.0-detailed-vm.gif)
+![Create a VM in detailed mode, up to the console](img/pvmss-v1.2.0-detailed-vm-en.gif)
 
 </details>
 <!-- markdownlint-enable MD033 -->
