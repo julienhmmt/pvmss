@@ -3,6 +3,8 @@
 PVMSS lets users manage Proxmox VMs. The Go API (`server/`, SQLite) and
 SvelteKit SPA (`web/`, Svelte 5 runes, Bun) build separately.
 
+For local skills, read only the matching `.agents/skills/<name>/SKILL.md`. Use `project-query` for navigation, `typescript-advanced-types` for complex TS, `tdd` for test-first work, and `golang-{security,testing,database,concurrency,observability}` for the relevant Go topic. Keep `grill-me` available for design interviews. Use `to-spec`, `to-tickets` and `implement` only on request.
+
 ## Before editing
 
 - Use [tools/pq](tools/pq) before grep or globs. Start with `tools/pq def Foo`,
