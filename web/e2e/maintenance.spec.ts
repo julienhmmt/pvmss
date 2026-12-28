@@ -54,6 +54,25 @@ test.describe('Announcements and maintenance mode', () => {
 		await expect(visitor.getByTestId('announcement')).toHaveCount(0);
 	});
 
+	test('dates are picked on a calendar and a clock', async ({ page }) => {
+		await page.goto('/admin/announcements');
+		await page.getByRole('button', { name: 'New announcement' }).click();
+		await page.getByRole('textbox', { name: 'Message' }).fill('Planned work');
+		await page.getByRole('button', { name: 'Choose date and time: Start' }).click();
+		const picker = page.getByRole('dialog', { name: 'Start' });
+		await picker.getByRole('button', { name: 'Next month' }).click();
+		await picker.getByRole('gridcell').getByText('15', { exact: true }).click();
+		await picker.getByRole('button', { name: 'Hour 20' }).last().click();
+		await picker.getByRole('button', { name: 'Minute 30' }).last().click();
+		await expect(page.getByRole('textbox', { name: 'Start' })).toHaveValue(/^\d{2}\/15\/\d{4}, 20:30$/);
+
+		// Escape closes the picker, not the form behind it.
+		await page.keyboard.press('Escape');
+		await expect(picker).toHaveCount(0);
+		await page.getByRole('button', { name: 'Save' }).click();
+		await expect(page.getByRole('row', { name: /Planned work/ })).toContainText('Scheduled');
+	});
+
 	test('a maintenance locks users out, keeps administrators in, and ends', async ({ page, browser }) => {
 		const user = await newPage(browser, contexts);
 		await signInUser(user);

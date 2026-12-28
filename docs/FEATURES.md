@@ -333,7 +333,7 @@ The detail API is `GET /api/v1/admin/clusters/{name}`.
 - **Entry** Sidebar → Administration → System → Announcements
 - **Route** `/admin/announcements`
 - **API** `GET /api/v1/admin/announcements` → `POST /api/v1/admin/announcements`, `PUT /api/v1/admin/announcements/{id}`, `DELETE /api/v1/admin/announcements/{id}`. Every page reads `GET /api/v1/announcements`.
-- **Steps** 1. Create an announcement: a plain-text message, a severity, and optional start and end dates in your local time. 2. Choose whether public pages show it and whether users can dismiss it. 3. To block PVMSS, tick **Maintenance**. Without dates it starts when you save and ends when you turn it off. With dates it starts and ends by itself.
+- **Steps** 1. Create an announcement: a plain-text message, a severity, and optional start and end dates in your local time, typed or picked on a calendar and a clock. 2. Choose whether public pages show it and whether users can dismiss it. 3. To block PVMSS, tick **Maintenance**. Without dates it starts when you save and ends when you turn it off. With dates it starts and ends by itself.
 - **States** Active, scheduled, ended or off. Open pages follow within 30 seconds. An edited announcement shows again to users who dismissed it.
 - **Safety nets** A confirmation precedes a change that blocks users now. Turning a maintenance off needs none. Every change is audited (`announcement.*`).
 

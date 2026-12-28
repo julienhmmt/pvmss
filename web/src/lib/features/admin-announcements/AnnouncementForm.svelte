@@ -4,9 +4,10 @@
 	import Alert from '#lib/shared/ui/Alert.svelte';
 	import Button from '#lib/shared/ui/Button.svelte';
 	import Checkbox from '#lib/shared/ui/Checkbox.svelte';
+	import DateTimeField from '#lib/shared/ui/DateTimeField.svelte';
 	import FormField from '#lib/shared/ui/FormField.svelte';
 	import Select from '#lib/shared/ui/Select.svelte';
-	import TextField from '#lib/shared/ui/TextField.svelte';
+	import { nextHour } from '#lib/shared/calendar.js';
 	import { dateTimeInputPattern, formatDateTimeInput, parseDateTimeInput } from '#lib/shared/format-date.js';
 	import { m } from '#lib/paraglide/messages.js';
 	import type { AnnouncementInput } from './admin-announcements.svelte.js';
@@ -45,6 +46,7 @@
 
 	const startsAt = $derived(parseDateTimeInput(startText));
 	const endsAt = $derived(parseDateTimeInput(endText));
+	const endFallback = $derived(startsAt ? nextHour(startsAt) : null);
 	const messageError = $derived(message.trim() === '' ? m['admin.announcements.messageRequired']() : null);
 	const startError = $derived(startText.trim() !== '' && startsAt === null ? m['admin.announcements.dateInvalid']({ pattern }) : null);
 	const endError = $derived.by(() => {
@@ -102,12 +104,12 @@
 	<div class="grid gap-4 sm:grid-cols-2">
 		<FormField label={m['admin.announcements.startsAt']()} hint={m['admin.announcements.startHint']({ pattern })} error={submitted ? startError : null}>
 			{#snippet children({ id, describedBy, invalid })}
-				<TextField {id} {describedBy} {invalid} placeholder={pattern} autocomplete="off" bind:value={startText} />
+				<DateTimeField {id} {describedBy} {invalid} label={m['admin.announcements.startsAt']()} bind:value={startText} />
 			{/snippet}
 		</FormField>
 		<FormField label={m['admin.announcements.endsAt']()} hint={m['admin.announcements.endHint']({ pattern })} error={submitted ? endError : null}>
 			{#snippet children({ id, describedBy, invalid })}
-				<TextField {id} {describedBy} {invalid} placeholder={pattern} autocomplete="off" bind:value={endText} />
+				<DateTimeField {id} {describedBy} {invalid} label={m['admin.announcements.endsAt']()} fallback={endFallback} bind:value={endText} />
 			{/snippet}
 		</FormField>
 	</div>
