@@ -307,6 +307,8 @@ type hardwareStorageDTO struct {
 	Node    string `json:"node"`
 	Storage string `json:"storage"`
 	Type    string `json:"type"`
+	// Snapshots is absent when only Proxmox can tell.
+	Snapshots *bool `json:"snapshots,omitempty"`
 }
 
 type hardwareBridgeDTO struct {

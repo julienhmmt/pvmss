@@ -107,7 +107,7 @@ Create a `docker-compose.yml` file:
 ```yaml
 services:
   pvmss:
-    image: jhmmt/pvmss:1.2.0
+    image: jhmmt/pvmss:1.2.1
     container_name: pvmss
     restart: unless-stopped
     ports:
@@ -167,7 +167,7 @@ docker run -d \
   -e PVMSS_DB_PATH="/data/pvmss.db" \
   -e SESSION_SECRET="$(openssl rand -hex 32)" \
   -e TZ=Europe/Paris \
-  jhmmt/pvmss:1.2.0
+  jhmmt/pvmss:1.2.1
 ```
 
 The application will be available at [http://localhost:50000](http://localhost:50000). Sign in with your Proxmox account, or click **Local administrator** on the login page to sign in with `admin` and the password matching `ADMIN_PASSWORD_HASH`.

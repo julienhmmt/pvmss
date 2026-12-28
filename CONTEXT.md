@@ -57,7 +57,8 @@ for the audience and [features and workflows](docs/FEATURES.md) for user actions
 - **Migration** moves a managed VM between nodes in one cluster, live or offline. Local disks travel with it. Proxmox acceptance triggers the `vm.migrate` audit event.
 - **Migration preflight** checks live state, locks, local resources and approved online targets. Capacity warnings are advisory. The server repeats the check at [dispatch](docs/FEATURES.md#migrate-a-vm-to-another-node).
 - **Rollback** stops the VM, restores snapshot disks and restarts it. Explain this interruption before confirmation. Without saved RAM the guest boots afresh.
-- **Snapshot with RAM state (vmstate)** lets rollback resume execution at the captured point. It requires a running VM and compatible storage for every disk. Explain why the option is unavailable.
+- **Snapshot with RAM state (vmstate)** lets rollback resume execution at the captured point. It requires a running VM, a VM that can be snapshotted and one storage that accepts RAM state. Explain why the option is unavailable.
+- **Snapshot capability** is Proxmox's own answer (`GET .../feature?feature=snapshot`) on whether every volume of a VM, EFI and TPM included, can be snapshotted. Local storage rules only name the disk at fault, or decide when Proxmox does not answer.
 
 ## Diagnostics
 

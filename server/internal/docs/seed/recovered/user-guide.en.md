@@ -109,6 +109,24 @@ the curated picker.
 - **Restore**: restores the VM to the snapshot state (the VM is stopped, then restarted). This is destructive - changes made after the snapshot are lost.
 - **Delete**: permanently removes a snapshot and frees its storage.
 
+**When snapshots are unavailable**: the tab names the disk and the storage at
+fault. PVMSS follows the answer of Proxmox.
+
+| Storage | Snapshots |
+|---|---|
+| ZFS, ZFS over iSCSI, LVM-thin, Ceph RBD | Yes |
+| BTRFS | Yes, with raw or qcow2 disks |
+| Directory, NFS, CIFS | With qcow2 disks |
+| LVM | With qcow2 disks, on Proxmox VE 9 with `snapshot-as-volume-chain` enabled on the storage |
+| iSCSI used directly | No |
+
+Every disk counts, EFI and TPM included. On LVM, enabling
+`snapshot-as-volume-chain` only affects disks created afterwards: ask your
+administrator to convert older disks to qcow2.
+
+**Restoring**: ZFS, and storages with `snapshot-as-volume-chain`, only restore the
+most recent snapshot. To go further back, delete the newer ones first.
+
 Your administrator may set a maximum number of snapshots per VM. Snapshots
 consume storage, so delete old ones when no longer needed.
 

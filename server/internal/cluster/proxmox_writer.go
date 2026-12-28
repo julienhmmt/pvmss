@@ -163,7 +163,7 @@ func (p Proxmox) AddDisk(ctx context.Context, node string, vmid int, bus, storag
 	}
 
 	_, err = rest.do(ctx, http.MethodPut, vmConfigPath(node, vmid), url.Values{
-		key: {fmt.Sprintf("%s:%d", storage, sizeGB)},
+		key: {fmt.Sprintf("%s:%d", storage, sizeGB) + formatOption(p.diskFormat(ctx, node, storage, diskNew))},
 	})
 	if err != nil {
 		return "", err
