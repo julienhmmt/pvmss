@@ -167,7 +167,7 @@ func run() int {
 		})
 	})
 
-	startMaintenanceSignOut(inventoryCtx, cfg.MaintenanceDisabled, st, jobs.start, logger)
+	startMaintenanceSignOut(inventoryCtx, cfg.MaintenanceDisabled, st, &jobs, logger)
 
 	sessions, err := auth.NewSessionManager(st, cfg.SessionSecret, cfg.CookieSecure)
 	if err != nil {
