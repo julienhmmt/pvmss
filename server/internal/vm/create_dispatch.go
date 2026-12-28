@@ -1,6 +1,7 @@
 package vm
 
 import (
+	"cmp"
 	"context"
 	"errors"
 	"fmt"
@@ -151,6 +152,8 @@ func buildCloneSpec(tmpl catalog.Template, live cluster.TemplateVM, plan createP
 		Full:       full,
 		Pool:       pool,
 		DiskBus:    tmpl.DiskBus,
+
+		DiskStorages: []string{cmp.Or(plan.storage, tmpl.DiskStorage)},
 	}
 
 	if full && plan.storage != "" && plan.storage != tmpl.DiskStorage {

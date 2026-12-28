@@ -200,7 +200,10 @@ func dispatchClone(ctx context.Context, deps CreateDeps, clusterName string, act
 
 	return runClone(ctx, deps, cloneOrder{
 		cluster: clusterName, actor: actor, action: auditVMClone,
-		spec: cluster.CloneSpec{SourceVMID: source.VMID, SourceNode: source.Node, Name: name, Full: true, Pool: actor.Pool},
+		spec: cluster.CloneSpec{
+			SourceVMID: source.VMID, SourceNode: source.Node, Name: name, Full: true, Pool: actor.Pool,
+			DiskStorages: diskStorages(source.Disks),
+		},
 		plan: ClonePlan{Node: source.Node, Pool: actor.Pool, SourceVMID: source.VMID, LeaseDays: leaseDays, Address: lease.plan()},
 	})
 }

@@ -27,10 +27,13 @@ type CloneSpec struct {
 	NewVMID    int
 	Name       string
 	Full       bool
-	Storage    string
-	Pool       string
-	DiskBus    string
-	TargetNode string
+	// Storage is the target of a full clone, empty to stay on the source storage.
+	Storage string
+	// DiskStorages are the storages that receive the disks, for their format.
+	DiskStorages []string
+	Pool         string
+	DiskBus      string
+	TargetNode   string
 }
 
 // biosOVMF is the Proxmox bios value selecting UEFI firmware.
@@ -67,6 +70,8 @@ type DiskSpec struct {
 	Storage string
 	SizeGB  int
 	Bus     string
+
+	format string // resolved by CreateVM
 }
 
 // NICSpec is one network interface at creation.

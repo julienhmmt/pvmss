@@ -2,8 +2,45 @@
 
 ## Unreleased
 
-- Try PVMSS without Proxmox: `docker compose -f docker-compose.demo.yml up --build`
-  starts it on two simulated clusters. A security policy is in `SECURITY.md`.
+- A machine made from a template, or duplicated, is finished even if you close the
+  page: settings, disks, address, sign-in, start, expiry date and audit entry.
+  When you come back, the bell shows the result and any warning. A restart of
+  PVMSS no longer leaves it half done: the next start runs the missing steps. Only
+  a sign-in with a password cannot be set after a restart, because PVMSS never
+  stores it: the machine then stays stopped with a warning.
+- API: `POST /api/v1/vms` with a template, and `POST .../clone`, now answer once
+  Proxmox accepts the clone. Follow it with `GET /api/v1/vm-creations`; the
+  `warnings` moved there.
+- The database moves to schema version 5. Back it up before upgrading: 1.2
+  refuses to open it afterwards.
+
+## 1.2.1 (2026-12-28)
+
+### Upgrading from 1.2.0
+
+- Nothing to do. The database does not change, so going back to 1.2.0 needs no
+  backup. Read the [upgrade guide](docs/upgrade.md#from-120-to-121).
+- New disks on directory, NFS and CIFS storages are now qcow2. Proxmox created
+  them raw. Existing disks do not change.
+
+### Snapshots
+
+- Snapshots work on LVM storages with `snapshot-as-volume-chain` (Proxmox VE 9,
+  qcow2 disks) and on ZFS over iSCSI, where PVMSS refused them. It now asks
+  Proxmox whether a machine can be snapshotted, so third-party storages work too.
+- New machines, added disks, templates built from an image and full copies use
+  qcow2 on directory, NFS and CIFS storages, so they can be snapshotted. On these
+  storages, a machine with a TPM can be snapshotted from Proxmox VE 9.1 on.
+- Full copies to LVM use qcow2 when the storage accepts it, even if the source
+  is raw.
+- When a snapshot is not possible, the Snapshots tab and the dialog name the disk
+  and the storage at fault, EFI and TPM disks included, in the user's language.
+- RAM state is offered whenever Proxmox can store it, not only when every disk
+  sits on a storage that accepts it.
+- The storage picker says whether snapshots are possible.
+
+### Interface
+
 - When the machine list cannot be loaded, the sidebar says so and offers a retry
   instead of "No VMs yet", the dashboard shows a translated message, and a
   machine's page has a retry button.
@@ -16,18 +53,12 @@
   one per node, and no longer cuts the quick action titles.
 - Stopped machines are readable on the dashboard, and the home page, the machine
   list and the machine pages fit narrow phones.
-- A machine made from a template, or duplicated, is finished even if you close the
-  page: settings, disks, address, sign-in, start, expiry date and audit entry.
-  When you come back, the bell shows the result and any warning. A restart of
-  PVMSS no longer leaves it half done: the next start runs the missing steps. Only
-  a sign-in with a password cannot be set after a restart, because PVMSS never
-  stores it: the machine then stays stopped with a warning.
-- API: `POST /api/v1/vms` with a template, and `POST .../clone`, now answer once
-  Proxmox accepts the clone. Follow it with `GET /api/v1/vm-creations`; the
-  `warnings` moved there.
-- The database moves to schema version 5. Back it up before upgrading: 1.2
-  refuses to open it afterwards.
 - French uses one word per thing: instantané, étiquette, pont, en marche.
+
+### Project
+
+- Try PVMSS without Proxmox: `docker compose -f docker-compose.demo.yml up --build`
+  starts it on two simulated clusters. A security policy is in `SECURITY.md`.
 
 ## 1.2.0 (2026-12-26)
 

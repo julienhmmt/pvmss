@@ -47,16 +47,19 @@ type Entity struct {
 	Status  cluster.VMStatus
 	Tags    []string
 	// OSType mirrors cluster.VM.OSType - Proxmox's kernel family, not a distro.
-	OSType            string
-	CPUCores          int
-	Sockets           int
-	Cores             int
-	MemoryTotal       int64
-	DiskTotal         int64
-	Uptime            time.Duration
-	Description       string
-	BootOrder         []string
-	Disks             []cluster.Disk
+	OSType      string
+	CPUCores    int
+	Sockets     int
+	Cores       int
+	MemoryTotal int64
+	DiskTotal   int64
+	Uptime      time.Duration
+	Description string
+	BootOrder   []string
+	Disks       []cluster.Disk
+	// SnapshotVolumes and VMStateStorage mirror cluster.VM.
+	SnapshotVolumes   []cluster.Disk
+	VMStateStorage    string
 	CDROM             cluster.CDROMState
 	NetworkInterfaces []cluster.NetworkInterface
 	// HasSerial is true when the VM carries a serial port (serial0), so the
@@ -129,6 +132,8 @@ func Resolve(source inventory.LookupSource, actor auth.Identity, clusterName str
 		Description:       machine.Description,
 		BootOrder:         append([]string(nil), machine.BootOrder...),
 		Disks:             disks,
+		SnapshotVolumes:   slices.Clone(machine.SnapshotVolumes),
+		VMStateStorage:    machine.VMStateStorage,
 		CDROM:             machine.CDROM,
 		NetworkInterfaces: cluster.CloneNetworkInterfaces(machine.NetworkInterfaces),
 		HasSerial:         machine.HasSerial,

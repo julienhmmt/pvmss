@@ -9,6 +9,8 @@ import { loginErrors, loginRequest, NO_LOGIN_ERRORS, type CloudInitRequest, type
 export interface CatalogStorage {
 	name: string;
 	node: string;
+	/** Absent when only Proxmox can tell. */
+	snapshots?: boolean;
 }
 
 /** One approved bridge on one node - bridge approval is per-node, like
