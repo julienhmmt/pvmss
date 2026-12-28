@@ -43,7 +43,7 @@ func RecommendSize(entity Entity, rows []cluster.SizingPoint, since time.Time, b
 	)
 
 	for _, row := range rows {
-		if row.Time < since.Unix() {
+		if time.Unix(row.Time, 0).Add(-30 * time.Minute).Before(since) {
 			continue
 		}
 
@@ -75,20 +75,23 @@ func validMemory(row cluster.SizingPoint, total float64) bool {
 }
 
 func (hint *Sizing) recommendCPU(cpu []float64, allocation int) {
-	cores := float64(allocation)
-	if len(cpu) >= sizingMinimum && cores > 1 {
-		slices.Sort(cpu)
+	if allocation < 2 || len(cpu) < sizingMinimum {
+		return
+	}
 
-		p99 := cpu[len(cpu)-1-len(cpu)/100]
-		if p99 < cpuThreshold {
-			hint.Cores = (allocation + 1) / 2
-			hint.CurrentCores = allocation
+	slices.Sort(cpu)
 
-			hint.CPU99 = p99 * cores
-			if top := cpu[len(cpu)-1]; top >= cpuThreshold {
-				hint.PeakCPU = top * cores
-			}
-		}
+	p99 := cpu[len(cpu)-1-len(cpu)/100]
+	if p99 >= cpuThreshold {
+		return
+	}
+
+	hint.Cores = (allocation + 1) / 2
+	hint.CurrentCores = allocation
+	hint.CPU99 = p99 * float64(allocation)
+
+	if top := cpu[len(cpu)-1]; top >= cpuThreshold {
+		hint.PeakCPU = top * float64(allocation)
 	}
 }
 

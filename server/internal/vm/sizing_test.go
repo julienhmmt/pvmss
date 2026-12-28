@@ -31,8 +31,8 @@ func TestSizing(t *testing.T) {
 	}
 	check(2, 4)
 
-	if got := vm.RecommendSize(entity, rows, time.Unix(1801, 0), false); got != (vm.Sizing{}) {
-		t.Fatal("included previous VM")
+	if got := vm.RecommendSize(entity, rows, time.Unix(900, 0), false); got != (vm.Sizing{}) {
+		t.Fatal("included a half-hour spanning two VMs")
 	}
 
 	if got := vm.RecommendSize(entity, rows, time.Time{}, true); got.MemoryGB != 0 || got.Cores != 2 {
@@ -85,6 +85,12 @@ func TestSizing(t *testing.T) {
 	check(0, 0)
 }
 
+type sizingConfig map[string]string
+
+func (cfg sizingConfig) SnapshotConfig(context.Context, string, int, string) (map[string]string, error) {
+	return cfg, nil
+}
+
 type sizingHistory struct {
 	fakeMetricsHistoryReader
 	calls int
@@ -93,10 +99,11 @@ type sizingHistory struct {
 func (r *sizingHistory) SizingHistory(context.Context, string, int) ([]cluster.SizingPoint, error) {
 	r.calls++
 	cpu, cores := 0.1, 4.0
+	mem, total, host := float64(1<<30), float64(8<<30), float64(2<<30)
 
 	rows := make([]cluster.SizingPoint, 672)
 	for i := range rows {
-		rows[i] = cluster.SizingPoint{Time: int64(i+1) * 1800, CPU: &cpu, MaxCPU: &cores}
+		rows[i] = cluster.SizingPoint{Time: int64(i+1) * 1800, CPU: &cpu, MaxCPU: &cores, Mem: &mem, MaxMem: &total, MemHost: &host}
 	}
 
 	return rows, nil
@@ -107,31 +114,41 @@ func TestSizingCache(t *testing.T) {
 	idx := buildResolveIndex(t)
 	machine := idx.ByVMID[100]
 	machine.CPUCores = 4
+	machine.MemoryTotal = 8 << 30
 	idx.ByVMID[100] = machine
 	reader := new(sizingHistory)
 	deps := vm.MetricsDependencies{Index: idx, Actor: auth.Identity{Username: pvemock.UserAlice, Pool: pvemock.PoolAlice}, ClusterName: testClusterName, VMID: 100, Reader: reader, Config: fakeConfigReader{}, Status: fakeStatus{}, Audit: fakeIncarnation{}}
 
 	var cache vm.SizingCache
 
-	check := func(want, calls int) {
+	check := func(want, ram, calls int) {
 		t.Helper()
 
 		got, err := cache.Get(t.Context(), deps)
-		if err != nil || got.Cores != want || reader.calls != calls {
+		if err != nil || got.Cores != want || got.MemoryGB != ram || reader.calls != calls {
 			t.Fatalf("got %+v, calls %d, err %v", got, reader.calls, err)
 		}
 	}
-	check(2, 1)
-	check(2, 1)
+	check(2, 4, 1)
+	check(2, 4, 1)
 
 	machine.CPUCores = 2
 	idx.ByVMID[100] = machine
 
-	check(0, 2)
+	check(0, 4, 2)
 
 	machine.CPUCores = 4
 	idx.ByVMID[100] = machine
 	deps.Audit = fakeIncarnation{start: time.Unix(1801, 0)}
 
-	check(0, 3)
+	check(0, 0, 3)
+
+	deps.Audit = fakeIncarnation{}
+	deps.Config = sizingConfig{"balloon": "0"}
+
+	check(2, 0, 4)
+
+	deps.Config = sizingConfig{"balloon": "4096"}
+
+	check(2, 0, 4)
 }

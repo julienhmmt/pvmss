@@ -41,17 +41,7 @@ func (c *SizingCache) Get(ctx context.Context, deps MetricsDependencies) (Sizing
 		return Sizing{}, err
 	}
 
-	since, err := deps.Audit.VMIncarnationStart(ctx, deps.ClusterName, entity.VMID)
-	if err != nil {
-		return Sizing{}, err
-	}
-
-	cfg, err := deps.Config.SnapshotConfig(ctx, entity.Node, entity.VMID, "current")
-	if err != nil {
-		return Sizing{}, fmt.Errorf("read sizing config: %w", err)
-	}
-
-	since, err = configCreatedAt(ctx, deps, entity, cfg, since)
+	since, cfg, err := createdAt(ctx, deps, entity)
 	if err != nil {
 		return Sizing{}, err
 	}

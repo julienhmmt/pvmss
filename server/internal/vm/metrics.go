@@ -36,7 +36,7 @@ func GetMetricsHistory(ctx context.Context, deps MetricsDependencies, timeframe 
 		return nil, err
 	}
 
-	since, err := createdAt(ctx, deps, entity)
+	since, _, err := createdAt(ctx, deps, entity)
 	if err != nil {
 		return nil, err
 	}
@@ -55,26 +55,24 @@ const identityMargin = 5 * time.Minute
 // createdAt is the latest known start of the VM. Proxmox records a creation
 // time in the config, but a clone keeps the one of its source, hence the audit
 // log and rtime. Zero when no source knows.
-func createdAt(ctx context.Context, deps MetricsDependencies, entity Entity) (time.Time, error) {
+func createdAt(ctx context.Context, deps MetricsDependencies, entity Entity) (time.Time, map[string]string, error) {
 	since, err := deps.Audit.VMIncarnationStart(ctx, deps.ClusterName, entity.VMID)
 	if err != nil {
-		return time.Time{}, err
+		return time.Time{}, nil, err
 	}
 
 	cfg, err := deps.Config.SnapshotConfig(ctx, entity.Node, entity.VMID, "current")
 	if err != nil {
-		return time.Time{}, fmt.Errorf("read vm config: %w", err)
+		return time.Time{}, nil, fmt.Errorf("read vm config: %w", err)
 	}
 
-	return configCreatedAt(ctx, deps, entity, cfg, since)
-}
-
-func configCreatedAt(ctx context.Context, deps MetricsDependencies, entity Entity, cfg map[string]string, since time.Time) (time.Time, error) {
 	if seconds, err := strconv.ParseInt(metaField(cfg, "ctime"), 10, 64); err == nil && seconds > since.Unix() {
 		since = time.Unix(seconds, 0)
 	}
 
-	return registeredAt(ctx, deps, entity, metaField(cfg, "rtime"), since)
+	since, err = registeredAt(ctx, deps, entity, metaField(cfg, "rtime"), since)
+
+	return since, cfg, err
 }
 
 // registeredAt moves since to rtime, the time in milliseconds at which Proxmox
