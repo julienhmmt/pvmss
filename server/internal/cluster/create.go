@@ -29,11 +29,11 @@ type CloneSpec struct {
 	Full       bool
 	// Storage is the target of a full clone, empty to stay on the source storage.
 	Storage string
-	// DiskStorage is the storage that receives the boot disk, for its format.
-	DiskStorage string
-	Pool        string
-	DiskBus     string
-	TargetNode  string
+	// DiskStorages are the storages that receive the disks, for their format.
+	DiskStorages []string
+	Pool         string
+	DiskBus      string
+	TargetNode   string
 }
 
 // biosOVMF is the Proxmox bios value selecting UEFI firmware.

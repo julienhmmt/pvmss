@@ -110,7 +110,7 @@ func TestDiskFormat_PerStorage(t *testing.T) {
 			check("imported disk", form.Get(ImageDiskKey), tc.wantCopied)
 			check("template efi disk", form.Get("efidisk0"), tc.wantNew)
 
-			if _, err := p.CloneVM(ctx, CloneSpec{SourceVMID: testVMID, SourceNode: testNodeName, NewVMID: 102, Full: true, DiskStorage: testFormatStorage}); err != nil {
+			if _, err := p.CloneVM(ctx, CloneSpec{SourceVMID: testVMID, SourceNode: testNodeName, NewVMID: 102, Full: true, DiskStorages: []string{testFormatStorage}}); err != nil {
 				t.Fatalf("CloneVM: %v", err)
 			}
 
@@ -124,7 +124,7 @@ func TestCloneVM_LinkedSendsNoFormat(t *testing.T) {
 	t.Parallel()
 
 	p, form := formatServer(t, pluginNFS, "9.1.2")
-	if _, err := p.CloneVM(t.Context(), CloneSpec{SourceVMID: testVMID, SourceNode: testNodeName, NewVMID: 102, DiskStorage: testFormatStorage}); err != nil {
+	if _, err := p.CloneVM(t.Context(), CloneSpec{SourceVMID: testVMID, SourceNode: testNodeName, NewVMID: 102, DiskStorages: []string{testFormatStorage}}); err != nil {
 		t.Fatalf("CloneVM: %v", err)
 	}
 
@@ -146,5 +146,37 @@ func TestTPMFormat_NeedsProxmox91(t *testing.T) {
 		if got := strings.Contains(form.Get(tpmStateKey), qcow2Option); got != want {
 			t.Errorf("version %s: tpmstate0 = %q, want qcow2 %t", version, form.Get(tpmStateKey), want)
 		}
+	}
+}
+
+// Proxmox applies one format to the whole copy and falls back to the default
+// where a storage does not support it, so one storage that needs qcow2 is enough.
+func TestCloneVM_AnyStorageCanNeedQCOW2(t *testing.T) {
+	t.Parallel()
+
+	var form url.Values
+
+	srv := newProxmoxTestServer(t, func(mux *http.ServeMux) {
+		mux.HandleFunc("GET /api2/json/nodes/node01/storage/{storage}/status", func(w http.ResponseWriter, r *http.Request) {
+			writeJSONFixture(t, w, `{"data":{"type":"`+r.PathValue("storage")+`"}}`)
+		})
+		mux.HandleFunc("POST /api2/json/nodes/node01/qemu/101/clone", func(w http.ResponseWriter, r *http.Request) {
+			if err := r.ParseForm(); err != nil {
+				t.Errorf("parse form: %v", err)
+			}
+
+			form = r.Form
+
+			writeJSONFixture(t, w, `{"data":"UPID:test"}`)
+		})
+	})
+	p := Proxmox{BaseURL: srv.URL, APITokenName: testTokenName, APITokenValue: testTokenVal}
+
+	if _, err := p.CloneVM(t.Context(), CloneSpec{SourceVMID: testVMID, SourceNode: testNodeName, NewVMID: 102, Full: true, DiskStorages: []string{"zfspool", pluginNFS}}); err != nil {
+		t.Fatalf("CloneVM: %v", err)
+	}
+
+	if got := form.Get("format"); got != DiskFormatQCOW2 {
+		t.Errorf("format = %q, want qcow2 for the disk on NFS", got)
 	}
 }

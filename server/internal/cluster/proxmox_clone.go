@@ -28,8 +28,13 @@ func (p Proxmox) CloneVM(ctx context.Context, spec CloneSpec) (string, error) {
 	}
 
 	if spec.Full {
-		if format := p.diskFormat(ctx, spec.SourceNode, spec.DiskStorage, diskCopied); format != "" {
-			form.Set("format", format)
+		// One format covers the whole copy: Proxmox keeps the default of the
+		// storages that do not support it.
+		for _, storage := range spec.DiskStorages {
+			if format := p.diskFormat(ctx, spec.SourceNode, storage, diskCopied); format != "" {
+				form.Set("format", format)
+				break
+			}
 		}
 	}
 

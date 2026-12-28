@@ -153,7 +153,7 @@ func buildCloneSpec(tmpl catalog.Template, live cluster.TemplateVM, plan createP
 		Pool:       pool,
 		DiskBus:    tmpl.DiskBus,
 
-		DiskStorage: cmp.Or(plan.storage, tmpl.DiskStorage),
+		DiskStorages: []string{cmp.Or(plan.storage, tmpl.DiskStorage)},
 	}
 
 	if full && plan.storage != "" && plan.storage != tmpl.DiskStorage {

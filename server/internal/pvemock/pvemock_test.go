@@ -410,7 +410,7 @@ func TestFileStorageGuestCanBeSnapshotted(t *testing.T) {
 	_, err = client.AddDisk(ctx, node, 950, "scsi", pvemock.StorageLocal, 4)
 	must(t, err)
 
-	upid, err = client.CloneVM(ctx, cluster.CloneSpec{SourceVMID: 950, SourceNode: node, NewVMID: 951, Name: "copy", Full: true, DiskStorage: pvemock.StorageLocal})
+	upid, err = client.CloneVM(ctx, cluster.CloneSpec{SourceVMID: 950, SourceNode: node, NewVMID: 951, Name: "copy", Full: true, DiskStorages: []string{pvemock.StorageLocal}})
 	must(t, err)
 	finish(t, client, upid)
 
