@@ -185,7 +185,12 @@ func withAccessLog(trustedProxyHops int, next http.Handler) http.Handler {
 		emit := func(msg string, lw *logWriter) {
 			route := routeOf(r)
 			attrs := accessLogAttrs(r, lw, route, start)
+
 			level := accessLevel(r.Method, route, lw.status)
+			if errors.Is(lw.err, errMaintenance) {
+				level = slog.LevelDebug
+			}
+
 			// The client left (page change, closed tab): the status reached
 			// nobody and nothing is broken, so it is a diagnostic only.
 			if errors.Is(r.Context().Err(), context.Canceled) {

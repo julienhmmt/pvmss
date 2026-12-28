@@ -52,6 +52,19 @@ describe('focusTrap', () => {
 		container.remove();
 	});
 
+	it('skips elements the arrow keys reach', async () => {
+		const container = setupContainer(3);
+		vi.stubGlobal('getComputedStyle', () => ({ display: 'block', visibility: 'visible' }) as CSSStyleDeclaration);
+		const buttons = container.querySelectorAll('button');
+		buttons[1]!.tabIndex = -1;
+		const cleanup = focusTrap(container);
+		await new Promise((resolve) => setTimeout(resolve, 0));
+		container.dispatchEvent(new KeyboardEvent('keydown', { key: 'Tab' }));
+		expect(document.activeElement).toBe(buttons[2]);
+		cleanup?.();
+		container.remove();
+	});
+
 	it('wraps focus backward on Shift+Tab from the first element', async () => {
 		const container = setupContainer(2);
 		vi.stubGlobal('getComputedStyle', () => ({ display: 'block', visibility: 'visible' }) as CSSStyleDeclaration);

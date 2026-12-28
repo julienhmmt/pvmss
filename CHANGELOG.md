@@ -1,5 +1,16 @@
 # Changelog
 
+## Unreleased
+
+- Announcements: administrators publish a banner with a severity and optional
+  dates, on public pages too if they choose.
+- Maintenance mode: an announcement can block PVMSS for users, by hand or on its
+  dates. Administrators, operators and auditors keep access. Lease deletions and
+  automatic snapshots pause. `PVMSS_MAINTENANCE_DISABLED=true` is the way out
+  when no administrator can sign in.
+- The database moves to schema version 4. Back it up before upgrading: 1.2
+  refuses to open it afterwards.
+
 ## 1.2.1 (2026-12-28)
 
 ### Upgrading from 1.2.0

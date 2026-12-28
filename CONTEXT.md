@@ -58,6 +58,12 @@ for the audience and [features and workflows](docs/FEATURES.md) for user actions
 - **Snapshot with RAM state (vmstate)** lets rollback resume execution at the captured point. It requires a running VM, a VM that can be snapshotted and one storage that accepts RAM state. Explain why the option is unavailable.
 - **Snapshot capability** is Proxmox's own answer (`GET .../feature?feature=snapshot`) on whether every volume of a VM, EFI and TPM included, can be snapshotted. Local storage rules only name the disk at fault, or decide when Proxmox does not answer.
 
+## Announcements and maintenance
+
+- **Announcement** is an admin-authored banner in plain text, with an optional start and end. It is shown to signed-in users, and on public pages when chosen.
+- **Maintenance mode** is the state while an enabled announcement that blocks access is within its dates. The server refuses everyone without an administrator, operator or auditor role. It covers the whole instance.
+- **Lease grace period** holds lease deletions for 24 hours after a maintenance ends.
+
 ## Diagnostics
 
 - **Request ID (requestId)** identifies one HTTP request in `X-Request-Id` and [request logs](docs/observability.md#reading-the-logs). A trace ID identifies an OpenTelemetry trace.

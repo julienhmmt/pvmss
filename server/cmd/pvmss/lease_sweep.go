@@ -36,6 +36,7 @@ func runLeaseSweep(ctx context.Context, st *store.Store, clusters *cluster.Regis
 			return writer, nil
 		},
 		Refresh: inventories.Refresh,
+		Paused:  leaseSweepPaused(st, log),
 	}
 
 	sweep := func() {

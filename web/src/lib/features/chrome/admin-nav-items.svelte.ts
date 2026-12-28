@@ -150,6 +150,7 @@ export const ADMIN_NAV_GROUPS: readonly AdminNavGroup[] = [
 		heading: () => m['chrome.adminNav.system'](),
 		icon: 'system',
 		items: [
+			{ href: resolve('/admin/announcements'), label: () => m['chrome.adminNav.announcements']() },
 			{ href: resolve('/admin/settings'), label: () => m['chrome.adminNav.settings']() },
 			{ href: resolve('/admin/recovery'), label: () => m['chrome.adminNav.recovery']() },
 			{ href: resolve('/admin/appinfo'), label: () => m['chrome.adminNav.appInfo']() },
