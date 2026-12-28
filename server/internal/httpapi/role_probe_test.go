@@ -31,7 +31,7 @@ func RoleProbe(h *Auth) (http.Handler, []string) {
 		Tasks: &Tasks{}, VMSnapshots: &VMSnapshots{}, VMConsole: &VMConsole{}, VMSerialConsole: &VMConsole{}, VMMetrics: &VMMetrics{},
 		AdminCatalog: &AdminCatalog{}, AdminPolicy: &AdminPolicy{}, QuotaRequests: &QuotaRequests{}, AdminPools: &AdminPools{},
 		AdminRecovery: &AdminRecovery{}, AdminOps: &AdminOps{logLevel: new(slog.LevelVar)}, AdminClusters: &AdminClusters{}, AdminMigration: &AdminMigration{},
-		AdminAccounts: &AdminAccounts{}, Docs: &DocsAPIHandler{}, AdminDocs: &AdminDocs{}, Traces: &TracesProxy{}, Setup: &Setup{},
+		AdminAccounts: &AdminAccounts{}, Docs: &DocsAPIHandler{}, AdminDocs: &AdminDocs{}, Announcements: &Announcements{}, Traces: &TracesProxy{}, Setup: &Setup{},
 	})
 
 	return h.guardRoles(mux.ServeMux), mux.patterns

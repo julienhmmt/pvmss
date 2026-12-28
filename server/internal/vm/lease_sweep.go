@@ -24,6 +24,13 @@ type LeaseSweepDeps struct {
 	// Refresh rebuilds one cluster's inventory. An error means the cluster is
 	// unreachable or stale, so the sweeper must not act on it this cycle.
 	Refresh func(ctx context.Context, name string) (time.Time, error)
+	// Paused stops deletions while it returns true (maintenance and its grace
+	// period). It is asked before every VM. nil never pauses.
+	Paused func(ctx context.Context) bool
+}
+
+func (deps LeaseSweepDeps) paused(ctx context.Context) bool {
+	return deps.Paused != nil && deps.Paused(ctx)
 }
 
 // refresherFunc adapts a closure to IndexRefresher for WriteDeps.
@@ -41,6 +48,10 @@ func SweepExpiredLeases(ctx context.Context, deps LeaseSweepDeps, now time.Time)
 	deleted := 0
 
 	for _, name := range deps.Clusters() {
+		if deps.paused(ctx) {
+			break
+		}
+
 		deleted += sweepCluster(ctx, deps, name, now)
 	}
 
@@ -96,6 +107,11 @@ func sweepCluster(ctx context.Context, deps LeaseSweepDeps, name string, now tim
 	deleted := 0
 
 	for _, lease := range expired {
+		// A maintenance can start while the sweep runs.
+		if deps.paused(ctx) {
+			break
+		}
+
 		if expireLease(ctx, deps, lease, index, writer, refresh, now) {
 			deleted++
 		}

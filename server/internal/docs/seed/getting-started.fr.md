@@ -25,6 +25,8 @@ uniquement dans le realm `pve`.
 
 Si Proxmox demande un code TOTP, saisissez le code actuel de votre application d’authentification dans les deux minutes. Réessayez avec un nouveau code ou annulez pour recommencer. Si votre administrateur exige le TOTP, PVMSS affiche un QR code à scanner avec votre application. Vous pouvez aussi l’activer depuis votre **Profil**. La configuration vous donne des clés de récupération, affichées une seule fois : conservez-les. Téléphone perdu : saisissez l’une d’elles à la place du code, ou contactez votre administrateur.
 
+Si PVMSS affiche une page de maintenance, votre administrateur a bloqué l'accès pour un moment. Vos VM continuent de tourner. La page indique la fin prévue s'il y en a une et se met à jour dès que l'accès est rétabli.
+
 ## Retrouver ses VM
 
 Une fois connecté, vous arrivez sur la page **Mes machines**. Elle liste toutes les

@@ -34,6 +34,8 @@ func downgradeToV1(ctx context.Context, t *testing.T, db *sql.DB) {
 
 	for _, statement := range []string{
 		"DROP TABLE vm_creations",
+		"DROP TABLE announcements",
+		"DROP TABLE maintenance_state",
 		"DROP TABLE ip_allocations",
 		"DROP TABLE ip_ranges",
 		"ALTER TABLE clusters DROP COLUMN realm_policy",
@@ -95,8 +97,8 @@ func TestInitializeSchema_UpgradesV1(t *testing.T) {
 		}
 	}
 
-	if got := schemaVersion(ctx, t, db); got != 5 {
-		t.Fatalf("user_version = %d, want 5", got)
+	if got := schemaVersion(ctx, t, db); got != 6 {
+		t.Fatalf("user_version = %d, want 6", got)
 	}
 
 	assertRealmPending(ctx, t, db)
@@ -110,6 +112,8 @@ func TestInitializeSchema_UpgradesV1(t *testing.T) {
 		"SELECT require_totp FROM clusters",
 		"SELECT approved_generation FROM managed_pools",
 		"SELECT gateway FROM ip_ranges",
+		"SELECT blocks_access FROM announcements",
+		"UPDATE maintenance_state SET last_blocked_at = '' WHERE id = 1",
 		"SELECT vmid FROM ip_allocations",
 		"SELECT warnings, plan, progress FROM vm_creations",
 		"SELECT granted_quota, admin_comment FROM quota_requests",
@@ -120,12 +124,12 @@ func TestInitializeSchema_UpgradesV1(t *testing.T) {
 	}
 }
 
-// A database stamped by a newer build (a later release or a development build) is refused
+// A database stamped by a newer build (a later release) is refused
 // untouched instead of being run against an older schema.
 func TestInitializeSchema_RejectsNewerDatabase(t *testing.T) {
 	t.Parallel()
 
-	for _, version := range []int{6, 7} {
+	for _, version := range []int{7, 8} {
 		t.Run(strconv.Itoa(version), func(t *testing.T) {
 			t.Parallel()
 

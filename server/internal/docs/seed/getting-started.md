@@ -22,6 +22,8 @@ only in the `pve` realm.
 
 If Proxmox asks for TOTP, enter the current code from your authenticator app. You have two minutes. Retry with a fresh code or cancel to restart. If your administrator requires TOTP, PVMSS shows a QR code to scan with your app. You can also turn it on from your **Profile**. Setting it up gives you recovery keys, shown once: keep them safe. Lost phone: type one of them instead of the code, or contact your administrator.
 
+If PVMSS shows a maintenance page, your administrator has blocked access for a while. Your VMs keep running. The page shows the expected end when there is one and updates when access is back.
+
 ## Finding your VMs
 
 Once signed in, you land on the **My machines** page. It lists every virtual machine

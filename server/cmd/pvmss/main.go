@@ -163,8 +163,11 @@ func run() int {
 			Policy:  policyService,
 			Log:     logger,
 			Now:     time.Now,
+			Paused:  snapshotSweepPaused(st, logger),
 		})
 	})
+
+	startMaintenanceSignOut(inventoryCtx, cfg.MaintenanceDisabled, st, jobs.start, logger)
 
 	sessions, err := auth.NewSessionManager(st, cfg.SessionSecret, cfg.CookieSecure)
 	if err != nil {

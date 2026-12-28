@@ -60,6 +60,9 @@ type Configuration struct {
 	// Intended for the e2e suite and load tests: raising it weakens the
 	// per-IP login brute-force protection, so it is opt-in and never defaulted.
 	RateLimitMax int
+	// MaintenanceDisabled (PVMSS_MAINTENANCE_DISABLED) stops maintenance mode
+	// from blocking users: the way out when no administrator can sign in.
+	MaintenanceDisabled bool
 	// Native TLS listener (PVMSS_TLS_*). Empty cert keeps plain HTTP; a client
 	// CA turns on mutual TLS, TLSClientAuth "require" (default) or "optional".
 	TLSCertFile     string
