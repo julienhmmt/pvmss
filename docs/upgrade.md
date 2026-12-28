@@ -21,7 +21,13 @@ exist. Keep the copy until the new version has run cleanly.
 | 1.2     | 3              |
 | Next    | 4              |
 
-Coming from 1.0, read both sections below.
+Coming from 1.0, read every section below.
+
+## From 1.2.0 to 1.2.1
+
+The database does not change, so you can go back to 1.2.0 without restoring a
+backup. New disks on directory, NFS and CIFS storages are now qcow2 instead of
+raw, which makes snapshots possible. Existing disks keep their format.
 
 ## From 1.1 to 1.2
 

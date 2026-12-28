@@ -206,6 +206,7 @@ func dispatchClone(ctx context.Context, deps CreateDeps, clusterName string, act
 
 	spec := cluster.CloneSpec{
 		SourceVMID: source.VMID, SourceNode: source.Node, Name: name, Full: true, Pool: actor.Pool,
+		DiskStorages: diskStorages(source.Disks),
 	}
 
 	result, err := runClone(ctx, deps, clusterName, actor, spec, auditVMClone, false)

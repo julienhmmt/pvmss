@@ -157,6 +157,8 @@ type createResultDTO struct {
 type catalogStorageDTO struct {
 	Name string `json:"name"`
 	Node string `json:"node"`
+	// Snapshots is absent when only Proxmox can tell.
+	Snapshots *bool `json:"snapshots,omitempty"`
 }
 
 // catalogBridgeDTO is one approved bridge on one node - bridge approval is

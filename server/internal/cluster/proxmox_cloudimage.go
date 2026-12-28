@@ -142,7 +142,8 @@ func (p Proxmox) CreateImageVM(ctx context.Context, spec ImageVMSpec) (string, e
 		"serial0": {"socket"}, // many cloud images need a serial port to boot
 		"scsihw":  {scsiController},
 		ImageDiskKey: {fmt.Sprintf("%s:0,import-from=%s:%s/%s,discard=on,iothread=1",
-			spec.DiskStorage, spec.ImageStorage, storageContentImport, spec.ImageFile)},
+			spec.DiskStorage, spec.ImageStorage, storageContentImport, spec.ImageFile) +
+			formatOption(p.diskFormat(ctx, spec.Node, spec.DiskStorage, diskCopied))},
 		cloudInitDiskKey: {spec.DiskStorage + ":cloudinit"},
 		"boot":           {"order=" + ImageDiskKey},
 		"net0":           {encodeNetValue(NetworkInterface{Model: "virtio", Bridge: spec.Bridge, Firewall: true})},
@@ -151,7 +152,7 @@ func (p Proxmox) CreateImageVM(ctx context.Context, spec ImageVMSpec) (string, e
 	}
 
 	if spec.UEFI {
-		setUEFIFormKeys(form, VMSpec{BIOS: biosOVMF, Disks: []DiskSpec{{Storage: spec.DiskStorage}}})
+		setUEFIFormKeys(form, VMSpec{BIOS: biosOVMF, Disks: p.withDiskFormats(ctx, spec.Node, []DiskSpec{{Storage: spec.DiskStorage}})})
 		// Debian's cloud kernel has no display driver and keeps the firmware's
 		// resolution. GRUB changes it on the default display, whose console then
 		// stays black.

@@ -359,6 +359,8 @@ func hydrateVM(ctx context.Context, rest proxmoxRESTClient, vm *VM) error {
 	}
 
 	vm.Disks, vm.DiskTotal = parseDisks(cfg)
+	vm.SnapshotVolumes = parseSnapshotVolumes(cfg)
+	vm.VMStateStorage = cfg.str("vmstatestorage")
 	vm.CDROM = parseCDROM(cfg)
 	vm.NetworkInterfaces = parseNetworkInterfaces(cfg)
 	vm.BootOrder = parseBootOrder(cfg)

@@ -7,6 +7,7 @@ import (
 	"net/http"
 	"net/url"
 	"regexp"
+	"slices"
 	"strconv"
 	"strings"
 )
@@ -64,6 +65,7 @@ func (p Proxmox) CreateVM(ctx context.Context, spec VMSpec) (string, error) {
 
 	form.Set("cpu", cpuType)
 
+	spec.Disks = p.withDiskFormats(ctx, spec.Node, spec.Disks)
 	setDiskFormKeys(form, spec)
 
 	// Enable the guest agent: without agent=1, /agent/* calls fail and shutdown falls back to ACPI alone.
@@ -100,6 +102,10 @@ func (p Proxmox) CreateVM(ctx context.Context, spec VMSpec) (string, error) {
 
 	setUEFIFormKeys(form, spec)
 
+	if form.Has(tpmStateKey) && len(spec.Disks) > 0 {
+		form.Set(tpmStateKey, form.Get(tpmStateKey)+formatOption(p.tpmFormat(ctx, spec.Disks[0].format)))
+	}
+
 	if spec.StartAfterCreate {
 		form.Set("start", "1")
 	}
@@ -112,6 +118,24 @@ func (p Proxmox) CreateVM(ctx context.Context, spec VMSpec) (string, error) {
 	return upid, nil
 }
 
+// withDiskFormats returns the disks with their format, asking once per storage.
+func (p Proxmox) withDiskFormats(ctx context.Context, node string, disks []DiskSpec) []DiskSpec {
+	formats := map[string]string{}
+	out := slices.Clone(disks)
+
+	for i, disk := range out {
+		format, known := formats[disk.Storage]
+		if !known {
+			format = p.diskFormat(ctx, node, disk.Storage, diskNew)
+			formats[disk.Storage] = format
+		}
+
+		out[i].format = format
+	}
+
+	return out
+}
+
 func setDiskFormKeys(form url.Values, spec VMSpec) {
 	busIndex := make(map[string]int, len(spec.Disks))
 
@@ -120,7 +144,7 @@ func setDiskFormKeys(form url.Values, spec VMSpec) {
 			continue
 		}
 
-		diskValue := fmt.Sprintf("%s:%d,discard=on", disk.Storage, disk.SizeGB)
+		diskValue := fmt.Sprintf("%s:%d,discard=on", disk.Storage, disk.SizeGB) + formatOption(disk.format)
 
 		// Iothread only works on SCSI with virtio-scsi-single; other buses or controllers make Proxmox ignore it.
 		if disk.Bus == string(DiskBusSCSI) {
@@ -159,6 +183,9 @@ func resolveUEFIMachine(machine string) string {
 	return machine
 }
 
+// tpmStateKey is the config key of the TPM volume.
+const tpmStateKey = "tpmstate0"
+
 // setUEFIFormKeys forces q35 for OVMF and never silently omits TPM state.
 //
 // Secure Boot stays off because PVMSS cannot know whether an approved ISO is
@@ -173,19 +200,19 @@ func setUEFIFormKeys(form url.Values, spec VMSpec) {
 	form.Set("bios", biosOVMF)
 	form.Set("machine", resolveUEFIMachine(spec.Machine))
 
-	efiStorage := ""
+	efiStorage, format := "", ""
 	if len(spec.Disks) > 0 {
-		efiStorage = spec.Disks[0].Storage
+		efiStorage, format = spec.Disks[0].Storage, spec.Disks[0].format
 	}
 
 	if efiStorage == "" {
 		efiStorage = "local-lvm"
 	}
 
-	form.Set("efidisk0", efiStorage+":1,efitype=4m,pre-enrolled-keys=0")
+	form.Set("efidisk0", efiStorage+":1,efitype=4m,pre-enrolled-keys=0"+formatOption(format))
 
 	if spec.TPM {
-		form.Set("tpmstate0", efiStorage+":1,version=v2.0")
+		form.Set(tpmStateKey, efiStorage+":1,version=v2.0")
 	}
 }
 

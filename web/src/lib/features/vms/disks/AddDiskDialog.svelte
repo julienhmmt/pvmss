@@ -7,6 +7,7 @@
 	import Button from '#lib/shared/ui/Button.svelte';
 	import { m } from '#lib/paraglide/messages.js';
 	import { diskSizeCeiling } from './disk-limit';
+	import { storageSnapshotHint } from '../storage-snapshots';
 
 	const store = getVmDetailContext();
 
@@ -71,6 +72,11 @@
 			.filter((option) => option.node === store.entity?.node)
 			.map((option) => ({ value: option.storage, label: option.storage }))
 	);
+	const snapshotHint = $derived(
+		storageSnapshotHint(
+			store.hardwareOptions?.storages.find((option) => option.node === store.entity?.node && option.storage === storage)?.snapshots
+		)
+	);
 </script>
 
 <Dialog bind:open labelledBy="add-disk-title" onClose={close}>
@@ -100,7 +106,7 @@
 				/>
 			{/snippet}
 		</FormField>
-		<FormField label={m['vms.disks.addStorage']()} required error={store.diskError}>
+		<FormField label={m['vms.disks.addStorage']()} hint={snapshotHint} required error={store.diskError}>
 			{#snippet children({ id, describedBy, invalid })}
 				<Select
 					{id}

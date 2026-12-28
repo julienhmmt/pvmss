@@ -242,11 +242,12 @@ func catalogTagDTOs(tags []catalog.TagWithCount) []catalogTagDTO {
 func catalogStorageDTOs(storages []catalog.Storage, available []cluster.Storage) []catalogStorageDTO {
 	out := make([]catalogStorageDTO, 0, len(storages))
 	for _, storage := range storages {
-		if _, ok := vmCapableStorage(storage, available); !ok {
+		live, ok := vmCapableStorage(storage, available)
+		if !ok {
 			continue
 		}
 
-		out = append(out, catalogStorageDTO{Name: storage.Name, Node: storage.Node})
+		out = append(out, catalogStorageDTO{Name: storage.Name, Node: storage.Node, Snapshots: storageSnapshots(live)})
 	}
 
 	return out
@@ -416,4 +417,22 @@ func (h *VMCreate) resolveCatalogClient(w http.ResponseWriter, r *http.Request, 
 	}
 
 	return clusterName, client, true
+}
+
+// storageSnapshots tells whether new disks on a storage can be snapshotted, or
+// nil when PVMSS cannot know: LVM depends on an option of the storage.
+func storageSnapshots(storage cluster.Storage) *bool {
+	if storage.PluginType == "lvm" {
+		return nil
+	}
+
+	// PVMSS creates qcow2 disks wherever the storage needs them.
+	support := cluster.StorageSnapshotSupport(storage.PluginType, cluster.DiskFormatQCOW2)
+	if support == cluster.SnapshotUnknown {
+		return nil
+	}
+
+	available := support == cluster.SnapshotSupported
+
+	return &available
 }

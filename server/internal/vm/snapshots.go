@@ -5,7 +5,6 @@ import (
 	"errors"
 	"fmt"
 	"pvmss/server/internal/cluster"
-	"pvmss/server/internal/inventory"
 	"pvmss/server/internal/policy"
 	"regexp"
 	"slices"
@@ -26,9 +25,8 @@ var (
 	// ErrVMStateUnsupportedStorage reports a disk on incompatible storage.
 	ErrVMStateUnsupportedStorage = errors.New("vmstate storage is unsupported")
 	// ErrSnapshotUnsupportedStorage reports a disk on storage that cannot
-	// hold snapshots at all (plain lvm, iscsi, raw on file storage). Proxmox rejects such a create
-	// outright, so PVMSS refuses before
-	// dispatching.
+	// hold snapshots (iscsi, raw on lvm or file storage). Proxmox rejects such
+	// a create outright, so PVMSS refuses before dispatching.
 	ErrSnapshotUnsupportedStorage = errors.New("snapshot storage is unsupported")
 	// ErrSnapshotNotFound reports a missing snapshot on an otherwise resolved VM.
 	ErrSnapshotNotFound = errors.New("snapshot not found")
@@ -98,7 +96,7 @@ func ListSnapshots(ctx context.Context, deps SnapshotDependencies) ([]Snapshot, 
 		return nil, 0, SnapshotCapability{}, err
 	}
 
-	return visibleSnapshots(snapshots), gabarit.MaxSnapshots, ComputeSnapshotCapability(entity, deps.Index), nil
+	return visibleSnapshots(snapshots), gabarit.MaxSnapshots, deps.capability(ctx, entity), nil
 }
 
 // CreateSnapshot validates and dispatches an asynchronous snapshot creation.
@@ -130,16 +128,8 @@ func CreateSnapshot(ctx context.Context, deps SnapshotDependencies, name, descri
 	if maxSnapshots != 0 && len(snapshots) >= maxSnapshots {
 		return "", fmt.Errorf("%w: this VM already holds the maximum of %d snapshots", ErrMaxSnapshotsReached, maxSnapshots)
 	}
-	if err := validateVMState(entity, deps.Index, vmstate); err != nil {
+	if err := deps.capability(ctx, entity).refusal(vmstate); err != nil {
 		return "", err
-	}
-
-	// Refuse before dispatching when any disk sits on storage that
-	// cannot hold snapshots (Proxmox rejects outright) - the UI already
-	// greys the create button via the capability field of the list response.
-	capability := ComputeSnapshotCapability(entity, deps.Index)
-	if !capability.CanSnapshot {
-		return "", fmt.Errorf("%w: %s", ErrSnapshotUnsupportedStorage, capability.Warnings[0])
 	}
 
 	upid, err := snapshotWithLockRetry(ctx, deps, func() (string, error) {
@@ -249,77 +239,6 @@ func findSnapshotTarget(ctx context.Context, deps SnapshotDependencies, name str
 	}
 
 	return entity, nil
-}
-
-//nolint:wsl_v5 // snapshot guards remain ordered within each domain operation
-func validateVMState(entity Entity, index *inventory.Index, vmstate bool) error {
-	if !vmstate {
-		return nil
-	}
-	if entity.Status != cluster.VMRunning {
-		return ErrVMStateRequiresRunning
-	}
-	for _, disk := range entity.Disks {
-		if _, canVMState := diskStorageCapability(index, entity.Node, disk); !canVMState {
-			return fmt.Errorf("%w: disk %q is on a storage that does not support RAM state", ErrVMStateUnsupportedStorage, disk.Key)
-		}
-	}
-
-	return nil
-}
-
-// SnapshotCapability describes whether this VM can take snapshots and
-// RAM-state snapshots right now, with human-readable reasons.
-// Computed from the projection only - no cluster call.
-type SnapshotCapability struct {
-	CanSnapshot bool
-	CanVMState  bool
-	Warnings    []string
-}
-
-// ComputeSnapshotCapability derives the snapshot capability from the VM
-// entity and the storage index. canVMState requires the VM to be running and
-// every disk on storage that can hold RAM state; canSnapshot requires every
-// disk on snapshot-capable storage. Warnings carry the reasons, in display
-// order.
-func ComputeSnapshotCapability(entity Entity, index *inventory.Index) SnapshotCapability {
-	capability := SnapshotCapability{CanSnapshot: true, CanVMState: entity.Status == cluster.VMRunning}
-
-	if !capability.CanVMState {
-		capability.Warnings = append(capability.Warnings, "the VM must be running to capture RAM state")
-	}
-
-	for _, disk := range entity.Disks {
-		canSnapshot, canVMState := diskStorageCapability(index, entity.Node, disk)
-
-		if !canSnapshot {
-			capability.CanSnapshot = false
-			capability.Warnings = append(capability.Warnings, fmt.Sprintf("disk %s is on storage %s which does not support snapshots", disk.Key, disk.Storage))
-		}
-
-		if !canVMState {
-			capability.CanVMState = false
-			capability.Warnings = append(capability.Warnings, fmt.Sprintf("disk %s is on storage %s which cannot hold RAM state", disk.Key, disk.Storage))
-		}
-	}
-
-	return capability
-}
-
-func diskStorageCapability(index *inventory.Index, node string, disk cluster.Disk) (canSnapshot, canVMState bool) {
-	if index == nil {
-		return false, false
-	}
-
-	for _, storage := range index.StoragesByNode[node] {
-		if storage.Name == disk.Storage {
-			canSnapshot, canVMState = cluster.StorageSnapshotCapability(storage.PluginType, disk.Format)
-
-			return canSnapshot, canVMState && cluster.StorageAllowsVMState(storage.Content)
-		}
-	}
-
-	return false, false
 }
 
 func (deps SnapshotDependencies) readGabarit(ctx context.Context) (policy.Gabarit, error) {
