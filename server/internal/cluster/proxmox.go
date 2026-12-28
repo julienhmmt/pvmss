@@ -54,29 +54,6 @@ type proxmoxResourceRow struct {
 	Uptime     int64   `json:"uptime"`   // seconds, for node and qemu rows
 }
 
-// StorageSnapshotCapability reports snapshot support for a storage plugin and disk format.
-// Block-backed plugins snapshot natively; file-backed plugins need qcow2.
-func StorageSnapshotCapability(pluginType, format string) (canSnapshot, canVMState bool) {
-	switch pluginType {
-	case "zfspool", "lvmthin", "rbd", "btrfs":
-		return true, true
-	case "dir", pluginNFS, "cifs", "cephfs":
-		return format == "qcow2", format == "qcow2"
-	default:
-		return false, false
-	}
-}
-
-// pluginSupportsVMState reports plugins that snapshot RAM state natively; disk format is decided separately.
-func pluginSupportsVMState(pluginType string) bool {
-	switch pluginType {
-	case "zfspool", "lvmthin", "rbd", "btrfs":
-		return true
-	default:
-		return false
-	}
-}
-
 // proxmoxClusterResourcesPath is the /cluster/resources endpoint, used by
 // Snapshot, ListStorages and ListTemplates.
 const proxmoxClusterResourcesPath = "/cluster/resources"
@@ -383,15 +360,14 @@ func proxmoxVMFromRow(row proxmoxResourceRow) VM {
 
 func proxmoxStorageFromRow(row proxmoxResourceRow) Storage {
 	return Storage{
-		Name:            row.Storage,
-		Node:            row.Node,
-		Type:            row.PluginType,
-		PluginType:      row.PluginType,
-		Content:         row.Content,
-		Total:           row.MaxDisk,
-		Used:            row.Disk,
-		SupportsVMState: pluginSupportsVMState(row.PluginType) && StorageAllowsVMState(row.Content),
-		Shared:          row.Shared == 1,
+		Name:       row.Storage,
+		Node:       row.Node,
+		Type:       row.PluginType,
+		PluginType: row.PluginType,
+		Content:    row.Content,
+		Total:      row.MaxDisk,
+		Used:       row.Disk,
+		Shared:     row.Shared == 1,
 	}
 }
 

@@ -309,7 +309,7 @@ func (seed guestSeed) guest() *Guest {
 		ostype = "l26"
 	}
 
-	volume := (&Storage{Name: seed.storage}).volume(seed.vmid, 0)
+	volume := (&Storage{Name: seed.storage}).volume(seed.vmid, 0, "")
 	if seed.storage == StorageLocal {
 		volume = fmt.Sprintf("%s:%d/vm-%d-disk-0.qcow2", seed.storage, seed.vmid, seed.vmid)
 	}

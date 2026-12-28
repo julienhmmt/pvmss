@@ -5,7 +5,7 @@
 	import CreateSnapshotDialog from './CreateSnapshotDialog.svelte';
 	import DeleteSnapshotDialog from './DeleteSnapshotDialog.svelte';
 	import RollbackSnapshotDialog from './RollbackSnapshotDialog.svelte';
-	import { AUTO_SNAPSHOT_PREFIX, VmSnapshotsStore, type SnapshotFrequency, type VmSnapshot, type VmSnapshotSchedule } from './snapshots.svelte';
+	import { AUTO_SNAPSHOT_PREFIX, snapshotReasonMessage, VmSnapshotsStore, type SnapshotFrequency, type VmSnapshot, type VmSnapshotSchedule } from './snapshots.svelte';
 	import { m } from '#lib/paraglide/messages.js';
 	import { formatDateTime } from '#lib/shared/format-date.js';
 	import { getToastContext } from '#lib/shared/ui/toast.svelte.js';
@@ -104,6 +104,8 @@
 		if (await snapshots.saveSchedule(scheduleFrequency, scheduleRetain)) toast.success(m['toast.snapshotScheduleSaved']());
 	}
 
+	const blocked = $derived(snapshots.capability?.canSnapshot === false);
+
 	function isAutoSnapshot(snapshot: VmSnapshot): boolean {
 		return snapshot.name.startsWith(AUTO_SNAPSHOT_PREFIX);
 	}
@@ -120,12 +122,21 @@
 		<div class="flex items-center gap-3">
 			<span class="rounded-full bg-muted px-3 py-1 text-sm font-medium" data-testid="snapshot-counter">{snapshots.snapshots.length}/{snapshots.maxSnapshots ? snapshots.maxSnapshots : m['common.dash']()}</span>
 			{#if !readOnly}
-				<Button onclick={() => (createOpen = true)} data-testid="snapshot-create-open">{m['vms.snapshots.createButton']()}</Button>
+				<Button disabled={blocked} onclick={() => (createOpen = true)} data-testid="snapshot-create-open">{m['vms.snapshots.createButton']()}</Button>
 			{/if}
 		</div>
 	</div>
 	{#if snapshots.maxSnapshots !== null && snapshots.maxSnapshots > 0 && snapshots.snapshots.length >= snapshots.maxSnapshots}
 		<p role="status" class="mt-3 text-sm text-muted-foreground" data-testid="snapshot-limit-message">{m['vms.snapshots.limitMessage']()}</p>
+	{/if}
+
+	{#if blocked}
+		<Alert tone="info" role="status" class="mt-4" data-testid="snapshot-blocked">
+			<p>{m['vms.snapshots.blockedTitle']()}</p>
+			{#each snapshots.capability?.reasons ?? [] as reason (`${reason.code}-${reason.disk ?? ''}`)}
+				<p class="mt-1 font-normal">{snapshotReasonMessage(reason)}</p>
+			{/each}
+		</Alert>
 	{/if}
 
 	<form class="mt-6 rounded-xl border border-border p-4" onsubmit={saveSchedule} data-testid="snapshot-schedule-form">
@@ -142,7 +153,7 @@
 				<input type="number" min="1" max={retainLimit ?? undefined} bind:value={scheduleRetain} disabled={readOnly || scheduleFrequency === 'off'} class="w-24 rounded-control border border-border bg-background px-2 py-1" data-testid="schedule-retain" />
 			</label>
 			{#if !readOnly}
-				<Button type="submit" disabled={snapshots.scheduleSaving || (scheduleFrequency !== 'off' && !retainValid)} data-testid="schedule-save">
+				<Button type="submit" disabled={snapshots.scheduleSaving || (scheduleFrequency !== 'off' && (blocked || !retainValid))} data-testid="schedule-save">
 					{snapshots.scheduleSaving ? m['vms.schedule.saving']() : m['vms.schedule.save']()}
 				</Button>
 			{/if}
@@ -176,7 +187,7 @@
 		>
 			{#snippet actions()}
 				{#if !readOnly}
-					<Button onclick={() => (createOpen = true)}>{m['vms.snapshots.createButton']()}</Button>
+					<Button disabled={blocked} onclick={() => (createOpen = true)}>{m['vms.snapshots.createButton']()}</Button>
 				{/if}
 			{/snippet}
 		</EmptyState>

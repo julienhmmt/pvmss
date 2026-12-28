@@ -6,7 +6,7 @@
 	import Checkbox from '#lib/shared/ui/Checkbox.svelte';
 	import Button from '#lib/shared/ui/Button.svelte';
 	import type { VmStatus } from './list.svelte';
-	import { VmSnapshotsStore } from './snapshots.svelte';
+	import { snapshotReasonMessage, VmSnapshotsStore } from './snapshots.svelte';
 	import { m } from '#lib/paraglide/messages.js';
 
 	interface Props {
@@ -21,18 +21,18 @@
 	let vmstate = $state(false);
 	let running = $derived(status === 'running');
 
-	// Capability preflight (ticket 07): the snapshot list response may carry a
-	// `capability` block computed server-side from the VM's real config. When
-	// it is absent (older server), fall back to the historical `!running` rule.
+	// The snapshot list carries the server's capability check. Without it, only
+	// the power state is known here and the server decides on submit.
 	const capability = $derived(store.capability);
-	const canVMState = $derived(capability === null ? running : capability.canVMState);
-	const canSnapshot = $derived(capability === null ? true : capability.canSnapshot);
-	const vmStateReason = $derived(
-		!running ? m['vms.snapshots.createRamHint']() : (capability?.warnings?.[0] ?? '')
-	);
-	const snapshotBlockedReason = $derived(
-		capability !== null && !capability.canSnapshot ? (capability.warnings?.[0] ?? '') : ''
-	);
+	const canSnapshot = $derived(capability?.canSnapshot ?? true);
+	const canVMState = $derived(running && (capability?.canVMState ?? true));
+	const blockedReasons = $derived(canSnapshot ? [] : (capability?.reasons ?? []));
+	// When no snapshot is possible, the reasons below the form say why.
+	const vmStateReason = $derived.by(() => {
+		if (!canSnapshot || canVMState) return '';
+		const reason = running ? capability?.vmStateReasons[0] : undefined;
+		return reason ? snapshotReasonMessage(reason) : m['vms.snapshots.createRamHint']();
+	});
 
 	async function submit(): Promise<void> {
 		const created = await store.create(name.trim(), description.trim(), vmstate);
@@ -87,8 +87,12 @@
 				onToggle={(checked) => (vmstate = checked)}
 				disabled={!canVMState}
 			/>
-			{#if snapshotBlockedReason}
-				<p role="status" class="text-sm text-muted-foreground" data-testid="snapshot-blocked-reason">{snapshotBlockedReason}</p>
+			{#if blockedReasons.length > 0}
+				<div role="status" class="space-y-2 text-sm text-muted-foreground" data-testid="snapshot-blocked-reason">
+					{#each blockedReasons as reason (`${reason.code}-${reason.disk ?? ''}`)}
+						<p>{snapshotReasonMessage(reason)}</p>
+					{/each}
+				</div>
 			{/if}
 		</div>
 		<div class="mt-6 flex justify-end gap-2">
