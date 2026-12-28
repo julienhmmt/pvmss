@@ -311,6 +311,7 @@ func registerVMRoutes(mux routeRegistrar, cfg RouterConfig, protect protectFunc,
 	registerConsoleRoutes(mux, cfg, protect, vmWriteLimiter)
 
 	if cfg.VMMetrics != nil {
+		mux.Handle("GET /api/v1/vms/{cluster}/{vmid}/sizing", cfg.VMMetrics)
 		mux.Handle("GET /api/v1/vms/{cluster}/{vmid}/metrics/history", cfg.VMMetrics)
 		mux.Handle("GET /api/v1/vms/{cluster}/{vmid}/metrics/stream", cfg.VMMetrics)
 	}

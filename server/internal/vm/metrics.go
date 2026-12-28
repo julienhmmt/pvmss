@@ -66,6 +66,10 @@ func createdAt(ctx context.Context, deps MetricsDependencies, entity Entity) (ti
 		return time.Time{}, fmt.Errorf("read vm config: %w", err)
 	}
 
+	return configCreatedAt(ctx, deps, entity, cfg, since)
+}
+
+func configCreatedAt(ctx context.Context, deps MetricsDependencies, entity Entity, cfg map[string]string, since time.Time) (time.Time, error) {
 	if seconds, err := strconv.ParseInt(metaField(cfg, "ctime"), 10, 64); err == nil && seconds > since.Unix() {
 		since = time.Unix(seconds, 0)
 	}

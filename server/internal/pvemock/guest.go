@@ -469,7 +469,7 @@ func (s *Server) currentStatus(_ call, g *Guest) (any, error) {
 
 func (s *Server) metrics(c call, g *Guest) (any, error) {
 	steps := map[string]time.Duration{
-		"hour": time.Minute, "day": 30 * time.Minute, "week": 3 * time.Hour, "month": 12 * time.Hour, "year": 7 * 24 * time.Hour,
+		"hour": time.Minute, "day": time.Minute, "week": 30 * time.Minute, "month": 30 * time.Minute, "year": 6 * time.Hour,
 	}
 
 	step, ok := steps[c.Form.Get("timeframe")]
@@ -477,7 +477,8 @@ func (s *Server) metrics(c call, g *Guest) (any, error) {
 		return nil, badParam("timeframe", "value '"+c.Form.Get("timeframe")+"' does not have a value in the enumeration 'hour, day, week, month, year'")
 	}
 
-	const points = 60
+	points := map[string]int{"hour": 60, "day": 1440, "week": 336, "month": 1440, "year": 1460}[c.Form.Get("timeframe")]
+	maximum := c.Form.Get("cf") == "MAX"
 
 	rows := make([]map[string]any, points)
 	end := time.Now().Truncate(step)
@@ -494,7 +495,15 @@ func (s *Server) metrics(c call, g *Guest) (any, error) {
 		// Proxmox leaves the values out while the guest is down.
 		if (g.Running && !at.Before(g.Started)) || source != g {
 			load := source.load(at)
-			rows[i]["cpu"], rows[i]["mem"] = load*0.7, source.usedMemory(at)
+
+			if maximum {
+				for offset := time.Minute; offset < step; offset += time.Minute {
+					load = max(load, source.load(at.Add(-offset)))
+				}
+			}
+
+			rows[i]["memhost"] = source.memory()
+			rows[i]["cpu"], rows[i]["mem"] = load*0.7, int64(float64(source.memory())*(0.3+load*0.4))
 			rows[i]["netin"], rows[i]["netout"] = load*500_000, load*250_000
 			rows[i]["diskread"], rows[i]["diskwrite"] = load*2_000_000, load*1_000_000
 		}

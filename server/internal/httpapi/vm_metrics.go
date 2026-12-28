@@ -27,6 +27,7 @@ type VMMetrics struct {
 	store    *store.Store
 	log      *slog.Logger
 
+	sizing            *vm.SizingCache
 	sessionCheckEvery time.Duration
 }
 
@@ -49,7 +50,7 @@ const (
 // path value - the fix for the cross-cluster leak this endpoint's
 // single-client wiring surfaced.
 func NewVMMetricsWithRegistry(source inventory.LookupSource, authHandler *Auth, clients cluster.ClientProvider, st *store.Store, log *slog.Logger) *VMMetrics {
-	return &VMMetrics{resolver: registryResolver{registry: depsSourceRegistry(source)}, auth: authHandler, clients: clients, store: st, log: log}
+	return &VMMetrics{sizing: new(vm.SizingCache), resolver: registryResolver{registry: depsSourceRegistry(source)}, auth: authHandler, clients: clients, store: st, log: log}
 }
 
 type metricsSampleDTO struct {
@@ -68,7 +69,7 @@ type metricsHistoryDTO struct {
 	Samples []metricsSampleDTO `json:"samples"`
 }
 
-// ServeHTTP dispatches the two metrics routes registered by NewRouter.
+// ServeHTTP dispatches the metrics and sizing routes registered by NewRouter.
 func (h *VMMetrics) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	if strings.HasSuffix(r.URL.Path, "/metrics/stream") {
 		h.handleStream(w, r)
@@ -84,11 +85,7 @@ func (h *VMMetrics) handleHistory(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	timeframe, err := cluster.ParseMetricsTimeframe(r.URL.Query().Get("range"))
-	if err != nil {
-		writeAPIError(w, http.StatusBadRequest, "invalid_range", "range must be hour, day, or week")
-		return
-	}
+	sizing := strings.HasSuffix(r.URL.Path, "/sizing")
 
 	index, ok := loadClusterIndex(w, h.resolver, clusterName)
 	if !ok {
@@ -113,7 +110,26 @@ func (h *VMMetrics) handleHistory(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	samples, err := vm.GetMetricsHistory(r.Context(), vm.MetricsDependencies{Index: index, Actor: identity, ClusterName: clusterName, VMID: vmid, Reader: reader, Config: configReader, Status: statusReader, Audit: h.store}, timeframe)
+	deps := vm.MetricsDependencies{Index: index, Actor: identity, ClusterName: clusterName, VMID: vmid, Reader: reader, Config: configReader, Status: statusReader, Audit: h.store}
+	if sizing {
+		hint, err := h.sizing.Get(r.Context(), deps)
+		if err != nil {
+			writeMetricsError(w, err)
+			return
+		}
+
+		writeJSON(w, http.StatusOK, hint)
+
+		return
+	}
+
+	timeframe, err := cluster.ParseMetricsTimeframe(r.URL.Query().Get("range"))
+	if err != nil {
+		writeAPIError(w, http.StatusBadRequest, "invalid_range", "range must be hour, day, or week")
+		return
+	}
+
+	samples, err := vm.GetMetricsHistory(r.Context(), deps, timeframe)
 	if err != nil {
 		writeMetricsError(w, err)
 		return
