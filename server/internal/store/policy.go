@@ -33,22 +33,23 @@ type Gabarit struct {
 type PolicyRow struct {
 	Gabarit
 
-	Cluster      string
-	MaxVMPerUser int
+	Cluster                       string
+	MaxPoolVCPUs, MaxPoolMemoryMB int
+	MaxVMPerUser                  int
 }
 
 // policyColumns lists the vm_limits columns besides the cluster key. Every
 // query on the table is built from it, with PolicyRow.values in the same order.
 var policyColumns = []string{
 	"max_sockets", "max_cores", "max_memory_mb", "max_disk_per_vm_gb", "max_disks_per_vm", "max_network_cards",
-	"max_snapshots", "max_vm_per_user", "isolation_vlan_tag", "vmid_min", "vmid_max", "lease_days",
+	"max_snapshots", "max_vm_per_user", "isolation_vlan_tag", "vmid_min", "vmid_max", "lease_days", "max_pool_vcpus", "max_pool_memory_mb",
 }
 
 // values points at the fields behind policyColumns, for a Scan or as arguments.
 func (row *PolicyRow) values() []any {
 	return []any{
 		&row.MaxSockets, &row.MaxCores, &row.MaxMemoryMB, &row.MaxDiskPerVMGB, &row.MaxDisksPerVM, &row.MaxNetworkCards,
-		&row.MaxSnapshots, &row.MaxVMPerUser, &row.IsolationVLANTag, &row.VMIDMin, &row.VMIDMax, &row.LeaseDays,
+		&row.MaxSnapshots, &row.MaxVMPerUser, &row.IsolationVLANTag, &row.VMIDMin, &row.VMIDMax, &row.LeaseDays, &row.MaxPoolVCPUs, &row.MaxPoolMemoryMB,
 	}
 }
 

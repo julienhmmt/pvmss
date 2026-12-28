@@ -72,7 +72,7 @@ func (h *VMCreate) ServeClone(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	h.refreshAfterCreate(r.Context(), target.creator, target.clusterName, result.UPID)
+	h.refreshAfterCreate(r.Context(), target.creator, target.clusterName, result.UPID, nil)
 	h.bindLeaseAfterCreate(r.Context(), target, result)
 
 	writeJSON(w, http.StatusAccepted, createResultDTO{

@@ -25,6 +25,11 @@ func TestInitializeSchema_UpgradesLocalRoles(t *testing.T) {
 					t.Fatal(err)
 				}
 			}
+			exec("ALTER TABLE pool_quota_overrides DROP COLUMN inherit_vms")
+			exec("ALTER TABLE vm_limits DROP COLUMN max_pool_vcpus")
+			exec("ALTER TABLE vm_limits DROP COLUMN max_pool_memory_mb")
+			exec("ALTER TABLE pool_quota_overrides DROP COLUMN max_pool_vcpus")
+			exec("ALTER TABLE pool_quota_overrides DROP COLUMN max_pool_memory_mb")
 			exec("DROP TABLE announcements")
 			exec("DROP TABLE maintenance_state")
 			exec("DROP TABLE ip_allocations")

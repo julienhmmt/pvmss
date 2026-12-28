@@ -18,25 +18,43 @@ func validatePoolAllowance(maxVMs int) error {
 	return nil
 }
 
-// poolAllowance resolves the allowance that applies to pool: its override when
-// one exists, otherwise the cluster-wide quota. It also returns the override
-// row (nil when there is none) so a caller can CAS against it.
-func (service *Policy) poolAllowance(ctx context.Context, clusterName, pool string) (int, *store.PoolQuotaOverride, error) {
-	override, err := service.store.PoolQuotaOverride(ctx, clusterName, pool)
-	if err == nil {
-		return override.MaxVMs, &override, nil
-	}
-
-	if !errors.Is(err, sql.ErrNoRows) {
-		return 0, nil, err
-	}
-
-	row, err := service.policyRowOrDefault(ctx, clusterName)
+// poolLimits resolves each dimension independently. Return the original
+// override too, so count approvals can compare and swap without losing limits.
+func (service *Policy) poolLimits(ctx context.Context, key, pool string) (Quota, *store.PoolQuotaOverride, error) {
+	row, err := service.policyRowOrDefault(ctx, key)
 	if err != nil {
-		return 0, nil, err
+		return Quota{}, nil, err
 	}
 
-	return row.MaxVMPerUser, nil, nil
+	q := Quota{Allowed: row.MaxVMPerUser, MaxPoolVCPUs: row.MaxPoolVCPUs, MaxPoolMemoryMB: row.MaxPoolMemoryMB}
+
+	override, err := service.store.PoolQuotaOverride(ctx, key, pool)
+	if errors.Is(err, sql.ErrNoRows) {
+		return q, nil, nil
+	}
+
+	if err != nil {
+		return Quota{}, nil, err
+	}
+
+	if !override.InheritVMs {
+		q.Allowed = override.MaxVMs
+	}
+
+	if override.MaxPoolVCPUs != nil {
+		q.MaxPoolVCPUs = *override.MaxPoolVCPUs
+	}
+
+	if override.MaxPoolMemoryMB != nil {
+		q.MaxPoolMemoryMB = *override.MaxPoolMemoryMB
+	}
+
+	return q, &override, nil
+}
+
+func (service *Policy) poolAllowance(ctx context.Context, clusterName, pool string) (int, *store.PoolQuotaOverride, error) {
+	q, override, err := service.poolLimits(ctx, clusterName, pool)
+	return q.Allowed, override, err
 }
 
 // PoolAllowance returns the VM allowance that applies to pool on the cluster.
@@ -49,13 +67,22 @@ func (service *Policy) PoolAllowance(ctx context.Context, clusterName, pool stri
 // SetPoolQuotaOverride sets the absolute VM allowance of one pool, replacing
 // the cluster-wide quota for that pool. actor is recorded as the last writer.
 func (service *Policy) SetPoolQuotaOverride(ctx context.Context, clusterName, pool string, maxVMs int, actor string) error {
+	return service.SetPoolLimits(ctx, store.PoolQuotaOverride{Cluster: clusterName, Pool: pool, MaxVMs: maxVMs, UpdatedBy: actor})
+}
+
+// SetPoolLimits replaces one pool's independent quota overrides.
+func (service *Policy) SetPoolLimits(ctx context.Context, row store.PoolQuotaOverride) error {
+	maxVMs := row.MaxVMs
 	if err := validatePoolAllowance(maxVMs); err != nil {
 		return err
 	}
 
-	return service.store.UpsertPoolQuotaOverride(ctx, store.PoolQuotaOverride{
-		Cluster: clusterName, Pool: pool, MaxVMs: maxVMs, UpdatedBy: actor,
-	})
+	cpu, ram := row.MaxPoolVCPUs, row.MaxPoolMemoryMB
+	if cpu != nil && *cpu < 0 || ram != nil && *ram < 0 {
+		return ErrInvalidPolicy
+	}
+
+	return service.store.UpsertPoolQuotaOverride(ctx, row)
 }
 
 // DeletePoolQuotaOverride removes a pool's override so it falls back to the

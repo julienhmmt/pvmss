@@ -19,6 +19,8 @@ export interface Gabarit {
 }
 
 export interface Quota {
+	maxPoolVcpus?: number;
+	maxPoolMemoryMB?: number;
 	maxVmPerUser: number;
 }
 

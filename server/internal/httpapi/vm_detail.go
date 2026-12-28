@@ -203,13 +203,14 @@ func (h *VMDetail) guestNetReaderFor(clusterName string) cluster.GuestNetworkRea
 }
 
 type vmDetailDTO struct {
-	Cluster string   `json:"cluster"`
-	VMID    int      `json:"vmid"`
-	Name    string   `json:"name"`
-	Node    string   `json:"node"`
-	Pool    string   `json:"pool"`
-	Status  string   `json:"status"`
-	Tags    []string `json:"tags"`
+	Resources *policy.ResourceUsage `json:"resources,omitempty"`
+	Cluster   string                `json:"cluster"`
+	VMID      int                   `json:"vmid"`
+	Name      string                `json:"name"`
+	Node      string                `json:"node"`
+	Pool      string                `json:"pool"`
+	Status    string                `json:"status"`
+	Tags      []string              `json:"tags"`
 	// OSType is Proxmox's kernel family ("l26", "win11"), not a distribution.
 	OSType      string             `json:"ostype"`
 	CPUCores    int                `json:"cpuCores"`

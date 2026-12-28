@@ -10,14 +10,16 @@ import (
 // PoolQuotaOverride is one pool_quota_overrides row: a per-pool VM allowance
 // that replaces the cluster-wide quota for that pool. MaxVMs -1 means unlimited.
 type PoolQuotaOverride struct {
-	Cluster   string
-	Pool      string
-	MaxVMs    int
-	UpdatedBy string
-	UpdatedAt string
+	InheritVMs                    bool
+	Cluster                       string
+	Pool                          string
+	MaxPoolVCPUs, MaxPoolMemoryMB *int
+	MaxVMs                        int
+	UpdatedBy                     string
+	UpdatedAt                     string
 }
 
-const poolQuotaOverrideColumns = `cluster, pool, max_vms, updated_by, updated_at`
+const poolQuotaOverrideColumns = `cluster, pool, max_vms, updated_by, updated_at, max_pool_vcpus, max_pool_memory_mb, inherit_vms`
 
 // ListPoolQuotaOverrides returns the overrides of one cluster, or of every
 // cluster when cluster is empty, ordered by cluster then pool.
@@ -42,7 +44,7 @@ func (s *Store) ListPoolQuotaOverrides(ctx context.Context, cluster string) ([]P
 
 	for rows.Next() {
 		var row PoolQuotaOverride
-		if err := rows.Scan(&row.Cluster, &row.Pool, &row.MaxVMs, &row.UpdatedBy, &row.UpdatedAt); err != nil {
+		if err := rows.Scan(&row.Cluster, &row.Pool, &row.MaxVMs, &row.UpdatedBy, &row.UpdatedAt, &row.MaxPoolVCPUs, &row.MaxPoolMemoryMB, &row.InheritVMs); err != nil {
 			return nil, fmt.Errorf("scan pool quota override: %w", err)
 		}
 
@@ -62,7 +64,7 @@ func (s *Store) PoolQuotaOverride(ctx context.Context, cluster, pool string) (Po
 
 	err := s.db.QueryRowContext(ctx,
 		`SELECT `+poolQuotaOverrideColumns+` FROM pool_quota_overrides WHERE cluster = ? AND pool = ?`,
-		cluster, pool).Scan(&row.Cluster, &row.Pool, &row.MaxVMs, &row.UpdatedBy, &row.UpdatedAt)
+		cluster, pool).Scan(&row.Cluster, &row.Pool, &row.MaxVMs, &row.UpdatedBy, &row.UpdatedAt, &row.MaxPoolVCPUs, &row.MaxPoolMemoryMB, &row.InheritVMs)
 	if err != nil {
 		return PoolQuotaOverride{}, fmt.Errorf("query pool quota override: %w", err)
 	}
@@ -72,7 +74,7 @@ func (s *Store) PoolQuotaOverride(ctx context.Context, cluster, pool string) (Po
 
 // UpsertPoolQuotaOverride sets the pool's override and stamps updated_at now.
 func (s *Store) UpsertPoolQuotaOverride(ctx context.Context, row PoolQuotaOverride) error {
-	_, err := s.db.ExecContext(ctx, poolQuotaUpsertSQL, row.Cluster, row.Pool, row.MaxVMs, row.UpdatedBy, nowRFC3339())
+	_, err := s.db.ExecContext(ctx, poolQuotaUpsertSQL, row.Cluster, row.Pool, row.MaxVMs, row.UpdatedBy, nowRFC3339(), row.MaxPoolVCPUs, row.MaxPoolMemoryMB, row.InheritVMs)
 	if err != nil {
 		return fmt.Errorf("upsert pool quota override: %w", err)
 	}
@@ -80,10 +82,13 @@ func (s *Store) UpsertPoolQuotaOverride(ctx context.Context, row PoolQuotaOverri
 	return nil
 }
 
-const poolQuotaUpsertSQL = `INSERT INTO pool_quota_overrides (cluster, pool, max_vms, updated_by, updated_at)
-	VALUES (?, ?, ?, ?, ?)
+const poolQuotaUpsertSQL = `INSERT INTO pool_quota_overrides (cluster, pool, max_vms, updated_by, updated_at, max_pool_vcpus, max_pool_memory_mb, inherit_vms)
+	VALUES (?, ?, ?, ?, ?, ?, ?, ?)
 	ON CONFLICT(cluster, pool) DO UPDATE SET
 		max_vms = excluded.max_vms,
+		inherit_vms = excluded.inherit_vms,
+		max_pool_vcpus = excluded.max_pool_vcpus,
+		max_pool_memory_mb = excluded.max_pool_memory_mb,
 		updated_by = excluded.updated_by,
 		updated_at = excluded.updated_at`
 
@@ -127,7 +132,7 @@ func replacePoolQuotaOverride(ctx context.Context, db execer, expected *PoolQuot
 	}
 
 	res, err := db.ExecContext(ctx,
-		`UPDATE pool_quota_overrides SET max_vms = ?, updated_by = ?, updated_at = ?
+		`UPDATE pool_quota_overrides SET max_vms = ?, inherit_vms = 0, updated_by = ?, updated_at = ?
 		 WHERE cluster = ? AND pool = ? AND max_vms = ? AND updated_at = ?`,
 		next.MaxVMs, next.UpdatedBy, now, expected.Cluster, expected.Pool, expected.MaxVMs, expected.UpdatedAt)
 	if err != nil {

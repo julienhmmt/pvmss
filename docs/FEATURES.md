@@ -268,6 +268,25 @@ after confirmation for running VMs. TPM or Secure Boot blocks the switch.
 - **States** None beyond the shell's own loading; both preferences apply immediately and survive a reload
 - **Safety nets** Nothing destructive. Sign-in is the user's Proxmox account; the page says so and there is no API-token screen: PVMSS has no personal API tokens.
 
+### Set pool CPU and memory limits
+
+Each pool shares a vCPU and RAM budget within one cluster. Set the defaults
+under **Limits**. In the pool details, leave a resource blank to inherit its
+default or enter 0 for unlimited. The form shows RAM in GiB.
+
+All managed VMs count, including stopped VMs and pending configuration changes.
+Lowering a limit leaves existing VMs intact. PVMSS rejects only growth beyond
+the affected limit, including snapshot rollback. Administrator changes count
+even when they exceed a limit. Direct Proxmox changes bypass these checks and
+appear after inventory refresh. Quota requests change only the VM count.
+
+The policy and override APIs use `maxPoolVcpus` and `maxPoolMemoryMB`.
+An older policy import preserves omitted limits on each target cluster.
+The list and creation catalog expose `usedVcpus` and `usedMemoryMB` in
+`quota`. VM details expose the same fields in `resources`. ISO creation,
+template clones, duplicates, hardware edits and rollbacks return
+`resource_quota_exceeded` when growth exceeds either budget.
+
 ### Request a quota increase
 
 - **Audience** end user

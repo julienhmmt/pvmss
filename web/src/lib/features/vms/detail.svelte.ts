@@ -9,6 +9,7 @@ import { markVmDeleted } from './recently-deleted';
 export type VmAction = 'start' | 'stop' | 'shutdown' | 'reboot' | 'reset' | 'pause' | 'resume';
 
 export interface VmDetailEntity {
+	resources?: Partial<import('./list.svelte').VmQuota>;
 	cluster: string;
 	vmid: number;
 	name: string;

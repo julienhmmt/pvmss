@@ -35,6 +35,8 @@
 
 	interface FormState {
 		gabarit: Gabarit;
+		cpu: number;
+		ram: number;
 		maxVmPerUser: number;
 	}
 
@@ -43,9 +45,9 @@
 	// `original` is the last server snapshot. It follows the `policy` prop, so
 	// a successful save resets dirty state without wiping edits typed while the
 	// save was in flight (those stay dirty and are saved next).
-	const original = $derived<FormState>({ gabarit: { ...policy.gabarit }, maxVmPerUser: policy.quota.maxVmPerUser });
+	const original = $derived<FormState>({ gabarit: { ...policy.gabarit }, cpu: policy.quota.maxPoolVcpus ?? 0, ram: (policy.quota.maxPoolMemoryMB ?? 0) / 1024, maxVmPerUser: policy.quota.maxVmPerUser });
 	// svelte-ignore state_referenced_locally
-	let form = $state<FormState>({ gabarit: { ...policy.gabarit }, maxVmPerUser: policy.quota.maxVmPerUser });
+	let form = $state<FormState>({ gabarit: { ...policy.gabarit }, cpu: policy.quota.maxPoolVcpus ?? 0, ram: (policy.quota.maxPoolMemoryMB ?? 0) / 1024, maxVmPerUser: policy.quota.maxVmPerUser });
 
 	// -1 is the unlimited quota sentinel; the switch owns it so admins never
 	// type the sentinel by hand. lastQuota restores a sane value on toggle-off.
@@ -85,7 +87,7 @@
 	}
 
 	let isDirty = $derived(
-		form.maxVmPerUser !== original.maxVmPerUser ||
+		form.cpu !== original.cpu || form.ram !== original.ram || form.maxVmPerUser !== original.maxVmPerUser ||
 			form.gabarit.maxSockets !== original.gabarit.maxSockets ||
 			form.gabarit.maxCores !== original.gabarit.maxCores ||
 			form.gabarit.maxMemoryMB !== original.gabarit.maxMemoryMB ||
@@ -210,6 +212,8 @@
 			!maxNetworkCardsError &&
 			!maxSnapshotsError &&
 			!maxVmPerUserError &&
+			Number.isSafeInteger(form.cpu) && form.cpu >= 0 &&
+			form.ram != null && Number.isSafeInteger(form.ram * 1024) && form.ram >= 0 &&
 			!isolationVlanError &&
 			!vmidRangeError
 	);
@@ -241,7 +245,7 @@
 	let pendingPatch: AdminPolicyPatch | null = null;
 
 	function fullPatch(): AdminPolicyPatch {
-		return { gabarit: { ...form.gabarit }, quota: { maxVmPerUser: form.maxVmPerUser } };
+		return { gabarit: { ...form.gabarit }, quota: { maxPoolVcpus: form.cpu, maxPoolMemoryMB: form.ram * 1024, maxVmPerUser: form.maxVmPerUser } };
 	}
 
 	// Sends now, cancels any pending debounce, and records the key so the
@@ -418,6 +422,8 @@
 				<p class="mt-1 text-xs leading-relaxed text-muted-foreground">{m['policy.quotaDescription']()}</p>
 			</div>
 			<div class="divide-y divide-border border-t border-border">
+				<LimitField label={m['quota.cpu']()} hint={m['quota.zero']()} min={0} bind:value={form.cpu} />
+				<LimitField label={m['quota.ram']()} hint={m['quota.zero']()} min={0} step={1 / 1024} bind:value={form.ram} />
 				<LimitField
 					label={m['policy.maxVmPerUser']()}
 					min={-1}

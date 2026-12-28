@@ -52,7 +52,20 @@ func (service *Policy) ImportPolicy(ctx context.Context, clusters []string, sett
 func (service *Policy) importPolicyOne(ctx context.Context, clusterName string, settings Settings) (ImportOutcome, error) {
 	outcome := ImportOutcome{Cluster: clusterName}
 
-	update, err := service.UpdatePolicy(ctx, clusterName, func(Settings) Settings { return settings })
+	update, err := service.UpdatePolicy(ctx, clusterName, func(current Settings) Settings {
+		next := settings
+		if settings.KeepCPU {
+			next.MaxPoolVCPUs = current.MaxPoolVCPUs
+		}
+
+		if settings.KeepMemory {
+			next.MaxPoolMemoryMB = current.MaxPoolMemoryMB
+		}
+
+		next.KeepCPU, next.KeepMemory = false, false
+
+		return next
+	})
 
 	switch {
 	case err == nil && update.Changed:

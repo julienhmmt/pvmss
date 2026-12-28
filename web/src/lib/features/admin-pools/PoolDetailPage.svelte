@@ -45,7 +45,7 @@
 		override: QuotaOverride | null;
 		overrideSaving: boolean;
 		overrideError: string | null;
-		onSaveOverride: (maxVms: number) => Promise<void>;
+		onSaveOverride: (maxVms: number | null, cpu?: number, ram?: number) => Promise<void>;
 		onRemoveOverride: () => Promise<void>;
 		onRefresh: () => void;
 		onUpdateComment: (comment: string) => Promise<void>;

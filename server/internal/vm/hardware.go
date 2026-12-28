@@ -39,6 +39,10 @@ type HardwareDependencies struct {
 	AllowedTags []string
 }
 
+func (p HardwarePatch) empty() bool {
+	return p.Sockets == nil && p.Cores == nil && p.MemoryMB == nil && p.Tags == nil
+}
+
 // UpdateHardware applies a hardware patch, restarting a running VM only when
 // sockets, cores, or memory changes.
 func UpdateHardware(ctx context.Context, deps HardwareDependencies, patch HardwarePatch) error {
@@ -47,7 +51,7 @@ func UpdateHardware(ctx context.Context, deps HardwareDependencies, patch Hardwa
 		return err
 	}
 
-	if patch.Sockets == nil && patch.Cores == nil && patch.MemoryMB == nil && patch.Tags == nil {
+	if patch.empty() {
 		return ErrEmptyHardwarePatch
 	}
 
@@ -73,13 +77,18 @@ func UpdateHardware(ctx context.Context, deps HardwareDependencies, patch Hardwa
 		}
 	}
 
+	free, err := deps.Policy.ReserveResources(ctx, deps.ClusterName, entity.Pool, entity.Name, entity.VMID, sockets*cores, memoryMB, deps.Actor.IsAdmin)
+	if err != nil {
+		return err
+	}
+
 	needsRestart := entity.Status == cluster.VMRunning && hardwareChanged(entity, sockets, cores, memoryMB)
 
 	ctx, cancel := restartContext(ctx, needsRestart)
 	defer cancel()
 
 	if err := applyHardware(ctx, deps, entity, hardwareApply{
-		Sockets: sockets, Cores: cores, MemoryMB: memoryMB, Tags: tags, NeedsRestart: needsRestart,
+		Sockets: sockets, Cores: cores, MemoryMB: memoryMB, Tags: tags, NeedsRestart: needsRestart, Release: free,
 	}); err != nil {
 		return err
 	}
@@ -108,6 +117,7 @@ func finalizeHardwareWrite(ctx context.Context, deps HardwareDependencies) error
 // hardwareApply groups the concrete hardware values and restart flag passed to
 // applyHardware (SonarQube go:S107).
 type hardwareApply struct {
+	Release      func()
 	Sockets      int
 	Cores        int
 	MemoryMB     int
@@ -130,11 +140,14 @@ const hardwareWriteMargin = 40 * time.Second
 func applyHardware(ctx context.Context, deps HardwareDependencies, entity Entity, apply hardwareApply) error {
 	if apply.NeedsRestart {
 		if err := shutdownAndWait(ctx, deps.Writer, entity); err != nil {
+			apply.Release()
 			return err
 		}
 	}
 
 	if err := deps.Writer.UpdateHardware(ctx, entity.Node, entity.VMID, apply.Sockets, apply.Cores, apply.MemoryMB, apply.Tags); err != nil {
+		apply.Release()
+
 		err = fmt.Errorf("update hardware: %w", err)
 		if !apply.NeedsRestart {
 			return err

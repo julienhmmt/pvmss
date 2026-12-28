@@ -161,15 +161,17 @@ func (handler *AdminPolicy) resolveClusters(names []string) ([]string, error) {
 	return clusters, nil
 }
 
-// importedSettings turns an import body into policy settings. Every field is
-// required: a missing one would silently uncap that dimension.
+// importedSettings turns an import body into policy settings. Legacy files omit
+// pool CPU and memory. Preserve each target cluster's values independently.
 func importedSettings(request policyImportRequest) (policy.Settings, bool) {
 	gabarit, ok := completeGabarit(request.Gabarit)
 	if !ok || request.Quota == nil || request.Quota.MaxVMPerUser == nil {
 		return policy.Settings{}, false
 	}
 
-	return policy.Settings{Gabarit: gabarit, Allowed: *request.Quota.MaxVMPerUser}, true
+	next := policy.Settings{Gabarit: gabarit, KeepCPU: request.Quota.MaxPoolVCPUs == nil, KeepMemory: request.Quota.MaxPoolMemoryMB == nil}
+	applyQuotaPatch(&next, request.Quota)
+	return next, true
 }
 
 func completeGabarit(patch *gabaritFields[*int]) (policy.Gabarit, bool) {

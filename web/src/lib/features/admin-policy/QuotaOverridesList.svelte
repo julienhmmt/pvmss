@@ -32,7 +32,9 @@
 						class="font-mono font-medium text-primary hover:underline"
 						href="{resolve('/admin/pools/[name]', { name: override.pool })}?cluster={encodeURIComponent(override.cluster)}"
 					>{override.pool}</a>
-					<span class="font-mono tabular-nums">{m['policy.overrides.maxVms']({ maxVms: override.maxVms })}</span>
+					<span class="font-mono tabular-nums">{#if override.maxVms != null}{m['policy.overrides.maxVms']({ maxVms: override.maxVms })}{/if}
+						{#if override.maxPoolVcpus != null} {m['quota.cpu']()} {override.maxPoolVcpus || '∞'}{/if}
+						{#if override.maxPoolMemoryMB != null} {m['quota.ram']()} {override.maxPoolMemoryMB / 1024 || '∞'}{/if}</span>
 				</li>
 			{/each}
 		</ul>

@@ -57,13 +57,25 @@ func createFromTemplate(ctx context.Context, policyService *policy.Policy, deps 
 		return CreateResult{}, err
 	}
 
+	cpu, ram := plan.sockets*plan.cpuCores, plan.memoryMB
+	if !hardwareOverride {
+		cpu, ram = live.Sockets*live.Cores, int(live.MemoryTotal/cluster.MiB)
+	}
+
+	free, err := policyService.ReserveResources(ctx, clusterName, actor.Pool, req.Name, 0, cpu, ram, false)
+	if err != nil {
+		return CreateResult{}, err
+	}
+
 	lease, err := leaseTemplateAddress(ctx, deps, clusterName, live)
 	if err != nil {
+		free()
 		return CreateResult{}, err
 	}
 
 	result, err := runClone(ctx, deps, clusterName, actor, buildCloneSpec(tmpl, live, plan, req, 0, actor.Pool), true)
 	if err != nil {
+		free()
 		lease.release(ctx, deps)
 
 		return CreateResult{}, err

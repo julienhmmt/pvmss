@@ -188,11 +188,12 @@ type FreeSpaceChecker interface {
 // CreateResult is what a successful creation returns - the task is accepted,
 // the VM does not necessarily exist yet.
 type CreateResult struct {
-	Cluster string
-	VMID    int
-	Name    string
-	Node    string
-	UPID    string
+	ReleaseOnFailure func()
+	Cluster          string
+	VMID             int
+	Name             string
+	Node             string
+	UPID             string
 	// Warnings reports partial post-clone configuration failures that did
 	// not roll the VM back (for example, a failed extra disk add).
 	Warnings []string
@@ -270,8 +271,12 @@ func Create(ctx context.Context, actor auth.Identity, clusterName string, req Cr
 		return result, err
 	}
 
+	if free := result.ReleaseOnFailure; free != nil {
+		result.ReleaseOnFailure = func() { release(); free() }
+	}
 	// The VM is already dispatched, so a lease write failure must not fail
 	// the create. It is logged so the VM is visibly unleased.
+	policyService.BindResources(clusterName, actor.Pool, result.Name, result.VMID)
 	LeaseAfterDispatch(ctx, deps.Store, deps.Log, clusterName, result.VMID, gabarit.LeaseDays, actor.Pool)
 
 	return result, nil

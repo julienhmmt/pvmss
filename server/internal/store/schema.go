@@ -72,6 +72,12 @@ var upgrades = []string{
 	 ALTER TABLE managed_pools ADD COLUMN approved_generation INTEGER NOT NULL DEFAULT 0;`,
 	ipTables,
 	announcementTables,
+	`ALTER TABLE vm_limits ADD COLUMN max_pool_vcpus INTEGER NOT NULL DEFAULT 0;
+ALTER TABLE vm_limits ADD COLUMN max_pool_memory_mb INTEGER NOT NULL DEFAULT 0;
+ALTER TABLE pool_quota_overrides ADD COLUMN inherit_vms INTEGER NOT NULL DEFAULT 0;
+ALTER TABLE pool_quota_overrides ADD COLUMN max_pool_vcpus INTEGER;
+ALTER TABLE pool_quota_overrides ADD COLUMN max_pool_memory_mb INTEGER;
+`,
 }
 
 // announcementTables hold the admin banners and when one last blocked access.
@@ -153,7 +159,7 @@ func upgradeSchema(ctx context.Context, tx *sql.Tx) error {
 
 const schema = `
 PRAGMA application_id = 0x50564D31;
-PRAGMA user_version = 4;
+PRAGMA user_version = 5;
 
 CREATE TABLE sessions (
 	token_hash BLOB PRIMARY KEY,
@@ -330,6 +336,8 @@ CREATE TABLE vm_limits (
 	max_disk_per_vm_gb INTEGER NOT NULL,
 	max_network_cards  INTEGER NOT NULL,
 	max_snapshots      INTEGER NOT NULL,
+	max_pool_vcpus INTEGER NOT NULL DEFAULT 0,
+	max_pool_memory_mb INTEGER NOT NULL DEFAULT 0,
 	max_vm_per_user    INTEGER NOT NULL,
 	isolation_vlan_tag INTEGER NOT NULL DEFAULT 0,
 	vmid_min           INTEGER NOT NULL DEFAULT 0,
@@ -426,6 +434,9 @@ CREATE TABLE vm_snapshot_schedules (
 CREATE TABLE pool_quota_overrides (
 	cluster    TEXT NOT NULL,
 	pool       TEXT NOT NULL,
+	inherit_vms INTEGER NOT NULL DEFAULT 0,
+	max_pool_vcpus INTEGER,
+	max_pool_memory_mb INTEGER,
 	max_vms    INTEGER NOT NULL,
 	updated_by TEXT NOT NULL,
 	updated_at TEXT NOT NULL,

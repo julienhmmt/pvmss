@@ -363,7 +363,9 @@ func poolQuotaAlerts(ctx context.Context, st *store.Store, log *slog.Logger, clu
 
 	overrideByPool := make(map[string]int, len(overrides))
 	for _, override := range overrides {
-		overrideByPool[override.Pool] = override.MaxVMs
+		if !override.InheritVMs {
+			overrideByPool[override.Pool] = override.MaxVMs
+		}
 	}
 
 	var alerts []dashboardAlertDTO

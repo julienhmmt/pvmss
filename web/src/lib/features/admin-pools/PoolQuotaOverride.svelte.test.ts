@@ -12,7 +12,7 @@ const override: QuotaOverride = {
 	updatedAt: '2026-11-01T00:00:00Z'
 };
 
-function render(props: { override: QuotaOverride | null; error?: string | null; onSave?: (n: number) => Promise<void>; onRemove?: () => Promise<void> }) {
+function render(props: { override: QuotaOverride | null; error?: string | null; onSave?: (n: number | null, cpu?: number, ram?: number) => Promise<void>; onRemove?: () => Promise<void> }) {
 	mount(PoolQuotaOverride, {
 		target: document.body,
 		props: {
@@ -67,7 +67,25 @@ describe('PoolQuotaOverride', () => {
 		document.querySelector<HTMLFormElement>('[data-testid="pool-quota-form"]')?.dispatchEvent(new Event('submit', { cancelable: true, bubbles: true }));
 		await tick();
 
-		expect(onSave).toHaveBeenCalledWith(7);
+		expect(onSave).toHaveBeenCalledWith(7, undefined, undefined);
+	});
+
+	it('inherits VM count while setting unlimited CPU and a fractional GiB memory cap', async () => {
+		const onSave = vi.fn(() => Promise.resolve());
+		render({ override: null, onSave });
+		await tick();
+		const form = document.querySelector<HTMLFormElement>('[data-testid="pool-quota-form"]');
+		if (!form) throw new Error('missing quota form');
+		const fields = form.querySelectorAll('input');
+		for (const [i, value] of ['0', '1.5'].entries()) {
+			const field = fields.item(i + 1);
+			field.value = value;
+			field.dispatchEvent(new Event('input', { bubbles: true }));
+		}
+		await tick();
+		form.dispatchEvent(new Event('submit', { cancelable: true, bubbles: true }));
+		await tick();
+		expect(onSave).toHaveBeenCalledWith(null, 0, 1536);
 	});
 
 	it('rejects a blank, fractional or negative cap without calling onSave', async () => {

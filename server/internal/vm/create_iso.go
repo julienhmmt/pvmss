@@ -14,8 +14,14 @@ func createFromISO(ctx context.Context, policyService *policy.Policy, deps Creat
 		return CreateResult{}, err
 	}
 
+	free, err := policyService.ReserveResources(ctx, clusterName, actor.Pool, req.Name, 0, plan.sockets*plan.cpuCores, plan.memoryMB, false)
+	if err != nil {
+		return CreateResult{}, err
+	}
+
 	vmid, err := allocateVMID(ctx, deps)
 	if err != nil {
+		free()
 		return CreateResult{}, allocateVMIDError(err)
 	}
 
@@ -24,11 +30,12 @@ func createFromISO(ctx context.Context, policyService *policy.Policy, deps Creat
 
 	finalVMID, upid, err := dispatchCreateWithRetry(ctx, deps, spec)
 	if err != nil {
+		free()
 		return CreateResult{}, err
 	}
 
 	spec.VMID = finalVMID
-	result := CreateResult{Cluster: clusterName, VMID: finalVMID, Name: req.Name, Node: plan.node, UPID: upid}
+	result := CreateResult{ReleaseOnFailure: free, Cluster: clusterName, VMID: finalVMID, Name: req.Name, Node: plan.node, UPID: upid}
 
 	deps.Audit.RecordAction(ctx, actor.Username, clusterName, finalVMID, "vm_create")
 

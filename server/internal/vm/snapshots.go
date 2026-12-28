@@ -4,10 +4,13 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"pvmss/server/internal/auth"
 	"pvmss/server/internal/cluster"
 	"pvmss/server/internal/policy"
 	"regexp"
 	"slices"
+	"strconv"
+	"time"
 )
 
 // Snapshot is a live snapshot entry owned by the cluster, not PVMSS.
@@ -159,9 +162,32 @@ func changeSnapshot(ctx context.Context, deps SnapshotDependencies, name, action
 		return "", err
 	}
 
+	var free func()
+	if action == "vm_snapshot_rollback" && deps.Policy != nil {
+		free, err = reserveRollback(ctx, deps, entity, name)
+		if err != nil {
+			return "", err
+		}
+	}
+
 	upid, err := snapshotWithLockRetry(ctx, deps, func() (string, error) {
 		return change(ctx, entity.Node, entity.VMID, name)
 	})
+	if free != nil {
+		if err != nil {
+			free()
+		} else if reader, ok := deps.Reader.(TaskReader); ok {
+			go func() {
+				bounded, cancel := context.WithTimeout(context.WithoutCancel(ctx), MaxCreateTaskWait+time.Second)
+				defer cancel()
+
+				if errors.Is(WaitCreateTask(bounded, reader, upid), ErrCreateTaskFailed) {
+					free()
+				}
+			}()
+		}
+	}
+
 	if err != nil {
 		return "", err
 	}
@@ -270,4 +296,42 @@ func snapshotNameExists(snapshots []Snapshot, name string) bool {
 
 func recordSnapshotAction(ctx context.Context, deps SnapshotDependencies, action string) {
 	deps.Audit.RecordAction(ctx, deps.Actor.Username, deps.ClusterName, deps.VMID, action)
+}
+
+func reserveRollback(ctx context.Context, deps SnapshotDependencies, e Entity, name string) (func(), error) {
+	q, err := deps.Policy.Quota(ctx, deps.ClusterName, auth.Identity{Pool: e.Pool})
+	if err != nil || q.Unlimited() {
+		return nil, err
+	}
+
+	reader, ok := deps.Reader.(cluster.SnapshotConfigReader)
+	if !ok {
+		if deps.Actor.IsAdmin {
+			return nil, nil
+		}
+
+		return nil, cluster.ErrNotImplemented
+	}
+
+	cfg, err := reader.SnapshotConfig(ctx, e.Node, e.VMID, name)
+	if err != nil && deps.Actor.IsAdmin {
+		return nil, nil
+	}
+
+	if err != nil {
+		return nil, err
+	}
+
+	value := func(key string, fallback int) int {
+		raw, exists := cfg[key]
+		if !exists {
+			return fallback
+		}
+
+		n, _ := strconv.Atoi(raw)
+
+		return n
+	}
+
+	return deps.Policy.ReserveResources(ctx, deps.ClusterName, e.Pool, e.Name, e.VMID, value("sockets", 1)*value("cores", 1), value("memory", 512), deps.Actor.IsAdmin)
 }

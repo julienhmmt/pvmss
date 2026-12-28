@@ -68,14 +68,22 @@ func CloneOwn(ctx context.Context, actor auth.Identity, index inventory.LookupSo
 		return CreateResult{}, err
 	}
 
+	free, err := policyService.ReserveResources(ctx, clusterName, actor.Pool, name, 0, source.Sockets*source.Cores, int(source.MemoryTotal/cluster.MiB), false)
+	if err != nil {
+		release()
+		return CreateResult{}, err
+	}
+
 	result, err := dispatchClone(ctx, deps, clusterName, actor, source, name)
 	if err != nil {
+		free()
 		release()
 
 		return CreateResult{}, err
 	}
 
 	// A clone is a new VM: it gets its own lease clock, not the source's.
+	policyService.BindResources(clusterName, actor.Pool, result.Name, result.VMID)
 	LeaseAfterDispatch(ctx, deps.Store, deps.Log, clusterName, result.VMID, gabarit.LeaseDays, actor.Pool)
 
 	return result, nil

@@ -16,6 +16,7 @@ const ERROR_CODE_MAP: Record<string, () => string> = {
 	forbidden: () => m['error.forbidden'](),
 	not_found: () => m['error.not_found'](),
 	invalid_action: () => m['error.invalid_action'](),
+	resource_quota_exceeded: () => m['quota.exceeded'](),
 	quota_exceeded: () => m['error.quota_exceeded'](),
 	gabarit_exceeded: () => m['error.gabarit_exceeded'](),
 	vmstate_requires_running: () => m['error.vmstate_requires_running'](),
