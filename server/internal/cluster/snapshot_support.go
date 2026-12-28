@@ -100,7 +100,7 @@ func parseSnapshotVolumes(cfg proxmoxVMConfig) []Disk {
 	}
 
 	add("efidisk0", "", 0)
-	add("tpmstate0", "", 0)
+	add(tpmStateKey, "", 0)
 
 	return volumes
 }

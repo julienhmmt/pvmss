@@ -198,6 +198,7 @@ func dispatchClone(ctx context.Context, deps CreateDeps, clusterName string, act
 
 	spec := cluster.CloneSpec{
 		SourceVMID: source.VMID, SourceNode: source.Node, Name: name, Full: true, Pool: actor.Pool,
+		DiskStorage: source.Disks[0].Storage, // checkCloneCatalog refuses a source without disk
 	}
 
 	result, err := runClone(ctx, deps, clusterName, actor, spec, false)

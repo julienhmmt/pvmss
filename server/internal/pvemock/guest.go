@@ -1,6 +1,7 @@
 package pvemock
 
 import (
+	"cmp"
 	"crypto/sha1" //nolint:gosec // Proxmox's config digest, not a security feature
 	"encoding/hex"
 	"fmt"
@@ -59,16 +60,17 @@ type Snapshot struct {
 }
 
 var (
-	diskKey     = regexp.MustCompile(`^(scsi|virtio|sata|ide|efidisk|tpmstate)\d+$`)
-	netKey      = regexp.MustCompile(`^net\d+$`)
-	netModel    = regexp.MustCompile(`^(virtio|e1000e?|rtl8139|vmxnet3)(=.*)?$`)
-	macAddress  = regexp.MustCompile(`^(\w+)=[0-9A-Fa-f:]+`)
-	diskVolume  = regexp.MustCompile(`vm-\d+-(disk-\d+|cloudinit)`)
-	imageFile   = regexp.MustCompile(`^[a-zA-Z0-9_.-]+\.(ova|qcow2|raw|vmdk)$`)
-	importFrom  = regexp.MustCompile(`,import-from=([^:,]+):import/([^,]+)`)
-	dnsName     = regexp.MustCompile(`^[A-Za-z0-9]([A-Za-z0-9-]*[A-Za-z0-9])?(\.[A-Za-z0-9]([A-Za-z0-9-]*[A-Za-z0-9])?)*$`)
-	diskSize    = regexp.MustCompile(`size=(\d+)([KMGT])`)
-	resizeValue = regexp.MustCompile(`^(\+?)(\d+)G$`)
+	diskKey      = regexp.MustCompile(`^(scsi|virtio|sata|ide|efidisk|tpmstate)\d+$`)
+	netKey       = regexp.MustCompile(`^net\d+$`)
+	netModel     = regexp.MustCompile(`^(virtio|e1000e?|rtl8139|vmxnet3)(=.*)?$`)
+	macAddress   = regexp.MustCompile(`^(\w+)=[0-9A-Fa-f:]+`)
+	diskVolume   = regexp.MustCompile(`vm-\d+-(disk-\d+|cloudinit)`)
+	imageFile    = regexp.MustCompile(`^[a-zA-Z0-9_.-]+\.(ova|qcow2|raw|vmdk)$`)
+	importFrom   = regexp.MustCompile(`,import-from=([^:,]+):import/([^,]+)`)
+	dnsName      = regexp.MustCompile(`^[A-Za-z0-9]([A-Za-z0-9-]*[A-Za-z0-9])?(\.[A-Za-z0-9]([A-Za-z0-9-]*[A-Za-z0-9])?)*$`)
+	formatOption = regexp.MustCompile(`,format=(\w+)`)
+	diskSize     = regexp.MustCompile(`size=(\d+)([KMGT])`)
+	resizeValue  = regexp.MustCompile(`^(\+?)(\d+)G$`)
 )
 
 func (g *Guest) number(key string, fallback int) int {
@@ -353,7 +355,17 @@ func (s *Server) newVolume(g *Guest, storage *Storage, config map[string]string,
 		options, text = strings.TrimPrefix(strings.Replace(","+options, match[0], "", 1), ","), "size=3G"
 	}
 
-	return joinOptions(storage.volume(g.VMID, freeDiskIndex(g.VMID, config)), options, text), nil
+	format := ""
+	if match := formatOption.FindStringSubmatch("," + options); match != nil {
+		format = match[1]
+		options = strings.TrimPrefix(strings.Replace(","+options, match[0], "", 1), ",")
+	}
+
+	if format == "qcow2" && !storage.fileBased() {
+		return "", dief("unsupported format '%s' for storage '%s'", format, storage.Name)
+	}
+
+	return joinOptions(storage.volume(g.VMID, freeDiskIndex(g.VMID, config), format), options, text), nil
 }
 
 func joinOptions(parts ...string) string {
@@ -361,9 +373,9 @@ func joinOptions(parts ...string) string {
 }
 
 // volume names a disk the way the storage type does: a file with an extension, or a block volume.
-func (st *Storage) volume(vmid, index int) string {
+func (st *Storage) volume(vmid, index int, format string) string {
 	if st.fileBased() {
-		return fmt.Sprintf("%s:%d/vm-%d-disk-%d.raw", st.Name, vmid, vmid, index)
+		return fmt.Sprintf("%s:%d/vm-%d-disk-%d.%s", st.Name, vmid, vmid, index, cmp.Or(format, "raw"))
 	}
 
 	return fmt.Sprintf("%s:vm-%d-disk-%d", st.Name, vmid, index)

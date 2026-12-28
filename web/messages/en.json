@@ -759,6 +759,8 @@
 	"vms.snapshots.createDescriptionLabel": "Description",
 	"vms.snapshots.createRamState": "Include RAM state",
 	"vms.snapshots.createRamHint": "Available only while the VM is running.",
+	"vms.snapshots.storageYes": "Snapshots are possible on this storage.",
+	"vms.snapshots.storageNo": "This storage does not support snapshots.",
 	"vms.snapshots.blockedTitle": "Snapshots are not available for this VM",
 	"vms.snapshots.blockedNeedsQcow2": "Disk {disk} is in {format} format on storage {storage}, which only supports snapshots of qcow2 disks. Ask your administrator to convert it to qcow2.",
 	"vms.snapshots.blockedStorage": "Disk {disk} is on storage {storage}, which does not support snapshots. Ask your administrator to move it to another storage.",

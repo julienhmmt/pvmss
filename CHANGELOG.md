@@ -5,6 +5,11 @@
 - Snapshots work on LVM storages with `snapshot-as-volume-chain` (Proxmox VE 9,
   qcow2 disks) and on ZFS over iSCSI. PVMSS refused them. It now asks Proxmox
   whether a machine can be snapshotted, so third-party storages work too.
+- New machines, added disks, templates built from an image and full copies use
+  qcow2 on directory, NFS and CIFS storages, so they can be snapshotted. Proxmox
+  created raw disks there. Existing disks do not change. A TPM needs Proxmox VE
+  9.1. The database does not change: going back to 1.2.0 needs no backup.
+- The storage picker says whether snapshots are possible.
 - When a snapshot is not possible, the Snapshots tab and the dialog name the disk
   and the storage at fault, EFI and TPM disks included, in the user's language.
 - RAM state is offered whenever Proxmox can store it, not only when every disk

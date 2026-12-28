@@ -759,6 +759,8 @@
 	"vms.snapshots.createDescriptionLabel": "Description",
 	"vms.snapshots.createRamState": "Inclure l'état RAM",
 	"vms.snapshots.createRamHint": "Disponible uniquement pendant l'exécution de la VM.",
+	"vms.snapshots.storageYes": "Les instantanés sont possibles sur ce stockage.",
+	"vms.snapshots.storageNo": "Ce stockage ne permet pas les instantanés.",
 	"vms.snapshots.blockedTitle": "Les instantanés ne sont pas disponibles pour cette VM",
 	"vms.snapshots.blockedNeedsQcow2": "Le disque {disk} est au format {format} sur le stockage {storage}, qui n'accepte les instantanés que pour les disques qcow2. Demandez à votre administrateur de le convertir en qcow2.",
 	"vms.snapshots.blockedStorage": "Le disque {disk} est sur le stockage {storage}, qui ne gère pas les instantanés. Demandez à votre administrateur de le déplacer vers un autre stockage.",

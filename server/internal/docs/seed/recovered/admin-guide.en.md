@@ -152,8 +152,9 @@ TPM included. The user guide lists what each storage type supports.
 
 - **LVM** needs Proxmox VE 9, `snapshot-as-volume-chain` enabled on the storage, and
   qcow2 disks. The option only affects disks created afterwards.
-- **Directory, NFS and CIFS** need qcow2 disks. PVMSS lets Proxmox choose the format
-  of a new disk, and Proxmox creates raw disks there.
+- **Directory, NFS and CIFS** need qcow2 disks. PVMSS creates them in qcow2: new
+  machines, added disks, templates built from an image and full copies. Disks made
+  before PVMSS 1.2.1 may be raw. A TPM disk needs Proxmox VE 9.1 to be in qcow2.
 - To convert a disk, use **Disk Action > Move Storage** in Proxmox with the qcow2
   format, or `qm disk move <vmid> <disk> <storage> --format qcow2`. Shut the
   machine down first when the disk is the TPM.

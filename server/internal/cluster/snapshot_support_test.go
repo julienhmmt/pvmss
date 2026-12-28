@@ -7,6 +7,8 @@ import (
 	"testing"
 )
 
+const testPluginBTRFS = "btrfs"
+
 // The table is volume_has_feature('snapshot') of each Proxmox storage plugin.
 func TestStorageSnapshotSupport(t *testing.T) {
 	t.Parallel()
@@ -17,22 +19,22 @@ func TestStorageSnapshotSupport(t *testing.T) {
 	}{
 		{"zfspool", "", SnapshotSupported},
 		{"zfs", "", SnapshotSupported},
-		{"lvmthin", testDiskFormatRaw, SnapshotSupported},
+		{storagePluginLVMThin, testDiskFormatRaw, SnapshotSupported},
 		{"rbd", "", SnapshotSupported},
-		{"btrfs", testDiskFormatRaw, SnapshotSupported},
-		{"btrfs", testDiskFormatQCow2, SnapshotSupported},
-		{"btrfs", "vmdk", SnapshotNeedsQCOW2},
-		{"dir", testDiskFormatQCow2, SnapshotSupported},
-		{"nfs", testDiskFormatQCow2, SnapshotSupported},
+		{testPluginBTRFS, testDiskFormatRaw, SnapshotSupported},
+		{testPluginBTRFS, testDiskFormatQCow2, SnapshotSupported},
+		{testPluginBTRFS, "vmdk", SnapshotNeedsQCOW2},
+		{storagePluginDir, testDiskFormatQCow2, SnapshotSupported},
+		{pluginNFS, testDiskFormatQCow2, SnapshotSupported},
 		{"cifs", testDiskFormatQCow2, SnapshotSupported},
 		{"cephfs", testDiskFormatQCow2, SnapshotSupported},
 		{"glusterfs", testDiskFormatQCow2, SnapshotSupported},
-		{"dir", testDiskFormatRaw, SnapshotNeedsQCOW2},
-		{"nfs", "vmdk", SnapshotNeedsQCOW2},
-		{"dir", "", SnapshotNeedsQCOW2},
-		{"lvm", testDiskFormatQCow2, SnapshotSupported},
-		{"lvm", testDiskFormatRaw, SnapshotNeedsQCOW2},
-		{"lvm", "", SnapshotNeedsQCOW2},
+		{storagePluginDir, testDiskFormatRaw, SnapshotNeedsQCOW2},
+		{pluginNFS, "vmdk", SnapshotNeedsQCOW2},
+		{storagePluginDir, "", SnapshotNeedsQCOW2},
+		{storagePluginLVM, testDiskFormatQCow2, SnapshotSupported},
+		{storagePluginLVM, testDiskFormatRaw, SnapshotNeedsQCOW2},
+		{storagePluginLVM, "", SnapshotNeedsQCOW2},
 		{"iscsi", "", SnapshotUnsupported},
 		{"iscsidirect", "", SnapshotUnsupported},
 		{"esxi", "vmdk", SnapshotUnsupported},
