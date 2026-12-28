@@ -159,6 +159,7 @@ func routeExpectations() map[string]string {
 GET /api/v1/setup
 GET /api/v1/auth/me
 GET /api/v1/auth/clusters
+GET /api/v1/announcements
 POST /api/v1/auth/logout
 POST /api/v1/auth/password
 GET /api/v1/public/version
@@ -235,7 +236,8 @@ GET /api/v1/admin/isos
 GET /api/v1/admin/template-builds
 GET /api/v1/admin/cloud-images
 GET /api/v1/admin/profiles
-GET /api/v1/admin/tags`,
+GET /api/v1/admin/tags
+GET /api/v1/admin/announcements`,
 	} {
 		for pattern := range strings.SplitSeq(table, "\n") {
 			expected[pattern] = roles

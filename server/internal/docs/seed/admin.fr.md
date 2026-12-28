@@ -139,6 +139,31 @@ conserve la même URL. Après l’enregistrement, vous pouvez ouvrir la page
 dans la langue modifiée. En cas d’échec, le brouillon reste dans l’éditeur.
 Le journal d’audit consigne les modifications réussies.
 
+## Annonces et maintenance
+
+Sous **Annonces**, publiez un bandeau pour les utilisateurs : un message, une
+gravité, et des dates de début et de fin facultatives. Il peut aussi s'afficher
+sur les pages publiques, et les utilisateurs peuvent le masquer si vous
+l'autorisez.
+
+Cochez **Maintenance** pour bloquer PVMSS pendant vos travaux. Sans dates, elle
+démarre à l'enregistrement et s'arrête quand vous la désactivez. Avec des dates,
+elle se déroule toute seule. Les utilisateurs sont déconnectés, voient votre
+message et la fin prévue, et leurs consoles se ferment en 30 secondes au plus.
+Leurs VM continuent de tourner. Les administrateurs, opérateurs et auditeurs
+gardent l'accès et voient un bandeau tant que le mode est actif.
+
+Le message ne s'affiche qu'au début de la maintenance. Pour prévenir les
+utilisateurs à l'avance, publiez une annonce séparée qui indique la date.
+
+Les snapshots automatiques et les suppressions de baux sont suspendus pendant
+la maintenance. Les suppressions attendent encore 24 heures après la fin, pour
+laisser aux utilisateurs le temps de renouveler leur bail.
+
+Si aucun administrateur ne peut se connecter, définissez
+`PVMSS_MAINTENANCE_DISABLED=true` et redémarrez PVMSS. Retirez la variable une
+fois la maintenance désactivée.
+
 ## Système
 
 La page **Infos application** affiche la version, l'environnement et l'état

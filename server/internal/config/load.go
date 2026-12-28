@@ -206,6 +206,11 @@ func loadSecuritySettings(cfg *Configuration) error {
 	cfg.CookieSecure = cookieSecure
 
 	cfg.DBResetOnIncompatible, err = loadBool("PVMSS_DB_RESET_ON_INCOMPATIBLE", false)
+	if err != nil {
+		return err
+	}
+
+	cfg.MaintenanceDisabled, err = loadBool("PVMSS_MAINTENANCE_DISABLED", false)
 
 	return err
 }

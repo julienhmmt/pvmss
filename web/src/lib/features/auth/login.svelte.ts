@@ -17,7 +17,8 @@ const KNOWN_ERROR_CODES: Partial<Record<string, () => string>> = {
 	invalid_cluster: m['login.error.invalidCluster'],
 	cluster_unavailable: m['login.error.clusterUnavailable'],
 	realm_unsupported: m['login.error.realmUnsupported'],
-	no_pool_access: m['login.error.noPoolAccess']
+	no_pool_access: m['login.error.noPoolAccess'],
+	maintenance: m['login.error.maintenance']
 };
 
 /** Reasons the server's SSO callback puts in /login?oidc=error&reason=. */
