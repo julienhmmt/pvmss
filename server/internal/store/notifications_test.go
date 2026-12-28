@@ -63,13 +63,13 @@ func fileQuotaRequest(t *testing.T, st *store.Store) store.QuotaRequest {
 	t.Helper()
 
 	err := st.CreateQuotaRequest(t.Context(), store.QuotaRequest{
-		Requester: "alice@pve", Cluster: "c1", Pool: "p1", CurrentQuota: 2, RequestedQuota: 5, Reason: "lab",
+		Requester: testAuditActor, Cluster: "c1", Pool: "p1", CurrentQuota: 2, RequestedQuota: 5, Reason: "lab",
 	})
 	if err != nil {
 		t.Fatal(err)
 	}
 
-	row, err := st.PendingQuotaRequest(t.Context(), "alice@pve", "c1", "p1")
+	row, err := st.PendingQuotaRequest(t.Context(), testAuditActor, "c1", "p1")
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -155,7 +155,7 @@ func TestQuotaEvents_QueuedOnce(t *testing.T) {
 		t.Fatalf("claim: %v %v", ok, err)
 	}
 
-	if claimed.Data.User != "alice@pve" || claimed.Data.RequestedQuota == nil || *claimed.Data.RequestedQuota != 5 {
+	if claimed.Data.User != testAuditActor || claimed.Data.RequestedQuota == nil || *claimed.Data.RequestedQuota != 5 {
 		t.Fatalf("data = %+v", claimed.Data)
 	}
 }

@@ -49,6 +49,11 @@ const (
 	// proxy that spends an upstream round trip per request.
 	tracesRateLimitMaxRequests = 60
 	tracesRateLimitWindow      = time.Minute
+	// announcementRateLimitMaxRequests: every open page polls this route twice
+	// a minute, and a maintenance signs everyone out, so a whole office behind
+	// one IP shares the budget.
+	announcementRateLimitMaxRequests = 1200
+	announcementRateLimitWindow      = time.Minute
 )
 
 // errorResponse is the public error shape for unknown API paths.
@@ -97,6 +102,7 @@ type RouterConfig struct {
 	AdminAccounts   *AdminAccounts
 	Docs            *DocsAPIHandler
 	AdminDocs       *AdminDocs
+	Announcements   *Announcements
 	// Traces proxies browser OTLP exports to the collector. nil means the
 	// route is not registered and POST /api/v1/traces falls through to the
 	// API 404 - which is exactly what the client checks for.
@@ -208,6 +214,11 @@ func registerRoutes(mux routeRegistrar, cfg RouterConfig) {
 	if cfg.Docs != nil {
 		mux.Handle("GET /api/v1/docs", http.HandlerFunc(cfg.Docs.ServeDocsList))
 		mux.Handle("GET /api/v1/docs/{id}", http.HandlerFunc(cfg.Docs.ServeDoc))
+	}
+
+	if cfg.Announcements != nil {
+		announcementLimiter := newIPRateLimiter(cfg.limitMax(announcementRateLimitMaxRequests), announcementRateLimitWindow, hops, cfg.Store)
+		mux.Handle("GET /api/v1/announcements", announcementLimiter.middleware(http.HandlerFunc(cfg.Announcements.ServeActive)))
 	}
 
 	// Admin-only route groups. Each group is

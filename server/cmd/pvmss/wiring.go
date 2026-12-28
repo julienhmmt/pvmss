@@ -37,6 +37,15 @@ type routerDeps struct {
 	logLevel          *slog.LevelVar
 }
 
+// runNotifications delivers queued notifications until ctx ends.
+func runNotifications(ctx context.Context, st *store.Store, clusters *cluster.Registry, indexes *inventory.Registry, log *slog.Logger) {
+	dispatcher := notify.Dispatcher{
+		Store: st, Sender: notify.NewSender(), Log: log, Now: time.Now,
+		Clusters: clusters.List, Fresh: indexes.IsIndexFresh,
+	}
+	dispatcher.Run(ctx)
+}
+
 // buildRouter wires all HTTP handlers into the final router. On a first run,
 // with zero clusters, buildSetupRouter is served until one is registered.
 func buildRouter(deps routerDeps) http.Handler {
@@ -108,6 +117,7 @@ func buildRouter(deps routerDeps) http.Handler {
 	setup := httpapi.NewSetup(st, cfg.AdminPasswordHash != "", logger)
 
 	authHandler.SetTrustedProxyHops(cfg.TrustedProxyHops)
+	authHandler.DisableMaintenanceBlock(cfg.MaintenanceDisabled)
 
 	return httpapi.NewRouter(httpapi.RouterConfig{
 		Health:           health,
@@ -137,6 +147,7 @@ func buildRouter(deps routerDeps) http.Handler {
 		AdminClusters:    adminClusters,
 		Docs:             docsHandler,
 		AdminDocs:        adminDocs,
+		Announcements:    httpapi.NewAnnouncements(authHandler, st, logger),
 		AdminMigration:   adminMigration,
 		AdminAccounts:    adminAccounts,
 		Notifications:    httpapi.NewAdminNotifications(authHandler, st, notify.NewSender(), logger),
@@ -169,11 +180,13 @@ func buildSetupRouter(deps routerDeps) http.Handler {
 	authHandler.SetClusterFreshnessChecker(freshness, 2*cfg.InventoryRefreshInterval)
 	health.SetAuthHandler(authHandler)
 	authHandler.SetTrustedProxyHops(cfg.TrustedProxyHops)
+	authHandler.DisableMaintenanceBlock(cfg.MaintenanceDisabled)
 	adminClusters := httpapi.NewAdminClusters(authHandler, st, deps.clusterRegistry, deps.inventoryRegistry, logger)
 	return httpapi.NewRouter(httpapi.RouterConfig{
 		Health:           health,
 		Auth:             authHandler,
 		AdminClusters:    adminClusters,
+		Announcements:    httpapi.NewAnnouncements(authHandler, st, logger),
 		Setup:            httpapi.NewSetup(st, cfg.AdminPasswordHash != "", logger),
 		WebBuildDir:      deps.webDir,
 		Log:              logger,

@@ -2,12 +2,18 @@
 
 ## Unreleased
 
+- Announcements: administrators publish a banner with a severity and optional
+  dates, on public pages too if they choose.
+- Maintenance mode: an announcement can block PVMSS for users, by hand or on its
+  dates. Administrators, operators and auditors keep access. Lease deletions and
+  automatic snapshots pause. `PVMSS_MAINTENANCE_DISABLED=true` is the way out
+  when no administrator can sign in.
 - Send quota requests and decisions, failed automatic snapshots and cluster
   outages to a webhook, as signed JSON or as a Slack, Teams or Discord message.
   Off by default, under **Admin > Settings > Notifications**. See
   [outgoing webhook](docs/configuration.md#outgoing-webhook) (#345).
-- The database moves to schema version 4. PVMSS 1.2 cannot open it afterwards:
-  back it up before upgrading.
+- The database moves to schema version 5. Back it up before upgrading: 1.2
+  refuses to open it afterwards.
 
 ## 1.2.1 (2026-12-28)
 

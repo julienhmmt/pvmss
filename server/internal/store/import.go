@@ -46,6 +46,8 @@ var excludedImportTables = map[string]string{
 	"ip_allocations":        "per-VM runtime state; addresses in use are read back from the cluster",
 	"vm_snapshot_schedules": "per-VM runtime state keyed by cluster VMID; last_run_at is sweeper state",
 	"onboarding_done":       "UI checklist bookkeeping; re-mark steps after a restore",
+	"announcements":         "live notices; restoring an old one could block users",
+	"maintenance_state":     "runtime state of the maintenance mode",
 	"cluster_test_results":  "connection test history, not configuration",
 	"notification_webhook":  "holds the webhook URL and signing secret; re-enter them in the UI",
 	"notification_outbox":   "delivery queue; importing it would send old notifications again",

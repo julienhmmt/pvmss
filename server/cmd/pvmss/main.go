@@ -13,7 +13,6 @@ import (
 	"os/signal"
 	"pvmss/server/internal/auth"
 	"pvmss/server/internal/config"
-	"pvmss/server/internal/notify"
 	"pvmss/server/internal/policy"
 	"pvmss/server/internal/telemetry"
 	"pvmss/server/internal/vm"
@@ -165,16 +164,15 @@ func run() int {
 			Log:     logger,
 			Now:     time.Now,
 			Notify:  st.EnqueueNotification,
+			Paused:  snapshotSweepPaused(st, logger),
 		})
 	})
 
 	// Outgoing notifications: delivers the queue and reports clusters that
 	// stay unreachable. Off until an administrator configures a webhook.
-	dispatcher := notify.Dispatcher{
-		Store: st, Sender: notify.NewSender(), Log: logger, Now: time.Now,
-		Clusters: clusterRegistry.List, Fresh: inventoryRegistry.IsIndexFresh,
-	}
-	jobs.start(func() { dispatcher.Run(inventoryCtx) })
+	jobs.start(func() { runNotifications(inventoryCtx, st, clusterRegistry, inventoryRegistry, logger) })
+
+	startMaintenanceSignOut(inventoryCtx, &jobs, cfg.MaintenanceDisabled, st, logger)
 
 	sessions, err := auth.NewSessionManager(st, cfg.SessionSecret, cfg.CookieSecure)
 	if err != nil {

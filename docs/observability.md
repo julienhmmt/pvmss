@@ -55,6 +55,10 @@ Proxmox accepts the request. The audit detail records both nodes and
 at `warn` with `invalid_target`, `vm_locked` or `migration_blocked` and creates
 no audit row.
 
+Requests refused by [maintenance mode](FEATURES.md#announcements-and-maintenance-mode)
+answer 503 but stay at `debug`: every open page sends some. A refused sign-in
+logs `login refused` at `info` with `result=maintenance`.
+
 The response header `X-Request-Id` carries the request ID, so a user can quote
 it. A valid inbound `X-Request-Id` (1-64 characters of `A-Za-z0-9._-`) is kept.
 

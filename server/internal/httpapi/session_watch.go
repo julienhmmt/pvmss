@@ -8,7 +8,7 @@ import (
 )
 
 // defaultSessionCheckEvery bounds how long an open console or metrics stream
-// outlives its session: logout, revocation or expiry closes it within one tick.
+// outlives its session: logout, revocation, expiry or a maintenance closes it within one tick.
 const defaultSessionCheckEvery = 30 * time.Second
 
 // watchSession re-runs check every interval until ctx ends. The first failed
@@ -39,7 +39,7 @@ func watchSession(ctx context.Context, every time.Duration, check func(context.C
 }
 
 // sessionChecker returns a check that the browser session behind r is still
-// usable. The cookie is read once, at open time, like the identity.
+// usable, and not blocked by a maintenance. The cookie is read once, at open time, like the identity.
 func (h *Auth) sessionChecker(r *http.Request) func(context.Context) error {
 	cookie, err := r.Cookie(auth.SessionCookieName)
 	if err != nil {
@@ -47,8 +47,15 @@ func (h *Auth) sessionChecker(r *http.Request) func(context.Context) error {
 	}
 
 	raw := cookie.Value
+	identity, _ := h.Principal(r)
 
 	return func(ctx context.Context) error {
+		if !identity.IsAdmin {
+			if err := h.maintenanceBlock(ctx); err != nil {
+				return err
+			}
+		}
+
 		return h.sessions.CheckSession(ctx, raw)
 	}
 }

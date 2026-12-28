@@ -32,6 +32,9 @@ type SweepDependencies struct {
 	Policy  GabaritSource
 	Log     *slog.Logger
 	Now     func() time.Time
+	// Paused stops the pass while it returns true (maintenance). It is asked
+	// before every schedule. nil never pauses.
+	Paused func(ctx context.Context) bool
 	// Notify queues an outgoing notification; nil sends none.
 	Notify func(context.Context, store.Notification)
 }
@@ -82,7 +85,8 @@ func SweepSnapshots(ctx context.Context, deps SweepDependencies) {
 
 	now := deps.Now()
 	for _, schedule := range schedules {
-		if ctx.Err() != nil {
+		// Checked first: a paused schedule must not record a failure.
+		if ctx.Err() != nil || (deps.Paused != nil && deps.Paused(ctx)) {
 			return
 		}
 
