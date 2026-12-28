@@ -42,7 +42,7 @@ describe('DateTimeField', () => {
 		document.body.innerHTML = '';
 	});
 
-	it('fills the field from the calendar, then the clock', () => {
+	it('fills the field from the calendar, then the time', () => {
 		render();
 		expect(document.querySelector('[aria-current="date"]')?.textContent?.trim()).toBe('15');
 		press('Next month');
@@ -89,10 +89,14 @@ describe('DateTimeField', () => {
 		expect(document.activeElement?.getAttribute('aria-label')).toBe('Monday, March 1, 2027');
 		expect(input().value).toBe('01/31/2027, 08:00');
 
-		document.querySelector<HTMLElement>('[role="group"] button[tabindex="0"]')!.focus();
+		button('Hour 08').focus();
 		key('ArrowLeft');
 		await tick();
 		expect(input().value).toBe('01/31/2027, 07:00');
+		expect(document.activeElement).toBe(button('Hour 07'));
+		key('ArrowDown');
+		await tick();
+		expect(input().value).toBe('01/31/2027, 13:00');
 	});
 
 	it('Escape closes the popup without reaching the dialog around it', () => {
@@ -105,6 +109,18 @@ describe('DateTimeField', () => {
 		key('Escape');
 		expect(outer).toHaveBeenCalledOnce();
 		document.body.removeEventListener('keydown', outer);
+	});
+
+	it('stays open when Safari moves the focus to a container, closes when it really leaves', () => {
+		render();
+		const leave = (relatedTarget: Element): void => {
+			document.activeElement!.dispatchEvent(new FocusEvent('focusout', { bubbles: true, relatedTarget }));
+			flushSync();
+		};
+		leave(document.body);
+		expect(popup()).not.toBeNull();
+		leave(document.body.appendChild(document.createElement('button')));
+		expect(popup()).toBeNull();
 	});
 
 	it('closes on a press outside, not inside', () => {

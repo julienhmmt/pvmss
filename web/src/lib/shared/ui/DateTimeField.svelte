@@ -1,7 +1,7 @@
 <script lang="ts">
 	/**
 	 * Date and time field in the interface language: type it, or open a
-	 * calendar and a clock. `value` is text for `parseDateTimeInput`, so the
+	 * calendar and a grid of hours and minutes. `value` is text for `parseDateTimeInput`, so the
 	 * caller still validates it. The popup sits in the top layer through the
 	 * Popover API, which keeps it usable and unclipped inside a Dialog.
 	 */
@@ -11,7 +11,7 @@
 	import { dateTimeInputPattern, formatDateTimeInput, parseDateTimeInput } from '#lib/shared/format-date.js';
 	import Button from './Button.svelte';
 	import CalendarGrid from './CalendarGrid.svelte';
-	import ClockDial from './ClockDial.svelte';
+	import TimeGrid from './TimeGrid.svelte';
 	import CalendarIcon from './icons/CalendarIcon.svelte';
 	import TextField from './TextField.svelte';
 
@@ -63,7 +63,11 @@
 	}
 
 	function handleFocusOut(event: FocusEvent): void {
-		if (event.relatedTarget instanceof Node && !wrapperEl?.contains(event.relatedTarget)) close(false);
+		const target = event.relatedTarget;
+		if (!(target instanceof Node) || !wrapperEl || wrapperEl.contains(target)) return;
+		// Safari does not focus a clicked button: the focus goes to a container
+		// around the field instead, which is not leaving it.
+		if (!target.contains(wrapperEl)) close(false);
 	}
 
 	const popup: Attachment<HTMLElement> = (node) => {
@@ -115,12 +119,13 @@
 			{@attach popup}
 			popover="manual"
 			role="dialog"
+			tabindex="-1"
 			aria-label={label}
 			class="fixed inset-auto m-0 max-h-[calc(100svh-1rem)] max-w-[calc(100vw-1rem)] overflow-y-auto rounded-xl border border-border bg-card p-4 text-card-foreground shadow-overlay"
 		>
 			<div class="flex flex-col items-center gap-4 sm:flex-row sm:items-start sm:gap-6">
 				<CalendarGrid {selected} initial={draft} onSelect={(day) => (value = formatDateTimeInput(withTime(day, draft)))} />
-				<ClockDial hour={draft.getHours()} minute={draft.getMinutes()} chosen={selected !== null} onSelect={selectTime} />
+				<TimeGrid hour={draft.getHours()} minute={draft.getMinutes()} chosen={selected !== null} onSelect={selectTime} />
 			</div>
 			<div class="mt-4 flex justify-end gap-2 border-t border-border pt-3">
 				<Button variant="ghost" size="sm" onclick={clear}>{m['datePicker.clear']()}</Button>
