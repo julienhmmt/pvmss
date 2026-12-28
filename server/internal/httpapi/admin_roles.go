@@ -34,6 +34,15 @@ func (h *Auth) guardRoles(mux *http.ServeMux) http.Handler {
 			}
 		}
 
+		// Checked before any 401, so a signed-out user sees the maintenance.
+		if err != nil || !id.IsAdmin {
+			_, pattern := mux.Handler(r)
+			if !openDuringMaintenance(pattern, err == nil) && h.refuseMaintenance(w, r) {
+				r.Pattern = pattern
+				return
+			}
+		}
+
 		ctx := context.WithValue(r.Context(), principalKey{}, principalResult{id, err})
 		guarded := r.WithContext(ctx)
 
@@ -47,7 +56,7 @@ func (h *Auth) guardRoles(mux *http.ServeMux) http.Handler {
 func allowsRole(role auth.AdminRole, pattern string) bool {
 	switch pattern {
 	case "GET /api/v1/setup", "GET /api/v1/auth/me", "POST /api/v1/auth/logout", "POST /api/v1/auth/password",
-		"GET /api/v1/auth/clusters", "GET /api/v1/public/version", "POST /api/v1/client-errors", "POST /api/v1/traces", "GET /api/v1/docs", "GET /api/v1/docs/{id}",
+		"GET /api/v1/auth/clusters", "GET /api/v1/announcements", "GET /api/v1/public/version", "POST /api/v1/client-errors", "POST /api/v1/traces", "GET /api/v1/docs", "GET /api/v1/docs/{id}",
 		"GET /api/v1/cluster/nodes", "GET /api/v1/vms", "POST /api/v1/vms/status",
 		"GET /api/v1/vms/{cluster}/{vmid}", "GET /api/v1/vms/{cluster}/{vmid}/status",
 		"GET /api/v1/vms/{cluster}/{vmid}/hardware-options", "GET /api/v1/vms/{cluster}/{vmid}/audit",
@@ -64,7 +73,7 @@ func allowsRole(role auth.AdminRole, pattern string) bool {
 		"GET /api/v1/admin/policy", "GET /api/v1/admin/policy/nodes", "GET /api/v1/admin/quota-overrides",
 		"GET /api/v1/admin/pools", "GET /api/v1/admin/pools/{name}", "GET /api/v1/admin/recovery",
 		"GET /api/v1/admin/clusters", "GET /api/v1/admin/clusters/{name}", "GET /api/v1/admin/clusters/{name}/tests",
-		"GET /api/v1/admin/ops/log-level":
+		"GET /api/v1/admin/ops/log-level", "GET /api/v1/admin/announcements":
 		return role == auth.RoleAuditor
 	case "POST /api/v1/admin/quota-requests/{id}/approve", "POST /api/v1/admin/quota-requests/{id}/deny",
 		"PUT /api/v1/admin/templates/{cluster}/{vmid}",

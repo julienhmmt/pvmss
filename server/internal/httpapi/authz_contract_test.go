@@ -577,6 +577,7 @@ func newAuthzContractRouter(t *testing.T) (http.Handler, *httpapi.Auth) {
 		AdminOps:         adminOps,
 		AdminClusters:    adminClusters,
 		AdminDocs:        adminDocs,
+		Announcements:    httpapi.NewAnnouncements(authHandler, st, logger),
 		AdminMigration:   adminMigration,
 		AdminAccounts:    adminAccounts,
 		AdminRecovery:    adminRecovery,

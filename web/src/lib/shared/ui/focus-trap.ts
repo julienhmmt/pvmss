@@ -26,7 +26,8 @@ function isVisible(element: HTMLElement): boolean {
 function getFocusableElements(node: HTMLElement): HTMLElement[] {
 	const elements = Array.from(node.querySelectorAll<HTMLElement>(FOCUSABLE_SELECTORS));
 	if (typeof globalThis === 'undefined') return elements;
-	return elements.filter(isVisible);
+	// Roving-tabindex items (menus, calendar days) are for the arrow keys.
+	return elements.filter((element) => element.tabIndex >= 0 && isVisible(element));
 }
 
 /**

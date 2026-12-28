@@ -130,6 +130,28 @@ The original title determines the page ID. Editing the title keeps the same
 URL. **Save & View** opens the language you edited. If saving fails, your
 draft stays in the editor. The audit log records successful changes.
 
+## Announcements and maintenance
+
+Under **Announcements**, publish a banner for users: a message, a severity and
+optional start and end dates. It can also show on public pages, and users can
+dismiss it if you allow it.
+
+Tick **Maintenance** to block PVMSS while you work. Without dates it starts when
+you save and stops when you turn it off. With dates it runs by itself. Users are
+signed out, see your message and the expected end, and their consoles close
+within 30 seconds. Their VMs keep running. Administrators, operators and
+auditors keep access and see a banner while the mode is on.
+
+The message only shows once the maintenance starts. To warn users in advance,
+publish a separate announcement that names the date.
+
+Automatic snapshots pause during the maintenance. So do the stop and the deletion
+of expired VMs, which wait 24 more hours after the end, so users have time to
+renew.
+
+If no administrator can sign in, set `PVMSS_MAINTENANCE_DISABLED=true` and
+restart PVMSS. Remove it once the maintenance is turned off.
+
 ## System
 
 The **App info** page shows the running version, environment, and cluster

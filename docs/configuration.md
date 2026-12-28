@@ -49,6 +49,7 @@ first cluster there. A partial set still fails startup.
 | `PVMSS_DB_RESET_ON_INCOMPATIBLE`              | `false` (dev compose: `true`; old DB is renamed, never deleted)                                  |
 | `PVMSS_TRUSTED_PROXY_HOPS`                    | `0`                                                                                              |
 | `PVMSS_RATE_LIMIT_MAX`                        | `0` (built-in ceilings; positive raises them, used by local e2e)                                 |
+| `PVMSS_MAINTENANCE_DISABLED`                  | `false`; `true` lets users in during a maintenance ([way out](#leave-maintenance-mode-without-an-administrator)) |
 | `PVMSS_METRICS_PORT`                          | empty (off); a port != `PVMSS_PORT` enables `GET /metrics`                                       |
 | `PVMSS_PPROF`                                 | `false`; `true` adds `/debug/pprof/*` to the metrics listener (needs `PVMSS_METRICS_PORT`)       |
 | `PVMSS_TLS_CERT_FILE` / `PVMSS_TLS_KEY_FILE`  | empty (plain HTTP); both set = HTTPS listener                                                    |
@@ -140,6 +141,21 @@ loses access, set `ADMIN_PASSWORD_HASH` and restart: `admin` takes ownership
 back and can reset or recreate the locked-out account. Generate a hash with
 `htpasswd -bnBC 10 "" "StrongPassword" | tr -d ':\n'` (escape every `$` as
 `$$` in Compose).
+
+### Leave maintenance mode without an administrator
+
+Administrators are never blocked by
+[maintenance mode](FEATURES.md#announcements-and-maintenance-mode). If none can
+sign in, for example after a lost password:
+
+1. Set `PVMSS_MAINTENANCE_DISABLED=true` and restart. Users can sign in again
+   and startup logs a warning.
+2. Restore an administrator, for example with `ADMIN_PASSWORD_HASH` (above).
+3. Turn the maintenance off in **Admin > Announcements**.
+4. Remove the variable and restart. Until then no maintenance blocks users.
+
+Lease deletions and automatic snapshots stay paused until step 3: the variable
+does not resume actions that cannot be undone.
 
 **Inventory refresh.** `PVMSS_INVENTORY_MANUAL_REFRESH_MIN_INTERVAL` sets
 the cooldown between manual refreshes for each cluster, including clusters

@@ -14,6 +14,9 @@ const CSRF_COOKIE_NAME = 'pvmss_csrf';
  *  keeps no session state. A wrong password is 401 `invalid_credentials` and
  *  must not sign the user out. */
 export const UNAUTHORIZED_EVENT = 'pvmss-unauthorized';
+/** Dispatched on `globalThis` when the server refuses a request because of a
+ *  maintenance, so the shell can show it at once. */
+export const MAINTENANCE_EVENT = 'pvmss-maintenance';
 const CSRF_HEADER_NAME = 'X-CSRF-Token';
 
 export class ApiRequestError extends Error {
@@ -92,6 +95,10 @@ async function request<T>(path: string, options: RequestInit = {}): Promise<T> {
 
 		if (response.status === 401 && envelope.code === 'unauthenticated' && typeof globalThis.dispatchEvent === 'function') {
 			globalThis.dispatchEvent(new Event(UNAUTHORIZED_EVENT));
+		}
+
+		if (envelope.code === 'maintenance' && typeof globalThis.dispatchEvent === 'function') {
+			globalThis.dispatchEvent(new Event(MAINTENANCE_EVENT));
 		}
 
 		const requestId = response.headers.get('X-Request-Id') ?? undefined;

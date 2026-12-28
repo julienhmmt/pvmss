@@ -122,7 +122,7 @@ func (h *Auth) OIDCCallback(w http.ResponseWriter, r *http.Request) {
 
 	h.pveFailures.reset(failKey)
 
-	if h.refuseDisabledSSO(w, r, clusterName, result.Username) {
+	if h.refuseSSO(w, r, clusterName, result) {
 		return
 	}
 
@@ -196,6 +196,35 @@ func (h *Auth) refuseDisabledSSO(w http.ResponseWriter, r *http.Request, cluster
 	}
 
 	return disabled
+}
+
+// refuseSSO answers for an identity that may not sign in at all right now:
+// PVMSS is in maintenance, or the account is disabled.
+func (h *Auth) refuseSSO(w http.ResponseWriter, r *http.Request, clusterName string, id cluster.Identity) bool {
+	return h.refuseMaintenanceSSO(w, r, id) || h.refuseDisabledSSO(w, r, clusterName, id.Username)
+}
+
+// refuseMaintenanceSSO sends a blocked user home, where the app shows the
+// maintenance: this is a browser navigation, not a fetch.
+func (h *Auth) refuseMaintenanceSSO(w http.ResponseWriter, r *http.Request, id cluster.Identity) bool {
+	if id.IsAdmin {
+		return false
+	}
+
+	err := h.maintenanceBlock(r.Context())
+	if err == nil {
+		return false
+	}
+
+	if !errors.Is(err, errMaintenance) {
+		h.oidcFail(w, r, "internal_error", err)
+		return true
+	}
+
+	h.logMaintenanceLogin(r, id.Username)
+	http.Redirect(w, r, "/", http.StatusFound)
+
+	return true
 }
 
 // requireSSOGrant refuses an ordinary SSO user who was never granted access.

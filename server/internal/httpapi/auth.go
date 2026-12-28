@@ -94,6 +94,8 @@ type Auth struct {
 	bootstrapFailures *windowLimiter
 	// pveFailures counts failed Proxmox logins per cluster+username account.
 	pveFailures *windowLimiter
+	// maintenanceDisabled ignores the maintenance block (see DisableMaintenanceBlock).
+	maintenanceDisabled bool
 }
 
 // NewAuthWithRegistry creates authentication handlers with runtime cluster choice.
@@ -205,6 +207,9 @@ func (h *Auth) Login(w http.ResponseWriter, r *http.Request) {
 
 func (h *Auth) finishLogin(w http.ResponseWriter, r *http.Request, client cluster.Client, pending pendingLogin, username, pveKey string, result cluster.Identity) {
 	h.pveFailures.reset(pveKey)
+	if h.refuseMaintenanceLogin(w, r, result.Username, result.IsAdmin) {
+		return
+	}
 	clusterName, verified := pending.cluster, pending.challenge != nil
 
 	// Checked again: the realm may have been switched off during the login.
