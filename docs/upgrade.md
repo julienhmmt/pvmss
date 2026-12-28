@@ -20,7 +20,7 @@ exist. Keep the copy until the new version has run cleanly.
 | 1.1     | 2              |
 | 1.2     | 3              |
 
-Coming from 1.0, read both sections below.
+Coming from 1.0, read every section below.
 
 ## From 1.2.0 to 1.2.1
 
