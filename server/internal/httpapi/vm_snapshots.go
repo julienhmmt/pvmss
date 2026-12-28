@@ -62,12 +62,13 @@ type snapshotListDTO struct {
 	Schedule     *snapshotScheduleDTO  `json:"schedule"`
 }
 
-// snapshotCapabilityDTO mirrors vm.SnapshotCapability for the create dialog:
-// it greys the RAM checkbox and the submit button with a reason.
+// snapshotCapabilityDTO mirrors vm.SnapshotCapability. The web UI translates
+// the reason codes.
 type snapshotCapabilityDTO struct {
-	CanSnapshot bool     `json:"canSnapshot"`
-	CanVMState  bool     `json:"canVMState"`
-	Warnings    []string `json:"warnings"`
+	CanSnapshot    bool                `json:"canSnapshot"`
+	CanVMState     bool                `json:"canVMState"`
+	Reasons        []vm.SnapshotReason `json:"reasons"`
+	VMStateReasons []vm.SnapshotReason `json:"vmStateReasons"`
 }
 
 type snapshotTaskDTO struct {
@@ -163,7 +164,7 @@ func (h *VMSnapshots) handleList(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	result := snapshotListDTO{Snapshots: make([]snapshotDTO, 0, len(snapshots)), MaxSnapshots: maxSnapshots, Capability: snapshotCapabilityDTO{CanSnapshot: capability.CanSnapshot, CanVMState: capability.CanVMState, Warnings: capability.Warnings}, Schedule: h.scheduleListDTO(r, clusterName, vmid)}
+	result := snapshotListDTO{Snapshots: make([]snapshotDTO, 0, len(snapshots)), MaxSnapshots: maxSnapshots, Capability: snapshotCapabilityDTO(capability), Schedule: h.scheduleListDTO(r, clusterName, vmid)}
 	for _, snapshot := range snapshots {
 		result.Snapshots = append(result.Snapshots, snapshotDTOFromModel(snapshot))
 	}

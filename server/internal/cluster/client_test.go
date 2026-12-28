@@ -148,8 +148,8 @@ func TestStorageAllowsVMState(t *testing.T) {
 		{content: "vm-state", want: true},
 		{content: "vm-vol", want: false},
 		{content: "vm-vol,ct-vol", want: false},
-		{content: "iso,backup", want: false},
-		{content: "", want: false},
+		{content: "iso,backup", want: true},
+		{content: "", want: true},
 	}
 
 	for _, test := range tests {

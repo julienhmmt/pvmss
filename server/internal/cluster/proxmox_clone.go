@@ -27,6 +27,17 @@ func (p Proxmox) CloneVM(ctx context.Context, spec CloneSpec) (string, error) {
 		form.Set("storage", spec.Storage)
 	}
 
+	if spec.Full {
+		// One format covers the whole copy: Proxmox keeps the default of the
+		// storages that do not support it.
+		for _, storage := range spec.DiskStorages {
+			if format := p.diskFormat(ctx, spec.SourceNode, storage, diskCopied); format != "" {
+				form.Set("format", format)
+				break
+			}
+		}
+	}
+
 	var upid string
 	if err := p.rest().read(ctx, http.MethodPost, fmt.Sprintf("/nodes/%s/qemu/%d/clone", url.PathEscape(spec.SourceNode), spec.SourceVMID), form, "clone task", &upid); err != nil {
 		return "", wrapVMIDCollision(err)

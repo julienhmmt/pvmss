@@ -303,13 +303,18 @@ type VM struct {
 	Pool    string
 	Tags    []string
 	// OSType is Proxmox's kernel family, not a distribution; empty means the config omitted it.
-	OSType            string
-	CPUCores          int
-	Sockets           int
-	Cores             int
-	MemoryTotal       int64
-	BootOrder         []string
-	Disks             []Disk
+	OSType      string
+	CPUCores    int
+	Sockets     int
+	Cores       int
+	MemoryTotal int64
+	BootOrder   []string
+	Disks       []Disk
+	// SnapshotVolumes are the volumes a snapshot covers: Disks plus the EFI
+	// and TPM volumes.
+	SnapshotVolumes []Disk
+	// VMStateStorage is the storage the config names for RAM state, if any.
+	VMStateStorage    string
 	CDROM             CDROMState
 	NetworkInterfaces []NetworkInterface
 	// DiskTotal is the guest's total disk size in bytes, shown on the detail stat card.
@@ -342,14 +347,13 @@ type FirmwareConfig struct {
 
 // Storage is a storage backend attached to a node.
 type Storage struct {
-	Name            string
-	Node            string
-	Type            string
-	PluginType      string
-	Content         string
-	Total           int64
-	Used            int64
-	SupportsVMState bool
+	Name       string
+	Node       string
+	Type       string
+	PluginType string
+	Content    string
+	Total      int64
+	Used       int64
 	// Shared is Proxmox's storage.cfg shared flag; sources that cannot read it leave it false.
 	Shared bool
 }
@@ -364,18 +368,6 @@ func IsVMCapableStorage(storage Storage) bool {
 
 	for capability := range strings.SplitSeq(storage.Content, ",") {
 		if capability == storageContentImages || capability == storageContentVMVol {
-			return true
-		}
-	}
-
-	return false
-}
-
-// StorageAllowsVMState reports whether a storage's content list lets Proxmox
-// write RAM state there: the legacy images token covers vm-state, vm-vol does not.
-func StorageAllowsVMState(content string) bool {
-	for capability := range strings.SplitSeq(content, ",") {
-		if capability == storageContentImages || capability == storageContentVMState {
 			return true
 		}
 	}
@@ -469,6 +461,11 @@ type GuestInterface struct {
 // SnapshotReader reads live snapshots for a resolved VM.
 type SnapshotReader interface {
 	ListSnapshots(ctx context.Context, node string, vmid int) ([]VMSnapshot, error)
+}
+
+// SnapshotFeatureReader asks the cluster whether every volume of a VM can be snapshotted.
+type SnapshotFeatureReader interface {
+	SnapshotAvailable(ctx context.Context, node string, vmid int) (bool, error)
 }
 
 // SnapshotWriter dispatches asynchronous snapshot operations for a resolved VM.

@@ -18,6 +18,8 @@ const ERROR_CODE_MAP: Record<string, () => string> = {
 	invalid_action: () => m['error.invalid_action'](),
 	quota_exceeded: () => m['error.quota_exceeded'](),
 	gabarit_exceeded: () => m['error.gabarit_exceeded'](),
+	vmstate_requires_running: () => m['error.vmstate_requires_running'](),
+	vmstate_unsupported_storage: () => m['error.vmstate_unsupported_storage'](),
 	snapshot_storage_unsupported: () => m['error.snapshot_storage_unsupported'](),
 	vm_locked: () => m['error.vm_locked'](),
 	snapshot_name_exists: () => m['error.snapshot_name_exists'](),

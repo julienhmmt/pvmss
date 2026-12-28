@@ -10,12 +10,37 @@ export interface VmSnapshot {
 	vmstate: boolean;
 }
 
-/** Server-computed snapshot capability of the VM (ticket 07). Warnings are
- *  English strings generated server-side; they inform rather than block. */
+/** Why the server refuses a snapshot, and for which disk when one is at fault. */
+export interface SnapshotReason {
+	code: string;
+	disk?: string;
+	storage?: string;
+	format?: string;
+}
+
+/** What the VM can do now. `reasons` explain `canSnapshot`, `vmStateReasons` the RAM state. */
 export interface VmSnapshotCapability {
 	canSnapshot: boolean;
 	canVMState: boolean;
-	warnings: string[];
+	reasons: SnapshotReason[];
+	vmStateReasons: SnapshotReason[];
+}
+
+/** The localized sentence for a refusal. An unknown code gets the generic one. */
+export function snapshotReasonMessage(reason: SnapshotReason): string {
+	const { code, disk = '', storage = '', format = '' } = reason;
+	switch (code) {
+		case 'disk_needs_qcow2':
+			return m['vms.snapshots.blockedNeedsQcow2']({ disk, storage, format });
+		case 'storage_unsupported':
+			return m['vms.snapshots.blockedStorage']({ disk, storage });
+		case 'vm_not_running':
+			return m['vms.snapshots.createRamHint']();
+		case 'vmstate_storage_unsupported':
+			return m['vms.snapshots.blockedVmState']({ storage });
+		default:
+			return m['vms.snapshots.blockedCluster']();
+	}
 }
 
 /** Automatic snapshot policy. `off` is stored only when the user keeps one. */

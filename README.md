@@ -131,7 +131,7 @@ Requirements: Docker, a Proxmox VE 9.x cluster and an API token (see [Proxmox se
    ```yaml
    services:
      pvmss:
-       image: jhmmt/pvmss:1.2.0
+       image: jhmmt/pvmss:1.2.1
        container_name: pvmss
        restart: unless-stopped
        ports:
@@ -242,7 +242,7 @@ pveum role modify PVMSS_Service --append 1 -privs "Datastore.AllocateTemplate Sy
 | SSO through a Proxmox OpenID realm                           | [docs/oidc.md](docs/oidc.md)                   |
 | Development stack, tests, contributing                       | [CONTRIBUTING.md](CONTRIBUTING.md)             |
 
-**PVMSS 1.2.0** supports one replica. Breaking changes to
+**PVMSS 1.2.1** supports one replica. Breaking changes to
 `/api/v1/*` or the [documented environment variables](docs/configuration.md)
 require a new major version. Before an upgrade, back up the SQLite database.
 See the [upgrade guide](docs/upgrade.md) and the [changelog](CHANGELOG.md).
