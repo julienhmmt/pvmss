@@ -211,8 +211,8 @@ func assertSnapshotNodesStorages(t *testing.T, snap Snapshot) {
 		t.Fatalf("nodes = %+v", snap.Nodes)
 	}
 
-	if len(snap.Storages) != 1 || !snap.Storages[0].SupportsVMState {
-		t.Fatalf("storages = %+v, want lvmthin marked SupportsVMState", snap.Storages)
+	if len(snap.Storages) != 1 || snap.Storages[0].PluginType != "lvmthin" {
+		t.Fatalf("storages = %+v, want one lvmthin storage", snap.Storages)
 	}
 
 	storage := snap.Storages[0]

@@ -29,6 +29,7 @@ func (s *Server) guestRoutes() {
 	s.handle("POST "+guest+"/template", s.onGuest(s.convertGuest), "disk")
 	s.handle("GET "+guest+"/migrate", s.onGuest(s.migrationCheck), "target")
 	s.handle("POST "+guest+"/migrate", s.onGuest(s.migrate), "target", "online", "with-local-disks", "targetstorage")
+	s.handle("GET "+guest+"/feature", s.onGuest(s.guestFeature), "feature", "snapname")
 	s.handle("GET "+guest+"/snapshot", s.onGuest(s.listSnapshots))
 	s.handle("POST "+guest+"/snapshot", s.onGuest(s.createSnapshot), "snapname", "description", "vmstate")
 	s.handle("GET "+guest+"/snapshot/{snap}/config", s.onGuest(s.snapshotConfig))
@@ -443,6 +444,10 @@ func (s *Server) createSnapshot(c call, g *Guest) (any, error) {
 	failure := ""
 	if g.snapshot(name) != nil {
 		failure = "snapshot name '" + name + "' already used"
+	}
+
+	if !s.canSnapshot(g) {
+		failure = "snapshot feature is not available"
 	}
 
 	if err := g.checkLock(); err != nil {

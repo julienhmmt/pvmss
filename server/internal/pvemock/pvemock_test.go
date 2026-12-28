@@ -372,6 +372,27 @@ func TestSnapshots(t *testing.T) {
 	}
 }
 
+// A volume without snapshot support, here a raw TPM on a file storage, blocks the whole guest.
+func TestSnapshotFeature(t *testing.T) {
+	t.Parallel()
+
+	server, client := connect(t)
+	ctx := t.Context()
+
+	server.Change(func(data *pvemock.Dataset) {
+		data.Guests[104].Config["tpmstate0"] = pvemock.StorageLocal + ":104/vm-104-disk-1.raw,size=4M"
+	})
+
+	for vmid, want := range map[int]bool{103: true, 104: false} {
+		got, err := client.SnapshotAvailable(ctx, node, vmid)
+		must(t, err)
+
+		if got != want {
+			t.Errorf("SnapshotAvailable(%d) = %t, want %t", vmid, got, want)
+		}
+	}
+}
+
 // Proxmox keeps the metrics of a destroyed guest under its VMID.
 func TestMetricsSurviveDestroy(t *testing.T) {
 	t.Parallel()

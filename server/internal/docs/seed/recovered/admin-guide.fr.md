@@ -152,6 +152,19 @@ Les groupes **Ressources** et **Provisionnement** du menu admin contrôlent ce q
 
 Les approbations sont réconciliées avec la découverte en direct. Quand une ressource (nœud, stockage, ISO, image, template, bridge) disparaît de Proxmox, sa ligne est signalée comme manquante et propose une action **Retirer**, pour que le catalogue ne référence jamais quelque chose qui n'existe plus.
 
+### Stockages et snapshots
+
+Une machine ne peut avoir de snapshot que si tous ses disques le permettent, EFI et
+TPM compris. Le guide utilisateur indique ce que permet chaque type de stockage.
+
+- **LVM** demande Proxmox VE 9, l'option `snapshot-as-volume-chain` activée sur le
+  stockage et des disques qcow2. L'option n'agit que sur les disques créés ensuite.
+- **Répertoire, NFS et CIFS** demandent des disques qcow2. PVMSS laisse Proxmox
+  choisir le format d'un nouveau disque, et Proxmox y crée des disques raw.
+- Pour convertir un disque, utilisez **Disk Action > Move Storage** dans Proxmox avec
+  le format qcow2, ou `qm disk move <vmid> <disque> <stockage> --format qcow2`.
+  Éteignez d'abord la machine s'il s'agit du disque TPM.
+
 ## Considérations réseau
 
 À la création, les utilisateurs choisissent un bridge et un modèle de carte par NIC ; le pare-feu Proxmox par VM est toujours activé. Après création, ils peuvent modifier chaque NIC dans l'onglet Réseau de la VM :

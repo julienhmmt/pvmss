@@ -114,6 +114,25 @@ CD-ROM.
 - **Restaurer** : ramène la VM à l'état du snapshot (la VM est arrêtée puis redémarrée). Opération destructive - les changements postérieurs sont perdus.
 - **Supprimer** : retire définitivement un snapshot et libère son stockage.
 
+**Quand les snapshots sont indisponibles** : l'onglet nomme le disque et le
+stockage en cause. PVMSS suit la réponse de Proxmox.
+
+| Stockage | Snapshots |
+|---|---|
+| ZFS, ZFS over iSCSI, LVM-thin, Ceph RBD | Oui |
+| BTRFS | Oui, avec des disques raw ou qcow2 |
+| Répertoire, NFS, CIFS | Avec des disques qcow2 |
+| LVM | Avec des disques qcow2, sur Proxmox VE 9 avec `snapshot-as-volume-chain` activé sur le stockage |
+| iSCSI utilisé directement | Non |
+
+Tous les disques comptent, EFI et TPM compris. Sur LVM, activer
+`snapshot-as-volume-chain` n'agit que sur les disques créés ensuite : demandez à
+votre administrateur de convertir les anciens disques en qcow2.
+
+**Restauration** : ZFS et les stockages avec `snapshot-as-volume-chain` ne
+restaurent que le snapshot le plus récent. Pour remonter plus loin, supprimez
+d'abord les plus récents.
+
 Votre administrateur peut fixer un nombre maximal de snapshots par VM. Les
 snapshots consomment du stockage : supprimez les anciens devenus inutiles.
 

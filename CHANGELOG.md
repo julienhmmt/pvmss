@@ -2,6 +2,13 @@
 
 ## Unreleased
 
+- Snapshots work on LVM storages with `snapshot-as-volume-chain` (Proxmox VE 9,
+  qcow2 disks) and on ZFS over iSCSI. PVMSS refused them. It now asks Proxmox
+  whether a machine can be snapshotted, so third-party storages work too.
+- When a snapshot is not possible, the Snapshots tab and the dialog name the disk
+  and the storage at fault, EFI and TPM disks included, in the user's language.
+- RAM state is offered whenever Proxmox can store it, not only when every disk
+  sits on a storage that accepts it.
 - Try PVMSS without Proxmox: `docker compose -f docker-compose.demo.yml up --build`
   starts it on two simulated clusters. A security policy is in `SECURITY.md`.
 - When the machine list cannot be loaded, the sidebar says so and offers a retry
