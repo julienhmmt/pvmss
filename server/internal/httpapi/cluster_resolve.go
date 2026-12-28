@@ -124,6 +124,7 @@ type clusterCapabilities interface {
 	cluster.CloudInitReader
 	cluster.SnapshotReader
 	cluster.SnapshotConfigReader
+	cluster.SnapshotFeatureReader
 	cluster.SnapshotWriter
 	cluster.Migrator
 	cluster.ConsoleRelay

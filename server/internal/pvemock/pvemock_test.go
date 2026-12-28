@@ -372,6 +372,58 @@ func TestSnapshots(t *testing.T) {
 	}
 }
 
+// A volume without snapshot support, here a raw TPM on a file storage, blocks the whole guest.
+func TestSnapshotFeature(t *testing.T) {
+	t.Parallel()
+
+	server, client := connect(t)
+	ctx := t.Context()
+
+	server.Change(func(data *pvemock.Dataset) {
+		data.Guests[104].Config["tpmstate0"] = pvemock.StorageLocal + ":104/vm-104-disk-1.raw,size=4M"
+	})
+
+	for vmid, want := range map[int]bool{103: true, 104: false} {
+		got, err := client.SnapshotAvailable(ctx, node, vmid)
+		must(t, err)
+
+		if got != want {
+			t.Errorf("SnapshotAvailable(%d) = %t, want %t", vmid, got, want)
+		}
+	}
+}
+
+// A guest PVMSS creates on a file storage, TPM included, can be snapshotted, and so can its copy.
+func TestFileStorageGuestCanBeSnapshotted(t *testing.T) {
+	t.Parallel()
+
+	_, client := connect(t)
+	ctx := t.Context()
+
+	upid, err := client.CreateVM(ctx, cluster.VMSpec{
+		VMID: 950, Node: node, Name: "on-files", Sockets: 1, CPUCores: 1, MemoryMB: 512, BIOS: "ovmf", TPM: true,
+		Disks: []cluster.DiskSpec{{Storage: pvemock.StorageLocal, SizeGB: 8, Bus: "scsi"}},
+	})
+	must(t, err)
+	finish(t, client, upid)
+
+	_, err = client.AddDisk(ctx, node, 950, "scsi", pvemock.StorageLocal, 4)
+	must(t, err)
+
+	upid, err = client.CloneVM(ctx, cluster.CloneSpec{SourceVMID: 950, SourceNode: node, NewVMID: 951, Name: "copy", Full: true, DiskStorages: []string{pvemock.StorageLocal}})
+	must(t, err)
+	finish(t, client, upid)
+
+	for _, vmid := range []int{950, 951} {
+		available, err := client.SnapshotAvailable(ctx, node, vmid)
+		must(t, err)
+
+		if !available {
+			t.Errorf("guest %d cannot be snapshotted", vmid)
+		}
+	}
+}
+
 // Proxmox keeps the metrics of a destroyed guest under its VMID.
 func TestMetricsSurviveDestroy(t *testing.T) {
 	t.Parallel()

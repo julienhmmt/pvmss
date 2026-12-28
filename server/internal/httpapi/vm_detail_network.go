@@ -248,7 +248,7 @@ func hardwareStorages(storages []catalog.Storage, index *inventory.Index) []hard
 			continue
 		}
 
-		result = append(result, hardwareStorageDTO{Node: storage.Node, Storage: storage.Name, Type: available.Type})
+		result = append(result, hardwareStorageDTO{Node: storage.Node, Storage: storage.Name, Type: available.Type, Snapshots: storageSnapshots(available)})
 	}
 
 	return result

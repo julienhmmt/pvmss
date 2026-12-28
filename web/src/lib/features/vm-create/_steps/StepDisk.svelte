@@ -1,6 +1,7 @@
 <script lang="ts">
 	import { formatGB } from '#lib/shared/format-bytes.js';
 	import { getVmCreateContext, gabaritCeiling, DISK_BUSES } from '../create.svelte';
+	import { storageSnapshotHint } from '#lib/features/vms/storage-snapshots.js';
 	import { m } from '#lib/paraglide/messages.js';
 	import Button from '#lib/shared/ui/Button.svelte';
 	import FormField from '#lib/shared/ui/FormField.svelte';
@@ -63,6 +64,10 @@
 		}))
 	);
 
+	function snapshotHint(name: string): string | undefined {
+		return storageSnapshotHint(storagesOnNode.find((storage) => storage.name === name)?.snapshots);
+	}
+
 	// rowIndex -1 is the boot disk, otherwise the index in form.extraDisks.
 	function busOptions(rowIndex: number): { value: string; label: string; disabled: boolean }[] {
 		return DISK_BUSES.map((bus) => ({ value: bus, label: bus, disabled: form.slotsRemaining(bus, rowIndex) <= 0 }));
@@ -119,7 +124,7 @@
 		</section>
 	{/if}
 
-	<FormField label={m['vms.create.storage']()} required error={storageError}>
+	<FormField label={m['vms.create.storage']()} hint={snapshotHint(form.diskStorage)} required error={storageError}>
 		{#snippet children({ id, describedBy, invalid })}
 			<Select
 				{id}
@@ -167,6 +172,7 @@
 
 			<FormField
 				label={m['vms.create.storage']()}
+				hint={snapshotHint(extra.storage)}
 				required
 				error={showErrors && extra.storage === '' ? m['vms.create.errorStorageRequired']() : null}
 			>

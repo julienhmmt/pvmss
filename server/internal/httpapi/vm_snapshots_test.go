@@ -15,6 +15,7 @@ import (
 	"pvmss/server/internal/inventory"
 	"pvmss/server/internal/pvemock"
 	"pvmss/server/internal/store"
+	"pvmss/server/internal/vm"
 	"strings"
 	"testing"
 	"time"
@@ -231,9 +232,10 @@ func TestVMSnapshots_List_IncludesCapability(t *testing.T) {
 
 	var body struct {
 		Capability struct {
-			CanSnapshot bool     `json:"canSnapshot"`
-			CanVMState  bool     `json:"canVMState"`
-			Warnings    []string `json:"warnings"`
+			CanSnapshot    bool                `json:"canSnapshot"`
+			CanVMState     bool                `json:"canVMState"`
+			Reasons        []vm.SnapshotReason `json:"reasons"`
+			VMStateReasons []vm.SnapshotReason `json:"vmStateReasons"`
 		} `json:"capability"`
 	}
 	if err := json.Unmarshal(recorder.Body.Bytes(), &body); err != nil {
@@ -248,8 +250,12 @@ func TestVMSnapshots_List_IncludesCapability(t *testing.T) {
 		t.Error("canVMState = true, want false (VM stopped)")
 	}
 
-	if len(body.Capability.Warnings) == 0 {
-		t.Error("warnings empty, want the running-state reason")
+	if body.Capability.Reasons == nil || len(body.Capability.Reasons) != 0 {
+		t.Errorf("reasons = %v, want an empty list", body.Capability.Reasons)
+	}
+
+	if reasons := body.Capability.VMStateReasons; len(reasons) != 1 || reasons[0].Code != vm.SnapshotReasonNotRunning {
+		t.Errorf("vmStateReasons = %+v, want the running-state reason", reasons)
 	}
 }
 

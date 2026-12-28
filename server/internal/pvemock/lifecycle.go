@@ -1,8 +1,10 @@
 package pvemock
 
 import (
+	"cmp"
 	"maps"
 	"net/http"
+	"path"
 	"slices"
 	"strconv"
 	"strings"
@@ -25,10 +27,11 @@ func (s *Server) guestRoutes() {
 	s.handle("POST "+guest+"/status/{action}", s.onGuest(s.power), "timeout", "forceStop", "overrule-shutdown", "keepActive")
 	s.handle("GET "+guest+"/rrddata", s.onGuest(s.metrics), "timeframe", "cf")
 	s.handle("GET "+guest+"/agent/network-get-interfaces", s.onGuest(s.guestInterfaces))
-	s.handle("POST "+guest+"/clone", s.onGuest(s.cloneGuest), "newid", keyName, "description", "full", "pool", "storage", "target")
+	s.handle("POST "+guest+"/clone", s.onGuest(s.cloneGuest), "newid", keyName, "description", "full", "pool", "storage", "target", "format")
 	s.handle("POST "+guest+"/template", s.onGuest(s.convertGuest), "disk")
 	s.handle("GET "+guest+"/migrate", s.onGuest(s.migrationCheck), "target")
 	s.handle("POST "+guest+"/migrate", s.onGuest(s.migrate), "target", "online", "with-local-disks", "targetstorage")
+	s.handle("GET "+guest+"/feature", s.onGuest(s.guestFeature), "feature", "snapname")
 	s.handle("GET "+guest+"/snapshot", s.onGuest(s.listSnapshots))
 	s.handle("POST "+guest+"/snapshot", s.onGuest(s.createSnapshot), "snapname", "description", "vmstate")
 	s.handle("GET "+guest+"/snapshot/{snap}/config", s.onGuest(s.snapshotConfig))
@@ -187,8 +190,8 @@ func (s *Server) cloneGuest(c call, source *Guest) (any, error) {
 	}
 
 	full := c.Form.Get("full") != "0" || !source.Template
-	if !full && c.Form.Has("storage") {
-		return nil, badParam("storage", "parameter 'storage' not allowed for linked clones")
+	if err := checkLinkedClone(c, full); err != nil {
+		return nil, err
 	}
 
 	config, err := s.cloneConfig(c, source, vmid)
@@ -204,6 +207,17 @@ func (s *Server) cloneGuest(c call, source *Guest) (any, error) {
 	s.data.Guests[vmid] = g
 
 	return s.startTask(c, source.Node, "qmclone", source.VMID, "", func() { g.Lock, g.Config = "", config }, func() { delete(s.data.Guests, vmid) }), nil
+}
+
+// checkLinkedClone refuses the parameters Proxmox only accepts for a full clone.
+func checkLinkedClone(c call, full bool) error {
+	for _, param := range []string{"storage", "format"} {
+		if !full && c.Form.Has(param) {
+			return badParam(param, "parameter '"+param+"' not allowed for linked clones")
+		}
+	}
+
+	return nil
 }
 
 // sharesBaseDisks reports whether linked clones of a template need its disks.
@@ -247,7 +261,7 @@ func (s *Server) cloneConfig(c call, source *Guest, vmid int) (map[string]string
 		case netKey.MatchString(key):
 			config[key] = withMAC(macAddress.ReplaceAllString(value, "$1"))
 		case diskKey.MatchString(key) && diskVolume.MatchString(value):
-			config[key] = s.cloneVolume(source.Node, target, value, vmid, config)
+			config[key] = s.cloneVolume(source.Node, target, c.Form.Get("format"), value, vmid, config)
 		}
 	}
 
@@ -255,7 +269,7 @@ func (s *Server) cloneConfig(c call, source *Guest, vmid int) (map[string]string
 }
 
 // cloneVolume names the copy of a disk, on target or on its current storage.
-func (s *Server) cloneVolume(node, target, value string, vmid int, config map[string]string) string {
+func (s *Server) cloneVolume(node, target, format, value string, vmid int, config map[string]string) string {
 	volume, options, _ := strings.Cut(value, ",")
 	name, _, _ := strings.Cut(volume, ":")
 
@@ -266,7 +280,7 @@ func (s *Server) cloneVolume(node, target, value string, vmid int, config map[st
 	if storage := s.storage(node, name); strings.HasSuffix(volume, "-cloudinit") {
 		volume = name + ":vm-" + strconv.Itoa(vmid) + "-cloudinit"
 	} else if storage != nil {
-		volume = storage.volume(vmid, freeDiskIndex(vmid, config))
+		volume = storage.volume(vmid, freeDiskIndex(vmid, config), cmp.Or(format, strings.TrimPrefix(path.Ext(volume), ".")))
 	}
 
 	return joinOptions(volume, options)
@@ -443,6 +457,10 @@ func (s *Server) createSnapshot(c call, g *Guest) (any, error) {
 	failure := ""
 	if g.snapshot(name) != nil {
 		failure = "snapshot name '" + name + "' already used"
+	}
+
+	if !s.canSnapshot(g) {
+		failure = "snapshot feature is not available"
 	}
 
 	if err := g.checkLock(); err != nil {
