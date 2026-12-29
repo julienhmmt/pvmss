@@ -340,3 +340,20 @@ func TestLeaseNotify_QueueFailureDoesNotBlock(t *testing.T) {
 		})
 	}
 }
+
+// The stop was never reported, so the deletion is.
+//
+//nolint:paralleltest // serial: shared fake VM fixture
+func TestLeaseNotify_UnreportedStopReportsDeletion(t *testing.T) {
+	c := newLeaseCase(t, -leaseDayDuration)
+	c.sweep(t, 0)
+	leaseWebhook(t, c.st)
+
+	if got := c.sweep(t, testGraceDays*leaseDayDuration); got != 1 {
+		t.Fatalf("deleted = %d, want 1", got)
+	}
+
+	if data := wantEvents(t, c.st, store.EventLeaseExpired)[0].Data; data.Action != vm.LeaseActionDeleted {
+		t.Errorf("data = %+v", data)
+	}
+}

@@ -243,10 +243,7 @@ func deleteExpired(ctx context.Context, sweep leaseSweep, lease store.VMLease, n
 
 	deps.Log.InfoContext(ctx, "vm lease expired and deleted", "component", "vm", "event", "lease_expired", "cluster", lease.Cluster, "vmid", lease.VMID)
 
-	// After a grace period the expiry was reported at the stop.
-	if lease.GraceStartedAt.IsZero() {
-		deps.Store.NotifyDeletedLease(ctx, lease, store.NotificationData{VMName: name, Action: LeaseActionDeleted})
-	}
+	deps.Store.NotifyDeletedLease(ctx, lease, store.NotificationData{VMName: name, Action: LeaseActionDeleted})
 
 	return true
 }

@@ -233,7 +233,8 @@ Workflows template that posts to a channel when a webhook request is received.
 `create_failed` or `cluster_unavailable`). `cluster.unreachable` adds `since`.
 `lease.expiring` adds `vmid`, `vmName` and `expiresAt`. `lease.expired` adds the
 same fields and `action`: `stopped`, with `deletesAt` for the end of the grace
-period, or `deleted` when the cluster has no grace period. Dates are in UTC.
+period, or `deleted` when there is no grace period or the stop was not reported.
+Dates are in UTC.
 
 **Signature.** The JSON format needs a signing secret of 16 to 256 characters.
 It is optional for chat tools, which do not check it. Each signed request has:

@@ -19,8 +19,9 @@ func (s *Store) NotifyLease(ctx context.Context, event string, lease VMLease, da
 	}
 }
 
-// NotifyDeletedLease queues EventLeaseExpired for a VM deleted at expiry, whose
-// lease row is gone with it. lease is the row as read before the deletion.
+// NotifyDeletedLease queues EventLeaseExpired for a deleted VM, whose lease row
+// is gone with it, unless the stop before the deletion was already reported.
+// lease is the row as read before the deletion.
 func (s *Store) NotifyDeletedLease(ctx context.Context, lease VMLease, data NotificationData) {
 	if !lease.NotifiedAt.IsZero() && !lease.NotifiedAt.Before(lease.ExpiresAt) {
 		return
