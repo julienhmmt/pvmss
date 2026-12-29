@@ -160,7 +160,7 @@ See [service token permissions](configuration.md).
 | Disks | Simple mode uses one boot disk. Detailed mode adds disks with individual bus, storage and size. Count inherited disks toward `maxDisksPerVM` (0 means unlimited) and all sizes toward `maxDiskPerVMGB`. Bus limits are VirtIO 16, SCSI 31, SATA 6 and IDE 2. |
 | ISO | Boot disk first, installer second. Linux is the default. Windows uses SATA and defaults to E1000. Windows 11 enables UEFI and TPM 2.0. UEFI starts with an empty key store. Simple mode always uses UEFI; only Detailed mode offers SeaBIOS. |
 | CPU | ISO installs prefer the highest common model across online nodes, in order `x86-64-v3`, `x86-64-v2-AES`, `host`. Unreadable flags default to `x86-64-v2-AES`. Clones retain the source model. |
-| Network | Choose bridges and VirtIO, E1000 or RTL8139 per NIC. VMXNet3 is also available when editing. The Proxmox firewall stays enabled and policy may impose an isolation VLAN. A clone keeps its template's cards; if an [address range](#ip-address-ranges) covers the first one, a Linux cloud-init clone gets a free fixed address there. A full range refuses the creation (`no_free_address`). |
+| Network | Choose approved Linux bridges, Open vSwitch bridges or SDN VNets and VirtIO, E1000 or RTL8139 per NIC. VMXNet3 is also available when editing. Infrastructure > Bridges warns when a VNet cannot accept an isolation VLAN or NIC tag. The Proxmox firewall stays enabled and policy may impose an isolation VLAN. A clone keeps its template's cards; if an [address range](#ip-address-ranges) covers the first one, a Linux cloud-init clone gets a free fixed address there. A full range refuses the creation (`no_free_address`). |
 
 ### Operate a single VM
 

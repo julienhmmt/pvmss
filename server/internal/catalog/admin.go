@@ -46,12 +46,14 @@ type StorageApproval struct {
 // Missing is true for a stored approval whose bridge Proxmox no longer
 // reports (see NodeApproval for the enabled-orphan auto-remove rule).
 type BridgeApproval struct {
-	Name    string
-	Node    string
-	Active  bool
-	Comment string
-	Enabled bool
-	Missing bool
+	VLANAware bool
+	Type      string
+	Name      string
+	Node      string
+	Active    bool
+	Comment   string
+	Enabled   bool
+	Missing   bool
 }
 
 // ISOApproval is one discovered ISO with its admin approval state.
@@ -334,11 +336,13 @@ func AdminListBridges(ctx context.Context, st *store.Store, client cluster.Clien
 	out := make([]BridgeApproval, 0, len(discovered)+len(enabledRows))
 	for _, bridge := range discovered {
 		out = append(out, BridgeApproval{
-			Name:    bridge.Name,
-			Node:    bridge.Node,
-			Active:  bridge.Active,
-			Comment: bridge.Comment,
-			Enabled: enabledByKey[nameNodeKey{Name: bridge.Name, Node: bridge.Node}],
+			Name:      bridge.Name,
+			Node:      bridge.Node,
+			Active:    bridge.Active,
+			VLANAware: bridge.VLANAware,
+			Type:      bridge.Type,
+			Comment:   bridge.Comment,
+			Enabled:   enabledByKey[nameNodeKey{Name: bridge.Name, Node: bridge.Node}],
 		})
 	}
 

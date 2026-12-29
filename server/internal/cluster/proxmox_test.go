@@ -468,11 +468,17 @@ func TestProxmox_ListBridges(t *testing.T) {
 		mux.HandleFunc("GET /api2/json/nodes", func(w http.ResponseWriter, _ *http.Request) {
 			writeJSONFixture(t, w, `{"data":[{"node":"pve1"}]}`)
 		})
-		mux.HandleFunc("GET /api2/json/nodes/pve1/network", func(w http.ResponseWriter, _ *http.Request) {
+		mux.HandleFunc("GET /api2/json/nodes/pve1/network", func(w http.ResponseWriter, r *http.Request) {
+			if r.URL.Query().Get("type") != "any_bridge" {
+				t.Error("missing any_bridge filter")
+			}
+
 			writeJSONFixture(t, w, `{"data":[
 				{"iface":"vmbr0","type":"bridge","active":1,"comments":""},
 				{"iface":"eth0","type":"eth","active":1},
-				{"iface":"vmbr1","type":"bridge","active":0,"comments":"guest VLAN"}
+				{"iface":"vmbr1","type":"bridge","active":0,"comments":"guest VLAN"},
+				{"iface":"sdnlab","type":"vnet","alias":" Lab ","vlanaware":1,"active":"1"},
+				{"iface":"ovs0","type":"OVSBridge"}
 			]}`)
 		})
 	})
@@ -484,8 +490,12 @@ func TestProxmox_ListBridges(t *testing.T) {
 		t.Fatalf("ListBridges: %v", err)
 	}
 
-	if len(bridges) != 2 {
-		t.Fatalf("bridges = %+v, want 2 (eth0 excluded)", bridges)
+	if len(bridges) != 4 {
+		t.Fatalf("bridges = %+v, want 4 (eth0 excluded)", bridges)
+	}
+
+	if bridges[2] != (Bridge{Name: "sdnlab", Node: testProxmoxNodeName, Active: true, VLANAware: true, Type: "vnet", Comment: "Lab"}) || bridges[3].Type != "OVSBridge" {
+		t.Errorf("unexpected network metadata: %+v", bridges)
 	}
 
 	if bridges[0].Name != fixtureBridgeVMbr0 || !bridges[0].Active {
@@ -747,5 +757,28 @@ func TestUnsupportedTOTP(t *testing.T) {
 		if _, _, err := data.validate("alice@pve", ""); !errors.Is(err, ErrUnsupportedTFA) {
 			t.Fatal("accepted unsupported challenge")
 		}
+	}
+}
+
+func TestListBridgesWithoutSDNAccess(t *testing.T) {
+	t.Parallel()
+	srv := newProxmoxTestServer(t, func(mux *http.ServeMux) {
+		mux.HandleFunc("GET /api2/json/nodes", func(w http.ResponseWriter, _ *http.Request) {
+			writeJSONFixture(t, w, `{"data":[{"node":"pve1"}]}`)
+		})
+		mux.HandleFunc("GET /api2/json/nodes/pve1/network", func(w http.ResponseWriter, r *http.Request) {
+			if r.URL.Query().Get("type") == "any_bridge" {
+				w.WriteHeader(http.StatusForbidden)
+				return
+			}
+
+			writeJSONFixture(t, w, `{"data":[{"iface":"vmbr0","type":"bridge"},{"iface":"ovs0","type":"OVSBridge"},{"iface":"eth0","type":"eth"}]}`)
+		})
+	})
+	p := Proxmox{BaseURL: srv.URL, APITokenName: testTokenName, APITokenValue: testTokenVal}
+
+	bridges, err := p.ListBridges(t.Context())
+	if err != nil || len(bridges) != 2 || bridges[0].Type != "bridge" || bridges[1].Type != "OVSBridge" {
+		t.Fatalf("ListBridges = %+v, %v", bridges, err)
 	}
 }

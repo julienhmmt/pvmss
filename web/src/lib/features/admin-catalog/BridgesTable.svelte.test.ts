@@ -12,6 +12,27 @@ beforeEach(() => {
 });
 
 describe('BridgesTable', () => {
+	it('identifies bridge types and warns only for VNets without VLAN support', () => {
+		mount(BridgesTable, {
+			target: document.body,
+			props: {
+				bridges: [
+					{ ...bridge('a'), type: 'bridge' },
+					{ ...bridge('b'), type: 'OVSBridge' },
+					{ ...bridge('c'), type: 'vnet', vlanAware: true },
+					{ ...bridge('d'), type: 'vnet', vlanAware: false }
+				],
+				toggling: null, sortBy: 'name', sortDir: 'asc', onToggle: vi.fn(), onRemove: vi.fn(), onSort: vi.fn()
+			}
+		});
+		const rows = [...document.querySelectorAll('tbody tr')].map((row) => row.textContent);
+		expect(rows[0]).toContain('Linux bridge');
+		expect(rows[1]).toContain('OVS bridge');
+		expect(rows[2]).toContain('SDN VNet');
+		expect(rows[2]).not.toContain('Untagged only');
+		expect(rows[3]).toContain('Untagged only');
+	});
+
 	it('names the node in each switch label, so same-named bridges stay distinct', () => {
 		mount(BridgesTable, {
 			target: document.body,
