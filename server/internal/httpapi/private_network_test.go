@@ -16,7 +16,12 @@ import (
 
 type preparedClient struct {
 	*clustertest.Cluster
-	zone cluster.PreparedZone
+	zone       cluster.PreparedZone
+	referenced bool
+}
+
+func (c *preparedClient) PrivateNICReferenced(context.Context, string, int, string) (bool, error) {
+	return c.referenced, nil
 }
 
 func (c preparedClient) PreparedZone(context.Context, string) (cluster.PreparedZone, error) {
@@ -27,7 +32,7 @@ func (c preparedClient) PreparedZone(context.Context, string) (cluster.PreparedZ
 func TestPreparedNetworkLifecycle(t *testing.T) {
 	auth := newAuthHandler(t)
 	st := newAdminStore(t)
-	client := preparedClient{clustertest.For(t), cluster.PreparedZone{Node: testNodePVE01, VNets: []string{"labnet"}, Used: map[string]bool{}}}
+	client := &preparedClient{Cluster: clustertest.For(t), zone: cluster.PreparedZone{Node: testNodePVE01, VNets: []string{"labnet"}, Used: map[string]bool{}}}
 	registry := fakeClusterListerProvider{names: []string{auditTestCluster}, client: client}
 	h := httpapi.NewAdminCatalogWithRegistry(auth, st, registry, nil, slog.Default())
 	admin := adminCookie(t, auth)
@@ -65,6 +70,17 @@ func TestPreparedNetworkLifecycle(t *testing.T) {
 	user(http.MethodDelete, http.StatusConflict)
 
 	client.zone.Used["labnet"] = false
+	cfg, err := st.PreparedNetworks(t.Context(), auditTestCluster)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := st.PrivateAddress(t.Context(), auditTestCluster, cfg.ForPool(pvemock.PoolAlice), 101); err != nil {
+		t.Fatal(err)
+	}
+
+	client.referenced = true
+	user(http.MethodDelete, http.StatusConflict)
+	client.referenced = false
 
 	user(http.MethodDelete, http.StatusOK)
 }

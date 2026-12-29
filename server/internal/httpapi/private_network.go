@@ -14,6 +14,7 @@ import (
 )
 
 type preparedReader interface {
+	PrivateNICReferenced(context.Context, string, int, string) (bool, error)
 	PreparedZone(context.Context, string) (cluster.PreparedZone, error)
 	CheckPrivateNetworkFirewall(context.Context, string) error
 }
@@ -221,7 +222,7 @@ func (h *AdminCatalog) assignVNet(ctx context.Context, name string, cfg store.Pr
 
 		if release {
 			if vnet == own.VNet {
-				return h.releaseUnused(ctx, name, own)
+				return h.releaseUnused(ctx, name, cfg.Node, own)
 			}
 
 			continue
@@ -288,10 +289,27 @@ func (h *AdminCatalog) writePoolNetwork(w http.ResponseWriter, r *http.Request, 
 
 // releaseUnused runs under the private write lock after a full live scan.
 // The last snapshot holding a detached card may have been deleted meanwhile.
-func (h *AdminCatalog) releaseUnused(ctx context.Context, name string, claim store.PrivateNetwork) error {
+func (h *AdminCatalog) releaseUnused(ctx context.Context, name, node string, claim store.PrivateNetwork) error {
 	addresses, err := h.store.PrivateAddresses(ctx, name, claim)
 	if err != nil {
 		return err
+	}
+
+	reader, err := h.preparedReader(name)
+	if err != nil {
+		return err
+	}
+
+	// Inventory may lag behind a VM creation. Verify every lease before dropping any.
+	for id := range addresses {
+		used, err := reader.PrivateNICReferenced(ctx, node, id, claim.VNet)
+		if err != nil {
+			return err
+		}
+
+		if used {
+			return store.ErrNetworkUnavailable
+		}
 	}
 
 	for id := range addresses {
