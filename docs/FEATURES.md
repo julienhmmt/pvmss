@@ -237,6 +237,20 @@ Console and metrics streams recheck the session every 30 seconds and close
 when it ends. Admins can switch UEFI to SeaBIOS (`POST …/retrofit-seabios`)
 after confirmation for running VMs. TPM or Secure Boot blocks the switch.
 
+### Review a smaller VM size
+
+Below the Overview charts, a running VM can show an optional suggestion from
+`GET /api/v1/vms/{cluster}/{vmid}/sizing`. Hardware opens without changing
+anything. Applying a resize restarts the VM. Auditors see only the text.
+
+Each resource needs 672 known half-hour maxima at its current size over 30 days.
+CPU must stay below 25% at the 99th percentile. Rare peaks are shown separately.
+RAM must peak below 40%, with guest readings distinct from host usage and no
+explicit balloon setting. Suggested sizes halve the allocation, rounded up,
+with floors of one vCPU and 2 GB (4 GB on Windows). The summary is cached for
+12 hours. Short bursts and seasonal workloads may be missed, and Linux file
+cache can hide opportunities. Missing data or a failed request leaves no hint.
+
 ### View VM metrics history
 
 - **Audience** end user

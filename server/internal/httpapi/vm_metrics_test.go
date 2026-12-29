@@ -244,3 +244,18 @@ func TestVMMetrics_Stream_VMNotFound(t *testing.T) {
 		t.Fatalf("status = %d, want 404: %s", rec.Code, rec.Body.String())
 	}
 }
+
+func TestSizingAccess(t *testing.T) {
+	t.Parallel()
+	handler, authHandler := newVMMetricsHandler(t)
+	cookie := aliceCookie(t, authHandler)
+
+	for id, want := range map[string]int{"100": http.StatusOK, "103": http.StatusForbidden} {
+		rec := httptest.NewRecorder()
+		handler.ServeHTTP(rec, metricsRequest("/api/v1/vms/default/"+id+"/sizing", cookie))
+
+		if rec.Code != want {
+			t.Errorf("sizing %s: got %d, want %d", id, rec.Code, want)
+		}
+	}
+}

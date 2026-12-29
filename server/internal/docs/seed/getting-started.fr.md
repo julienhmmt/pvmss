@@ -67,3 +67,12 @@ Pour déplacer une VM vers un autre nœud, demandez à votre administrateur PVMS
 
 Pour aller plus loin, consultez les [règles de création de VM](/docs/vm-creation-guidelines)
 et le [guide utilisateur](/docs/user-guide).
+
+## Vérifier la taille d’une VM
+
+Sous les graphiques de la vue d’ensemble, une VM en marche peut afficher une
+suggestion de réduction du nombre de processeurs ou de la mémoire. Il faut au
+moins 14 jours de mesures à la taille actuelle sur les 30 derniers jours.
+Des pics de charge CPU restent possibles. Tenez compte des tâches planifiées
+et des besoins en dehors de cette période avant de décider.
+Ouvrir l’onglet Matériel ne change rien. Appliquer une nouvelle taille redémarre la VM.
