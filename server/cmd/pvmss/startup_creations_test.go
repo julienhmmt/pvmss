@@ -9,8 +9,8 @@ import (
 	"testing"
 )
 
-// A clone cut short by the last stop is closed at the next start.
-func TestOpenStore_InterruptsLeftoverCreations(t *testing.T) {
+// Opening the store keeps a clone cut short by the last stop: the router resumes it.
+func TestOpenStore_KeepsLeftoverCreations(t *testing.T) {
 	t.Parallel()
 
 	ctx := context.Background()
@@ -38,7 +38,7 @@ func TestOpenStore_InterruptsLeftoverCreations(t *testing.T) {
 	defer func() { _ = after.Close() }()
 
 	rows, err := after.ListVMCreations(ctx, "alice@pve", "default")
-	if err != nil || len(rows) != 1 || rows[0].Status != store.CreationInterrupted {
-		t.Fatalf("creations = %+v, %v, want one interrupted", rows, err)
+	if err != nil || len(rows) != 1 || rows[0].Status != store.CreationRunning {
+		t.Fatalf("creations = %+v, %v, want one still running", rows, err)
 	}
 }

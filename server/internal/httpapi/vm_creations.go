@@ -2,6 +2,7 @@ package httpapi
 
 import (
 	"context"
+	"encoding/json"
 	"errors"
 	"fmt"
 	"net/http"
@@ -48,19 +49,9 @@ func (h *VMCreate) launch(ctx context.Context, identity auth.Identity, target cr
 	run := &creationRun{handler: h, actor: identity.Username, kind: kind, target: target, answer: make(chan creationAnswer, 1)}
 	kept := context.WithoutCancel(ctx)
 
-	deps := vm.CreateDeps{
-		Store:     h.store,
-		Creator:   target.creator,
-		Writer:    target.writer,
-		FreeSpace: target.freeSpace,
-		Audit:     h.store,
-		Log:       h.log,
-		Policy:    h.policy,
-		Templates: templates,
-		// This goroutine keeps the hold until the outcome is recorded.
-		Hold:     func() (context.Context, func(), bool) { return shutdown, func() {}, true },
-		Accepted: func(result vm.CreateResult) { run.accept(kept, result) },
-	}
+	deps := run.deps(kept, shutdown)
+	deps.FreeSpace, deps.Templates = target.freeSpace, templates
+	deps.Accepted = func(result vm.CreateResult, plan vm.ClonePlan) bool { return run.accept(kept, result, plan) }
 
 	go func() {
 		defer release()
@@ -73,6 +64,23 @@ func (h *VMCreate) launch(ctx context.Context, identity auth.Identity, target cr
 	answer := <-run.answer
 
 	return answer.result, answer.err
+}
+
+// deps are the dependencies that a new creation and a resumed one share.
+func (run *creationRun) deps(ctx, shutdown context.Context) vm.CreateDeps {
+	h := run.handler
+
+	return vm.CreateDeps{
+		Store:   h.store,
+		Creator: run.target.creator,
+		Writer:  run.target.writer,
+		Audit:   h.store,
+		Log:     h.log,
+		Policy:  h.policy,
+		// The run's goroutine keeps the hold until the outcome is recorded.
+		Hold:       func() (context.Context, func(), bool) { return shutdown, func() {}, true },
+		Checkpoint: func(progress vm.CloneProgress) { run.checkpoint(ctx, progress) },
+	}
 }
 
 // holdShutdown is the configured shutdown hold, or a free one in unit tests.
@@ -88,25 +96,52 @@ func acceptedDTO(result vm.CreateResult, id int64) createResultDTO {
 	return createResultDTO{Cluster: result.Cluster, VMID: result.VMID, Name: result.Name, Node: result.Node, UPID: result.UPID, CreationID: id}
 }
 
-// accept records the clone and answers the request. If the record fails the
-// clone goes on, and the client follows the Proxmox task instead.
-func (run *creationRun) accept(ctx context.Context, result vm.CreateResult) {
-	id, err := run.handler.store.StartVMCreation(ctx, store.VMCreation{
-		Actor: run.actor, Cluster: result.Cluster, VMID: result.VMID, Name: result.Name, UPID: result.UPID, Kind: run.kind,
-	})
+// accept records the clone with its plan and answers the request. If the record
+// fails the clone goes on, a restart cannot resume it, and the client follows the
+// Proxmox task instead.
+func (run *creationRun) accept(ctx context.Context, result vm.CreateResult, plan vm.ClonePlan) (saved bool) {
+	var id int64
+
+	encoded, err := json.Marshal(plan)
+	if err == nil {
+		id, err = run.handler.store.StartVMCreation(ctx, store.VMCreation{
+			Actor: run.actor, Cluster: result.Cluster, VMID: result.VMID, Name: result.Name, UPID: result.UPID, Kind: run.kind, Plan: string(encoded),
+		})
+	}
+
 	if err != nil {
 		run.handler.log.ErrorContext(ctx, "vm creation not recorded", "component", "httpapi", "cluster", result.Cluster, "vmid", result.VMID, "error", err)
 	}
 
 	run.started, run.id = true, id
 	run.answer <- creationAnswer{result: acceptedDTO(result, id)}
+
+	return err == nil
+}
+
+// checkpoint saves how far the clone went. If that fails, a restart repeats the
+// last step, which is safe.
+func (run *creationRun) checkpoint(ctx context.Context, progress vm.CloneProgress) {
+	encoded, err := json.Marshal(progress)
+	if err == nil {
+		err = run.handler.store.SaveVMCreationProgress(ctx, run.id, string(encoded))
+	}
+
+	if err != nil {
+		run.handler.log.ErrorContext(ctx, "vm creation progress not saved", "component", "httpapi", "creationId", run.id, "step", progress.Step, "error", err)
+	}
 }
 
 // finish records the outcome of a clone, or answers the request with the result
 // of a creation that ended without one: a refusal, or an ISO creation.
 func (run *creationRun) finish(ctx context.Context, result vm.CreateResult, err error) {
 	if err == nil {
-		defer run.handler.settleCreate(ctx, run.target, result)
+		settled := result
+		if run.started {
+			settled.UPID = "" // the clone task has already ended
+		}
+
+		defer run.handler.settleCreate(ctx, run.target, settled)
 	}
 
 	if !run.started {
@@ -117,7 +152,9 @@ func (run *creationRun) finish(ctx context.Context, result vm.CreateResult, err 
 	switch {
 	case err == nil:
 		run.record(ctx, store.CreationDone, result.Warnings, "")
-	case errors.Is(err, vm.ErrCloneUnsettled):
+	case errors.Is(err, vm.ErrCreationPaused):
+		run.handler.log.InfoContext(ctx, "vm creation paused, the next start resumes it", "component", "httpapi", "creationId", run.id)
+	case errors.Is(err, vm.ErrCloneUnsettled), errors.Is(err, vm.ErrCloneLost):
 		run.record(ctx, store.CreationInterrupted, nil, "")
 	default:
 		run.record(ctx, store.CreationFailed, nil, err.Error())
