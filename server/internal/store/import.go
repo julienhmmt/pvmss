@@ -45,6 +45,7 @@ var excludedImportTables = map[string]string{
 	"vm_leases":             "per-VM expiry runtime state; restored VMs come back without a lease",
 	"vm_creations":          "progress of recent VM creations, not configuration",
 	"private_zones":         "live SDN configuration must be verified before enabling",
+	"private_addresses":     "live addresses belong to local VMs",
 	"private_networks":      "runtime pool ownership must not be overwritten on import",
 	"ip_allocations":        "per-VM runtime state; addresses in use are read back from the cluster",
 	"vm_snapshot_schedules": "per-VM runtime state keyed by cluster VMID; last_run_at is sweeper state",

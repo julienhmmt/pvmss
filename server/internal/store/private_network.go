@@ -34,9 +34,10 @@ type PreparedNetworks struct {
 
 // PrivateNetwork assigns a prepared VNet to a pool.
 type PrivateNetwork struct {
-	VNet string `json:"vnet"`
-	Pool string `json:"pool"`
-	Name string `json:"name"`
+	Subnet string `json:"subnet"`
+	VNet   string `json:"vnet"`
+	Pool   string `json:"pool"`
+	Name   string `json:"name"`
 }
 
 // ErrNetworkUnavailable indicates a conflicting reservation.
@@ -46,7 +47,7 @@ var ErrNetworkUnavailable = errors.New("private network unavailable")
 func (s *Store) PreparedNetworks(ctx context.Context, cluster string) (PreparedNetworks, error) {
 	var settings PreparedNetworks
 
-	rows, err := s.db.QueryContext(ctx, `SELECT z.enabled,z.zone,z.node,n.vnet,coalesce(n.pool,''),n.name
+	rows, err := s.db.QueryContext(ctx, `SELECT z.enabled,z.zone,z.node,n.vnet,coalesce(n.pool,''),n.name,n.subnet
  FROM private_zones z JOIN private_networks n USING(cluster) WHERE z.cluster=? ORDER BY n.vnet`, cluster)
 	if err != nil {
 		return settings, err
@@ -55,7 +56,7 @@ func (s *Store) PreparedNetworks(ctx context.Context, cluster string) (PreparedN
 
 	for rows.Next() {
 		var claim PrivateNetwork
-		if err := rows.Scan(&settings.Enabled, &settings.Zone, &settings.Node, &claim.VNet, &claim.Pool, &claim.Name); err != nil {
+		if err := rows.Scan(&settings.Enabled, &settings.Zone, &settings.Node, &claim.VNet, &claim.Pool, &claim.Name, &claim.Subnet); err != nil {
 			return settings, err
 		}
 
@@ -138,13 +139,21 @@ func (s *Store) ClaimNetwork(ctx context.Context, cluster string, claim PrivateN
 		return ErrNetworkUnavailable
 	}
 
-	return networkChanged(s.db.ExecContext(ctx, `UPDATE OR IGNORE private_networks SET pool=?,name=?
- WHERE cluster=? AND vnet=? AND pool IS NULL AND EXISTS (SELECT 1 FROM private_zones WHERE cluster=? AND enabled)`, claim.Pool, claim.Name, cluster, claim.VNet, cluster))
+	if claim.Subnet == "" {
+		claim.Subnet = DefaultPrivateSubnet
+	}
+
+	if !ValidPrivateSubnet(claim.Subnet) {
+		return ErrNetworkUnavailable
+	}
+
+	return networkChanged(s.db.ExecContext(ctx, `UPDATE OR IGNORE private_networks SET pool=?,name=?,subnet=?
+ WHERE cluster=? AND vnet=? AND pool IS NULL AND EXISTS (SELECT 1 FROM private_zones WHERE cluster=? AND enabled)`, claim.Pool, claim.Name, claim.Subnet, cluster, claim.VNet, cluster))
 }
 
 // ReleaseNetwork clears the assignment only for the owning pool.
 func (s *Store) ReleaseNetwork(ctx context.Context, cluster, pool, vnet string) error {
-	return networkChanged(s.db.ExecContext(ctx, `UPDATE private_networks SET pool=NULL,name='' WHERE cluster=? AND pool=? AND vnet=?`, cluster, pool, vnet))
+	return networkChanged(s.db.ExecContext(ctx, `UPDATE private_networks SET pool=NULL,name='' WHERE cluster=? AND pool=? AND vnet=? AND NOT EXISTS (SELECT 1 FROM private_addresses WHERE cluster=? AND vnet=?)`, cluster, pool, vnet, cluster, vnet))
 }
 
 // Reserved reports whether a VNet is excluded from shared approvals.

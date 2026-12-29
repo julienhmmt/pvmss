@@ -59,7 +59,7 @@ var clusterScopedTables = []string{
 	"vm_snapshot_schedules",
 	"pool_quota_overrides",
 	"private_zones",
-	"private_networks",
+	"private_networks", "private_addresses",
 	"ip_ranges",
 	"ip_allocations",
 	"vm_creations",

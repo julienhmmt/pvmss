@@ -40,6 +40,7 @@ var clusterScopedSeeds = map[string]string{
 	"cluster_test_results":  `INSERT INTO cluster_test_results (cluster, tested_at, status) VALUES (?, '2026-01-01T00:00:00Z', 'ok')`,
 	"cluster_incidents":     `INSERT INTO cluster_incidents (cluster, since) VALUES (?, '2026-01-01T00:00:00Z')`,
 	"pool_quota_overrides":  `INSERT INTO pool_quota_overrides (cluster, pool, max_vms, updated_by, updated_at) VALUES (?, 'team-a', 5, 'admin', '2026-01-01T00:00:00Z')`,
+	"private_addresses":     `INSERT INTO private_addresses(cluster,vnet,vmid,host) VALUES (?,'priv0001',100,1)`,
 	"private_networks":      `INSERT INTO private_networks(cluster,vnet) VALUES (?,'priv0001')`,
 	"private_zones":         `INSERT INTO private_zones(cluster,zone,node,enabled) VALUES (?,'private','node1',1)`,
 	"ip_ranges":             `INSERT INTO ip_ranges (cluster, bridge, first_ip, last_ip, prefix) VALUES (?, 'vmbr0', '10.0.0.10', '10.0.0.20', 24)`,

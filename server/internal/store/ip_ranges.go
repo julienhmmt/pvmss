@@ -194,6 +194,10 @@ func (s *Store) ReleaseIPAddress(ctx context.Context, network IPNetwork, address
 
 // ReleaseVMIPAddresses frees every address of a deleted VM.
 func (s *Store) ReleaseVMIPAddresses(ctx context.Context, cluster string, vmid int) error {
+	if _, err := s.db.ExecContext(ctx, "DELETE FROM private_addresses WHERE cluster=? AND vmid=?", cluster, vmid); err != nil {
+		return err
+	}
+
 	_, err := s.db.ExecContext(ctx, `DELETE FROM ip_allocations WHERE cluster = ? AND vmid = ?`, cluster, vmid)
 	if err != nil {
 		return fmt.Errorf("release vm ip addresses: %w", err)

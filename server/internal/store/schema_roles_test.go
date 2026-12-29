@@ -34,6 +34,7 @@ func TestInitializeSchema_UpgradesLocalRoles(t *testing.T) {
 			exec("DROP TABLE ip_allocations")
 			exec("DROP TRIGGER reserve_private_bridge")
 			exec("DROP TRIGGER protect_private_bridge")
+			exec("DROP TABLE private_addresses")
 			exec("DROP TABLE private_networks")
 			exec("DROP TABLE private_zones")
 			exec("DROP TABLE ip_ranges")

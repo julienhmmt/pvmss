@@ -73,3 +73,51 @@ func checkPoolClaims(t *testing.T, st *store.Store, name, privateLabel string) {
 		t.Fatal(err)
 	}
 }
+
+func TestPrivateAddresses(t *testing.T) {
+	t.Parallel()
+	ctx := t.Context()
+	st := openClusterStore(t)
+
+	claim := store.PrivateNetwork{Pool: "alice", Name: "backend", VNet: "priv1", Subnet: "10.42.0.0/24"}
+	if err := st.SavePreparedNetworks(ctx, testStoreCluster, store.PreparedNetworks{Enabled: true, Zone: "private", Node: "node1", VNets: []string{claim.VNet}}); err != nil {
+		t.Fatal(err)
+	}
+
+	if err := st.ClaimNetwork(ctx, testStoreCluster, claim); err != nil {
+		t.Fatal(err)
+	}
+
+	for _, item := range []struct {
+		id   int
+		want string
+	}{{101, "10.42.0.1/24"}, {102, "10.42.0.2/24"}, {101, "10.42.0.1/24"}} {
+		got, err := st.PrivateAddress(ctx, testStoreCluster, claim, item.id)
+		if err != nil || got != item.want {
+			t.Fatalf("address %q, %v", got, err)
+		}
+	}
+
+	other := claim
+
+	other.Pool = "another-pool"
+	if _, err := st.PrivateAddress(ctx, testStoreCluster, other, 101); err == nil {
+		t.Fatal("cross-pool reservation")
+	}
+
+	if err := st.ReleaseNetwork(ctx, testStoreCluster, claim.Pool, claim.VNet); err == nil {
+		t.Fatal("released with attached cards")
+	}
+
+	if err := st.ReleaseVMIPAddresses(ctx, testStoreCluster, 101); err != nil {
+		t.Fatal(err)
+	}
+
+	if err := st.DropPrivateAddress(ctx, testStoreCluster, claim, 102); err != nil {
+		t.Fatal(err)
+	}
+
+	if err := st.ReleaseNetwork(ctx, testStoreCluster, claim.Pool, claim.VNet); err != nil {
+		t.Fatal(err)
+	}
+}
