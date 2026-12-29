@@ -4,7 +4,6 @@ import { TaskTrayStore } from '#lib/features/tasks/tasks.svelte.js';
 import { ToastRegion } from '#lib/shared/ui/toast.svelte.js';
 import type { VmCreateAccepted } from './create.svelte';
 import { isRecentlyDeletedVm, markVmDeleted } from '#lib/features/vms/recently-deleted.js';
-import { m } from '#lib/paraglide/messages.js';
 
 
 function accepted(): VmCreateAccepted {
@@ -36,30 +35,11 @@ describe('handleAccepted', () => {
 		expect(infoSpy).toHaveBeenCalled();
 	});
 
-	it('toasts post-clone warnings as warnings', async () => {
+	it('follows a clone by its creation', async () => {
 		const d = deps();
-		const warningSpy = vi.spyOn(d.toast, 'warning');
-
-		await handleAccepted({ ...accepted(), warnings: ['extra disk 2 could not be added; the VM was left stopped'] }, d);
-
-		expect(warningSpy).toHaveBeenCalledWith(m['toast.vmCreateExtraDiskWarning']({ name: 'web-01', index: 2 }));
-		expect(d.toast.items.some((item) => item.variant === 'warning')).toBe(true);
-	});
-
-	it.each([
-		['the pvmss tag could not be set; the VM was left stopped', m['toast.vmCreateTagWarning']],
-		['the hardware settings could not be applied', m['toast.vmCreateHardwareWarning']],
-		['the disk could not be resized', m['toast.vmCreateResizeWarning']],
-		['the login could not be applied; the VM was left stopped', m['toast.vmCreateLoginWarning']],
-		['the network address could not be applied; the VM was left stopped', m['toast.vmCreateAddressWarning']],
-		['the VM could not be started; the VM was left stopped', m['toast.vmCreateStartWarning']]
-	] as const)('translates "%s"', async (warning, message) => {
-		const d = deps();
-		const warningSpy = vi.spyOn(d.toast, 'warning');
-
-		await handleAccepted({ ...accepted(), warnings: [warning] }, d);
-
-		expect(warningSpy).toHaveBeenCalledWith(message({ name: 'web-01' }));
+		await handleAccepted({ ...accepted(), creationId: 7 }, d);
+		expect(d.tray.tasks[0]?.creationId).toBe(7);
+		d.tray.destroy();
 	});
 
 	it('un-hides a reused VMID that this tab just deleted', async () => {

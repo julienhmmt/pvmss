@@ -68,15 +68,23 @@ func CloneOwn(ctx context.Context, actor auth.Identity, index inventory.LookupSo
 		return CreateResult{}, err
 	}
 
-	result, err := dispatchClone(ctx, deps, clusterName, actor, source, name)
+	ctx, done, err := detachCreate(ctx, deps.Hold)
 	if err != nil {
 		release()
 
 		return CreateResult{}, err
 	}
+	defer done()
+
+	result, err := dispatchClone(ctx, deps, clusterName, actor, source, name)
+	if err != nil {
+		releaseSettled(release, err)
+
+		return CreateResult{}, err
+	}
 
 	// A clone is a new VM: it gets its own lease clock, not the source's.
-	LeaseAfterDispatch(ctx, deps.Store, deps.Log, clusterName, result.VMID, gabarit.LeaseDays, actor.Pool)
+	LeaseAfterDispatch(context.WithoutCancel(ctx), deps.Store, deps.Log, clusterName, result.VMID, gabarit.LeaseDays, actor.Pool)
 
 	return result, nil
 }
@@ -187,9 +195,9 @@ func checkCloneCapacity(ctx context.Context, policyService *policy.Policy, clust
 }
 
 // dispatchClone allocates a VMID, dispatches the full clone, and waits for the
-// task. The wait and the rollback of a failed clone match the create path: any
-// wait error rolls the half-made VM back and the caller releases the name and
-// quota reservation. A cancelled wait is treated the same way (create does too).
+// task. The wait and the rollback of a failed clone match the create path
+// (runClone), and the caller releases the name and quota reservation
+// (releaseSettled).
 func dispatchClone(ctx context.Context, deps CreateDeps, clusterName string, actor auth.Identity, source Entity, name string) (CreateResult, error) {
 	lease, err := leaseCopyAddress(ctx, deps, clusterName, source.NetworkInterfaces)
 	if err != nil {
@@ -201,7 +209,7 @@ func dispatchClone(ctx context.Context, deps CreateDeps, clusterName string, act
 		DiskStorages: diskStorages(source.Disks),
 	}
 
-	result, err := runClone(ctx, deps, clusterName, actor, spec, false)
+	result, err := runClone(ctx, deps, clusterName, actor, spec, auditVMClone, false)
 	if err != nil {
 		lease.release(ctx, deps)
 
@@ -211,7 +219,7 @@ func dispatchClone(ctx context.Context, deps CreateDeps, clusterName string, act
 	applyCloneAddress(ctx, postCloneConfig{Deps: deps, ClusterName: clusterName, VMID: result.VMID, Node: source.Node, Address: lease}, &result)
 
 	detail := fmt.Sprintf("cloned from vmid %d", source.VMID)
-	deps.Store.RecordVMActionDetail(ctx, actor.Username, clusterName, result.VMID, auditVMClone, detail)
+	deps.Store.RecordVMActionDetail(context.WithoutCancel(ctx), actor.Username, clusterName, result.VMID, auditVMClone, detail)
 
 	return result, nil
 }

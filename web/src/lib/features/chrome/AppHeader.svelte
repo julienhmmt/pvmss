@@ -21,6 +21,7 @@
 	import { isUrlWrite } from '#lib/shared/shallow-url.js';
 	import { getSessionContext } from '#lib/features/auth/session.svelte.js';
 	import { fetchMyQuotaRequest } from '#lib/features/quota-requests/quota-requests.js';
+	import { creationNotification, fetchCreations } from '#lib/features/vm-create/creations.js';
 	import { NotificationsState, quotaNotification } from '#lib/features/notifications/notifications.svelte.js';
 	import UserMenu from './UserMenu.svelte';
 	import NotificationBell from '#lib/features/notifications/NotificationBell.svelte';
@@ -62,13 +63,31 @@
 			// Best effort: the bell simply shows nothing new.
 		}
 	}
+	/** Clones started before this page loaded: running ones go back to the task
+	 *  tray, finished ones to the bell. */
+	async function recoverCreations(): Promise<void> {
+		const bell = notifications;
+		if (bell === null) return;
+		try {
+			const creations = await fetchCreations();
+			// The user may have changed while the request ran.
+			if (bell !== notifications) return;
+			tray.resume(creations);
+			for (const creation of creations) bell.add(creationNotification(creation));
+		} catch {
+			// Best effort: the machine list still shows what exists.
+		}
+	}
 	// Cheap enough to re-ask on every navigation; it is how a decision reaches a user mid-session.
 	afterNavigate((navigation) => {
 		if (!isUrlWrite(navigation)) void checkQuotaDecision();
 	});
 	// The first navigation can land before the session does.
 	$effect(() => {
-		if (notifications) void untrack(() => checkQuotaDecision());
+		if (notifications) {
+			void untrack(() => checkQuotaDecision());
+			void untrack(() => recoverCreations());
+		}
 	});
 	$effect(() => {
 		chrome.notifications = notifications;
@@ -82,7 +101,12 @@
 			const settled = tray.toast;
 			untrack(() => {
 				toast.push({ variant: settled.kind, message: settled.message });
-				notifications?.add({ id: crypto.randomUUID(), kind: settled.kind, message: settled.message, at: new Date().toISOString() });
+				notifications?.add({
+					id: settled.id ?? crypto.randomUUID(),
+					kind: settled.kind,
+					message: settled.message,
+					at: settled.at ?? new Date().toISOString()
+				});
 			});
 		}
 	});
