@@ -8,6 +8,7 @@ import (
 	"pvmss/server/internal/catalog"
 	"pvmss/server/internal/cluster"
 	"pvmss/server/internal/policy"
+	"pvmss/server/internal/store"
 	"pvmss/server/internal/vm"
 )
 
@@ -169,6 +170,10 @@ func (h *VMCreate) writeCreateFailure(w http.ResponseWriter, err error) {
 
 // createErrors are the refusals of a VM creation or clone.
 var createErrors = errorTable{
+	{err: vm.ErrBridgeNotApproved, status: http.StatusBadRequest, code: "bridge_not_approved"},
+	{err: store.ErrNetworkUnavailable, status: http.StatusConflict, code: "private_network_unavailable"},
+	{err: cluster.ErrUnsafeZone, status: http.StatusConflict, code: "private_network_unavailable"},
+	{err: vm.ErrNetworkCardsExceedLimit, status: http.StatusBadRequest, code: "network_cards_exceed_limit"},
 	{err: vm.ErrPrivilegeLookup, status: http.StatusServiceUnavailable, code: "privileges_unavailable", message: "cannot verify VM creation privileges", log: "cluster create failed"},
 	{err: vm.ErrAdminCannotCreate, status: http.StatusForbidden, code: "admin_cannot_create", message: "administrators cannot create VMs"},
 	{err: vm.ErrNoPool, status: http.StatusForbidden, code: "no_pool", message: "this account cannot own VMs"},

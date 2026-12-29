@@ -1,7 +1,9 @@
 package cluster
 
 import (
+	"bytes"
 	"context"
+	"encoding/json"
 	"errors"
 	"fmt"
 	"net/http"
@@ -30,7 +32,10 @@ func writeJSONFixture(t *testing.T, w http.ResponseWriter, body string) {
 	t.Helper()
 	w.Header().Set("Content-Type", "application/json")
 
-	if _, err := w.Write([]byte(body)); err != nil {
+	var escaped bytes.Buffer
+	json.HTMLEscape(&escaped, []byte(body))
+
+	if _, err := w.Write(escaped.Bytes()); err != nil {
 		t.Fatalf("write fixture: %v", err)
 	}
 }

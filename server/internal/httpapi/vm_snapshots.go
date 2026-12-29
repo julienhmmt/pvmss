@@ -249,7 +249,7 @@ func (h *VMSnapshots) dependencies(w http.ResponseWriter, index *inventory.Index
 		return vm.SnapshotDependencies{}, false
 	}
 
-	return vm.SnapshotDependencies{Index: index, Actor: actor, ClusterName: clusterName, VMID: vmid, Reader: reader, Writer: writer, Policy: h.policy, Audit: h.store}, true
+	return vm.SnapshotDependencies{Store: h.store, Index: index, Actor: actor, ClusterName: clusterName, VMID: vmid, Reader: reader, Writer: writer, Policy: h.policy, Audit: h.store}, true
 }
 
 func snapshotDTOFromModel(snapshot vm.Snapshot) snapshotDTO {
@@ -260,6 +260,7 @@ func snapshotDTOFromModel(snapshot vm.Snapshot) snapshotDTO {
 // that did not clear within the retry budget: it shares the vm_locked code of
 // the same refusal from Proxmox (ADR 0002).
 var snapshotErrors = errorTable{
+	{err: vm.ErrNotApproved, status: http.StatusConflict, code: "private_network_unavailable"},
 	{err: vm.ErrInvalidSnapshotName, status: http.StatusBadRequest, code: "invalid_name"},
 	{err: vm.ErrDuplicateSnapshotName, status: http.StatusBadRequest, code: "duplicate_name"},
 	{err: vm.ErrMaxSnapshotsReached, status: http.StatusBadRequest, code: "max_snapshots_reached"},

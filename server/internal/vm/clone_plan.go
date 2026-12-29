@@ -15,8 +15,9 @@ import (
 // is saved with the creation, so that a restart can finish it. It must never
 // hold a password.
 type ClonePlan struct {
-	Node string `json:"node"`
-	Pool string `json:"pool"`
+	Private *store.PrivateNetwork `json:"private,omitempty"`
+	Node    string                `json:"node"`
+	Pool    string                `json:"pool"`
 	// SourceVMID is the duplicated VM, 0 for a template clone.
 	SourceVMID int `json:"sourceVmid,omitempty"`
 	LeaseDays  int `json:"leaseDays,omitempty"`

@@ -173,7 +173,7 @@ func (t privateTarget) change(ctx context.Context, resources catalog.Resources, 
 		return "", ErrNetworkCardsExceedLimit
 	}
 
-	if err := checkPrivateOverlap(claim.Subnet, nics); err != nil {
+	if err := t.checkNetworks(ctx, claim, nics); err != nil {
 		return "", err
 	}
 
@@ -220,4 +220,49 @@ func (t privateTarget) detach(ctx context.Context, claim store.PrivateNetwork, c
 	}
 
 	return t.st.DropPrivateAddress(ctx, t.clusterName, claim, t.vmid)
+}
+
+// checkLivePrivateNICs refuses a stale source or a rollback that would
+// reconnect a detached VM. Reattach through the normal guarded path first.
+func checkLivePrivateNICs(ctx context.Context, reader any, entity Entity, cfg store.PreparedNetworks, name string) error {
+	source, ok := reader.(cluster.SnapshotConfigReader)
+	if !ok {
+		return ErrNotApproved
+	}
+
+	raw, err := source.SnapshotConfig(ctx, entity.Node, entity.VMID, name)
+	if err != nil {
+		return err
+	}
+
+	if len(raw) == 0 {
+		return ErrNotApproved
+	}
+
+	own := cfg.ForPool(entity.Pool)
+	expected := make(map[int]string)
+
+	for _, nic := range entity.NetworkInterfaces {
+		if cfg.Reserved(nic.Bridge) {
+			expected[nic.Index] = nic.Bridge
+		}
+	}
+
+	for _, nic := range cluster.ConfigNetworks(raw) {
+		if !cfg.Reserved(nic.Bridge) {
+			continue
+		}
+
+		if nic.Bridge != own.VNet || nic.Bridge != expected[nic.Index] || nic.VLAN != nil {
+			return ErrNotApproved
+		}
+
+		delete(expected, nic.Index)
+	}
+
+	if len(expected) != 0 {
+		return ErrNotApproved
+	}
+
+	return nil
 }

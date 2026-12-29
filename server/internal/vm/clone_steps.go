@@ -12,6 +12,7 @@ const (
 	stepClone     = "clone"
 	stepHardware  = "hardware"
 	stepAddress   = "address"
+	stepPrivate   = "private-network"
 	stepLogin     = "login"
 	stepResize    = "resize"
 	stepDisks     = "disks"
@@ -36,6 +37,7 @@ var cloneSteps = []cloneStep{
 	{stepClone, func(context.Context, cloneJob, CloneProgress) []string { return nil }},
 	{stepHardware, configStep(applyCloneHardware)},
 	{stepAddress, configStep(applyCloneAddress)},
+	{stepPrivate, configStep(applyPrivateNetwork)},
 	{stepLogin, configStep(applyCloneLogin)},
 	{stepResize, configStep(applyCloneDiskResize)},
 	{stepDisks, configStep(applyCloneExtraDisks)},

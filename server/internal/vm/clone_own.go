@@ -41,6 +41,11 @@ func CloneOwn(ctx context.Context, actor auth.Identity, index inventory.LookupSo
 
 	deps.VMIDMin, deps.VMIDMax = gabarit.VMIDMin, gabarit.VMIDMax
 
+	private, err := copyPrivateNetwork(ctx, deps, clusterName, &source)
+	if err != nil {
+		return CreateResult{}, err
+	}
+
 	if err := checkCloneCatalog(ctx, deps.Store, clusterName, source); err != nil {
 		return CreateResult{}, err
 	}
@@ -77,7 +82,7 @@ func CloneOwn(ctx context.Context, actor auth.Identity, index inventory.LookupSo
 	defer done()
 
 	// A clone is a new VM: it gets its own lease clock, not the source's.
-	result, err := dispatchClone(ctx, deps, clusterName, actor, source, name, gabarit.LeaseDays)
+	result, err := dispatchClone(ctx, deps, clusterName, actor, source, name, gabarit.LeaseDays, private)
 	if err != nil {
 		releaseSettled(release, err)
 	}
@@ -192,7 +197,7 @@ func checkCloneCapacity(ctx context.Context, policyService *policy.Policy, clust
 
 // dispatchClone reserves an address if the copy needs one, then runs the full
 // clone. The caller releases the name and quota reservation (releaseSettled).
-func dispatchClone(ctx context.Context, deps CreateDeps, clusterName string, actor auth.Identity, source Entity, name string, leaseDays int) (CreateResult, error) {
+func dispatchClone(ctx context.Context, deps CreateDeps, clusterName string, actor auth.Identity, source Entity, name string, leaseDays int, private *store.PrivateNetwork) (CreateResult, error) {
 	lease, err := leaseCopyAddress(ctx, deps, clusterName, source.NetworkInterfaces)
 	if err != nil {
 		return CreateResult{}, err
@@ -204,6 +209,6 @@ func dispatchClone(ctx context.Context, deps CreateDeps, clusterName string, act
 			SourceVMID: source.VMID, SourceNode: source.Node, Name: name, Full: true, Pool: actor.Pool,
 			DiskStorages: diskStorages(source.Disks),
 		},
-		plan: ClonePlan{Node: source.Node, Pool: actor.Pool, SourceVMID: source.VMID, LeaseDays: leaseDays, Address: lease.plan()},
+		plan: ClonePlan{Private: private, Node: source.Node, Pool: actor.Pool, SourceVMID: source.VMID, LeaseDays: leaseDays, Address: lease.plan()},
 	})
 }

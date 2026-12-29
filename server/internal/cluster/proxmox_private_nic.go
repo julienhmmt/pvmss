@@ -141,3 +141,13 @@ func (p Proxmox) PrivateNICReferenced(ctx context.Context, node string, id int, 
 
 	return used[bridge], err
 }
+
+// ConfigNetworks reads netN entries from a flattened VM or snapshot config.
+func ConfigNetworks(raw map[string]string) []NetworkInterface {
+	cfg := make(proxmoxVMConfig, len(raw))
+	for k, v := range raw {
+		cfg[k] = v
+	}
+
+	return parseNetworkInterfaces(cfg)
+}

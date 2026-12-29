@@ -59,13 +59,19 @@ func createFromTemplate(ctx context.Context, policyService *policy.Policy, deps 
 		return CreateResult{}, err
 	}
 
+	private, err := templatePrivateNetwork(ctx, deps, clusterName, actor.Pool, req.PrivateNetwork, live)
+	if err != nil {
+		return CreateResult{}, err
+	}
+
 	lease, err := leaseTemplateAddress(ctx, deps, clusterName, live)
 	if err != nil {
 		return CreateResult{}, err
 	}
 
 	remaining := ClonePlan{
-		Node: tmpl.Node, Pool: actor.Pool, LeaseDays: leaseDays, Tags: buildTags(req), Address: lease.plan(),
+		Private: private,
+		Node:    tmpl.Node, Pool: actor.Pool, LeaseDays: leaseDays, Tags: buildTags(req), Address: lease.plan(),
 		InheritedDisks: tmpl.DiskCount, Start: req.StartAfterCreate,
 	}
 
