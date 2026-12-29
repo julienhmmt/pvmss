@@ -241,14 +241,23 @@ func validateGabarit(gabarit Gabarit) error {
 		return fmt.Errorf("%w: isolationVlanTag must be between 0 and 4094", ErrInvalidPolicy)
 	}
 
-	if gabarit.LeaseDays < 0 || gabarit.LeaseDays > maxLeaseDays {
-		return fmt.Errorf("%w: leaseDays must be between 0 and %d", ErrInvalidPolicy, maxLeaseDays)
+	for _, item := range []struct {
+		name  string
+		value int
+	}{
+		{"leaseDays", gabarit.LeaseDays},
+		{"leaseWarningDays", gabarit.LeaseWarningDays},
+		{"leaseGraceDays", gabarit.LeaseGraceDays},
+	} {
+		if item.value < 0 || item.value > maxLeaseDays {
+			return fmt.Errorf("%w: %s must be between 0 and %d", ErrInvalidPolicy, item.name, maxLeaseDays)
+		}
 	}
 
 	return validateVMIDRange(gabarit.VMIDMin, gabarit.VMIDMax)
 }
 
-// maxLeaseDays bounds the lease length (0 = off): ten years.
+// maxLeaseDays bounds the lease length (0 = off), warning and grace period: ten years.
 const maxLeaseDays = 3650
 
 // validateVMIDRange accepts 0/0 (off) or 100 <= min <= max <= 999999999.

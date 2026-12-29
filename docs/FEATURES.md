@@ -105,9 +105,9 @@ Password change on `/profile` (`ProfilePasswordSection`) goes through `POST /api
 - **Entry** The signed-in landing page (a pool user opening `/` or completing sign-in is sent here), the top bar brand
 - **Route** `/dashboard`
 - **API** `GET /api/v1/vms` (the quota rides in the response; pinned machines come from the per-browser pins - no aggregate endpoint)
-- **Steps** 1. Read the quick actions: Create a machine, and the allowance card (used/allowed with the segmented meter, "Unlimited machines" when the pool is unlimited). 2. Scan the fleet card: the count strip (running / paused / stopped) links to the machine list pre-filtered by that status, and below it the powered-on machines lead while the stopped ones trail greyed - when every machine is off the list says so. 3. Open a machine row or a pinned machine straight to its detail page.
+- **Steps** 1. Read the quick actions: Create a machine, and the allowance card (used/allowed with the segmented meter, "Unlimited machines" when the pool is unlimited). 2. Scan the fleet card: the count strip (running / paused / stopped) links to the machine list pre-filtered by that status, and below it the powered-on machines lead while the stopped ones trail greyed - when every machine is off the list says so. 3. Open a machine row or a pinned machine straight to its detail page. When a lease needs attention, a first card lists those machines with [Extend lease](#extend-a-vm-lease).
 - **States** Skeletons on first load; an error alert when the list cannot be read; zero machines hands the page to the first-run card shared with the machine list (Create your first machine, the guide, the quota request when the allowance is 0); a full allowance embeds the quota-request panel in place.
-- **Safety nets** Full admins opening `/dashboard` go to `/admin`. Restricted roles go to `/admin/vms`. Counts are exact up to 100 machines per user (pool allowances keep real fleets far below). Nothing here mutates anything - the worst case of stale data is a refresh away.
+- **Safety nets** Full admins opening `/dashboard` go to `/admin`. Restricted roles go to `/admin/vms`. Counts are exact up to 100 machines per user (pool allowances keep real fleets far below). The only write here is a lease extension - otherwise the worst case of stale data is a refresh away.
 
 ### Browse my VMs
 
@@ -115,7 +115,7 @@ Password change on `/profile` (`ProfilePasswordSection`) goes through `POST /api
 - **Entry** Sidebar → My machines, or a fleet-status row on the dashboard (pre-filtered by status)
 - **Route** `/vms`
 - **API** `GET /api/v1/vms` (scope `mine`) → `POST /api/v1/vms/{cluster}/{vmid}/actions` (Start) → `POST /api/v1/vms/status` (convergence)
-- **Steps** 1. The list covers the cluster the user signed in to (pool names are per cluster). 2. Search, or filter All / Running / Stopped - state is mirrored into the URL query, so a filtered list is linkable. 3. Read each card row (`MachineList.svelte`): OS mark, name, resources, the 7-state status pill and a hint line when the state needs one. 4. Start a stopped machine from its row, or open a machine with View details.
+- **Steps** 1. The list covers the cluster the user signed in to (pool names are per cluster). 2. Search, or filter All / Running / Stopped / Needs attention (and Lease expiring, once a listed machine has a lease) - state is mirrored into the URL query, so a filtered list is linkable. 3. Read each card row (`MachineList.svelte`): OS mark, name, resources, the 7-state status pill and a hint line when the state needs one. 4. Start a stopped machine from its row, or open a machine with View details.
 - **States** Three skeleton rows on first load; teaching first-visit empty state (`FirstRunCard.svelte`: "Your first machine starts here", the allowance with the sign-in cluster named when several exist, Create your first machine, Read the getting-started guide; "Your workspace is ready" with Request machines when the allowance is 0; the wizard's "catalog isn't ready" copy and no create button when no size or template is approved), replaced by "`<name>` is being prepared" while a first create is still running; "No matching machines" with Clear filters; error-toned "We can't reach your workspace" with Try again on `inventory_not_ready`; a warning notice when the allowance is full, with Request an increase; the allowance meter footer. Display states come from `displayStatus()`: running, stopped, paused, provisioning (vm_create in the task tray), starting / stopping (power action in `PowerActionRegistry`), failed (session outcome ledger).
 - **Safety nets** Ownership (pool and sign-in cluster) is enforced by `vm.Resolve()`, not the list filter. The list DTO carries no address, so a row never offers Connect (no readiness claim without connection data).
 
@@ -211,12 +211,14 @@ rename and duplicate convert capital letters to lowercase first, and the form sa
 ### Extend a VM lease
 
 - **Audience** end user (owner), admin
-- **Entry** The "Lease" row in the Details rail of the Overview tab (`/vms/[cluster]/[vmid]`), shown only for a leased VM
-- **Route** `/vms/[cluster]/[vmid]`
-- **API** `GET /api/v1/vms/{cluster}/{vmid}` (`expiresAt`) → `PUT /api/v1/vms/{cluster}/{vmid}/lease` with `{"days": 30}`
-- **Steps** 1. Open the VM. 2. If the expiry is under 7 days the date is highlighted. 3. Click "Extend lease": the expiry becomes now + 30 days, capped at the cluster's lease length. 4. The new date replaces the old one.
-- **States** The date turns to the warning colour inside 7 days. A refused extension shows an inline alert and keeps the old date. No lease line at all means the VM does not expire.
-- **Safety nets** `vm.Resolve()` gates the extension (owner or admin only). Refused with 409 `lease_disabled` when the cluster's lease length is 0, 404 `lease_not_found` when the VM has no lease. Each extension writes a `vm.lease_extended` audit row. Extensions are unbounded in count; the audit trail is the control.
+- **Entry** "Extend lease" on every lease warning: the machine list row, the dashboard card "Leases that need your attention", the notice at the top of the machine page, and the row in the admin machine list. Before the first warning, the "Lease" row in the Details rail of the Overview tab. The notification bell links to the machine page
+- **Route** `/vms`, `/dashboard`, `/vms/[cluster]/[vmid]`, `/admin/vms`
+- **API** `GET /api/v1/vms?lease=expiring&sortBy=expiry` and `GET /api/v1/vms/{cluster}/{vmid}` (`lease`: `expiresAt`, `stage`, `since`, `deletesAt`) → `PUT /api/v1/vms/{cluster}/{vmid}/lease` with `{"days": 30}`
+- **Steps** 1. The owner is warned some days before the expiry (7 by default, set per cluster), then again on the last day. 2. Click "Extend lease": 30 days are added, up to the cluster's lease length counted from today. 3. The warning goes away. 4. Without an extension, PVMSS stops the VM at expiry, then deletes it with its disks after the grace period (7 days by default). The owner can extend during the grace period too, then start the VM.
+- **States** The `stage` is `active`, `soon`, `last_day`, `expired` (past the expiry, not stopped yet) or `grace` (stopped, deleted after `deletesAt`). Each stage is one notice in the bell, unread until the bell is opened, also after a reload or a new sign-in. A refused extension shows a toast and keeps the warning. A VM without a lease, or on a cluster with leases off, shows nothing.
+- **Safety nets** `vm.Resolve()` gates the extension (owner or admin only). Refused with 409 `lease_disabled` when the cluster's lease length is 0, 404 `lease_not_found` when the VM has no lease. Each extension writes a `vm.lease_extended` audit row. Extensions are unbounded in count; the audit trail is the control. Starting a VM during its grace period is allowed and does not change the deletion date.
+
+The creation wizard and the Duplicate dialog say when the new machine expires.
 
 Admins can exempt a VM from expiry through the API with
 `DELETE /api/v1/vms/{cluster}/{vmid}/lease`.
@@ -333,7 +335,7 @@ A signed-in user without the required permission receives 403. Navigation comes 
 
 On `/admin`, complete onboarding or mark steps done (`PUT /api/v1/admin/onboarding`).
 Alerts link to offline or incomplete nodes, unreachable clusters, unmanaged
-VMs, quota pressure, pending requests and failed snapshots. Check CPU or RAM
+VMs, quota pressure, pending requests, expiring leases and failed snapshots. Check CPU or RAM
 at 90% and storage at 85% or 95%. The dashboard groups nodes by cluster,
 counts shared storage once and shows the busiest VMs and eight latest audit entries.
 
@@ -372,7 +374,7 @@ While a maintenance runs:
 | Administrators, operators and auditors | Keep working and can sign in. A banner reminds them that the mode is on. This includes Proxmox administrators. |
 | VMs, and Proxmox tasks already accepted | Continue. |
 | Automatic snapshots | Paused. Due ones run after the end. |
-| Lease deletions | Paused, then held for 24 hours after the end, so users can renew a lease that expired meanwhile. |
+| Expired leases (stop and deletion) | Paused, then held for 24 hours after the end, so users can renew a lease that expired meanwhile. |
 | `/health` | Unchanged. |
 
 The mode is stored in the database, so it survives a restart. A database
@@ -454,8 +456,8 @@ linked and SSO accounts.
 - **Audience** Administrator and Operator, Auditor for viewing only
 - **Entry** Sidebar -> Administration -> Operations -> Machines
 - **Route** `/admin/vms`, `/admin/vms/[cluster]/[vmid]`
-- **API** `GET /api/v1/auth/clusters` -> `GET /api/v1/vms?scope=all&pool=&status=&search=&cluster=` -> `POST /api/v1/vms/{cluster}/{vmid}/actions` -> `POST /api/v1/vms/status` (convergence) -> `GET /api/v1/vms/{cluster}/{vmid}` on the detail route
-- **Steps** 1. Pick one cluster or All clusters. 2. Search by name, tag, or ID, filter by pool and status, sort, and page through the list. 3. Start, force stop, or reset a machine from its row, or open its console in a new tab. 4. Click the row or its name to open the same detail view the owner sees (summary, disks, network, hardware, snapshots, activity); Back returns to All machines.
+- **API** `GET /api/v1/auth/clusters` -> `GET /api/v1/vms?scope=all&pool=&status=&lease=&search=&cluster=` -> `POST /api/v1/vms/{cluster}/{vmid}/actions` -> `POST /api/v1/vms/status` (convergence) -> `GET /api/v1/vms/{cluster}/{vmid}` on the detail route
+- **Steps** 1. Pick one cluster or All clusters. 2. Search by name, tag, or ID, filter by pool and status (or Lease expiring), sort, and page through the list. 3. Start, force stop, or reset a machine from its row, or open its console in a new tab. 4. Click the row or its name to open the same detail view the owner sees (summary, disks, network, hardware, snapshots, activity); Back returns to All machines.
 - **States** `TableSkeleton` while loading; `EmptyState` for "no PVMSS machine yet" (distinct from a filtered no-match); inline `Alert` on a load failure; `MachineStatusPill` with the in-flight power state; `ConfirmDialog` before force stop and reset; success/failure toast per action.
 - **Safety nets** Admin-only API authorization; `scope=all` is re-derived from the identity server-side, so a non-admin gets their own pool; every row action and the detail page go through `vm.Resolve()` (unchanged 403/404 semantics); the pool filter narrows a list that is already admin-scoped; forced power cuts confirm first.
 
@@ -581,10 +583,10 @@ remove it from the catalog. Existing Proxmox VMs keep the tag.
 - **Audience** admin
 - **Entry** Administration -> Policy (`/admin/policy`), "Leases" section
 - **Route** `/admin/policy`
-- **API** `GET /api/v1/admin/policy` → `PUT /api/v1/admin/policy` (gabarit `leaseDays`)
-- **Steps** 1. Pick the cluster. 2. Enter the lease length in days (0 turns leases off, max 3650). 3. Save. 4. VMs created from now on get an expiry of that many days. Owners can extend up to that length at a time.
-- **States** A server error is shown on the field it names. Changing the value marks the form dirty.
-- **Safety nets** Validated on the server (400 `invalid_policy`). Each change writes an audit row (`gabarit.leaseDays`). Only VMs created while the length is above 0 get a lease: VMs created earlier have no lease and never expire. A lease is never added to an existing VM (no endpoint does it). The sweeper runs once at startup and then daily. It deletes a VM only if its machine UUID (SMBIOS) is the one bound to the lease, so a VM that reuses the number is kept. Leases created before PVMSS 1.2 hold no UUID: their VMs are kept, with a warning in the server log, until the lease is extended once.
+- **API** `GET /api/v1/admin/policy` → `PUT /api/v1/admin/policy` (gabarit `leaseDays`, `leaseWarningDays`, `leaseGraceDays`)
+- **Steps** 1. Pick the cluster. 2. Enter the lease length in days (0 turns leases off, max 3650). 3. Save. 4. VMs created from now on get an expiry of that many days. Owners can extend up to that length at a time. 5. Set how many days before the expiry owners get the first warning, and the grace period between the stop and the deletion (both 7 by default, max 3650).
+- **States** A server error is shown on the field it names. Changing a value marks the form dirty. A first warning of 0, or not below the lease length, leaves only the reminder on the last day. A grace period of 0 deletes the VM at expiry. Changing the grace period also moves the deletion date of VMs already stopped.
+- **Safety nets** Validated on the server (400 `invalid_policy`). Each change writes an audit row (`gabarit.leaseDays`, `gabarit.leaseWarningDays`, `gabarit.leaseGraceDays`). Only VMs created while the length is above 0 get a lease: VMs created earlier have no lease and never expire. A lease is never added to an existing VM (no endpoint does it). The sweeper runs once at startup and then daily. It stops an expired VM and confirms the stop (`vm.lease_grace_started` audit row), then deletes it at the first run after the grace period (`vm.lease_expired`). The grace period counts from the stop, not from the expiry, so a lease that expired while PVMSS was down still gets all of it. The daily run cancels the grace periods of a cluster whose leases were turned off: turned on again, its expired VMs get a new one. It reads the lease again right before each action, so an extension wins. It stops or deletes a VM only if its machine UUID (SMBIOS) is the one bound to the lease, so a VM that reuses the number is kept. Leases created before PVMSS 1.2 hold no UUID: their VMs are kept, with a warning in the server log, until the lease is extended once.
 
 ### Export / import policy and node capacity
 

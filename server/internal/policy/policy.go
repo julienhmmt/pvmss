@@ -46,6 +46,12 @@ const (
 	defaultMaxVMPerUser    = -1
 )
 
+// Shipped lease timings, also the ones of a policy exported before they existed.
+const (
+	DefaultLeaseWarningDays = 7
+	DefaultLeaseGraceDays   = 7
+)
+
 // Dimension identifiers used in capacity errors and guards.
 const (
 	dimensionVCPUs = "vcpus"
@@ -190,6 +196,7 @@ func DefaultGabarit() Gabarit {
 		MaxSockets: defaultMaxSockets, MaxCores: defaultMaxCores, MaxMemoryMB: defaultMaxMemoryMB,
 		MaxDiskPerVMGB: defaultMaxDiskPerVMGB, MaxDisksPerVM: defaultMaxDisksPerVM,
 		MaxNetworkCards: defaultMaxNetworkCards, MaxSnapshots: defaultMaxSnapshots,
+		LeaseWarningDays: DefaultLeaseWarningDays, LeaseGraceDays: DefaultLeaseGraceDays,
 	}
 }
 

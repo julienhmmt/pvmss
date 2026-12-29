@@ -2,6 +2,13 @@
 
 ## Unreleased
 
+- Leases no longer end by surprise. Owners are warned in the notifications, on
+  the dashboard, in the machine list and on the machine's page, and can extend
+  from there. The creation and Duplicate forms say when the machine expires.
+- An expired machine is stopped first and deleted after a grace period, 7 days by
+  default, also for existing leases. The first warning and the grace period are
+  set per cluster under **Policy**. Administrators can filter the machines about
+  to expire (#342).
 - A machine made from a template, or duplicated, is finished even if you close the
   page: settings, disks, address, sign-in, start, expiry date and audit entry.
   When you come back, the bell shows the result and any warning. A restart of
@@ -17,8 +24,9 @@
   dates. Administrators, operators and auditors keep access. Lease deletions and
   automatic snapshots pause. `PVMSS_MAINTENANCE_DISABLED=true` is the way out
   when no administrator can sign in.
-- The database moves to schema version 6. Back it up before upgrading: 1.2
-  refuses to open it afterwards.
+- The database moves to schema version 7. Back it up before upgrading: 1.2
+  refuses to open it afterwards. See the
+  [upgrade guide](docs/upgrade.md#from-12-to-the-next-release).
 
 ## 1.2.1 (2026-12-28)
 

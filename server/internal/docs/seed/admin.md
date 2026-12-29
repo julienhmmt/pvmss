@@ -145,8 +145,9 @@ auditors keep access and see a banner while the mode is on.
 The message only shows once the maintenance starts. To warn users in advance,
 publish a separate announcement that names the date.
 
-Automatic snapshots and lease deletions pause during the maintenance. Lease
-deletions wait 24 more hours after the end, so users have time to renew.
+Automatic snapshots pause during the maintenance. So do the stop and the deletion
+of expired VMs, which wait 24 more hours after the end, so users have time to
+renew.
 
 If no administrator can sign in, set `PVMSS_MAINTENANCE_DISABLED=true` and
 restart PVMSS. Remove it once the maintenance is turned off.

@@ -91,3 +91,24 @@ describe('UserDashboardPage fleet list', () => {
 		expect(document.querySelector('[data-testid="dashboard-fleet-list"]')).toBeNull();
 	});
 });
+
+describe('UserDashboardPage leases', () => {
+	it('lists only the machines whose lease needs attention, the most urgent first', () => {
+		const store = storeWith([
+			{ ...vm(100, 'running', 'later'), lease: { expiresAt: '2030-01-10T00:00:00Z', stage: 'soon' } },
+			{ ...vm(101, 'stopped', 'stopped-one'), lease: { expiresAt: '2030-01-01T00:00:00Z', stage: 'grace', deletesAt: '2030-01-08T00:00:00Z' } },
+			{ ...vm(102, 'running', 'fine'), lease: { expiresAt: '2030-03-01T00:00:00Z', stage: 'active' } },
+			vm(103, 'running', 'unleased')
+		]);
+		mount(UserDashboardPage, { target: document.body, props: { store } });
+
+		const names = [...document.querySelectorAll('[data-testid="dashboard-leases"] a')].map((link) => link.textContent);
+		expect(names).toEqual(['stopped-one', 'later']);
+		expect(document.querySelectorAll('[data-testid="lease-extend"]')).toHaveLength(2);
+	});
+
+	it('shows nothing without an expiring lease', () => {
+		mount(UserDashboardPage, { target: document.body, props: { store: storeWith([vm(100, 'running')]) } });
+		expect(document.querySelector('[data-testid="dashboard-leases"]')).toBeNull();
+	});
+});

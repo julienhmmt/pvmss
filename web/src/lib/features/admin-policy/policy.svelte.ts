@@ -16,6 +16,8 @@ export interface Gabarit {
 	vmidMin: number;
 	vmidMax: number;
 	leaseDays: number;
+	leaseWarningDays: number;
+	leaseGraceDays: number;
 }
 
 export interface Quota {
@@ -40,6 +42,8 @@ export interface GabaritPatch {
 	vmidMin?: number;
 	vmidMax?: number;
 	leaseDays?: number;
+	leaseWarningDays?: number;
+	leaseGraceDays?: number;
 }
 
 export interface AdminPolicyPatch {
@@ -51,9 +55,12 @@ export interface AdminPolicyPatch {
 export const POLICY_EXPORT_KIND = 'pvmss-policy';
 export const POLICY_EXPORT_VERSION = 1;
 
+/** Exports from before 1.3 lack the lease timings; the server then uses the shipped ones. */
+type ExportedGabarit = Omit<Gabarit, 'leaseWarningDays' | 'leaseGraceDays'> & Pick<GabaritPatch, 'leaseWarningDays' | 'leaseGraceDays'>;
+
 /** One cluster's policy as it travels through an export file. */
 export interface PolicyExportItem {
-	gabarit: Gabarit;
+	gabarit: ExportedGabarit;
 	quota: Quota;
 }
 
@@ -86,7 +93,7 @@ export function buildPolicyExport(policy: AdminPolicy): string {
 	);
 }
 
-/** Parses an export file. Every field must be present: a missing one would
+/** Parses an export file. Every limit must be present: a missing one would
  *  silently uncap that dimension. Ranges are validated by the server. */
 export function parsePolicyExport(text: string): PolicyExportItem {
 	const data: unknown = JSON.parse(text);
@@ -96,7 +103,7 @@ export function parsePolicyExport(text: string): PolicyExportItem {
 	if (!hasNumbers(file.gabarit, GABARIT_FIELDS) || !hasNumbers(file.quota, ['maxVmPerUser'])) {
 		throw new Error(m['policy.importInvalidFile']());
 	}
-	return { gabarit: file.gabarit as Gabarit, quota: file.quota as Quota };
+	return { gabarit: file.gabarit as ExportedGabarit, quota: file.quota as Quota };
 }
 
 function hasNumbers(value: unknown, fields: readonly string[]): boolean {

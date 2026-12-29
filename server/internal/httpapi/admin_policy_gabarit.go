@@ -17,18 +17,22 @@ type gabaritFields[T any] struct {
 	VMIDMin          T `json:"vmidMin"`
 	VMIDMax          T `json:"vmidMax"`
 	LeaseDays        T `json:"leaseDays"`
+	LeaseWarningDays T `json:"leaseWarningDays"`
+	LeaseGraceDays   T `json:"leaseGraceDays"`
 }
 
 // gabaritFieldNames are the JSON names of gabaritFields, in the order of values.
 var gabaritFieldNames = []string{
 	"maxSockets", "maxCores", "maxMemoryMB", "maxDiskPerVmGb", "maxDisksPerVm", "maxNetworkCards",
 	"maxSnapshots", "isolationVlanTag", "vmidMin", "vmidMax", "leaseDays",
+	"leaseWarningDays", "leaseGraceDays",
 }
 
 func (f *gabaritFields[T]) values() []*T {
 	return []*T{
 		&f.MaxSockets, &f.MaxCores, &f.MaxMemoryMB, &f.MaxDiskPerVMGB, &f.MaxDisksPerVM, &f.MaxNetworkCards,
 		&f.MaxSnapshots, &f.IsolationVLANTag, &f.VMIDMin, &f.VMIDMax, &f.LeaseDays,
+		&f.LeaseWarningDays, &f.LeaseGraceDays,
 	}
 }
 
