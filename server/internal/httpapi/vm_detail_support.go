@@ -4,6 +4,7 @@ import (
 	"context"
 	"fmt"
 	"net/http"
+	"pvmss/server/internal/auth"
 	"pvmss/server/internal/cluster"
 	"pvmss/server/internal/store"
 	"pvmss/server/internal/vm"
@@ -91,6 +92,13 @@ func (h *VMDetail) writeEntity(w http.ResponseWriter, r *http.Request, entity vm
 	}
 
 	h.fillGuestAgent(r.Context(), entity, &dto)
+
+	if h.policy != nil && entity.Pool != "" {
+		q, err := h.policy.Quota(r.Context(), entity.Cluster, auth.Identity{Pool: entity.Pool})
+		if err == nil {
+			dto.Resources = &q.ResourceUsage
+		}
+	}
 
 	writeJSON(w, http.StatusOK, dto)
 }

@@ -110,6 +110,19 @@ source et le nœud cible). Le jeton du compte de service Proxmox doit disposer d
 
 ## Politique
 
+Chaque pool partage un budget de vCPU et de RAM au sein du cluster.
+Réglez les valeurs par défaut dans **Limites**. Dans la fiche du pool,
+laissez un champ vide pour hériter de sa valeur ou saisissez 0 pour supprimer
+la limite de CPU ou de RAM. La mémoire est exprimée en Gio.
+
+Toutes les VM gérées comptent, même arrêtées, avec les modifications en attente.
+Abaisser une limite conserve les VM existantes. PVMSS bloque uniquement les
+augmentations qui dépassent la limite concernée, y compris lors de la restauration
+d’un snapshot. Les modifications des administrateurs comptent même en cas de
+dépassement. Les modifications directes dans Proxmox échappent au contrôle et
+sont comptabilisées après actualisation de l’inventaire. Les demandes de quota
+portent uniquement sur le nombre de VM.
+
 **Limites** définit le gabarit par cluster (sockets, cœurs, mémoire, taille de disque,
 disques par VM, cartes réseau, snapshots, VLAN d'isolation) et
 le quota par pool (VM max). Un pool peut avoir sa propre limite : définissez

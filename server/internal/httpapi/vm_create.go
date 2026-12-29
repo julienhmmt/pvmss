@@ -2,6 +2,7 @@ package httpapi
 
 import (
 	"context"
+	"errors"
 	"log/slog"
 	"net/http"
 	"pvmss/server/internal/cluster"
@@ -81,7 +82,7 @@ const createRefreshSlack = 30 * time.Second
 func (h *VMCreate) settleCreate(ctx context.Context, target createTarget, result vm.CreateResult) {
 	ctx = context.WithoutCancel(ctx)
 
-	h.refreshAfterCreate(ctx, target.creator, target.clusterName, result.UPID)
+	h.refreshAfterCreate(ctx, target.creator, target.clusterName, result.UPID, result.ReleaseOnFailure)
 	h.bindLeaseAfterCreate(ctx, target, result)
 }
 
@@ -90,30 +91,44 @@ func (h *VMCreate) settleCreate(ctx context.Context, target createTarget, result
 // so the rebuild waits for it first. The goroutine is detached from the request
 // and bounded by vm.MaxCreateTaskWait plus createRefreshSlack. Best-effort: a
 // failure only delays visibility to the next automatic cycle.
-func (h *VMCreate) refreshAfterCreate(ctx context.Context, creator cluster.Creator, clusterName, upid string) {
-	if h.refreshers == nil {
-		return
+func (h *VMCreate) refreshAfterCreate(ctx context.Context, creator cluster.Creator, clusterName, upid string, failure func()) {
+	var refresher vm.IndexRefresher
+
+	if h.refreshers != nil {
+		var err error
+
+		refresher, err = h.refreshers.RefresherFor(clusterName)
+		if err != nil {
+			h.log.WarnContext(ctx, "post-create inventory refresh skipped", "component", "vm", "cluster", clusterName, "error", err)
+
+			refresher = nil
+		}
 	}
 
-	refresher, err := h.refreshers.RefresherFor(clusterName)
-	if err != nil {
-		h.log.WarnContext(ctx, "post-create inventory refresh skipped", "component", "httpapi", "cluster", clusterName, "error", err)
-
+	if refresher == nil && failure == nil {
 		return
 	}
 
 	h.postCreate(ctx, func(bounded context.Context) {
-		h.awaitCreateThenRefresh(bounded, creator, refresher, clusterName, upid)
+		h.awaitCreateThenRefresh(bounded, creator, refresher, clusterName, upid, failure)
 	})
 }
 
 // awaitCreateThenRefresh waits for upid to finish and then rebuilds the
 // projection on the createRefreshBackoff schedule. A failed task is not
 // refreshed: nothing new exists in the cluster.
-func (h *VMCreate) awaitCreateThenRefresh(ctx context.Context, creator cluster.Creator, refresher vm.IndexRefresher, clusterName, upid string) {
+func (h *VMCreate) awaitCreateThenRefresh(ctx context.Context, creator cluster.Creator, refresher vm.IndexRefresher, clusterName, upid string, failure func()) {
 	if err := awaitCreate(ctx, creator, upid); err != nil {
+		if errors.Is(err, vm.ErrCreateTaskFailed) && failure != nil {
+			failure()
+		}
+
 		h.log.WarnContext(ctx, "create task did not complete; inventory not refreshed", "component", "httpapi", "cluster", clusterName, "upid", upid, "error", err)
 
+		return
+	}
+
+	if refresher == nil {
 		return
 	}
 
@@ -234,6 +249,7 @@ type catalogGabaritDTO struct {
 // catalogQuotaDTO is the caller's own VM count against the cluster's
 // per-user allowance. Allowed is -1 for unlimited (policy.Quota contract).
 type catalogQuotaDTO struct {
+	policy.ResourceUsage
 	Used    int `json:"used"`
 	Allowed int `json:"allowed"`
 }

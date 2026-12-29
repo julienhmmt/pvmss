@@ -1,4 +1,5 @@
 <script lang="ts">
+	import ResourceQuota from '#lib/shared/ui/ResourceQuota.svelte';
 	import { getChromeContext } from '#lib/features/chrome/chrome.svelte.js';
 	import { announceEjectedIso } from '#lib/features/notifications/notifications.svelte.js';
 	/**
@@ -181,6 +182,7 @@
 	});
 </script>
 
+<ResourceQuota quota={quota} />
 {#if quotaFull && !firstVisit}
 	<Alert tone="warning" role="status" class="mb-5" data-testid="vm-quota-full">
 		<p class="font-medium">{m['vms.list.quotaFullTitle']()}</p>

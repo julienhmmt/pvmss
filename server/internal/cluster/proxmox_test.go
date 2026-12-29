@@ -30,7 +30,7 @@ func writeJSONFixture(t *testing.T, w http.ResponseWriter, body string) {
 	t.Helper()
 	w.Header().Set("Content-Type", "application/json")
 
-	if _, err := w.Write([]byte(body)); err != nil {
+	if _, err := w.Write([]byte(body)); err != nil { //nolint:gosec // G705: fixed JSON fixture served to a test client
 		t.Fatalf("write fixture: %v", err)
 	}
 }

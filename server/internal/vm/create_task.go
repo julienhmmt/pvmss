@@ -13,6 +13,9 @@ import (
 // createRollbackTimeout bounds the purge of a half-made VM after a failed clone.
 const createRollbackTimeout = 30 * time.Second
 
+// ErrCreateTaskFailed identifies a terminal task failure.
+var ErrCreateTaskFailed = errors.New("create task failed")
+
 // ErrCreateTaskTimeout means a create or clone task was still running at
 // MaxCreateTaskWait. The VM may still be mid-clone, so it must not be deleted.
 var ErrCreateTaskTimeout = errors.New("create task timed out")
@@ -54,7 +57,7 @@ func waitTask(ctx context.Context, reader TaskReader, upid string, limit time.Du
 			case cluster.TaskOK:
 				return nil
 			case cluster.TaskError:
-				return fmt.Errorf("create task failed: %s%s", status.ExitMessage, tailLog(status.Log))
+				return fmt.Errorf("%w: %s%s", ErrCreateTaskFailed, status.ExitMessage, tailLog(status.Log))
 			case cluster.TaskRunning:
 			}
 		}

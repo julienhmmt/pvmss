@@ -68,8 +68,18 @@ func CloneOwn(ctx context.Context, actor auth.Identity, index inventory.LookupSo
 		return CreateResult{}, err
 	}
 
+	vcpus, memoryMB := source.Sockets*source.Cores, int(source.MemoryTotal/cluster.MiB)
+
+	free, err := policyService.ReserveResources(ctx, clusterName, actor.Pool, name, 0, vcpus, memoryMB, false)
+	if err != nil {
+		release()
+
+		return CreateResult{}, err
+	}
+
 	ctx, done, err := detachCreate(ctx, deps.Hold)
 	if err != nil {
+		free()
 		release()
 
 		return CreateResult{}, err
@@ -82,7 +92,7 @@ func CloneOwn(ctx context.Context, actor auth.Identity, index inventory.LookupSo
 		releaseSettled(release, err)
 	}
 
-	return result, err
+	return settleResources(policyService, actor.Pool, free, result, err)
 }
 
 // checkCloneCatalog applies planCreate's catalog rules to the source: its node,
@@ -204,6 +214,9 @@ func dispatchClone(ctx context.Context, deps CreateDeps, clusterName string, act
 			SourceVMID: source.VMID, SourceNode: source.Node, Name: name, Full: true, Pool: actor.Pool,
 			DiskStorages: diskStorages(source.Disks),
 		},
-		plan: ClonePlan{Node: source.Node, Pool: actor.Pool, SourceVMID: source.VMID, LeaseDays: leaseDays, Address: lease.plan()},
+		plan: ClonePlan{
+			Node: source.Node, Pool: actor.Pool, SourceVMID: source.VMID, LeaseDays: leaseDays, Address: lease.plan(),
+			VCPUs: source.Sockets * source.Cores, MemoryMB: int(source.MemoryTotal / cluster.MiB),
+		},
 	})
 }

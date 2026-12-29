@@ -104,6 +104,16 @@ target node). The Proxmox service token needs `VM.Migrate` (see the
 
 ## Policy
 
+Each pool shares a vCPU and RAM budget within one cluster. Set the defaults
+under **Limits**. In the pool details, leave a resource blank to inherit its
+default or enter 0 for unlimited. The form shows RAM in GiB.
+
+All managed VMs count, including stopped VMs and pending configuration changes.
+Lowering a limit leaves existing VMs intact. PVMSS rejects only growth beyond
+the affected limit, including snapshot rollback. Administrator changes count
+even when they exceed a limit. Direct Proxmox changes bypass these checks and
+appear after inventory refresh. Quota requests change only the VM count.
+
 **Limits** sets the per-cluster gabarit (max sockets, cores, memory, disk size,
 disks per VM, network cards, snapshots, isolation VLAN) and the
 per-pool quota (max VMs). A pool can get its own allowance: set or remove an

@@ -174,6 +174,7 @@ var createErrors = errorTable{
 	{err: vm.ErrNoPool, status: http.StatusForbidden, code: "no_pool", message: "this account cannot own VMs"},
 	{err: vm.ErrShuttingDown, status: http.StatusServiceUnavailable, code: "shutting_down", message: "PVMSS is restarting, retry in a minute"},
 	{err: policy.ErrInventoryNotReady, status: http.StatusServiceUnavailable, code: "inventory_not_ready", message: "inventory is still loading, retry in a few seconds"},
+	{err: policy.ErrResourceQuota, status: http.StatusBadRequest, code: "resource_quota_exceeded"},
 	{err: policy.ErrQuotaExceeded, status: http.StatusBadRequest, code: "quota_exceeded"},
 	{err: policy.ErrGabaritExceeded, status: http.StatusBadRequest, code: "gabarit_exceeded"},
 	{err: policy.ErrNodeCapacityExceeded, status: http.StatusBadRequest, code: "capacity_exceeded"},

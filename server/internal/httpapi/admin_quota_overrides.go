@@ -10,20 +10,29 @@ import (
 
 // quotaOverrideDTO is one per-pool VM allowance that replaces the cluster quota.
 type quotaOverrideDTO struct {
-	Cluster   string `json:"cluster"`
-	Pool      string `json:"pool"`
-	MaxVMs    int    `json:"maxVms"`
-	UpdatedBy string `json:"updatedBy"`
-	UpdatedAt string `json:"updatedAt"`
+	Cluster         string `json:"cluster"`
+	Pool            string `json:"pool"`
+	MaxPoolVCPUs    *int   `json:"maxPoolVcpus"`
+	MaxPoolMemoryMB *int   `json:"maxPoolMemoryMB"`
+	MaxVMs          *int   `json:"maxVms"`
+	UpdatedBy       string `json:"updatedBy"`
+	UpdatedAt       string `json:"updatedAt"`
 }
 
 type quotaOverrideUpdate struct {
-	MaxVMs *int `json:"maxVms"`
+	MaxPoolVCPUs    *int `json:"maxPoolVcpus"`
+	MaxPoolMemoryMB *int `json:"maxPoolMemoryMB"`
+	MaxVMs          *int `json:"maxVms"`
 }
 
 func quotaOverrideDTOFrom(row store.PoolQuotaOverride) quotaOverrideDTO {
+	var count *int
+	if !row.InheritVMs {
+		count = &row.MaxVMs
+	}
+
 	return quotaOverrideDTO{
-		Cluster: row.Cluster, Pool: row.Pool, MaxVMs: row.MaxVMs,
+		Cluster: row.Cluster, Pool: row.Pool, MaxPoolVCPUs: row.MaxPoolVCPUs, MaxPoolMemoryMB: row.MaxPoolMemoryMB, MaxVMs: count,
 		UpdatedBy: row.UpdatedBy, UpdatedAt: row.UpdatedAt,
 	}
 }
@@ -56,8 +65,8 @@ func (handler *QuotaRequests) ServeOverrideUpsert(w http.ResponseWriter, r *http
 		return
 	}
 
-	if body.MaxVMs == nil {
-		writeAPIError(w, http.StatusBadRequest, "invalid_request", "maxVms is required")
+	if body.MaxVMs == nil && body.MaxPoolVCPUs == nil && body.MaxPoolMemoryMB == nil {
+		writeAPIError(w, http.StatusBadRequest, "invalid_request", "at least one quota is required")
 		return
 	}
 
@@ -80,7 +89,12 @@ func (handler *QuotaRequests) ServeOverrideUpsert(w http.ResponseWriter, r *http
 
 	actor := handler.actorName(r)
 
-	if err := handler.service.SetPoolQuotaOverride(r.Context(), cluster, pool, *body.MaxVMs, actor); err != nil {
+	next := store.PoolQuotaOverride{Cluster: cluster, Pool: pool, UpdatedBy: actor, InheritVMs: body.MaxVMs == nil, MaxPoolVCPUs: body.MaxPoolVCPUs, MaxPoolMemoryMB: body.MaxPoolMemoryMB}
+	if body.MaxVMs != nil {
+		next.MaxVMs = *body.MaxVMs
+	}
+
+	if err := handler.service.SetPoolLimits(r.Context(), next); err != nil {
 		if errors.Is(err, policy.ErrInvalidPolicy) {
 			writeAPIError(w, http.StatusBadRequest, "invalid_policy", err.Error())
 			return
@@ -99,7 +113,7 @@ func (handler *QuotaRequests) ServeOverrideUpsert(w http.ResponseWriter, r *http
 
 	summary := "set quota override for pool " + pool + " (" + cluster + ")"
 	handler.auth.recordAdminAction(r, handler.store, "quota.override_updated", "pool_quota_override", cluster+"/"+pool, summary, []any{
-		store.AuditChange("quota.poolMaxVmPerUser", before, *body.MaxVMs),
+		store.AuditChange("quota.poolMaxVmPerUser", before, body.MaxVMs),
 	})
 
 	writeJSON(w, http.StatusOK, quotaOverrideDTOFrom(row))

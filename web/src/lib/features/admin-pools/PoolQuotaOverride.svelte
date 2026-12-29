@@ -16,7 +16,7 @@
 		override: QuotaOverride | null;
 		saving: boolean;
 		error: string | null;
-		onSave: (maxVms: number) => Promise<void>;
+		onSave: (maxVms: number | null, cpu?: number, ram?: number) => Promise<void>;
 		onRemove: () => Promise<void>;
 	}
 
@@ -26,10 +26,14 @@
 	const MAX_VMS = 100000;
 
 	let draft = $state<string | number>('');
+	let cpu = $state<string | number>('');
+	let ram = $state<string | number>('');
 	let invalid = $state(false);
 
 	$effect(() => {
-		draft = override ? override.maxVms : '';
+		cpu = override?.maxPoolVcpus ?? '';
+		ram = override?.maxPoolMemoryMB == null ? '' : override.maxPoolMemoryMB / 1024;
+		draft = override?.maxVms ?? '';
 		invalid = false;
 	});
 
@@ -44,10 +48,15 @@
 	async function save(event: SubmitEvent): Promise<void> {
 		event.preventDefault();
 		const value = parseDraft();
-		invalid = value === null;
-		if (value === null) return;
+		const inherited = (draft == null || draft === '') && (cpu !== '' && cpu != null || ram !== '' && ram != null);
+		invalid = value === null && !inherited;
+		if (invalid) return;
 		try {
-			await onSave(value);
+			await onSave(
+				value,
+				cpu === '' || cpu == null ? undefined : Number(cpu),
+				ram === '' || ram == null ? undefined : Math.round(Number(ram) * 1024)
+			);
 		} catch {
 			// The store carries the message; the input keeps the typed value.
 		}
@@ -67,7 +76,7 @@
 	<dl class="mb-4 text-sm">
 		<dt class="text-xs text-muted-foreground">{m['admin.poolQuota.sourceLabel']()}</dt>
 		<dd class="mt-1 font-medium text-foreground" data-testid="pool-quota-source">
-			{override ? m['admin.poolQuota.sourceOverride']({ maxVms: override.maxVms }) : m['admin.poolQuota.sourceGlobal']()}
+			{override?.maxVms != null ? m['admin.poolQuota.sourceOverride']({ maxVms: override.maxVms }) : m['admin.poolQuota.sourceGlobal']()}
 		</dd>
 	</dl>
 
@@ -88,6 +97,9 @@
 				{/snippet}
 			</FormField>
 		</div>
+		<label class="text-sm">{m['quota.cpu']()}<TextField type="number" min={0} disabled={saving} bind:value={cpu} /></label>
+		<label class="text-sm">{m['quota.ram']()}<TextField type="number" min={0} disabled={saving} step={1 / 1024} bind:value={ram} /></label>
+		<p class="text-xs text-muted-foreground">{m['quota.inherit']()}</p>
 		<Button type="submit" loading={saving} disabled={saving} data-testid="pool-quota-save">{m['admin.poolQuota.save']()}</Button>
 		{#if override}
 			<Button variant="secondary" disabled={saving} onclick={remove} data-testid="pool-quota-remove">

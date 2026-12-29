@@ -33,6 +33,7 @@ var hardwareErrors = errorTable{
 	{err: vm.ErrNotApproved, status: http.StatusBadRequest, code: "not_approved"},
 	{err: policy.ErrNodeCapacityExceeded, status: http.StatusBadRequest, code: "capacity_exceeded"},
 	policyUnavailable,
+	{err: policy.ErrResourceQuota, status: http.StatusBadRequest, code: "resource_quota_exceeded"},
 	{err: vm.ErrHardwareExceedsLimit, status: http.StatusBadRequest, code: "hardware_exceeds_limit"},
 	{err: vm.ErrShutdownTimeout, status: http.StatusConflict, code: "shutdown_timeout", message: "the VM did not shut down in time; nothing was changed"},
 }

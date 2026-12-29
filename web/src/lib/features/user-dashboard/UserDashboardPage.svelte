@@ -1,4 +1,5 @@
 <script lang="ts">
+	import ResourceQuota from '#lib/shared/ui/ResourceQuota.svelte';
 	/**
 	 * The pool user's dashboard (/dashboard): quick actions, fleet health and
 	 * allowance at a glance. Zero machines hands the page to FirstRunCard -
@@ -99,6 +100,7 @@
 	<div role="status" aria-live="polite" class="sr-only">{m['admin.dashboard.loaded']()}</div>
 	{#if store.total === 0}
 		<FirstRunCard quota={store.quota} />
+		<ResourceQuota quota={store.quota} />
 	{:else}
 		<section class="space-y-6">
 			{#if expiring.length > 0}
@@ -147,6 +149,7 @@
 								</span>
 							</span>
 						</div>
+						<ResourceQuota quota={store.quota} />
 						{#if store.quota.allowed > 0 && store.quota.allowed <= MAX_SEGMENTS}
 							<AllowanceMeter
 								used={store.quota.used}

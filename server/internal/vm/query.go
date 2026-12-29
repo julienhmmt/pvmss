@@ -128,6 +128,8 @@ func (query ListQuery) lease(machine cluster.VM) (LeaseStatus, bool) {
 // Quota is the caller's VM count against their allowance. Allowed == -1 means
 // unlimited.
 type Quota struct {
+	policy.ResourceUsage
+
 	Used    int
 	Allowed int
 }
@@ -182,6 +184,7 @@ func list(ctx context.Context, source inventory.Source, query ListQuery, identit
 		AvailableNodes: facetedNodes,
 		AvailablePools: facetedPools,
 	}
+	var usage policy.ResourceUsage
 	if service != nil {
 		quotaCluster, _ := TargetCluster(identity, query.Cluster)
 
@@ -190,11 +193,12 @@ func list(ctx context.Context, source inventory.Source, query ListQuery, identit
 			return ListResult{}, fmt.Errorf("read quota: %w", err)
 		}
 
+		usage = quota.ResourceUsage
 		allowedQuota = quota.Allowed
 	}
 
 	if query.Scope != ScopeAll || !identity.IsAdmin {
-		result.Quota = &Quota{Used: len(scoped), Allowed: allowedQuota}
+		result.Quota = &Quota{ResourceUsage: usage, Used: len(scoped), Allowed: allowedQuota}
 	}
 
 	if len(filtered) == 0 {
