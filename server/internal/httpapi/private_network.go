@@ -46,6 +46,9 @@ func (h *AdminCatalog) ServePreparedNetworks(w http.ResponseWriter, r *http.Requ
 	}
 
 	ctx := r.Context()
+	if r.Method == http.MethodPut {
+		defer h.store.LockPrivateNetworks()()
+	}
 
 	cfg, err := h.store.PreparedNetworks(ctx, name)
 	if err != nil {
@@ -54,8 +57,6 @@ func (h *AdminCatalog) ServePreparedNetworks(w http.ResponseWriter, r *http.Requ
 	}
 
 	if r.Method == http.MethodPut {
-		defer h.store.LockPrivateNetworks()()
-
 		var input struct {
 			Enabled   *bool  `json:"enabled"`
 			Zone      string `json:"zone"`
