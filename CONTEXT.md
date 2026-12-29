@@ -43,6 +43,8 @@ for the audience and [features and workflows](docs/FEATURES.md) for user actions
 - **Shared storage** is a datastore Proxmox marks shared. Approve it once per cluster for all nodes that see it.
 - **Node readiness** requires approved storage, a bridge and an ISO or template on the node. The dashboard and creation form use `catalog.NodeReadiness`. An offline node can still meet these catalog requirements.
 - **Profile description** is an optional escaped Markdown note of up to 500 characters on the size picker. It changes neither the profile label nor the requested resources.
+- **Lease** is a VM's expiry date, given at creation or duplication when the cluster has a lease length. The owner extends it. Its **stage** (`active`, `soon`, `last_day`, `expired`, `grace`) comes from `vm.LeaseStatusOf`, for every page and notification.
+- **Grace period (délai de grâce)** is the time between the stop of an expired VM and its deletion. It counts from the stop, and an extension ends it.
 - **Disk bus** is the controller family (`virtio`, `scsi`, `sata` or `ide`). It determines drivers and [slot limits](docs/FEATURES.md#installation-choices).
 - **Disk slot** is a numbered attachment point such as `scsi0`. Extra disks take the next free slot on their bus. Reserve `ide2` for CD-ROM and `ide3` for cloud-init.
 - **Boot disk** is the first disk in the creation layout. ISO installs place it at slot zero. Clones retain the template's boot bus. Extra disks never replace it.
@@ -62,9 +64,10 @@ for the audience and [features and workflows](docs/FEATURES.md) for user actions
 
 - **Announcement** is an admin-authored banner in plain text, with an optional start and end. It is shown to signed-in users, and on public pages when chosen.
 - **Maintenance mode** is the state while an enabled announcement that blocks access is within its dates. The server refuses everyone without an administrator, operator or auditor role. It covers the whole instance.
-- **Lease grace period** holds lease deletions for 24 hours after a maintenance ends.
+- **Lease hold** keeps expired leases from being acted on (no stop, no deletion) during a maintenance and for 24 hours after it ends. It is not the grace period.
 
 ## Diagnostics
 
 - **Request ID (requestId)** identifies one HTTP request in `X-Request-Id` and [request logs](docs/observability.md#reading-the-logs). A trace ID identifies an OpenTelemetry trace.
+- **Outgoing notification** is one event queued in SQLite and sent to the administrator's [webhook](docs/configuration.md#outgoing-webhook). The header bell is separate: it shows notices inside PVMSS to pool users.
 - **Audit mirror** is the single `event=audit` log record emitted per SQLite audit row. The table remains authoritative for activity and retention.

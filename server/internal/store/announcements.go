@@ -102,7 +102,7 @@ func (s *Store) DeleteAnnouncement(ctx context.Context, id int64) (Announcement,
 
 // changeAnnouncement applies change to one announcement. The time it last
 // blocked access is recorded in the same transaction, because the change may
-// erase it and the lease grace period counts from there.
+// erase it and the lease hold counts from there.
 func (s *Store) changeAnnouncement(ctx context.Context, id int64, change func(*sql.Tx) error) (Announcement, error) {
 	tx, err := s.db.BeginTx(ctx, nil)
 	if err != nil {

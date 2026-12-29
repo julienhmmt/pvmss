@@ -163,15 +163,16 @@ func run() int {
 			Policy:  policyService,
 			Log:     logger,
 			Now:     time.Now,
+			Notify:  st.EnqueueNotification,
 			Paused:  snapshotSweepPaused(st, logger),
 		})
 	})
 
-	if cfg.MaintenanceDisabled {
-		logger.Warn("maintenance mode does not block users", "component", "main", "hint", "remove PVMSS_MAINTENANCE_DISABLED once the maintenance is turned off")
-	} else {
-		jobs.start(func() { runMaintenanceSignOut(inventoryCtx, st, maintenanceSignOutInterval, logger) })
-	}
+	// Outgoing notifications: delivers the queue and reports clusters that
+	// stay unreachable. Off until an administrator configures a webhook.
+	jobs.start(func() { runNotifications(inventoryCtx, st, clusterRegistry, inventoryRegistry, logger) })
+
+	startMaintenanceSignOut(inventoryCtx, cfg.MaintenanceDisabled, st, &jobs, logger)
 
 	sessions, err := auth.NewSessionManager(st, cfg.SessionSecret, cfg.CookieSecure)
 	if err != nil {
@@ -183,13 +184,11 @@ func run() int {
 	deps.runPostCreate = func(job func(context.Context)) {
 		jobs.start(func() { job(postCreateCtx) })
 	}
-	build := func() http.Handler { return buildRouter(deps) }
-	var handler http.Handler
-	if len(clusterRegistry.List()) == 0 {
-		handler = newSetupRouterSwap(buildSetupRouter(deps), clusterRegistry, build)
-	} else {
-		handler = build()
+	deps.holdShutdown = func() (context.Context, func(), bool) {
+		release, ok := jobs.hold()
+		return postCreateCtx, release, ok
 	}
+	handler := initialHandler(deps)
 
 	// Discover cluster display names in the background so a down cluster
 	// cannot block startup. DisplayName calls a GET (retried 3× with a 20s

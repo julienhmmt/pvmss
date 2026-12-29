@@ -5,13 +5,17 @@ history and the [upgrade guide](docs/upgrade.md) for database compatibility.
 
 ## Open work
 
-- **Template clones.** Closing the browser can interrupt hardware changes,
-  disk resizing, extra disk creation or startup after the clone succeeds.
-  `server/internal/vm/create_template.go` waits for these steps before returning
-  HTTP 202. Move them to a resumable server task that can safely retry each step.
 - **SSO behind a load balancer.** Test whether the callback must reach the
   Proxmox node that issued the OIDC state. Document any routing requirements
   in the [SSO guide](docs/oidc.md).
+
+- **Email notifications.** Events go to one webhook only. Email comes next,
+  over SMTP. A user's address will be the one on the Proxmox account, replaceable
+  in the PVMSS profile. Users will be able to turn off every email except lease
+  warnings.
+- **Lease notifications.** No event exists yet for a lease about to expire or
+  expired. Queue them with `store.EnqueueNotification` once the lease warning
+  and grace period are in place.
 
 ## Before running multiple replicas
 

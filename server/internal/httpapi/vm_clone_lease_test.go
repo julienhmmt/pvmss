@@ -56,6 +56,8 @@ func TestVMClone_LeaseAndIdentityBound(t *testing.T) {
 		t.Fatalf("decode clone response: %v", err)
 	}
 
+	waitCreation(t, handler, cookie)
+
 	lease, err := st.GetVMLease(context.Background(), "default", body.VMID)
 	if err != nil {
 		t.Fatalf("clone has no lease: %v", err)

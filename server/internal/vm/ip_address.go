@@ -311,7 +311,7 @@ func releaseStaleAddresses(ctx context.Context, st *store.Store, index *inventor
 			continue
 		}
 
-		if err := st.ReleaseIPAddress(ctx, network, allocation.Address); err != nil {
+		if err := st.ReleaseIPAddress(ctx, network, allocation.Address, allocation.VMID); err != nil {
 			return err
 		}
 	}
@@ -320,13 +320,14 @@ func releaseStaleAddresses(ctx context.Context, st *store.Store, index *inventor
 }
 
 // release frees a lease whose VM was not created. A failure is logged: the
-// address is recovered later as a stale allocation.
-func (lease *addressLease) release(ctx context.Context, deps CreateDeps) {
+// address is recovered later as a stale allocation. vmid is the VM the address
+// is held for, 0 before it is bound.
+func (lease *addressLease) release(ctx context.Context, deps CreateDeps, vmid int) {
 	if lease == nil || lease.address == "" {
 		return
 	}
 
-	if err := deps.Store.ReleaseIPAddress(context.WithoutCancel(ctx), lease.network, lease.address); err != nil {
+	if err := deps.Store.ReleaseIPAddress(context.WithoutCancel(ctx), lease.network, lease.address, vmid); err != nil {
 		deps.Log.ErrorContext(ctx, "ip address not released", "component", "vm", "cluster", lease.network.Cluster, "error", err)
 	}
 }

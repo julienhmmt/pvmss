@@ -1,5 +1,5 @@
 import { flushSync, mount, unmount } from 'svelte';
-import { expect, it, vi } from 'vitest';
+import { beforeEach, expect, it, vi } from 'vitest';
 import type { Principal } from '#lib/features/auth/login.svelte.js';
 import type { SessionStore } from '#lib/features/auth/session.svelte.js';
 import type { ChromeState } from './chrome.svelte';
@@ -8,6 +8,13 @@ import AppHeaderHarness from './AppHeaderHarness.test.svelte';
 vi.mock('#lib/features/quota-requests/quota-requests.js', () => ({
 	fetchMyQuotaRequest: () => Promise.resolve(null)
 }));
+
+const { fetchCreations } = vi.hoisted(() => ({ fetchCreations: vi.fn() }));
+vi.mock('#lib/features/vm-create/creations.js', async (original) => ({
+	...(await original<typeof import('#lib/features/vm-create/creations.js')>()),
+	fetchCreations
+}));
+beforeEach(() => fetchCreations.mockResolvedValue([]));
 
 const alice: Principal = {
 	username: 'alice@pve', displayName: 'Alice', pool: 'alice', cluster: 'default', clusterDisplayName: 'Lab',
@@ -64,4 +71,30 @@ it('shows the signed-in cluster in the header', ({ onTestFinished }) => {
 	session.principal = alice;
 	flushSync();
 	expect(document.querySelector('[data-testid="header-cluster"]')?.textContent).toContain('Lab');
+});
+
+it('shows the clones that ended while the page was closed', async ({ onTestFinished }) => {
+	const base = { cluster: 'default', vmid: 101, upid: 'UPID:1', kind: 'vm_create', warnings: [], createdAt: '2026-12-27T10:00:00Z' };
+	fetchCreations.mockResolvedValue([
+		{ ...base, id: 2, name: 'still-running', status: 'running', upid: 'UPID:2' },
+		{ ...base, id: 1, name: 'web-01', status: 'done', finishedAt: '2026-12-27T10:02:00Z' }
+	]);
+	let session!: SessionStore;
+	let chrome!: ChromeState;
+	const app = mount(AppHeaderHarness, {
+		target: document.body,
+		props: {
+			ready: (user: SessionStore, shell: ChromeState) => {
+				session = user;
+				chrome = shell;
+			}
+		}
+	});
+	onTestFinished(() => unmount(app));
+	flushSync();
+	session.principal = alice;
+	flushSync();
+	await vi.waitFor(() => expect(chrome.notifications?.items).toHaveLength(1));
+	expect(chrome.notifications?.items[0]).toMatchObject({ id: 'creation-1', kind: 'success' });
+	expect(chrome.notifications?.items[0]?.message).toContain('web-01');
 });

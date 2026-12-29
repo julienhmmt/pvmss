@@ -85,22 +85,40 @@ func sleepPoll(ctx context.Context) error {
 	}
 }
 
-// awaitCloneTask waits for a clone task on a context a dropped request cannot
-// cancel: once the VM exists in Proxmox, abandoning the wait orphans it.
+// awaitCloneTask waits for a clone task. ctx is the detached one (detachCreate):
+// once the VM exists in Proxmox, abandoning the wait orphans it.
 func awaitCloneTask(ctx context.Context, creator cluster.Creator, upid string) error {
-	bounded, cancel := context.WithTimeout(context.WithoutCancel(ctx), MaxCreateTaskWait)
+	bounded, cancel := context.WithTimeout(ctx, MaxCreateTaskWait)
 	defer cancel()
 
 	return WaitCreateTask(bounded, creator, upid)
 }
 
-// cleanupFailedClone handles a clone whose task wait failed. A wait that ran
-// out of time leaves the VM possibly mid-clone, and Proxmox refuses to delete a
-// locked VM, so it is only logged for manual cleanup. Any other failure purges
-// the half-made VM on a context the cancelled request cannot reach.
+// cloneStillRunning reports whether the wait ended before the clone did: it ran
+// out of time, or the server is shutting down. Proxmox carries on with the clone.
+func cloneStillRunning(waitErr error) bool {
+	return errors.Is(waitErr, ErrCreateTaskTimeout) || errors.Is(waitErr, context.DeadlineExceeded) || errors.Is(waitErr, context.Canceled)
+}
+
+// ErrCloneUnsettled marks a clone that was still running when the wait ended.
+var ErrCloneUnsettled = errors.New("clone still running")
+
+// releaseSettled frees the name and quota of a failed creation. A clone still
+// running, or paused, keeps them until the inventory shows its VM or the
+// reservation expires.
+func releaseSettled(release func(), err error) {
+	if !errors.Is(err, ErrCloneUnsettled) && !errors.Is(err, ErrCreationPaused) {
+		release()
+	}
+}
+
+// cleanupFailedClone handles a clone whose task wait failed. A clone still
+// running is only logged for manual cleanup: Proxmox refuses to delete a locked
+// VM. Any other failure purges the half-made VM on a context the server
+// shutdown cannot reach.
 func cleanupFailedClone(ctx context.Context, deps CreateDeps, actor auth.Identity, clusterName string, vmid int, node, name string, waitErr error) {
-	if errors.Is(waitErr, ErrCreateTaskTimeout) || errors.Is(waitErr, context.DeadlineExceeded) {
-		deps.Log.ErrorContext(ctx, "clone task still running, vm needs manual cleanup", "component", "vm", "cluster", clusterName, "vmid", vmid, "node", node, "error", waitErr)
+	if cloneStillRunning(waitErr) {
+		deps.Log.ErrorContext(ctx, "clone task still running, vm needs manual cleanup", "component", "vm", "cluster", clusterName, "vmid", vmid, "name", name, "node", node, "error", waitErr)
 
 		return
 	}

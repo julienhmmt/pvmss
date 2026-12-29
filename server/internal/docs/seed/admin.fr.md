@@ -169,9 +169,9 @@ gardent l'accès et voient un bandeau tant que le mode est actif.
 Le message ne s'affiche qu'au début de la maintenance. Pour prévenir les
 utilisateurs à l'avance, publiez une annonce séparée qui indique la date.
 
-Les snapshots automatiques et les suppressions de baux sont suspendus pendant
-la maintenance. Les suppressions attendent encore 24 heures après la fin, pour
-laisser aux utilisateurs le temps de renouveler leur bail.
+Les snapshots automatiques sont suspendus pendant la maintenance. L'arrêt et la
+suppression des VM expirées le sont aussi, et attendent encore 24 heures après la
+fin, pour laisser aux utilisateurs le temps de renouveler leur bail.
 
 Si aucun administrateur ne peut se connecter, définissez
 `PVMSS_MAINTENANCE_DISABLED=true` et redémarrez PVMSS. Retirez la variable une
@@ -187,5 +187,20 @@ données. Réinitialiser, désactiver ou supprimer un compte révoque ses
 sessions ; si le seul propriétaire perd l'accès, définissez
 `ADMIN_PASSWORD_HASH` et redémarrez pour redevenir propriétaire - détails
 dans le [Guide administrateur](/docs/admin-guide).
+
+**Paramètres > Notifications** envoie des événements vers un webhook : nouvelles
+demandes de quota, décisions de quota, échecs d'instantanés automatiques et
+clusters injoignables. L'envoi est désactivé par défaut.
+
+1. Choisissez le format : JSON pour votre propre service, ou Slack, Teams ou Discord.
+2. Collez l'URL. Pour JSON, définissez aussi un secret de signature et copiez-le dans votre service.
+3. Choisissez les événements, enregistrez, puis cliquez sur **Envoyer un test**.
+4. Activez **Envoyer les notifications** et enregistrez.
+
+Les messages contiennent des noms d'utilisateurs et les motifs saisis :
+choisissez un canal réservé aux administrateurs. Si le destinataire est sur votre
+réseau, activez **Autoriser les adresses du réseau privé**. La page liste les
+dernières notifications et la raison d'un échec. L'URL et le secret ne sont plus
+jamais affichés.
 
 Si le script LXC vous a demandé un mot de passe administrateur, connectez-vous sur `/admin/login` avec le compte `admin` et ce mot de passe.

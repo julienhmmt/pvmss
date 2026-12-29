@@ -67,16 +67,31 @@ func (service *Policy) ReserveCreate(ctx context.Context, clusterName string, ac
 		return nil, ErrNameReserved
 	}
 
+	return service.holdLocked(clusterName, actor.Pool, name), nil
+}
+
+// HoldCreate reserves the name and quota slot of a VM that Proxmox is already
+// making, after a restart. It checks nothing: ReserveCreate did, before the
+// clone was accepted. The slot ends like one of ReserveCreate.
+func (service *Policy) HoldCreate(clusterName, pool, name string) func() {
+	service.mu.Lock()
+	defer service.mu.Unlock()
+
+	return service.holdLocked(clusterName, pool, name)
+}
+
+// holdLocked adds one reservation and returns its release. Caller holds mu.
+func (service *Policy) holdLocked(clusterName, pool, name string) func() {
 	service.nextID++
 	id := service.nextID
-	service.pending = append(service.pending, pendingCreate{id: id, cluster: clusterName, pool: actor.Pool, name: name, until: time.Now().Add(createReservationTTL)})
+	service.pending = append(service.pending, pendingCreate{id: id, cluster: clusterName, pool: pool, name: name, until: time.Now().Add(createReservationTTL)})
 
 	return func() {
 		service.mu.Lock()
 		defer service.mu.Unlock()
 
 		service.pending = slices.DeleteFunc(service.pending, func(p pendingCreate) bool { return p.id == id })
-	}, nil
+	}
 }
 
 // ForgetCreate drops the reservation for a VM that was just deleted. Reservations

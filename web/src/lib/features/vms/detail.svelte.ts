@@ -4,6 +4,7 @@ import { STALE_REFRESH_MS } from '#lib/shared/visibility-refresh.js';
 import { m } from '#lib/paraglide/messages.js';
 import type { VmStatus } from './list.svelte';
 import { convergeSingle } from './converge';
+import { extendVmLease, type VmLease } from './lease';
 import { markVmDeleted } from './recently-deleted';
 
 export type VmAction = 'start' | 'stop' | 'shutdown' | 'reboot' | 'reset' | 'pause' | 'resume';
@@ -25,8 +26,11 @@ export interface VmDetailEntity {
 	uptimeSeconds?: number;
 	description?: string;
 	descriptionHtml?: string;
-	/** Lease expiry (RFC3339 UTC). Absent when the VM has no lease. */
-	expiresAt?: string;
+	/** Absent when the VM does not expire. */
+	lease?: VmLease;
+	/** The lease a copy of this VM would get. Absent when leases are off. */
+	leaseDays?: number;
+	leaseGraceDays?: number;
 	/** Proxmox lock name (e.g. "snapshot-delete", "backup") from the live
 	 *  status - non-empty means the VM rejects most operations. */
 	lock?: string;
@@ -546,17 +550,18 @@ export class VmDetailStore {
 		}
 	}
 
-	/**
-	 * Extends the lease by `days` (the server clamps to the cluster's lease
-	 * length). Returns true on success so the page can refresh the expiry.
-	 */
-	async extendLease(days: number): Promise<boolean> {
+	/** Shows a lease extended by the notice above the tabs. */
+	applyLease(lease: VmLease): void {
+		if (this.entity !== null) this.entity = { ...this.entity, lease };
+	}
+
+	/** Extends the lease. Returns true on success. */
+	async extendLease(): Promise<boolean> {
 		if (this.leaseInFlight || this.entity === null) return false;
 		this.leaseError = null;
 		this.leaseInFlight = true;
 		try {
-			const result = await put<{ expiresAt: string }>(`${this.#basePath}/lease`, { days });
-			this.entity = { ...this.entity, expiresAt: result.expiresAt };
+			this.applyLease(await extendVmLease(this.cluster, this.vmid));
 			return true;
 		} catch (err) {
 			this.leaseError = errorMessage(err, () => m['vms.lease.errorExtend']());

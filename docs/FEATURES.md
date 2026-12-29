@@ -105,9 +105,9 @@ Password change on `/profile` (`ProfilePasswordSection`) goes through `POST /api
 - **Entry** The signed-in landing page (a pool user opening `/` or completing sign-in is sent here), the top bar brand
 - **Route** `/dashboard`
 - **API** `GET /api/v1/vms` (the quota rides in the response; pinned machines come from the per-browser pins - no aggregate endpoint)
-- **Steps** 1. Read the quick actions: Create a machine, and the allowance card (used/allowed with the segmented meter, "Unlimited machines" when the pool is unlimited). 2. Scan the fleet card: the count strip (running / paused / stopped) links to the machine list pre-filtered by that status, and below it the powered-on machines lead while the stopped ones trail greyed - when every machine is off the list says so. 3. Open a machine row or a pinned machine straight to its detail page.
+- **Steps** 1. Read the quick actions: Create a machine, and the allowance card (used/allowed with the segmented meter, "Unlimited machines" when the pool is unlimited). 2. Scan the fleet card: the count strip (running / paused / stopped) links to the machine list pre-filtered by that status, and below it the powered-on machines lead while the stopped ones trail greyed - when every machine is off the list says so. 3. Open a machine row or a pinned machine straight to its detail page. When a lease needs attention, a first card lists those machines with [Extend lease](#extend-a-vm-lease).
 - **States** Skeletons on first load; an error alert when the list cannot be read; zero machines hands the page to the first-run card shared with the machine list (Create your first machine, the guide, the quota request when the allowance is 0); a full allowance embeds the quota-request panel in place.
-- **Safety nets** Full admins opening `/dashboard` go to `/admin`. Restricted roles go to `/admin/vms`. Counts are exact up to 100 machines per user (pool allowances keep real fleets far below). Nothing here mutates anything - the worst case of stale data is a refresh away.
+- **Safety nets** Full admins opening `/dashboard` go to `/admin`. Restricted roles go to `/admin/vms`. Counts are exact up to 100 machines per user (pool allowances keep real fleets far below). The only write here is a lease extension - otherwise the worst case of stale data is a refresh away.
 
 ### Browse my VMs
 
@@ -115,7 +115,7 @@ Password change on `/profile` (`ProfilePasswordSection`) goes through `POST /api
 - **Entry** Sidebar → My machines, or a fleet-status row on the dashboard (pre-filtered by status)
 - **Route** `/vms`
 - **API** `GET /api/v1/vms` (scope `mine`) → `POST /api/v1/vms/{cluster}/{vmid}/actions` (Start) → `POST /api/v1/vms/status` (convergence)
-- **Steps** 1. The list covers the cluster the user signed in to (pool names are per cluster). 2. Search, or filter All / Running / Stopped - state is mirrored into the URL query, so a filtered list is linkable. 3. Read each card row (`MachineList.svelte`): OS mark, name, resources, the 7-state status pill and a hint line when the state needs one. 4. Start a stopped machine from its row, or open a machine with View details.
+- **Steps** 1. The list covers the cluster the user signed in to (pool names are per cluster). 2. Search, or filter All / Running / Stopped / Needs attention (and Lease expiring, once a listed machine has a lease) - state is mirrored into the URL query, so a filtered list is linkable. 3. Read each card row (`MachineList.svelte`): OS mark, name, resources, the 7-state status pill and a hint line when the state needs one. 4. Start a stopped machine from its row, or open a machine with View details.
 - **States** Three skeleton rows on first load; teaching first-visit empty state (`FirstRunCard.svelte`: "Your first machine starts here", the allowance with the sign-in cluster named when several exist, Create your first machine, Read the getting-started guide; "Your workspace is ready" with Request machines when the allowance is 0; the wizard's "catalog isn't ready" copy and no create button when no size or template is approved), replaced by "`<name>` is being prepared" while a first create is still running; "No matching machines" with Clear filters; error-toned "We can't reach your workspace" with Try again on `inventory_not_ready`; a warning notice when the allowance is full, with Request an increase; the allowance meter footer. Display states come from `displayStatus()`: running, stopped, paused, provisioning (vm_create in the task tray), starting / stopping (power action in `PowerActionRegistry`), failed (session outcome ledger).
 - **Safety nets** Ownership (pool and sign-in cluster) is enforced by `vm.Resolve()`, not the list filter. The list DTO carries no address, so a row never offers Connect (no readiness claim without connection data).
 
@@ -145,7 +145,7 @@ See [service token permissions](configuration.md).
 - **Audience** Pool users
 - **Entry** Dashboard, machine list or a failed machine's review action
 - **Route** `/vms/create`
-- **API** `GET /api/v1/vm-create/catalog` and `GET /api/v1/vms?pageSize=100` → `POST /api/v1/vms` → `GET /api/v1/tasks/{upid}`
+- **API** `GET /api/v1/vm-create/catalog` and `GET /api/v1/vms?pageSize=100` → `POST /api/v1/vms` → `GET /api/v1/vm-creations` for a template clone, `GET /api/v1/tasks/{upid}` for an ISO
 - **Steps** Choose an approved ISO or template. In Simple mode select a size, name, tags and startup options beside the live summary. Detailed mode walks through Base, Disk, Hardware, Network and Review. Submit and follow the task tray.
 - **States** A loading skeleton gives way to the form, a catalog retry, an empty catalog notice or a [quota request](#request-a-quota-increase). Incomplete steps block submission. Inputs survive mode changes and recoverable errors until reload.
 - **Safety nets** The server checks catalog approvals, hostname uniqueness within the pool (`name_taken`), quota, size limits and live free space per storage. It retries VMID collisions and always adds the `pvmss` tag.
@@ -156,7 +156,7 @@ See [service token permissions](configuration.md).
 | --- | --- |
 | Sign-in | Clones of a Linux template with a cloud-init drive accept a user name, a password and SSH public keys (`cloudInit` on `POST /api/v1/vms`), written through native Proxmox options before the first start. If that fails, the clone stays stopped with a warning. `PUT /api/v1/vms/{cluster}/{vmid}/cloudinit` changes the login of an existing VM, from its Overview tab, for the next start by Proxmox. Without them, clones inherit template credentials. ISO users create an account during installation. See [cloud-init](upgrade.md#cloud-init-and-vm-access). |
 | Placement | Ready nodes need approved storage, a bridge and a source. Offline nodes are disabled. Automatic placement scores total disk demand. Clones stay on the template node. |
-| Template | The list separates templates with a cloud-init drive (cloud images), where users choose their own account, from the others. A template prepared by hand with that drive is listed with the cloud images. PVMSS picks the copy type, not the user: a full copy when the template has a cloud-init drive or when the target storage differs from the template's, a linked clone otherwise. The wizard says when the storage causes a full copy. Inherit CPU and memory unless a profile overrides them. The boot disk can grow. If adding a disk fails, the clone stays stopped with a warning and remaining steps are skipped. A failed hardware, disk resize or start step keeps the clone and shows a warning. If the `pvmss` tag cannot be set, the clone stays stopped and the warning says to contact the administrator, because PVMSS cannot list it. |
+| Template | The list separates templates with a cloud-init drive (cloud images), where users choose their own account, from the others. A template prepared by hand with that drive is listed with the cloud images. PVMSS picks the copy type, not the user: a full copy when the template has a cloud-init drive or when the target storage differs from the template's, a linked clone otherwise. The wizard says when the storage causes a full copy. Inherit CPU and memory unless a profile overrides them. The boot disk can grow. If adding a disk fails, the clone stays stopped with a warning and remaining steps are skipped. A failed hardware, disk resize or start step keeps the clone and shows a warning. If the `pvmss` tag cannot be set, the clone stays stopped and the warning says to contact the administrator, because PVMSS cannot list it. See [leaving the page](#leaving-the-page-during-a-clone). |
 | Disks | Simple mode uses one boot disk. Detailed mode adds disks with individual bus, storage and size. Count inherited disks toward `maxDisksPerVM` (0 means unlimited) and all sizes toward `maxDiskPerVMGB`. Bus limits are VirtIO 16, SCSI 31, SATA 6 and IDE 2. |
 | ISO | Boot disk first, installer second. Linux is the default. Windows uses SATA and defaults to E1000. Windows 11 enables UEFI and TPM 2.0. UEFI starts with an empty key store. Simple mode always uses UEFI; only Detailed mode offers SeaBIOS. |
 | CPU | ISO installs prefer the highest common model across online nodes, in order `x86-64-v3`, `x86-64-v2-AES`, `host`. Unreadable flags default to `x86-64-v2-AES`. Clones retain the source model. |
@@ -194,20 +194,31 @@ rename and duplicate convert capital letters to lowercase first, and the form sa
 - **Audience** end user
 - **Entry** "Duplicate" item in the VM detail header overflow menu (`VmActionBar.svelte`)
 - **Route** `/vms/[cluster]/[vmid]` (dialog on the same page), then `/vms` once the task finishes
-- **API** `POST /api/v1/vms/{cluster}/{vmid}/clone` `{name}` (202 with UPID), then `GET /api/v1/tasks/{upid}` polled by the task tray
+- **API** `POST /api/v1/vms/{cluster}/{vmid}/clone` `{name}` (202 once Proxmox accepts the clone), then `GET /api/v1/vm-creations` polled by the task tray
 - **Steps** 1. Click Duplicate. 2. The dialog suggests `<name>-copy` (editable, DNS-label rules). 3. Confirm. 4. The task tray tracks the clone like a creation; the copy appears in the list once the task is done. The copy keeps the source's hardware, disks, NICs, tags and pool.
 - **States** Button disabled while another action is in flight. Dialog shows the server message for a taken name (`name_taken`) or an unapproved bridge (names it). A failed clone surfaces as a task error toast. Cloning a running VM is allowed and is documented as crash-consistent.
-- **Safety nets** `vm.Resolve()` gates the source (pool scoping); quota and name uniqueness reuse the create reservation; node capacity is checked on the source node; full clone only (a linked clone would share the source disks); the clone stays on the source node; administrators cannot clone (no personal pool).
+- **Safety nets** `vm.Resolve()` gates the source (pool scoping); quota and name uniqueness reuse the create reservation; node capacity is checked on the source node; full clone only (a linked clone would share the source disks); the clone stays on the source node; administrators cannot clone (no personal pool). See [leaving the page](#leaving-the-page-during-a-clone).
+
+### Leaving the page during a clone
+
+- **Audience** Pool users
+- **Entry** Any page, after a template creation or a duplication
+- **API** `GET /api/v1/vm-creations`: the caller's own clones on their cluster, running or finished in the last 7 days (`running`, `done`, `failed`, `interrupted`), with the `warnings` of failed steps
+- **Steps** 1. Start the clone. Refusals (quota, name, catalog) come back at once. 2. Leave, reload or close the page. 3. Come back: a clone still running is in the task tray and on the Activity page; a finished one is in the header bell with its warnings.
+- **States** The machine shows as being prepared while its clone is followed. A failed clone gives the Proxmox reason. After a restart of PVMSS, a clone goes on as running. An interrupted one asks the user to check the machine.
+- **Safety nets** The server finishes every step without the page. If PVMSS stops, the next start resumes the clone: it holds the name, quota slot and address again, waits for the Proxmox task, checks that the VMID still holds the same machine, then runs only the missing steps. A clone that failed meanwhile is removed. The remaining steps are saved with the creation until it ends, including the user name and the public SSH keys of the sign-in, but never its password: a machine whose password was not set before the stop stays stopped with the usual sign-in warning. A creation becomes `interrupted`, and its VM is kept as it is, when the clone or the cluster does not answer within 10 minutes, when the VMID holds another machine, or when PVMSS starts more than 24 hours after the creation. The server log names the VM.
 
 ### Extend a VM lease
 
 - **Audience** end user (owner), admin
-- **Entry** The "Lease" row in the Details rail of the Overview tab (`/vms/[cluster]/[vmid]`), shown only for a leased VM
-- **Route** `/vms/[cluster]/[vmid]`
-- **API** `GET /api/v1/vms/{cluster}/{vmid}` (`expiresAt`) → `PUT /api/v1/vms/{cluster}/{vmid}/lease` with `{"days": 30}`
-- **Steps** 1. Open the VM. 2. If the expiry is under 7 days the date is highlighted. 3. Click "Extend lease": the expiry becomes now + 30 days, capped at the cluster's lease length. 4. The new date replaces the old one.
-- **States** The date turns to the warning colour inside 7 days. A refused extension shows an inline alert and keeps the old date. No lease line at all means the VM does not expire.
-- **Safety nets** `vm.Resolve()` gates the extension (owner or admin only). Refused with 409 `lease_disabled` when the cluster's lease length is 0, 404 `lease_not_found` when the VM has no lease. Each extension writes a `vm.lease_extended` audit row. Extensions are unbounded in count; the audit trail is the control.
+- **Entry** "Extend lease" on every lease warning: the machine list row, the dashboard card "Leases that need your attention", the notice at the top of the machine page, and the row in the admin machine list. Before the first warning, the "Lease" row in the Details rail of the Overview tab. The notification bell links to the machine page
+- **Route** `/vms`, `/dashboard`, `/vms/[cluster]/[vmid]`, `/admin/vms`
+- **API** `GET /api/v1/vms?lease=expiring&sortBy=expiry` and `GET /api/v1/vms/{cluster}/{vmid}` (`lease`: `expiresAt`, `stage`, `since`, `deletesAt`) → `PUT /api/v1/vms/{cluster}/{vmid}/lease` with `{"days": 30}`
+- **Steps** 1. The owner is warned some days before the expiry (7 by default, set per cluster), then again on the last day. 2. Click "Extend lease": 30 days are added, up to the cluster's lease length counted from today. 3. The warning goes away. 4. Without an extension, PVMSS stops the VM at expiry, then deletes it with its disks after the grace period (7 days by default). The owner can extend during the grace period too, then start the VM.
+- **States** The `stage` is `active`, `soon`, `last_day`, `expired` (past the expiry, not stopped yet) or `grace` (stopped, deleted after `deletesAt`). Each stage is one notice in the bell, unread until the bell is opened, also after a reload or a new sign-in. A refused extension shows a toast and keeps the warning. A VM without a lease, or on a cluster with leases off, shows nothing.
+- **Safety nets** `vm.Resolve()` gates the extension (owner or admin only). Refused with 409 `lease_disabled` when the cluster's lease length is 0, 404 `lease_not_found` when the VM has no lease. Each extension writes a `vm.lease_extended` audit row. Extensions are unbounded in count; the audit trail is the control. Starting a VM during its grace period is allowed and does not change the deletion date.
+
+The creation wizard and the Duplicate dialog say when the new machine expires.
 
 Admins can exempt a VM from expiry through the API with
 `DELETE /api/v1/vms/{cluster}/{vmid}/lease`.
@@ -236,6 +247,20 @@ Admins can exempt a VM from expiry through the API with
 Console and metrics streams recheck the session every 30 seconds and close
 when it ends. Admins can switch UEFI to SeaBIOS (`POST …/retrofit-seabios`)
 after confirmation for running VMs. TPM or Secure Boot blocks the switch.
+
+### Review a smaller VM size
+
+Below the Overview charts, a running VM can show an optional suggestion from
+`GET /api/v1/vms/{cluster}/{vmid}/sizing`. Hardware opens without changing
+anything. Applying a resize restarts the VM. Auditors see only the text.
+
+Each resource needs 672 known half-hour maxima at its current size over 30 days.
+CPU must stay below 25% at the 99th percentile. Rare peaks are shown separately.
+RAM must peak below 40%, with guest readings distinct from host usage and no
+explicit balloon setting. Suggested sizes halve the allocation, rounded up,
+with floors of one vCPU and 2 GB (4 GB on Windows). The summary is cached for
+12 hours. Short bursts and seasonal workloads may be missed, and Linux file
+cache can hide opportunities. Missing data or a failed request leaves no hint.
 
 ### View VM metrics history
 
@@ -329,7 +354,7 @@ A signed-in user without the required permission receives 403. Navigation comes 
 
 On `/admin`, complete onboarding or mark steps done (`PUT /api/v1/admin/onboarding`).
 Alerts link to offline or incomplete nodes, unreachable clusters, unmanaged
-VMs, quota pressure, pending requests and failed snapshots. Check CPU or RAM
+VMs, quota pressure, pending requests, expiring leases and failed snapshots. Check CPU or RAM
 at 90% and storage at 85% or 95%. The dashboard groups nodes by cluster,
 counts shared storage once and shows the busiest VMs and eight latest audit entries.
 
@@ -368,7 +393,7 @@ While a maintenance runs:
 | Administrators, operators and auditors | Keep working and can sign in. A banner reminds them that the mode is on. This includes Proxmox administrators. |
 | VMs, and Proxmox tasks already accepted | Continue. |
 | Automatic snapshots | Paused. Due ones run after the end. |
-| Lease deletions | Paused, then held for 24 hours after the end, so users can renew a lease that expired meanwhile. |
+| Expired leases (stop and deletion) | Paused, then held for 24 hours after the end, so users can renew a lease that expired meanwhile. |
 | `/health` | Unchanged. |
 
 The mode is stored in the database, so it survives a restart. A database
@@ -383,6 +408,18 @@ Filter the audit log at `/admin/settings` by action, severity and dates.
 before changing retention. [Log level changes](observability.md#changing-the-level-without-a-restart)
 last until restart. Only the owner can reveal masked configuration on
 `/admin/appinfo`, and the reveal is audited.
+
+### Send events to a webhook
+
+- **Audience** full administrator
+- **Entry** Admin > Settings > Notifications
+- **Route** `/admin/settings?tab=notifications`
+- **API** `GET /api/v1/admin/notifications/webhook` → `PUT /api/v1/admin/notifications/webhook` → `POST /api/v1/admin/notifications/webhook/test`
+- **Steps** 1. Choose the format (JSON, Slack, Teams or Discord), enter the URL and, for JSON, a signing secret. 2. Select the events. 3. Save, then send a test. 4. Turn on **Send notifications** and save.
+- **States** Off by default. The test uses the saved settings and works while sending is off. The page lists the latest 10 notifications with their status and the reason of a failure.
+- **Safety nets** The URL and the secret are encrypted and never returned. Internal addresses are refused. Delivery runs in the background with limited retries. Changes and tests are audited (`admin.webhook.update`, `admin.webhook.test`).
+
+See the [event list, message format and signature](configuration.md#outgoing-webhook).
 
 ### Create or edit a VM profile (expert mode)
 
@@ -450,8 +487,8 @@ linked and SSO accounts.
 - **Audience** Administrator and Operator, Auditor for viewing only
 - **Entry** Sidebar -> Administration -> Operations -> Machines
 - **Route** `/admin/vms`, `/admin/vms/[cluster]/[vmid]`
-- **API** `GET /api/v1/auth/clusters` -> `GET /api/v1/vms?scope=all&pool=&status=&search=&cluster=` -> `POST /api/v1/vms/{cluster}/{vmid}/actions` -> `POST /api/v1/vms/status` (convergence) -> `GET /api/v1/vms/{cluster}/{vmid}` on the detail route
-- **Steps** 1. Pick one cluster or All clusters. 2. Search by name, tag, or ID, filter by pool and status, sort, and page through the list. 3. Start, force stop, or reset a machine from its row, or open its console in a new tab. 4. Click the row or its name to open the same detail view the owner sees (summary, disks, network, hardware, snapshots, activity); Back returns to All machines.
+- **API** `GET /api/v1/auth/clusters` -> `GET /api/v1/vms?scope=all&pool=&status=&lease=&search=&cluster=` -> `POST /api/v1/vms/{cluster}/{vmid}/actions` -> `POST /api/v1/vms/status` (convergence) -> `GET /api/v1/vms/{cluster}/{vmid}` on the detail route
+- **Steps** 1. Pick one cluster or All clusters. 2. Search by name, tag, or ID, filter by pool and status (or Lease expiring), sort, and page through the list. 3. Start, force stop, or reset a machine from its row, or open its console in a new tab. 4. Click the row or its name to open the same detail view the owner sees (summary, disks, network, hardware, snapshots, activity); Back returns to All machines.
 - **States** `TableSkeleton` while loading; `EmptyState` for "no PVMSS machine yet" (distinct from a filtered no-match); inline `Alert` on a load failure; `MachineStatusPill` with the in-flight power state; `ConfirmDialog` before force stop and reset; success/failure toast per action.
 - **Safety nets** Admin-only API authorization; `scope=all` is re-derived from the identity server-side, so a non-admin gets their own pool; every row action and the detail page go through `vm.Resolve()` (unchanged 403/404 semantics); the pool filter narrows a list that is already admin-scoped; forced power cuts confirm first.
 
@@ -577,10 +614,10 @@ remove it from the catalog. Existing Proxmox VMs keep the tag.
 - **Audience** admin
 - **Entry** Administration -> Policy (`/admin/policy`), "Leases" section
 - **Route** `/admin/policy`
-- **API** `GET /api/v1/admin/policy` → `PUT /api/v1/admin/policy` (gabarit `leaseDays`)
-- **Steps** 1. Pick the cluster. 2. Enter the lease length in days (0 turns leases off, max 3650). 3. Save. 4. VMs created from now on get an expiry of that many days. Owners can extend up to that length at a time.
-- **States** A server error is shown on the field it names. Changing the value marks the form dirty.
-- **Safety nets** Validated on the server (400 `invalid_policy`). Each change writes an audit row (`gabarit.leaseDays`). Only VMs created while the length is above 0 get a lease: VMs created earlier have no lease and never expire. A lease is never added to an existing VM (no endpoint does it). The sweeper runs once at startup and then daily. It deletes a VM only if its machine UUID (SMBIOS) is the one bound to the lease, so a VM that reuses the number is kept. Leases created before PVMSS 1.2 hold no UUID: their VMs are kept, with a warning in the server log, until the lease is extended once.
+- **API** `GET /api/v1/admin/policy` → `PUT /api/v1/admin/policy` (gabarit `leaseDays`, `leaseWarningDays`, `leaseGraceDays`)
+- **Steps** 1. Pick the cluster. 2. Enter the lease length in days (0 turns leases off, max 3650). 3. Save. 4. VMs created from now on get an expiry of that many days. Owners can extend up to that length at a time. 5. Set how many days before the expiry owners get the first warning, and the grace period between the stop and the deletion (both 7 by default, max 3650).
+- **States** A server error is shown on the field it names. Changing a value marks the form dirty. A first warning of 0, or not below the lease length, leaves only the reminder on the last day. A grace period of 0 deletes the VM at expiry. Changing the grace period also moves the deletion date of VMs already stopped.
+- **Safety nets** Validated on the server (400 `invalid_policy`). Each change writes an audit row (`gabarit.leaseDays`, `gabarit.leaseWarningDays`, `gabarit.leaseGraceDays`). Only VMs created while the length is above 0 get a lease: VMs created earlier have no lease and never expire. A lease is never added to an existing VM (no endpoint does it). The sweeper runs once at startup and then daily. It stops an expired VM and confirms the stop (`vm.lease_grace_started` audit row), then deletes it at the first run after the grace period (`vm.lease_expired`). The grace period counts from the stop, not from the expiry, so a lease that expired while PVMSS was down still gets all of it. The daily run cancels the grace periods of a cluster whose leases were turned off: turned on again, its expired VMs get a new one. It reads the lease again right before each action, so an extension wins. It stops or deletes a VM only if its machine UUID (SMBIOS) is the one bound to the lease, so a VM that reuses the number is kept. Leases created before PVMSS 1.2 hold no UUID: their VMs are kept, with a warning in the server log, until the lease is extended once.
 
 ### Export / import policy and node capacity
 

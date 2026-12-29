@@ -221,6 +221,37 @@ func TestBackgroundJobsCancelSlowTasks(t *testing.T) {
 	})
 }
 
+func TestBackgroundJobsHold(t *testing.T) {
+	t.Parallel()
+	synctest.Test(t, func(t *testing.T) {
+		var jobs backgroundJobs
+
+		release, ok := jobs.hold()
+		if !ok {
+			t.Fatal("hold refused before shutdown")
+		}
+
+		finished := false
+
+		go func() {
+			time.Sleep(time.Second)
+
+			finished = true
+
+			release()
+			release()
+		}()
+
+		if !jobs.drain(func() {}) || !finished {
+			t.Fatal("shutdown did not wait for the held work")
+		}
+
+		if _, ok := jobs.hold(); ok {
+			t.Fatal("hold accepted after shutdown")
+		}
+	})
+}
+
 func TestBackgroundJobsDrainIsBounded(t *testing.T) {
 	t.Parallel()
 	synctest.Test(t, func(t *testing.T) {

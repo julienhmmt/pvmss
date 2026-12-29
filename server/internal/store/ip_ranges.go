@@ -3,6 +3,7 @@ package store
 import (
 	"context"
 	"database/sql"
+	"errors"
 	"fmt"
 	"time"
 )
@@ -144,27 +145,46 @@ func (s *Store) ReserveIPAddress(ctx context.Context, network IPNetwork, address
 	return n == 1, nil
 }
 
+// ErrIPAddressTaken reports an address that now belongs to another VM.
+var ErrIPAddressTaken = errors.New("ip address already in use by another vm")
+
 // BindIPAddress ties a reserved address to its VM. Other addresses held under
-// this VMID belonged to a VM deleted outside PVMSS, whose id was reused.
+// this VMID belonged to a VM deleted outside PVMSS, whose id was reused. It can
+// be repeated.
 func (s *Store) BindIPAddress(ctx context.Context, network IPNetwork, address string, vmid int) error {
-	if err := s.ReleaseVMIPAddresses(ctx, network.Cluster, vmid); err != nil {
-		return err
+	_, err := s.db.ExecContext(ctx, `DELETE FROM ip_allocations WHERE cluster = ? AND vmid = ? AND NOT (bridge = ? AND vlan = ? AND address = ?)`,
+		network.Cluster, vmid, network.Bridge, network.VLAN, address)
+	if err != nil {
+		return fmt.Errorf("release former ip addresses: %w", err)
 	}
 
-	_, err := s.db.ExecContext(ctx,
-		`UPDATE ip_allocations SET vmid = ? WHERE cluster = ? AND bridge = ? AND vlan = ? AND address = ?`,
-		vmid, network.Cluster, network.Bridge, network.VLAN, address)
+	return s.HoldIPAddress(ctx, network, address, vmid)
+}
+
+// HoldIPAddress keeps an address for a VM, and restarts its age so that it does
+// not look stale. It returns ErrIPAddressTaken when another VM has it.
+func (s *Store) HoldIPAddress(ctx context.Context, network IPNetwork, address string, vmid int) error {
+	result, err := s.db.ExecContext(ctx, `
+		INSERT INTO ip_allocations (cluster, bridge, vlan, address, vmid, allocated_at) VALUES (?, ?, ?, ?, ?, ?)
+		ON CONFLICT(cluster, bridge, vlan, address) DO UPDATE SET vmid = excluded.vmid, allocated_at = excluded.allocated_at
+		WHERE ip_allocations.vmid IN (0, excluded.vmid)`,
+		network.Cluster, network.Bridge, network.VLAN, address, vmid, nowRFC3339())
 	if err != nil {
-		return fmt.Errorf("bind ip address: %w", err)
+		return fmt.Errorf("hold ip address: %w", err)
+	}
+
+	if n, _ := result.RowsAffected(); n == 0 {
+		return ErrIPAddressTaken
 	}
 
 	return nil
 }
 
-// ReleaseIPAddress frees one address. An absent allocation is not an error.
-func (s *Store) ReleaseIPAddress(ctx context.Context, network IPNetwork, address string) error {
-	_, err := s.db.ExecContext(ctx, `DELETE FROM ip_allocations WHERE cluster = ? AND bridge = ? AND vlan = ? AND address = ?`,
-		network.Cluster, network.Bridge, network.VLAN, address)
+// ReleaseIPAddress frees one address held for vmid (0 = the VM is being created).
+// An address that is absent, or held for another VM, is left as it is.
+func (s *Store) ReleaseIPAddress(ctx context.Context, network IPNetwork, address string, vmid int) error {
+	_, err := s.db.ExecContext(ctx, `DELETE FROM ip_allocations WHERE cluster = ? AND bridge = ? AND vlan = ? AND address = ? AND vmid = ?`,
+		network.Cluster, network.Bridge, network.VLAN, address, vmid)
 	if err != nil {
 		return fmt.Errorf("release ip address: %w", err)
 	}

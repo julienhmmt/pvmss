@@ -1,6 +1,7 @@
 package httpapi
 
 import (
+	"context"
 	"net/http"
 	"pvmss/server/internal/inventory"
 	"pvmss/server/internal/policy"
@@ -20,14 +21,11 @@ func (h *VMCreate) SetInventorySource(source inventory.LookupSource) {
 }
 
 // ServeClone handles POST /api/v1/vms/{cluster}/{vmid}/clone: a full copy of
-// an owned VM under a new name. 202 means the clone task finished (the VM
-// exists); the response carries the UPID like create does.
+// an owned VM under a new name. 202 means Proxmox accepted the clone; its
+// outcome is in GET /api/v1/vm-creations.
 func (h *VMCreate) ServeClone(w http.ResponseWriter, r *http.Request) {
-	// The clone waits for the task before responding, like create does, so
-	// extend this response's write deadline the same way.
-	if rc := http.NewResponseController(w); rc != nil {
-		_ = rc.SetWriteDeadline(time.Now().Add(vm.MaxCreateTaskWait + createWriteDeadlineMargin))
-	}
+	// Same write deadline as ServeHTTP.
+	_ = http.NewResponseController(w).SetWriteDeadline(time.Now().Add(longWriteDeadline))
 
 	identity, clusterName, vmid, ok := parseVMRequestTarget(w, h.auth, r)
 	if !ok {
@@ -58,32 +56,17 @@ func (h *VMCreate) ServeClone(w http.ResponseWriter, r *http.Request) {
 
 	ctx := policy.ContextWithAuditIP(r.Context(), h.auth.clientIP(r))
 
-	result, err := vm.CloneOwn(ctx, identity, index, target.clusterName, vmid, strings.TrimSpace(req.Name), vm.CreateDeps{
-		Store:     h.store,
-		Creator:   target.creator,
-		Writer:    target.writer,
-		FreeSpace: target.freeSpace,
-		Audit:     h.store,
-		Log:       h.log,
-		Policy:    h.policy,
+	name := strings.TrimSpace(req.Name)
+
+	result, err := h.launch(ctx, identity, target, "vm_clone", func(ctx context.Context, deps vm.CreateDeps) (vm.CreateResult, error) {
+		return vm.CloneOwn(ctx, identity, index, target.clusterName, vmid, name, deps)
 	})
 	if err != nil {
 		h.writeCloneFailure(w, err)
 		return
 	}
 
-	h.refreshAfterCreate(r.Context(), target.creator, target.clusterName, result.UPID, nil)
-	h.bindLeaseAfterCreate(r.Context(), target, result)
-
-	writeJSON(w, http.StatusAccepted, createResultDTO{
-		Cluster: result.Cluster,
-		VMID:    result.VMID,
-		Name:    result.Name,
-		Node:    result.Node,
-		UPID:    result.UPID,
-
-		Warnings: result.Warnings,
-	})
+	writeJSON(w, http.StatusAccepted, result)
 }
 
 // writeCloneFailure maps the source-resolution errors (which create never

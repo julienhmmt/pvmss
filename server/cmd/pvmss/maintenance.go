@@ -11,6 +11,17 @@ import (
 // scheduled maintenance. Its requests are refused from the first second.
 const maintenanceSignOutInterval = 30 * time.Second
 
+// startMaintenanceSignOut runs the sign-out loop, unless
+// PVMSS_MAINTENANCE_DISABLED lets everyone in.
+func startMaintenanceSignOut(ctx context.Context, disabled bool, st *store.Store, jobs *backgroundJobs, log *slog.Logger) {
+	if disabled {
+		log.WarnContext(ctx, "maintenance mode does not block users", "component", "main", "hint", "remove PVMSS_MAINTENANCE_DISABLED once the maintenance is turned off")
+		return
+	}
+
+	jobs.start(func() { runMaintenanceSignOut(ctx, st, maintenanceSignOutInterval, log) })
+}
+
 // runMaintenanceSignOut signs out everyone a maintenance blocks, at startup and
 // on every tick: a scheduled start has no request to act on.
 func runMaintenanceSignOut(ctx context.Context, st *store.Store, every time.Duration, log *slog.Logger) {

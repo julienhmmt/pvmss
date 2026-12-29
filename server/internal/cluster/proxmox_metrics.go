@@ -97,3 +97,27 @@ func nilFloat(v *float64) float64 {
 
 	return *v
 }
+
+// SizingPoint preserves unknown readings and the allocation at sample time.
+type SizingPoint struct {
+	Time    int64    `json:"time"`
+	CPU     *float64 `json:"cpu"`
+	MaxCPU  *float64 `json:"maxcpu"`
+	Mem     *float64 `json:"mem"`
+	MaxMem  *float64 `json:"maxmem"`
+	MemHost *float64 `json:"memhost"`
+}
+
+// SizingHistory reads half-hour maxima separately from chart averages.
+func (p Proxmox) SizingHistory(ctx context.Context, node string, vmid int) ([]SizingPoint, error) {
+	var rows []SizingPoint
+
+	form := url.Values{"timeframe": {"month"}, "cf": {"MAX"}}
+
+	path := fmt.Sprintf("/nodes/%s/qemu/%d/rrddata", url.PathEscape(node), vmid)
+	if err := p.rest().read(ctx, http.MethodGet, path, form, "sizing history", &rows); err != nil {
+		return nil, err
+	}
+
+	return rows, nil
+}

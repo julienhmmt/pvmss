@@ -2,6 +2,7 @@ package httpapi
 
 import (
 	"context"
+	"database/sql"
 	"errors"
 	"net/http"
 	"pvmss/server/internal/cluster"
@@ -18,6 +19,8 @@ type leaseExtendRequest struct {
 // leaseResponse carries the VM's new expiry after an extension.
 type leaseResponse struct {
 	ExpiresAt string `json:"expiresAt"`
+	// Lease is the whole lease, so the page can drop its warning.
+	Lease *leaseDTO `json:"lease"`
 }
 
 // handleLease routes the /lease sub-resource by method: PUT extends the
@@ -85,7 +88,10 @@ func (h *VMDetail) handleLeaseExtend(w http.ResponseWriter, r *http.Request) {
 
 	h.bindExtendedLease(r.Context(), entity)
 
-	writeJSON(w, http.StatusOK, leaseResponse{ExpiresAt: lease.ExpiresAt.UTC().Format(time.RFC3339)})
+	writeJSON(w, http.StatusOK, leaseResponse{
+		ExpiresAt: lease.ExpiresAt.UTC().Format(time.RFC3339),
+		Lease:     toLeaseDTO(vm.LeaseStatusOf(lease, gabarit, time.Now())),
+	})
 }
 
 // bindExtendedLease ties the lease to the VM whose owner just extended it. It
@@ -143,24 +149,50 @@ func writeLeaseError(w http.ResponseWriter, err error) {
 	}
 }
 
-// leaseExpiry returns the VM's lease expiry in RFC3339 UTC, or "" when it has
-// no lease. A read failure is logged and reported as no lease, so the detail
-// page still renders.
-func (h *VMDetail) leaseExpiry(ctx context.Context, clusterName string, vmid int) string {
+// fillLease adds the VM's lease and the cluster's lease policy to the detail. A
+// read failure is logged and reported as no lease, so the page still renders.
+func (h *VMDetail) fillLease(ctx context.Context, entity vm.Entity, dto *vmDetailDTO) {
 	if h.store == nil {
-		return ""
+		return
 	}
 
-	lease, err := h.store.GetVMLease(ctx, clusterName, vmid)
+	policy, err := h.leasePolicy(ctx, entity.Cluster)
+	if err != nil {
+		h.warnLeaseRead(ctx, entity, err)
+		return
+	}
+
+	if policy.LeaseDays > 0 {
+		dto.LeaseDays, dto.LeaseGraceDays = policy.LeaseDays, policy.LeaseGraceDays
+	}
+
+	lease, err := h.store.GetVMLease(ctx, entity.Cluster, entity.VMID)
 	if errors.Is(err, store.ErrLeaseNotFound) {
-		return ""
+		return
 	}
 
 	if err != nil {
-		h.log.WarnContext(ctx, "vm lease read failed", "component", "httpapi", "cluster", clusterName, "vmid", vmid, "error", err)
-
-		return ""
+		h.warnLeaseRead(ctx, entity, err)
+		return
 	}
 
-	return lease.ExpiresAt.UTC().Format(time.RFC3339)
+	dto.ExpiresAt = lease.ExpiresAt.UTC().Format(time.RFC3339)
+
+	if policy.LeaseDays > 0 && lease.Pool == entity.Pool {
+		dto.Lease = toLeaseDTO(vm.LeaseStatusOf(lease, policy, time.Now()))
+	}
+}
+
+// leasePolicy is the cluster's stored policy; leases are off without one.
+func (h *VMDetail) leasePolicy(ctx context.Context, clusterName string) (store.Gabarit, error) {
+	row, err := h.store.PolicyRow(ctx, clusterName)
+	if errors.Is(err, sql.ErrNoRows) {
+		return store.Gabarit{}, nil
+	}
+
+	return row.Gabarit, err
+}
+
+func (h *VMDetail) warnLeaseRead(ctx context.Context, entity vm.Entity, err error) {
+	h.log.WarnContext(ctx, "vm lease read failed", "component", "httpapi", "cluster", entity.Cluster, "vmid", entity.VMID, "error", err)
 }

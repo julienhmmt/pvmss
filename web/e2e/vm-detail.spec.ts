@@ -78,6 +78,19 @@ test.describe('T05 VM detail & actions (closes S01)', () => {
 		await expect(page.getByTestId('vm-console-open')).toHaveCount(0);
 	});
 
+	test('sizing shows rare peaks and opens hardware without resizing', async ({ page }) => {
+		await signInAlice(page.request);
+		await page.route('**/vms/default/100/sizing', route => route.fulfill({
+			json: { cores: 2, currentCores: 4, cpu99: 0.6, peakCpu: 3.1, memoryGB: 4, currentGB: 8, peakGB: 2.9 }
+		}));
+		await page.goto('/vms/default/100');
+		const hint = page.getByTestId('vm-sizing');
+		await expect(hint).toContainText('3.1');
+		await expect(hint).toContainText('2.9');
+		await hint.getByRole('button').click();
+		await expect(page.locator('#panel-hardware')).toBeVisible();
+	});
+
 	test('T02: metrics history row renders and the range toggle switches without error', async ({ page }) => {
 		await signInAlice(page.request);
 		await page.goto('/vms/default/100');

@@ -133,3 +133,27 @@ func TestReservedSizeAndPoolOverrides(t *testing.T) {
 		t.Fatalf("released usage: %+v %v", q, err)
 	}
 }
+
+func TestHoldResourcesCountsUntilReleased(t *testing.T) {
+	t.Parallel()
+	s, _ := newPolicyService(t)
+	ctx := t.Context()
+
+	_, err := s.UpdatePolicy(ctx, "default", func(v policy.Settings) policy.Settings { v.MaxPoolVCPUs = 2; return v })
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	free := s.HoldResources("default", "empty", "resumed", 900, 2, 512)
+
+	_, err = s.ReserveResources(ctx, "default", "empty", "other", 0, 1, 512, false)
+	if !errors.Is(err, policy.ErrResourceQuota) {
+		t.Fatalf("held size not counted: %v", err)
+	}
+
+	free()
+
+	if _, err = s.ReserveResources(ctx, "default", "empty", "other", 0, 1, 512, false); err != nil {
+		t.Fatal(err)
+	}
+}

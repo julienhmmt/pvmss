@@ -215,6 +215,14 @@ type CreateDeps struct {
 	// VMID is spent. Nil skips the
 	// backstop (unit tests without the live path).
 	Templates TemplateReader
+	// Hold ties the creation to the server shutdown. Nil runs it untied.
+	Hold ShutdownHold
+	// Accepted is called once Proxmox has accepted a clone, before the wait: the
+	// VMID is known, the steps of the plan are still to come. It reports whether
+	// the creation was saved, so that a restart can resume it. Nil skips it.
+	Accepted func(CreateResult, ClonePlan) (saved bool)
+	// Checkpoint saves the progress of a saved clone after each step.
+	Checkpoint func(CloneProgress)
 }
 
 // TemplateReader is the clone path's single-template discovery capability
@@ -264,20 +272,50 @@ func Create(ctx context.Context, actor auth.Identity, clusterName string, req Cr
 		return CreateResult{}, err
 	}
 
-	result, err := createFromSource(ctx, policyService, deps, clusterName, actor, req)
+	ctx, done, err := detachCreate(ctx, deps.Hold)
+	if err != nil {
+		release()
+
+		return CreateResult{}, err
+	}
+	defer done()
+
+	if req.TemplateID != 0 {
+		result, err := createFromTemplate(ctx, policyService, deps, clusterName, actor, req, gabarit.LeaseDays)
+		if err != nil {
+			releaseSettled(release, err)
+		}
+
+		return result, err
+	}
+
+	result, err := createFromISO(ctx, policyService, deps, clusterName, actor, req)
 	if err != nil {
 		release()
 
 		return result, err
 	}
 
-	if free := result.ReleaseOnFailure; free != nil {
-		result.ReleaseOnFailure = func() { release(); free() }
-	}
+	free := result.ReleaseOnFailure
+	result.ReleaseOnFailure = func() { release(); free() }
 	// The VM is already dispatched, so a lease write failure must not fail
 	// the create. It is logged so the VM is visibly unleased.
 	policyService.BindResources(clusterName, actor.Pool, result.Name, result.VMID)
-	LeaseAfterDispatch(ctx, deps.Store, deps.Log, clusterName, result.VMID, gabarit.LeaseDays, actor.Pool)
+	LeaseAfterDispatch(context.WithoutCancel(ctx), deps.Store, deps.Log, clusterName, result.VMID, gabarit.LeaseDays, actor.Pool)
+
+	return result, nil
+}
+
+// settleResources ends the size reservation of a clone: a failed one is freed
+// unless it is still running, a finished one is followed by VMID.
+func settleResources(policyService *policy.Policy, pool string, free func(), result CreateResult, err error) (CreateResult, error) {
+	if err != nil {
+		releaseSettled(free, err)
+
+		return result, err
+	}
+
+	policyService.BindResources(result.Cluster, pool, result.Name, result.VMID)
 
 	return result, nil
 }
@@ -297,14 +335,6 @@ func reserveCreate(ctx context.Context, policyService *policy.Policy, clusterNam
 	}
 
 	return release, err
-}
-
-func createFromSource(ctx context.Context, policyService *policy.Policy, deps CreateDeps, clusterName string, actor auth.Identity, req CreateRequest) (CreateResult, error) {
-	if req.TemplateID != 0 {
-		return createFromTemplate(ctx, policyService, deps, clusterName, actor, req)
-	}
-
-	return createFromISO(ctx, policyService, deps, clusterName, actor, req)
 }
 
 // ErrPrivilegeLookup prevents dispatch when current privileges cannot be verified.

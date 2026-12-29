@@ -298,6 +298,7 @@
 						{selectMode}
 						{spansClusters}
 						onStart={(target) => void start(target)}
+						onLeaseExtended={() => void store.load()}
 						onDelete={(target) => (deleting = target)}
 					/>
 				{/each}

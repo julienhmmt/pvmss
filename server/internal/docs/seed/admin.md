@@ -155,8 +155,9 @@ auditors keep access and see a banner while the mode is on.
 The message only shows once the maintenance starts. To warn users in advance,
 publish a separate announcement that names the date.
 
-Automatic snapshots and lease deletions pause during the maintenance. Lease
-deletions wait 24 more hours after the end, so users have time to renew.
+Automatic snapshots pause during the maintenance. So do the stop and the deletion
+of expired VMs, which wait 24 more hours after the end, so users have time to
+renew.
 
 If no administrator can sign in, set `PVMSS_MAINTENANCE_DISABLED=true` and
 restart PVMSS. Remove it once the maintenance is turned off.
@@ -170,5 +171,19 @@ export / two-phase import. Resetting, disabling or deleting an account
 revokes its sessions; if the only owner loses access, set
 `ADMIN_PASSWORD_HASH` and restart to regain ownership - details in the
 [Administrator guide](/docs/admin-guide).
+
+**Settings > Notifications** sends events to a webhook: new quota requests,
+quota decisions, failed automatic snapshots and unreachable clusters. It is off
+by default.
+
+1. Choose the format: JSON for your own service, or Slack, Teams or Discord.
+2. Paste the URL. For JSON, also set a signing secret and copy it to your service.
+3. Select the events, save, then choose **Send a test**.
+4. Turn on **Send notifications** and save.
+
+Messages contain user names and the reasons people typed, so choose a channel
+only administrators can read. If the receiver is on your own network, turn on
+**Allow private network addresses**. The page lists the latest notifications and
+says why one failed. The URL and the secret are never shown again.
 
 On LXC installations made with the password prompt, sign in at `/admin/login` as `admin` with the password chosen during installation.

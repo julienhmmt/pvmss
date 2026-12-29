@@ -11,6 +11,7 @@ import (
 	"pvmss/server/internal/config"
 	"pvmss/server/internal/httpapi"
 	"pvmss/server/internal/inventory"
+	"pvmss/server/internal/notify"
 	"pvmss/server/internal/policy"
 	"pvmss/server/internal/store"
 	"pvmss/server/internal/telemetry"
@@ -25,6 +26,7 @@ import (
 // (SonarQube go:S107).
 type routerDeps struct {
 	runPostCreate     func(func(context.Context))
+	holdShutdown      vm.ShutdownHold
 	cfg               config.Configuration
 	clusterRegistry   *cluster.Registry
 	inventoryRegistry *inventory.Registry
@@ -34,6 +36,26 @@ type routerDeps struct {
 	webDir            string
 	logger            *slog.Logger
 	logLevel          *slog.LevelVar
+}
+
+// runNotifications delivers queued notifications until ctx ends.
+func runNotifications(ctx context.Context, st *store.Store, clusters *cluster.Registry, indexes *inventory.Registry, log *slog.Logger) {
+	dispatcher := notify.Dispatcher{
+		Store: st, Sender: notify.NewSender(), Log: log, Now: time.Now,
+		Clusters: clusters.List, Fresh: indexes.IsIndexFresh,
+	}
+	dispatcher.Run(ctx)
+}
+
+// initialHandler serves the setup router until a first cluster is registered,
+// then the full one.
+func initialHandler(deps routerDeps) http.Handler {
+	build := func() http.Handler { return buildRouter(deps) }
+	if len(deps.clusterRegistry.List()) == 0 {
+		return newSetupRouterSwap(buildSetupRouter(deps), deps.clusterRegistry, build)
+	}
+
+	return build()
 }
 
 // buildRouter wires all HTTP handlers into the final router. On a first run,
@@ -75,8 +97,12 @@ func buildRouter(deps routerDeps) http.Handler {
 		policyService,
 	)
 	vmCreate.SetPostCreateRunner(deps.runPostCreate)
+	vmCreate.SetShutdownHold(deps.holdShutdown)
 	vmCreate.SetInventoryRefreshers(refreshers)
 	vmCreate.SetInventorySource(inventoryRegistry)
+	// The router serves nothing yet, so no new VM can take the name, quota slot or
+	// address of a clone that the last stop cut short.
+	vmCreate.ResumeCreations(context.Background())
 	tasks := httpapi.NewTasksWithRegistry(authHandler, clusterRegistry, refreshers, logger)
 	snapshots := httpapi.NewVMSnapshotsWithRegistry(httpapi.VMSnapshotsRegistryDeps{Source: inventoryRegistry, Auth: authHandler, Clients: clusterRegistry, Store: st, Log: logger, Policy: policyService})
 	adminMigration := httpapi.NewAdminMigrationWithRegistry(httpapi.AdminMigrationRegistryDeps{Source: inventoryRegistry, Auth: authHandler, Clients: clusterRegistry, Store: st, Log: logger})
@@ -140,6 +166,7 @@ func buildRouter(deps routerDeps) http.Handler {
 		Announcements:    httpapi.NewAnnouncements(authHandler, st, logger),
 		AdminMigration:   adminMigration,
 		AdminAccounts:    adminAccounts,
+		Notifications:    httpapi.NewAdminNotifications(authHandler, st, notify.NewSender(), logger),
 		Setup:            setup,
 		TrustedProxyHops: cfg.TrustedProxyHops,
 		RateLimitMax:     cfg.RateLimitMax,

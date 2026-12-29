@@ -38,6 +38,13 @@ func downgradeToV1(ctx context.Context, t *testing.T, db *sql.DB) {
 		"ALTER TABLE vm_limits DROP COLUMN max_pool_memory_mb",
 		"ALTER TABLE pool_quota_overrides DROP COLUMN max_pool_vcpus",
 		"ALTER TABLE pool_quota_overrides DROP COLUMN max_pool_memory_mb",
+		"DROP TABLE cluster_incidents",
+		"DROP TABLE notification_outbox",
+		"DROP TABLE notification_webhook",
+		"ALTER TABLE vm_leases DROP COLUMN grace_started_at",
+		"ALTER TABLE vm_limits DROP COLUMN lease_warning_days",
+		"ALTER TABLE vm_limits DROP COLUMN lease_grace_days",
+		"DROP TABLE vm_creations",
 		"DROP TABLE announcements",
 		"DROP TABLE maintenance_state",
 		"DROP TABLE ip_allocations",
@@ -71,6 +78,19 @@ func assertRealmPending(ctx context.Context, t *testing.T, db *sql.DB) {
 	}
 }
 
+// assertLeaseGracePending checks that a lease that expired before the upgrade
+// is not in its grace period yet: the first sweep starts it, so nothing is
+// deleted at the first startup.
+func assertLeaseGracePending(ctx context.Context, t *testing.T, db *sql.DB) {
+	t.Helper()
+
+	var graceDays, pending int
+	if err := db.QueryRowContext(ctx, `SELECT lease_grace_days, (SELECT COUNT(*) FROM vm_leases WHERE grace_started_at IS NULL)
+		FROM vm_limits WHERE cluster = 'legacy'`).Scan(&graceDays, &pending); err != nil || graceDays != 7 || pending != 1 {
+		t.Errorf("grace days = %d, leases without a grace period = %d, err = %v, want 7 and 1", graceDays, pending, err)
+	}
+}
+
 // A 1.0 (schema v1) database upgrades to the latest version and keeps its data.
 func TestInitializeSchema_UpgradesV1(t *testing.T) {
 	t.Parallel()
@@ -86,6 +106,8 @@ func TestInitializeSchema_UpgradesV1(t *testing.T) {
 		"INSERT INTO clusters (name, url, token_id, created_at) VALUES ('legacy', 'https://pve.example', 'tok', '')",
 		"INSERT INTO clusters (name, url, token_id, created_at, removed_at) VALUES ('gone', 'https://old.example', 'tok', '', '2026-01-01T00:00:00Z')",
 		"INSERT INTO local_accounts (username, password_hash, created_at, updated_at) VALUES ('staff', 'hash', '', '')",
+		"INSERT INTO vm_limits (cluster, max_sockets, max_cores, max_memory_mb, max_disk_per_vm_gb, max_network_cards, max_snapshots, max_vm_per_user, lease_days, lease_grace_days) VALUES ('legacy', 1, 1, 1, 1, 1, 1, 1, 30, 0)",
+		"INSERT INTO vm_leases (cluster, vmid, expires_at) VALUES ('legacy', 101, '2026-01-01T00:00:00Z')",
 	} {
 		if _, err := db.ExecContext(ctx, statement); err != nil {
 			t.Fatalf("%s: %v", statement, err)
@@ -101,11 +123,13 @@ func TestInitializeSchema_UpgradesV1(t *testing.T) {
 		}
 	}
 
-	if got := schemaVersion(ctx, t, db); got != 5 {
-		t.Fatalf("user_version = %d, want 5", got)
+	if got := schemaVersion(ctx, t, db); got != 9 {
+		t.Fatalf("user_version = %d, want 9", got)
 	}
 
 	assertRealmPending(ctx, t, db)
+
+	assertLeaseGracePending(ctx, t, db)
 
 	var role string
 	if err := db.QueryRowContext(ctx, "SELECT role FROM local_accounts WHERE username = 'staff'").Scan(&role); err != nil || role != roleAdmin {
@@ -119,7 +143,10 @@ func TestInitializeSchema_UpgradesV1(t *testing.T) {
 		"SELECT blocks_access FROM announcements",
 		"UPDATE maintenance_state SET last_blocked_at = '' WHERE id = 1",
 		"SELECT vmid FROM ip_allocations",
+		"SELECT warnings, plan, progress FROM vm_creations",
+		"SELECT enabled FROM notification_webhook",
 		"SELECT granted_quota, admin_comment FROM quota_requests",
+		"SELECT grace_started_at FROM vm_leases",
 	} {
 		if _, err := db.ExecContext(ctx, statement); err != nil {
 			t.Fatalf("%s: %v", statement, err)
@@ -132,7 +159,7 @@ func TestInitializeSchema_UpgradesV1(t *testing.T) {
 func TestInitializeSchema_RejectsNewerDatabase(t *testing.T) {
 	t.Parallel()
 
-	for _, version := range []int{6, 7} {
+	for _, version := range []int{10, 11} {
 		t.Run(strconv.Itoa(version), func(t *testing.T) {
 			t.Parallel()
 

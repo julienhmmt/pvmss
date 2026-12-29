@@ -7,12 +7,14 @@ import (
 	"fmt"
 	"log/slog"
 	"net/http"
+	"pvmss/server/internal/auth"
 	"pvmss/server/internal/cluster"
 	"pvmss/server/internal/inventory"
 	"pvmss/server/internal/policy"
 	"pvmss/server/internal/store"
 	"pvmss/server/internal/vm"
 	"strconv"
+	"time"
 )
 
 // VMs serves GET /api/v1/vms - the ONLY VM-listing endpoint in the system.
@@ -49,6 +51,8 @@ type vmDTO struct {
 	OSType      string `json:"ostype"`
 	CPUCores    int    `json:"cpuCores"`
 	MemoryTotal int64  `json:"memoryTotal"`
+	// Lease is absent when the VM does not expire.
+	Lease *leaseDTO `json:"lease,omitempty"`
 }
 
 type quotaDTO struct {
@@ -94,6 +98,12 @@ func (h *VMs) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
+	query.Leases, err = h.loadLeases(r.Context(), query, identity)
+	if err != nil {
+		writeInternalError(w, "vm leases read failed", err)
+		return
+	}
+
 	result, err := vm.ListWithContext(r.Context(), h.source, query, identity, h.quota, h.policy)
 	if err != nil {
 		if errors.Is(err, vm.ErrInvalidSortBy) {
@@ -106,7 +116,7 @@ func (h *VMs) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	h.writeList(r.Context(), w, result)
+	h.writeList(r.Context(), w, result, query.Leases)
 }
 
 type queryError struct {
@@ -139,6 +149,14 @@ func (h *VMs) parseQuery(r *http.Request) (vm.ListQuery, *queryError) {
 
 	if query.OS != "" && !vm.ValidOSFamily(query.OS) {
 		return query, &queryError{code: codeInvalidRequest, message: "os must be linux, windows or other"}
+	}
+
+	switch params.Get("lease") {
+	case "":
+	case "expiring":
+		query.ExpiringOnly = true
+	default:
+		return query, &queryError{code: codeInvalidRequest, message: "lease must be expiring"}
 	}
 
 	page, err := parseOptionalInt(params.Get("page"))
@@ -215,7 +233,7 @@ func clusterNamesFromSource(source inventory.Source) []string {
 	return names
 }
 
-func (h *VMs) writeList(ctx context.Context, w http.ResponseWriter, result vm.ListResult) {
+func (h *VMs) writeList(ctx context.Context, w http.ResponseWriter, result vm.ListResult, leases map[string]vm.Leases) {
 	displayNames := h.clusterDisplayNames(ctx)
 	response := vmListResponse{
 		Items:          make([]vmDTO, len(result.Items)),
@@ -244,6 +262,9 @@ func (h *VMs) writeList(ctx context.Context, w http.ResponseWriter, result vm.Li
 			CPUCores:           machine.CPUCores,
 			MemoryTotal:        machine.MemoryTotal,
 		}
+		if status, leased := leases[machine.Cluster].Status(machine.VMID, machine.Pool); leased {
+			response.Items[i].Lease = toLeaseDTO(status)
+		}
 	}
 
 	if result.Quota != nil {
@@ -251,6 +272,37 @@ func (h *VMs) writeList(ctx context.Context, w http.ResponseWriter, result vm.Li
 	}
 
 	writeJSON(w, http.StatusOK, response)
+}
+
+// loadLeases reads the leases of every cluster the listing covers.
+func (h *VMs) loadLeases(ctx context.Context, query vm.ListQuery, identity auth.Identity) (map[string]vm.Leases, error) {
+	if h.clusterStore == nil {
+		return nil, nil //nolint:nilnil // no store, no leases
+	}
+
+	target, allowed := vm.TargetCluster(identity, query.Cluster)
+	if !allowed {
+		return nil, nil //nolint:nilnil // the listing is empty
+	}
+
+	names := []string{target}
+	if target == "" {
+		names = clusterNamesFromSource(h.source)
+	}
+
+	now := time.Now()
+	leases := make(map[string]vm.Leases, len(names))
+
+	for _, name := range names {
+		loaded, err := vm.LoadLeases(ctx, h.clusterStore, name, now)
+		if err != nil {
+			return nil, fmt.Errorf("cluster %q: %w", name, err)
+		}
+
+		leases[name] = loaded
+	}
+
+	return leases, nil
 }
 
 // clusterDisplayNames maps each configured cluster's internal name to its

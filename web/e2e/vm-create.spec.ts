@@ -8,6 +8,17 @@ async function signInAlice(request: APIRequestContext): Promise<void> {
 	expect(response.status()).toBe(200);
 }
 
+/** Waits until the server has finished every step of a clone. */
+async function expectCreationDone(request: APIRequestContext, id: number): Promise<void> {
+	await expect
+		.poll(async () => {
+			const list = (await (await request.get('/api/v1/vm-creations')).json()) as { items: { id: number; status: string; warnings: string[] }[] };
+			const creation = list.items.find((item) => item.id === id);
+			return creation && { status: creation.status, warnings: creation.warnings };
+		})
+		.toEqual({ status: 'done', warnings: [] });
+}
+
 // The Playwright server process holds the mock dataset in memory across test
 // files, so VMs created here must be deleted again - T04's list specs assert
 // exact row counts. The registry is per worker and per test: a blanket
@@ -332,8 +343,8 @@ test.describe('T06 VM creation', () => {
 		await page.getByTestId('vm-create-submit').click();
 		const response = await accepted;
 		expect(response.status(), await response.text()).toBe(202);
-		const created = (await response.json()) as { vmid: number; warnings?: string[] };
-		expect(created.warnings).toBeUndefined();
+		const created = (await response.json()) as { vmid: number; creationId: number };
+		await expectCreationDone(page.request, created.creationId);
 
 		await expect
 			.poll(async () => {
@@ -341,6 +352,29 @@ test.describe('T06 VM creation', () => {
 				return config.ok() ? ((await config.json()) as { user: string }).user : '';
 			})
 			.toBe('alice');
+	});
+
+	test('a clone started before a reload is still reported in the bell', async ({ page }) => {
+		const admin = await page.request.post('/api/v1/auth/admin-login', { data: { password: 'pvmss-e2e-admin' } });
+		expect(admin.status()).toBe(200);
+		await page.request.post('/api/v1/admin/templates/toggle', {
+			headers: await csrfHeaders(page.request),
+			data: { cluster: 'default', vmid: 9000, enabled: true }
+		});
+		await signInAlice(page.request);
+		const name = `web-e2e-left-${Date.now() % 100000}`;
+		submittedNames.push(name);
+		// No page is open while the clone is made.
+		const response = await page.request.post('/api/v1/vms', {
+			headers: await csrfHeaders(page.request),
+			data: { cluster: 'default', name, templateId: 9000, disk: { sizeGB: 0 }, network: [] }
+		});
+		expect(response.status(), await response.text()).toBe(202);
+		await expectCreationDone(page.request, ((await response.json()) as { creationId: number }).creationId);
+
+		await page.goto('/vms');
+		await page.getByTestId('notification-bell').click();
+		await expect(page.getByRole('menuitem', { name: new RegExp(name) })).toBeVisible();
 	});
 
 	test('an address range gives a new machine a fixed address', async ({ page }) => {
@@ -376,8 +410,8 @@ test.describe('T06 VM creation', () => {
 		await page.getByTestId('vm-create-submit').click();
 		const response = await accepted;
 		expect(response.status(), await response.text()).toBe(202);
-		const created = (await response.json()) as { vmid: number; warnings?: string[] };
-		expect(created.warnings).toBeUndefined();
+		const created = (await response.json()) as { vmid: number; creationId: number };
+		await expectCreationDone(page.request, created.creationId);
 		await expect
 			.poll(async () => (await page.request.get(`/api/v1/vms/default/${created.vmid}/cloudinit`)).status())
 			.toBe(200);

@@ -14,6 +14,8 @@
 	import type { VmListItem as ListItem } from './list.svelte';
 	import { compactBytes, rowAction, rowHint } from './machine-row';
 	import type { MachineDisplayStatus } from './display-status';
+	import LeaseNotice from './LeaseNotice.svelte';
+	import { leaseNeedsAttention } from './lease';
 	import MachineStatusPill from './MachineStatusPill.svelte';
 	import Button from '#lib/shared/ui/Button.svelte';
 	import ButtonLink from '#lib/shared/ui/ButtonLink.svelte';
@@ -28,10 +30,11 @@
 		/** The cluster chip only tells rows apart when the list mixes clusters. */
 		spansClusters: boolean;
 		onStart: (machine: ListItem) => void;
+		onLeaseExtended: () => void;
 		onDelete: (machine: ListItem) => void;
 	}
 
-	let { machine, status, busy, selectMode, spansClusters, onStart, onDelete }: Props = $props();
+	let { machine, status, busy, selectMode, spansClusters, onStart, onLeaseExtended, onDelete }: Props = $props();
 
 	const bulk = getVmBulkContext();
 
@@ -168,5 +171,10 @@
 		>
 			{hint.text}
 		</p>
+	{/if}
+	{#if leaseNeedsAttention(machine.lease)}
+		<div class="relative z-10 mt-2 w-fit {selectMode ? 'pl-7' : ''} min-[370px]:pl-[50px]">
+			<LeaseNotice {machine} lease={machine.lease} onExtended={onLeaseExtended} />
+		</div>
 	{/if}
 </li>

@@ -77,8 +77,7 @@ func (s *Policy) ReserveResources(ctx context.Context, key, pool, name string, v
 		return nil, ErrInventoryNotReady
 	}
 
-	s.nextID++
-	r := reservation{id: s.nextID, key: key, pool: pool, name: name, vmid: vmid, cpu: cpu, ram: ram, until: time.Now().Add(createReservationTTL)}
+	r := reservation{key: key, pool: pool, name: name, vmid: vmid, cpu: cpu, ram: ram}
 
 	c, m, _ := r.current(index)
 	if !admin && (exceeds(q.MaxPoolVCPUs, q.UsedVCPUs, c, cpu) || exceeds(q.MaxPoolMemoryMB, q.UsedMemoryMB, m, ram)) {
@@ -89,6 +88,22 @@ func (s *Policy) ReserveResources(ctx context.Context, key, pool, name string, v
 		return noop, nil
 	}
 
+	return s.holdResourcesLocked(r), nil
+}
+
+// HoldResources keeps the size of a VM that Proxmox is already making, after a
+// restart. It checks nothing: ReserveResources did.
+func (s *Policy) HoldResources(key, pool, name string, vmid, cpu, ram int) func() {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+
+	return s.holdResourcesLocked(reservation{key: key, pool: pool, name: name, vmid: vmid, cpu: cpu, ram: ram})
+}
+
+// holdResourcesLocked adds one reservation and returns its release. Caller holds mu.
+func (s *Policy) holdResourcesLocked(r reservation) func() {
+	s.nextID++
+	r.id, r.until = s.nextID, time.Now().Add(createReservationTTL)
 	s.resources = append(s.resources, r)
 
 	return func() {
@@ -96,7 +111,7 @@ func (s *Policy) ReserveResources(ctx context.Context, key, pool, name string, v
 		defer s.mu.Unlock()
 
 		s.resources = slices.DeleteFunc(s.resources, func(p reservation) bool { return p.id == r.id })
-	}, nil
+	}
 }
 
 // Unlimited reports whether both resource limits are disabled.

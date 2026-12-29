@@ -179,7 +179,7 @@ func TestEndBlockedSessions(t *testing.T) {
 	st := openClusterStore(t)
 	ctx := context.Background()
 
-	for name, isAdmin := range map[string]bool{"alice@pve": false, "root": true} {
+	for name, isAdmin := range map[string]bool{testAuditActor: false, "root": true} {
 		record := auth.SessionRecord{Hash: []byte(name), Identity: auth.Identity{Username: name, IsAdmin: isAdmin, Provider: auth.ProviderBootstrap}, ExpiresAt: time.Now().Add(time.Hour), CreatedAt: time.Now()}
 		if err := st.CreateSession(ctx, record); err != nil {
 			t.Fatal(err)
@@ -200,7 +200,7 @@ func TestEndBlockedSessions(t *testing.T) {
 		t.Fatalf("administrator session lost: %v", err)
 	}
 
-	if _, err := st.FindSession(ctx, []byte("alice@pve")); !errors.Is(err, sql.ErrNoRows) {
+	if _, err := st.FindSession(ctx, []byte(testAuditActor)); !errors.Is(err, sql.ErrNoRows) {
 		t.Fatalf("user session err = %v, want sql.ErrNoRows", err)
 	}
 }

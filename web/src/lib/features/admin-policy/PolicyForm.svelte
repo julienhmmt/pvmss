@@ -98,7 +98,9 @@
 			form.gabarit.isolationVlanTag !== original.gabarit.isolationVlanTag ||
 			form.gabarit.vmidMin !== original.gabarit.vmidMin ||
 			form.gabarit.vmidMax !== original.gabarit.vmidMax ||
-			form.gabarit.leaseDays !== original.gabarit.leaseDays
+			form.gabarit.leaseDays !== original.gabarit.leaseDays ||
+			form.gabarit.leaseWarningDays !== original.gabarit.leaseWarningDays ||
+			form.gabarit.leaseGraceDays !== original.gabarit.leaseGraceDays
 	);
 
 	// Notify the parent whenever the dirty state changes so it can guard
@@ -408,6 +410,8 @@
 			</div>
 			<div class="divide-y divide-border border-t border-border">
 				<LimitField label={m['policy.leaseDays']()} min={0} max={3650} bind:value={form.gabarit.leaseDays} error={serverErrorForField('leaseDays')} />
+				<LimitField label={m['policy.leaseWarningDays']()} hint={m['policy.leaseWarningDaysHint']()} min={0} max={3650} bind:value={form.gabarit.leaseWarningDays} error={serverErrorForField('leaseWarningDays')} />
+				<LimitField label={m['policy.leaseGraceDays']()} hint={m['policy.leaseGraceDaysHint']()} min={0} max={3650} bind:value={form.gabarit.leaseGraceDays} error={serverErrorForField('leaseGraceDays')} />
 			</div>
 		</Card>
 	</div>

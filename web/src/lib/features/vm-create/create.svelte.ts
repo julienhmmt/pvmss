@@ -79,6 +79,9 @@ export interface CatalogGabarit {
 	maxNetworkCards: number;
 	maxSnapshots: number;
 	isolationVlanTag: number;
+	/** 0 or absent when a new VM does not expire. */
+	leaseDays?: number;
+	leaseGraceDays?: number;
 }
 
 /** Memory for display: whole gigabytes as GB, anything else in MB. */
@@ -207,8 +210,8 @@ export interface VmCreateAccepted {
 	name: string;
 	node: string;
 	upid: string;
-	/** Partial post-clone configuration failures (the VM still exists). */
-	warnings?: string[];
+	/** Set for a clone: its id in GET /api/v1/vm-creations. */
+	creationId?: number;
 	expectedStatus?: 'running' | 'stopped';
 }
 
@@ -887,8 +890,7 @@ export class VmCreateStore {
 		try {
 			const request: VMCreateRequest = this.buildRequest();
 			const accepted: VmCreateAccepted = await post<VmCreateAccepted>('/api/v1/vms', request);
-			const stoppedByWarning = accepted.warnings?.some((warning) => warning.endsWith('the VM was left stopped')) ?? false;
-			return { ...accepted, expectedStatus: stoppedByWarning || !request.startAfterCreate ? 'stopped' : 'running' };
+			return { ...accepted, expectedStatus: request.startAfterCreate ? 'running' : 'stopped' };
 		} catch (error: unknown) {
 			this.submitError = translateSubmitError(error, this.mode);
 			return null;

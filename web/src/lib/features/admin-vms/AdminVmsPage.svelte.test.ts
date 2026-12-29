@@ -131,3 +131,18 @@ describe('AdminVmsPage', () => {
 		expect(confirm?.textContent).toContain('Force stop web-01?');
 	});
 });
+
+describe('AdminVmsPage leases', () => {
+	beforeAll(() => setLocale('en', { reload: false }));
+	afterEach(() => {
+		document.body.innerHTML = '';
+	});
+
+	it('shows which machines expire soon, without the button for an auditor', () => {
+		const items = [machine({ lease: { expiresAt: '2030-01-10T12:00:00Z', stage: 'soon' } }), machine({ vmid: 101 })];
+		vi.mocked(getVmListContext).mockReturnValue(makeStore(makeResult(items)));
+		mount(AdminVmsPage, { target: document.body, props: { readOnly: true } });
+		expect(document.querySelectorAll('[data-testid="lease-notice"]')).toHaveLength(1);
+		expect(document.querySelector('[data-testid="lease-extend"]')).toBeNull();
+	});
+});
