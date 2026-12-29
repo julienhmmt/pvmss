@@ -56,7 +56,8 @@ type leaseSweep struct {
 // and skips the whole cluster on failure (never expire blind). Each VM goes
 // through Delete with the system actor and Force, so a running VM is stopped
 // first. A lock or any other failure keeps the lease row and is retried by
-// the next sweep. A lease whose VM is gone from PVMSS scope is dropped.
+// the next sweep. A lease whose VM is gone from PVMSS scope is dropped. Each
+// cluster ends with the webhook events of its leases (notifyLeases).
 func SweepExpiredLeases(ctx context.Context, deps LeaseSweepDeps, now time.Time) int {
 	deleted := 0
 
@@ -136,6 +137,8 @@ func sweepCluster(ctx context.Context, deps LeaseSweepDeps, name string, now tim
 		}
 	}
 
+	notifyLeases(ctx, sweep, name, policy.Gabarit)
+
 	return deleted
 }
 
@@ -210,11 +213,11 @@ func expireLease(ctx context.Context, sweep leaseSweep, listed store.VMLease) bo
 		return false
 	}
 
-	return deleteExpired(ctx, sweep, lease)
+	return deleteExpired(ctx, sweep, lease, entity.Name)
 }
 
 // deleteExpired deletes the VM of a lease that passed every check.
-func deleteExpired(ctx context.Context, sweep leaseSweep, lease store.VMLease) bool {
+func deleteExpired(ctx context.Context, sweep leaseSweep, lease store.VMLease, name string) bool {
 	deps := sweep.deps
 
 	err := Delete(ctx, WriteDeps{
@@ -239,6 +242,8 @@ func deleteExpired(ctx context.Context, sweep leaseSweep, lease store.VMLease) b
 	deps.Store.RecordAdminAction(ctx, systemActor.Username, "vm.lease_expired", "vm", FormatVMRef(lease.Cluster, lease.VMID), store.AuditDetail("lease expired, vm deleted", store.AuditChange("expiresAt", lease.ExpiresAt.Format(time.RFC3339), "deleted")), "")
 
 	deps.Log.InfoContext(ctx, "vm lease expired and deleted", "component", "vm", "event", "lease_expired", "cluster", lease.Cluster, "vmid", lease.VMID)
+
+	deps.Store.NotifyDeletedLease(ctx, lease, store.NotificationData{VMName: name, Action: LeaseActionDeleted})
 
 	return true
 }

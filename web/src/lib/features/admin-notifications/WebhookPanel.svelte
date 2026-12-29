@@ -42,7 +42,9 @@
 		'quota_request.created': m['admin.webhook.event.quotaRequested'],
 		'quota_request.decided': m['admin.webhook.event.quotaDecided'],
 		'snapshot.failed': m['admin.webhook.event.snapshotFailed'],
-		'cluster.unreachable': m['admin.webhook.event.clusterUnreachable']
+		'cluster.unreachable': m['admin.webhook.event.clusterUnreachable'],
+		'lease.expiring': m['admin.webhook.event.leaseExpiring'],
+		'lease.expired': m['admin.webhook.event.leaseExpired']
 	};
 	const statuses: Record<WebhookDelivery['status'], { tone: 'ok' | 'info' | 'error'; label: () => string }> = {
 		pending: { tone: 'info', label: m['admin.webhook.status.pending'] },

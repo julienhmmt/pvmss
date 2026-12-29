@@ -163,8 +163,9 @@ revokes its sessions; if the only owner loses access, set
 [Administrator guide](/docs/admin-guide).
 
 **Settings > Notifications** sends events to a webhook: new quota requests,
-quota decisions, failed automatic snapshots and unreachable clusters. It is off
-by default.
+quota decisions, failed automatic snapshots, unreachable clusters, and leases
+about to expire or expired. It is off by default. Lease events come from a daily
+check, once per lease date.
 
 1. Choose the format: JSON for your own service, or Slack, Teams or Discord.
 2. Paste the URL. For JSON, also set a signing secret and copy it to your service.
