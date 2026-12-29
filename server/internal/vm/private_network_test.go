@@ -17,8 +17,19 @@ const privateBridge = "isol01"
 
 type privateClient struct {
 	*clustertest.Cluster
-	node    string
-	blocked bool
+	node        string
+	blocked     bool
+	rejectWrite bool
+	attempted   bool
+}
+
+func (p *privateClient) ChangePrivateNIC(ctx context.Context, node string, id int, change cluster.PrivateNICChange) error {
+	p.attempted = true
+	if p.rejectWrite {
+		return cluster.ErrUnsafeZone
+	}
+
+	return p.Cluster.ChangePrivateNIC(ctx, node, id, change)
 }
 
 func (p *privateClient) PreparedZone(context.Context, string) (cluster.PreparedZone, error) {
@@ -207,5 +218,25 @@ func TestPrivateNetworkOverlapAndSharedEdits(t *testing.T) {
 
 	if _, err := vm.UpdateNetwork(t.Context(), deps, []cluster.NetworkInterface{{Index: 1, Bridge: testBridgeVMbr1, Model: testModelVirtio}}); err == nil {
 		t.Fatal("converted private card to shared")
+	}
+}
+
+//nolint:paralleltest // shared demo VMs
+func TestPrivateProvisionFailurePreventsBoot(t *testing.T) {
+	f := newCloneFixture(t)
+	client := prepareNetwork(t, f.createFixture, pvemock.Node02)
+	client.rejectWrite = true
+	deps := f.deps()
+	deps.Creator, deps.Writer, deps.Templates = client, client, client
+	req := templateLoginRequest(9000)
+	req.PrivateNetwork, req.StartAfterCreate = true, true
+
+	result, err := vm.Create(t.Context(), aliceIdentity(), testClusterName, req, deps)
+	if err != nil || !client.attempted || len(result.Warnings) == 0 {
+		t.Fatalf("expected a private NIC warning, got %v, %v", result.Warnings, err)
+	}
+
+	if count(clustertest.Steps(f.fake.WritesTo(result.VMID)), actionStart) != 0 {
+		t.Fatal("started clone without private network configuration")
 	}
 }
