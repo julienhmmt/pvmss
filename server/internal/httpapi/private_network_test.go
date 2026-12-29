@@ -70,16 +70,20 @@ func TestPreparedNetworkLifecycle(t *testing.T) {
 	user(http.MethodDelete, http.StatusConflict)
 
 	client.zone.Used["labnet"] = false
+
 	cfg, err := st.PreparedNetworks(t.Context(), auditTestCluster)
 	if err != nil {
 		t.Fatal(err)
 	}
+
 	if _, err := st.PrivateAddress(t.Context(), auditTestCluster, cfg.ForPool(pvemock.PoolAlice), 101); err != nil {
 		t.Fatal(err)
 	}
 
 	client.referenced = true
+
 	user(http.MethodDelete, http.StatusConflict)
+
 	client.referenced = false
 
 	user(http.MethodDelete, http.StatusOK)

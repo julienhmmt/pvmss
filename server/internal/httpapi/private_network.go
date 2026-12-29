@@ -81,17 +81,16 @@ func (h *AdminCatalog) ServePreparedNetworks(w http.ResponseWriter, r *http.Requ
 		}
 	}
 
-	blocked := false
-
-	if cfg.Enabled {
-		reader, err := h.preparedReader(name)
-		blocked = err != nil || reader.CheckPrivateNetworkFirewall(ctx, cfg.Node) != nil
-	}
-
 	writeJSON(w, http.StatusOK, struct {
 		store.PreparedNetworks
 		Blocked bool `json:"blocked"`
-	}{cfg, blocked})
+	}{cfg, cfg.Enabled && h.privateFirewallBlocked(ctx, name, cfg.Node)})
+}
+
+func (h *AdminCatalog) privateFirewallBlocked(ctx context.Context, name, node string) bool {
+	reader, err := h.preparedReader(name)
+
+	return err != nil || reader.CheckPrivateNetworkFirewall(ctx, node) != nil
 }
 
 func (h *AdminCatalog) savePrepared(ctx context.Context, name string, cfg store.PreparedNetworks, enabled bool, zone string) error {
