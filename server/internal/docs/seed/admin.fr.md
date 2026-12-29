@@ -198,4 +198,8 @@ Dans **Infrastructure > Ponts**, utilisez une zone simple dédiée sur un cluste
 
 Le compte de service doit voir toutes les VM, tous les modèles, conteneurs et instantanés et pouvoir lire la zone entière et les deux configurations de pare-feu. Activez le pare-feu du datacenter avec la politique d’entrée DROP ou REJECT et gardez le pare-feu du nœud actif. N’approuvez pas ces VNets comme ponts partagés. Chaque VNet doit être actif, sans marquage VLAN, sans sous-réseau et inutilisé lors de sa première réservation. Ne donnez pas aux utilisateurs un accès direct aux VNets.
 
-Chaque pool peut réserver un réseau. Il ne dispose ni de DHCP ni d’accès Internet. La désactivation conserve les propriétaires et maintient les VNets hors du catalogue partagé. Toute référence dans une VM, un conteneur ou un instantané empêche la libération. Le rattachement aux VM est indisponible dans cette préversion.
+Chaque pool peut réserver un réseau. Il ne dispose ni de DHCP ni d’accès Internet. La désactivation conserve les propriétaires et maintient les VNets hors du catalogue partagé. Toute référence dans une VM, un conteneur ou un instantané empêche la libération.
+
+Choisissez un sous-réseau IPv4 privé en /24 qui ne chevauche pas vos autres réseaux (par défaut `10.77.0.0/24`). Sélectionnez-le à la création ou rattachez-le ensuite dans l’onglet **Réseau** de la VM. La carte supplémentaire compte dans la limite de cartes de la VM. Chaque VM dispose de sa propre adresse réservée.
+
+Pour les clones Linux compatibles avec cloud-init, PVMSS configure l’adresse privée avant le premier démarrage. Pour les installations ISO, les autres systèmes et les rattachements ultérieurs, copiez l’adresse depuis **Réseau** et configurez-la dans la VM sans passerelle. Conservez la route par défaut sur la carte principale. Détachez la carte privée depuis **Réseau** avant de libérer le réseau. Une configuration en attente ou un instantané peut maintenir la réservation d’une adresse.

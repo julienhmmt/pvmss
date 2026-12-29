@@ -72,4 +72,8 @@ Opening Hardware changes nothing. Applying a new size restarts the VM.
 
 ## Private networks
 
-If enabled, reserve one named network for your pool under **My VMs**. There is no DHCP or internet access on it. Release it here when no VM, container or snapshot uses it. This preview supports reservations only.
+If enabled, reserve one named network for your pool under **My VMs**. There is no DHCP or internet access on it. Release it here when no VM, container or snapshot uses it.
+
+Choose a private IPv4 /24 that does not overlap your other networks (default `10.77.0.0/24`). Select the network during creation or attach it later from the VM's **Network** tab. The extra card counts toward the VM limit. Each VM receives a separate address reservation.
+
+For supported Linux cloud-init clones, PVMSS sets the private address before first boot. For ISO installations, other guests and later attachments, copy the address from **Network** and configure it in the guest without a gateway. Keep the default route on the main card. Detach the private card from **Network** before releasing the network. A pending configuration or snapshot can keep an address reserved.
