@@ -84,7 +84,7 @@ menu avec les autres actions.
 - **Renommer** et modifier la **description** (le Markdown est rendu).
 - **Dupliquer** - clone la VM sous un nouveau nom, sur le même nœud.
 - **Supprimer** - supprime définitivement la VM (boîte de confirmation).
-- **Bail** - quand le cluster active les baux, la date d'expiration s'affiche sous l'en-tête et **Prolonger le bail** la repousse (plafonnée à la durée de bail du cluster).
+- **Bail** - quand le cluster utilise les baux, votre VM expire à la date affichée dans **Détails**. PVMSS vous avertit quelques jours avant, puis le dernier jour : dans les notifications, sur le tableau de bord, dans la liste des machines et sur la page de la VM. Cliquez sur **Prolonger le bail** à l'un de ces endroits pour repousser la date (dans la limite de la durée de bail du cluster). Une VM expirée est arrêtée, puis supprimée avec ses disques après un délai de grâce. D'ici là, vous pouvez encore prolonger le bail et redémarrer la VM. La démarrer sans prolonger n'empêche pas la suppression.
 - **Métriques** - historique CPU, mémoire, disque et réseau sur la dernière heure, le dernier jour ou la dernière semaine, à partir de la création de la VM.
 
 Préférez **Éteindre** à **Forcer l'arrêt**. Si l'extinction ne fait rien, l'agent

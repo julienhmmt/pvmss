@@ -7,6 +7,7 @@
 import { ApiRequestError, get } from '#lib/shared/api/client.js';
 import { m } from '#lib/paraglide/messages.js';
 import { pinKey } from '#lib/features/chrome/pinned-vms.js';
+import { leaseNeedsAttention } from '#lib/features/vms/lease.js';
 import type { VmListItem, VmListResult, VmQuota } from '#lib/features/vms/list.svelte.js';
 
 /** Pool allowances keep fleets small; same cap as the activity page. */
@@ -28,6 +29,13 @@ export function countByStatus(items: readonly VmListItem[]): StatusCounts {
 /** The caller's pinned machines that still exist, in name order. */
 export function pinnedMachines(items: readonly VmListItem[], pins: ReadonlySet<string>): VmListItem[] {
 	return items.filter((item) => pins.has(pinKey(item)));
+}
+
+/** The machines whose lease needs attention, the most urgent first. */
+export function expiringMachines(items: readonly VmListItem[]): VmListItem[] {
+	return items
+		.filter((item) => leaseNeedsAttention(item.lease))
+		.sort((a, b) => (a.lease?.expiresAt ?? '').localeCompare(b.lease?.expiresAt ?? ''));
 }
 
 export interface FleetGroups {

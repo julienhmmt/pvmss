@@ -6,9 +6,10 @@
 	 * per-browser convenience) get their own row when they exist.
 	 */
 	import { resolve } from '$app/paths';
-	import { UserDashboardStore, countByStatus, groupFleet, pinnedMachines } from './dashboard.svelte.js';
+	import { UserDashboardStore, countByStatus, expiringMachines, groupFleet, pinnedMachines } from './dashboard.svelte.js';
 	import { readPins } from '#lib/features/chrome/pinned-vms.js';
 	import { getSessionContext } from '#lib/features/auth/session.svelte.js';
+	import LeaseNotice from '#lib/features/vms/LeaseNotice.svelte';
 	import FirstRunCard from '#lib/features/vms/FirstRunCard.svelte';
 	import QuotaRequestPanel from '#lib/features/quota-requests/QuotaRequestPanel.svelte';
 	import PageHeader from '#lib/shared/ui/PageHeader.svelte';
@@ -35,6 +36,7 @@
 
 	const counts = $derived(countByStatus(store.items));
 	const fleet = $derived(groupFleet(store.items));
+	const expiring = $derived(expiringMachines(store.items));
 	const allOff = $derived(fleet.started.length === 0 && fleet.stopped.length > 0);
 	const pins = $derived(readPins(session.principal?.username ?? ''));
 	const pinned = $derived(pinnedMachines(store.items, pins));
@@ -99,6 +101,18 @@
 		<FirstRunCard quota={store.quota} />
 	{:else}
 		<section class="space-y-6">
+			{#if expiring.length > 0}
+				<Card pad="none" title={m['dashboard.leasesTitle']()}>
+					<ul class="divide-y divide-border" data-testid="dashboard-leases">
+						{#each expiring as vm (`${vm.cluster}/${vm.vmid}`)}
+							<li class="flex flex-wrap items-center justify-between gap-x-4 gap-y-2 px-5 py-2.5 text-sm">
+								<a href={resolve('/vms/[cluster]/[vmid]', { cluster: vm.cluster, vmid: String(vm.vmid) })} class="min-w-0 truncate font-medium text-foreground hover:underline pv-focus">{vm.name}</a>
+								{#if vm.lease}<LeaseNotice machine={vm} lease={vm.lease} onExtended={() => void store.load()} />{/if}
+							</li>
+						{/each}
+					</ul>
+				</Card>
+			{/if}
 			<div class="grid grid-cols-1 gap-3 md:grid-cols-2">
 				{#if !session.creationBlocked}
 					<a

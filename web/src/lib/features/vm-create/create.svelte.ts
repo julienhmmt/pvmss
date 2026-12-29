@@ -79,6 +79,9 @@ export interface CatalogGabarit {
 	maxNetworkCards: number;
 	maxSnapshots: number;
 	isolationVlanTag: number;
+	/** 0 or absent when a new VM does not expire. */
+	leaseDays?: number;
+	leaseGraceDays?: number;
 }
 
 /** Memory for display: whole gigabytes as GB, anything else in MB. */

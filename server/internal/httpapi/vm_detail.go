@@ -238,6 +238,13 @@ type vmDetailDTO struct {
 	// ExpiresAt is the lease expiry (RFC3339 UTC). Empty when the VM has no
 	// lease: cluster leases off, or an administrator exempted it.
 	ExpiresAt string `json:"expiresAt,omitempty"`
+	// Lease is the same lease read against the cluster policy. Absent when the
+	// VM does not expire, including while the cluster has leases off.
+	Lease *leaseDTO `json:"lease,omitempty"`
+	// LeaseDays and LeaseGraceDays are what a copy of this VM would get;
+	// absent when the cluster has leases off.
+	LeaseDays      int `json:"leaseDays,omitempty"`
+	LeaseGraceDays int `json:"leaseGraceDays,omitempty"`
 	// GuestAgent explains why networkInterfaces[].ipAddresses is populated or
 	// not, for a running VM: "disabled" (agent=0 in the VM config - known
 	// without probing), "unreachable" (enabled but the agent did not answer

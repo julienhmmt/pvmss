@@ -2,6 +2,7 @@ package vm_test
 
 import (
 	"context"
+	"pvmss/server/internal/cluster"
 	"pvmss/server/internal/store"
 	"pvmss/server/internal/vm"
 	"testing"
@@ -52,5 +53,35 @@ func TestSweepSnapshots_PausedRecordsNothing(t *testing.T) {
 
 	if len(client.created) != 0 || len(st.failures) != 0 || len(st.marked) != 0 {
 		t.Fatalf("paused sweep acted: created %v, failures %v, marked %v", client.created, st.failures, st.marked)
+	}
+}
+
+// A maintenance holds the stop that starts a grace period too.
+//
+//nolint:paralleltest // serial: shared fake VM fixture
+func TestSweep_PausedStopsNoVM(t *testing.T) {
+	fake := startedCluster(t)
+	st := bulkTestStore(t)
+	enableGrace(t, st)
+
+	now := time.Now().UTC()
+	setLease(t, st, 101, now.Add(-leaseDayDuration))
+
+	paused := true
+	deps := leaseSweepDeps(st, buildResolveIndex(t), fake, nil)
+	deps.Paused = func(context.Context) bool { return paused }
+
+	vm.SweepExpiredLeases(context.Background(), deps, now)
+
+	if status := vmStatus(t, fake, 101); status != cluster.VMRunning || !graceStart(t, st, 101).IsZero() {
+		t.Fatalf("paused sweep acted: status %q, grace %v", status, graceStart(t, st, 101))
+	}
+
+	paused = false
+
+	vm.SweepExpiredLeases(context.Background(), deps, now)
+
+	if status := vmStatus(t, fake, 101); status != cluster.VMStopped || graceStart(t, st, 101).IsZero() {
+		t.Fatalf("resumed sweep did not start the grace period: status %q", status)
 	}
 }

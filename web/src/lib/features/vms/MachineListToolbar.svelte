@@ -14,9 +14,10 @@
 	import Toolbar from '#lib/shared/ui/Toolbar.svelte';
 	import SearchIcon from '#lib/shared/ui/icons/SearchIcon.svelte';
 
-	/** A server status, or the client-derived "needs attention" pseudo-status. */
-	export type StatusFilter = VmStatus | '' | 'attention';
+	/** A server status, or one of the two pseudo-statuses that share the select. */
+	export type StatusFilter = VmStatus | '' | 'attention' | 'expiring';
 	const ATTENTION_VALUE = 'attention';
+	const EXPIRING_VALUE = 'expiring';
 
 	const STATUS_OPTIONS: readonly { value: StatusFilter; label: () => string }[] = [
 		{ value: '', label: () => m['vms.list.filterAll']() },
@@ -54,10 +55,19 @@
 
 	const store = getVmListContext();
 
-	const statusFilter = $derived<StatusFilter>(store.attention ? ATTENTION_VALUE : store.status);
+	const statusFilter = $derived<StatusFilter>(store.attention ? ATTENTION_VALUE : store.expiring ? EXPIRING_VALUE : store.status);
+	// Leases are off by default: offer the filter only where machines expire.
+	const leased = $derived(store.expiring || (store.result?.items.some((item) => item.lease !== undefined) ?? false));
+	const statusOptions = $derived(
+		(leased ? [...STATUS_OPTIONS, { value: EXPIRING_VALUE, label: () => m['vms.list.filterExpiring']() }] : STATUS_OPTIONS).map((option) => ({
+			value: option.value,
+			label: option.label()
+		}))
+	);
 
 	function setStatusFilter(value: string): void {
 		if (value === ATTENTION_VALUE) store.setAttention(true);
+		else if (value === EXPIRING_VALUE) store.setExpiring();
 		else store.setStatus(value as VmStatus | '');
 	}
 
@@ -88,7 +98,7 @@
 			class="w-auto min-w-[9rem]"
 			value={statusFilter}
 			onchange={(event: Event) => setStatusFilter((event.currentTarget as HTMLSelectElement).value)}
-			options={STATUS_OPTIONS.map((option) => ({ value: option.value, label: option.label() }))}
+			options={statusOptions}
 			data-testid="vm-status-filter"
 		/>
 		<label class="sr-only" for="vm-os-filter">{m['vms.list.filterOsLabel']()}</label>

@@ -74,6 +74,9 @@ var upgrades = []string{
 	announcementTables,
 	creationsTable,
 	creationResumeColumns,
+	`ALTER TABLE vm_limits ADD COLUMN lease_warning_days INTEGER NOT NULL DEFAULT 7;
+	 ALTER TABLE vm_limits ADD COLUMN lease_grace_days INTEGER NOT NULL DEFAULT 7;
+	 ALTER TABLE vm_leases ADD COLUMN grace_started_at TEXT;`,
 	notificationTables,
 }
 
@@ -156,7 +159,7 @@ func upgradeSchema(ctx context.Context, tx *sql.Tx) error {
 
 const schema = `
 PRAGMA application_id = 0x50564D31;
-PRAGMA user_version = 7;
+PRAGMA user_version = 8;
 
 CREATE TABLE sessions (
 	token_hash BLOB PRIMARY KEY,
@@ -324,7 +327,9 @@ CREATE TABLE managed_pools (
 );
 
 -- vmid_min/vmid_max bound the optional per-cluster VMID range for new VMs
--- (0/0 = off). lease_days is the per-cluster lease length (0 = leases off).
+-- (0/0 = off). lease_days is the per-cluster lease length (0 = leases off),
+-- lease_warning_days how long before the expiry its owner is warned, and
+-- lease_grace_days how long an expired VM stays stopped before it is deleted.
 CREATE TABLE vm_limits (
 	cluster            TEXT PRIMARY KEY,
 	max_sockets        INTEGER NOT NULL,
@@ -338,6 +343,8 @@ CREATE TABLE vm_limits (
 	vmid_min           INTEGER NOT NULL DEFAULT 0,
 	vmid_max           INTEGER NOT NULL DEFAULT 0,
 	lease_days         INTEGER NOT NULL DEFAULT 0,
+	lease_warning_days INTEGER NOT NULL DEFAULT 7,
+	lease_grace_days   INTEGER NOT NULL DEFAULT 7,
 	max_disks_per_vm   INTEGER NOT NULL DEFAULT 0
 );
 
@@ -398,12 +405,14 @@ CREATE UNIQUE INDEX quota_requests_one_pending
 
 -- VM leases: an expiry per managed VM (absent row = no lease, the
 -- admin-exempt state). Expiry is RFC3339 UTC so string comparison orders
--- rows.
+-- rows. grace_started_at is when PVMSS stopped the VM for its expired lease;
+-- NULL until then and again after an extension.
 CREATE TABLE vm_leases (
 	cluster     TEXT NOT NULL,
 	vmid        INTEGER NOT NULL,
 	expires_at  TEXT NOT NULL,
 	notified_at TEXT,
+	grace_started_at TEXT,
 	pool        TEXT NOT NULL DEFAULT '',
 	identity    TEXT NOT NULL DEFAULT '',
 	PRIMARY KEY (cluster, vmid)

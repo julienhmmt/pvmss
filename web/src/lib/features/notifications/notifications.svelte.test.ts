@@ -3,11 +3,14 @@ import { ToastRegion } from '#lib/shared/ui/toast.svelte.js';
 import {
 	announceEjectedIso,
 	isoEjectedNotification,
+	leaseNotification,
 	NotificationsState,
 	quotaNotification,
 	quotaDecisionMessage,
 	type AppNotification
 } from './notifications.svelte';
+import type { VmLease } from '#lib/features/vms/lease.js';
+import type { VmListItem } from '#lib/features/vms/list.svelte.js';
 import type { QuotaRequest } from '#lib/features/quota-requests/quota-requests.js';
 
 const note = (id: string, at: string): AppNotification => ({
@@ -114,5 +117,45 @@ describe('announceEjectedIso', () => {
 		const toast = new ToastRegion();
 		announceEjectedIso({ file: 'debian.iso', reason: 'missing' }, 'web-01', toast, null);
 		expect(toast.items).toHaveLength(1);
+	});
+});
+
+describe('leaseNotification', () => {
+	beforeEach(() => localStorage.clear());
+
+	const vm = (vmid: number, lease?: VmLease): VmListItem => ({
+		cluster: 'c', clusterDisplayName: 'C', vmid, name: `vm-${vmid}`, node: 'n', status: 'running', pool: 'p', tags: [], ostype: 'l26', cpuCores: 1, memoryTotal: 1,
+		...(lease && { lease })
+	});
+	const soon: VmLease = { expiresAt: '2030-01-10T12:00:00Z', stage: 'soon', since: '2030-01-03T12:00:00Z' };
+	const lastDay: VmLease = { ...soon, stage: 'last_day', since: '2030-01-09T12:00:00Z' };
+
+	it('ignores machines whose lease is not close', () => {
+		expect(leaseNotification(vm(1), '/x')).toBeNull();
+		expect(leaseNotification(vm(1, { expiresAt: soon.expiresAt, stage: 'active' }), '/x')).toBeNull();
+	});
+
+	it('stays read after a reload and turns unread again at the next stage', () => {
+		const first = new NotificationsState('alice');
+		first.setLeases([leaseNotification(vm(1, soon), '/x')]);
+		expect(first.unread).toBe(1);
+		first.markSeen('2030-01-04T08:00:00.000Z');
+
+		const reloaded = new NotificationsState('alice');
+		reloaded.setLeases([leaseNotification(vm(1, soon), '/x')]);
+		expect(reloaded.unread).toBe(0);
+		reloaded.setLeases([leaseNotification(vm(1, lastDay), '/x')]);
+		expect(reloaded.items).toHaveLength(1);
+		expect(reloaded.unread).toBe(1);
+	});
+
+	it('drops the notice of an extended lease and nothing else', () => {
+		const state = new NotificationsState('alice');
+		state.add(note('quota-1', '2030-01-01T00:00:00Z'));
+		state.setLeases([leaseNotification(vm(1, soon), '/x'), leaseNotification(vm(11, soon), '/x')]);
+		state.dropLease('c', 1);
+		expect(state.items.map((item) => item.id.split(':')[1] ?? item.id)).toEqual(['11', 'quota-1']);
+		state.setLeases([]);
+		expect(state.items.map((item) => item.id)).toEqual(['quota-1']);
 	});
 });
