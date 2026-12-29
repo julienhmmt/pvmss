@@ -430,7 +430,7 @@
 			<div class="grid grid-cols-1 content-start gap-5">
 				<VmConnectTab {status} onStart={readOnly ? undefined : () => void power('start')} />
 				{#if !readOnly && !session.restricted}<VmLoginCard />{/if}
-				<VmMetricsRow />
+				<VmMetricsRow onHardware={readOnly ? undefined : () => selectTab('hardware')} />
 			</div>
 
 			<Card as="aside" pad="lg" aria-labelledby="vm-details-heading" class="self-start">

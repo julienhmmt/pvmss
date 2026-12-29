@@ -60,6 +60,7 @@ var clusterScopedTables = []string{
 	"pool_quota_overrides",
 	"ip_ranges",
 	"ip_allocations",
+	"vm_creations",
 	"cluster_test_results",
 }
 

@@ -7,7 +7,8 @@ export interface CloneVmAccepted {
 	name: string;
 	node: string;
 	upid: string;
-	warnings?: string[];
+	/** Its id in GET /api/v1/vm-creations. */
+	creationId?: number;
 }
 
 /** DNS label, max 63. Capital letters pass: they are converted on submit. */

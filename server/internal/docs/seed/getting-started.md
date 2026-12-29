@@ -61,3 +61,11 @@ To move a VM to another node, ask your PVMSS administrator.
 
 For more, see the [VM creation guidelines](/docs/vm-creation-guidelines) and
 the [user guide](/docs/user-guide).
+
+## Reviewing VM size
+
+Under the charts on the Overview tab, a running VM may show a smaller CPU or
+RAM allocation to consider. The suggestion needs at least 14 days of readings
+at the current size in the last 30 days. Brief CPU peaks can still occur.
+Check scheduled jobs and workloads outside this period before deciding.
+Opening Hardware changes nothing. Applying a new size restarts the VM.

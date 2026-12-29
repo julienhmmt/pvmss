@@ -60,6 +60,16 @@ func openStore(cfg config.Configuration, logger *slog.Logger) (*store.Store, err
 	st.SetLogger(logger)
 	logger.Debug("database opened", "component", "main")
 
+	left, err := st.InterruptVMCreations(context.Background())
+	if err != nil {
+		logger.Error("failed to close interrupted vm creations", "component", "main", "error", err)
+		return nil, err
+	}
+
+	for _, creation := range left {
+		logger.Warn("vm creation interrupted by the last stop, check its settings", "component", "main", "cluster", creation.Cluster, "vmid", creation.VMID, "name", creation.Name, "actor", creation.Actor)
+	}
+
 	if err := seed.SeedDocumentationPages(context.Background(), st); err != nil {
 		logger.Error("failed to seed documentation pages", "component", "main", "error", err)
 		return nil, err

@@ -167,11 +167,7 @@ func run() int {
 		})
 	})
 
-	if cfg.MaintenanceDisabled {
-		logger.Warn("maintenance mode does not block users", "component", "main", "hint", "remove PVMSS_MAINTENANCE_DISABLED once the maintenance is turned off")
-	} else {
-		jobs.start(func() { runMaintenanceSignOut(inventoryCtx, st, maintenanceSignOutInterval, logger) })
-	}
+	startMaintenanceSignOut(inventoryCtx, cfg.MaintenanceDisabled, st, &jobs, logger)
 
 	sessions, err := auth.NewSessionManager(st, cfg.SessionSecret, cfg.CookieSecure)
 	if err != nil {
@@ -182,6 +178,10 @@ func run() int {
 	deps := routerDeps{cfg: cfg, clusterRegistry: clusterRegistry, inventoryRegistry: inventoryRegistry, sessions: sessions, st: st, policy: policyService, webDir: webDir, logger: logger, logLevel: logLevel}
 	deps.runPostCreate = func(job func(context.Context)) {
 		jobs.start(func() { job(postCreateCtx) })
+	}
+	deps.holdShutdown = func() (context.Context, func(), bool) {
+		release, ok := jobs.hold()
+		return postCreateCtx, release, ok
 	}
 	build := func() http.Handler { return buildRouter(deps) }
 	var handler http.Handler

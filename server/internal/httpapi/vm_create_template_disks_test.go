@@ -2,11 +2,11 @@ package httpapi_test
 
 import (
 	"context"
-	"encoding/json"
 	"errors"
 	"net/http"
 	"pvmss/server/internal/cluster"
 	"pvmss/server/internal/clustertest"
+	"pvmss/server/internal/store"
 	"slices"
 	"strings"
 	"testing"
@@ -56,16 +56,9 @@ func TestVMCreate_TemplateExtraDiskWarning(t *testing.T) {
 		t.Fatalf("status = %d, want %d: %s", response.Code, http.StatusAccepted, response.Body.String())
 	}
 
-	var body struct {
-		VMID     int      `json:"vmid"`
-		Warnings []string `json:"warnings"`
-	}
-	if err := json.Unmarshal(response.Body.Bytes(), &body); err != nil {
-		t.Fatalf("decode 202 body: %v", err)
-	}
-
-	if len(body.Warnings) != 1 || !strings.Contains(body.Warnings[0], "extra disk 2") {
-		t.Fatalf("warnings = %v, want one warning naming extra disk 2", body.Warnings)
+	body := waitCreation(t, handler, cookie)
+	if body.Status != store.CreationDone || len(body.Warnings) != 1 || !strings.Contains(body.Warnings[0], "extra disk 2") {
+		t.Fatalf("creation = %+v, want done with one warning naming extra disk 2", body)
 	}
 
 	steps := clustertest.Steps(clustertest.For(t).WritesTo(body.VMID))

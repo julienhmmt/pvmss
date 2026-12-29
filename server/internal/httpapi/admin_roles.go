@@ -61,6 +61,7 @@ func allowsRole(role auth.AdminRole, pattern string) bool {
 		"GET /api/v1/vms/{cluster}/{vmid}", "GET /api/v1/vms/{cluster}/{vmid}/status",
 		"GET /api/v1/vms/{cluster}/{vmid}/hardware-options", "GET /api/v1/vms/{cluster}/{vmid}/audit",
 		"GET /api/v1/vms/{cluster}/{vmid}/snapshots", "GET /api/v1/vms/{cluster}/{vmid}/snapshots/{name}/config",
+		"GET /api/v1/vms/{cluster}/{vmid}/sizing",
 		"GET /api/v1/vms/{cluster}/{vmid}/metrics/history", "GET /api/v1/vms/{cluster}/{vmid}/metrics/stream",
 		"GET /api/v1/admin/quota-requests", "GET /api/v1/admin/templates":
 		return role == auth.RoleAuditor || role == auth.RoleOperator

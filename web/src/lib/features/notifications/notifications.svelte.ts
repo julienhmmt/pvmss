@@ -7,7 +7,7 @@ import type { QuotaRequest } from '#lib/features/quota-requests/quota-requests.j
 
 export interface AppNotification {
 	id: string;
-	kind: 'success' | 'error' | 'info';
+	kind: 'success' | 'warning' | 'error' | 'info';
 	message: string;
 	/** ISO timestamp; unread when later than the user's last look. */
 	at: string;
@@ -99,9 +99,10 @@ export function announceEjectedIso(
 }
 
 /**
-* The header bell's feed for a pool user: quota decisions and leases (from
-* the server, so they survive reloads) and task outcomes seen this session.
-* shortcut: task outcomes are session-only; a server-side feed would be needed to see ones that ended while signed out.
+* The header bell's feed for a pool user: quota decisions, leases and clone
+* outcomes (from the server, so they survive reloads) and other task outcomes
+* seen this session.
+* shortcut: other task outcomes are session-only; a server-side feed would be needed to see ones that ended while signed out.
 */
 export class NotificationsState {
 	items = $state.raw<readonly AppNotification[]>([]);

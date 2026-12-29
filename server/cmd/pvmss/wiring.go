@@ -25,6 +25,7 @@ import (
 // (SonarQube go:S107).
 type routerDeps struct {
 	runPostCreate     func(func(context.Context))
+	holdShutdown      vm.ShutdownHold
 	cfg               config.Configuration
 	clusterRegistry   *cluster.Registry
 	inventoryRegistry *inventory.Registry
@@ -75,6 +76,7 @@ func buildRouter(deps routerDeps) http.Handler {
 		policyService,
 	)
 	vmCreate.SetPostCreateRunner(deps.runPostCreate)
+	vmCreate.SetShutdownHold(deps.holdShutdown)
 	vmCreate.SetInventoryRefreshers(refreshers)
 	vmCreate.SetInventorySource(inventoryRegistry)
 	tasks := httpapi.NewTasksWithRegistry(authHandler, clusterRegistry, refreshers, logger)

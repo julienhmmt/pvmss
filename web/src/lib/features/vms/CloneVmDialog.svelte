@@ -7,7 +7,6 @@
 	import { getTaskTrayContext } from '#lib/features/tasks/tasks.svelte.js';
 	import { getToastContext } from '#lib/shared/ui/toast.svelte.js';
 	import { m } from '#lib/paraglide/messages.js';
-	import { createWarningMessage } from '#lib/features/vm-create/post-submit.js';
 	import NewLeaseHint from './NewLeaseHint.svelte';
 	import { normalizeVmName, willLowercaseVmName } from './vm-name';
 	import { CLONE_NAME_PATTERN, cloneVm, suggestCopyName } from './clone';
@@ -49,9 +48,15 @@
 		const requested = normalizeVmName(name);
 		try {
 			const accepted = await cloneVm(cluster, vmid, requested);
-			tray.track({ upid: accepted.upid, kind: 'vm_clone', vmid: accepted.vmid, name: accepted.name, cluster: accepted.cluster });
+			tray.track({
+				upid: accepted.upid,
+				kind: 'vm_clone',
+				vmid: accepted.vmid,
+				name: accepted.name,
+				cluster: accepted.cluster,
+				...(accepted.creationId !== undefined && { creationId: accepted.creationId })
+			});
 			toast.info(m['vms.clone.queued']());
-			for (const warning of accepted.warnings ?? []) toast.warning(createWarningMessage(warning, accepted.name));
 			open = false;
 		} catch (caught: unknown) {
 			if (caught instanceof ApiRequestError && caught.code === 'privileges_unavailable') {

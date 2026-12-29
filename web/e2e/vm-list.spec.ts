@@ -85,10 +85,20 @@ test.describe('T04 VM list', () => {
 
 			for (const width of [390, 1080, 1199, 1200, 1256, 1440]) {
 				await page.setViewportSize({ width, height: 900 });
-				const status = (await row.getByTestId('vm-row-status').boundingBox())!;
-				const action = (await row.getByTestId('vm-row-console').boundingBox())!;
-				const apart = status.x + status.width + 8 <= action.x || status.y + status.height + 8 <= action.y;
-				expect(apart, `status and Console overlap at ${width}px`).toBe(true);
+				// Let the resize paint, read both boxes in one frame, and retry until it settles.
+				await expect
+					.poll(
+						() =>
+							row.evaluate(async (element) => {
+								for (let frame = 0; frame < 2; frame++) await new Promise(requestAnimationFrame);
+								const box = (id: string) => element.querySelector(`[data-testid="${id}"]`)!.getBoundingClientRect();
+								const status = box('vm-row-status');
+								const action = box('vm-row-console');
+								return status.right + 8 <= action.left || status.bottom + 8 <= action.top;
+							}),
+						{ message: `status and Console overlap at ${width}px` }
+					)
+					.toBe(true);
 			}
 		});
 	}
