@@ -10,6 +10,7 @@ import { markVmDeleted } from './recently-deleted';
 export type VmAction = 'start' | 'stop' | 'shutdown' | 'reboot' | 'reset' | 'pause' | 'resume';
 
 export interface VmDetailEntity {
+	privateNetwork?: { name: string; subnet: string; bridge?: string; address?: string; readOnly?: boolean };
 	cluster: string;
 	vmid: number;
 	name: string;
@@ -426,6 +427,21 @@ export class VmDetailStore {
 			return false;
 		} finally {
 			this.bootCdromInFlight = false;
+		}
+	}
+
+	async setPrivateNetwork(attached: boolean): Promise<void> {
+		if (this.networkInFlight) return;
+		this.networkInFlight = true;
+		this.writeError = null;
+		try {
+			await put(this.#basePath + '/private-network', { attached });
+			await this.load();
+		} catch (err) {
+			this.writeError = err instanceof ApiRequestError && err.code === 'network_cards_exceed_limit'
+				? m['privateNetworks.limit']() : m['privateNetworks.error']();
+		} finally {
+			this.networkInFlight = false;
 		}
 	}
 

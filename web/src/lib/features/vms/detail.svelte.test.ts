@@ -50,6 +50,24 @@ function stubFetchError(): ReturnType<typeof vi.fn> {
 	return fetchMock;
 }
 
+describe('VmDetailStore.setPrivateNetwork', () => {
+	afterEach(() => { vi.unstubAllGlobals(); });
+
+	it.each([true, false])('sets attachment to %s and refreshes the VM', async (attached) => {
+		const store = makeStore();
+		const address = attached ? '10.77.0.1/24' : undefined;
+		const { calls, fetchMock } = stubFetchSequence([
+			{ status: 200, body: {} },
+			{ status: 200, body: { ...baseEntity, privateNetwork: { name: 'lab', subnet: '10.77.0.0/24', address } } }
+		]);
+		await store.setPrivateNetwork(attached);
+		expect(calls.slice(0, 2)).toEqual(['/api/v1/vms/default/100/private-network', '/api/v1/vms/default/100']);
+		expect(fetchMock.mock.calls[0]?.[1]).toMatchObject({ method: 'PUT', body: JSON.stringify({ attached }) });
+		expect(store.entity?.privateNetwork?.address).toBe(address);
+		expect(store.networkInFlight).toBe(false);
+	});
+});
+
 describe('VmDetailStore.action', () => {
 	beforeEach(() => {
 		vi.useFakeTimers();

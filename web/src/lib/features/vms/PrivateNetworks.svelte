@@ -16,6 +16,8 @@
 		vnets?: string[] | null;
 		claims?: { vnet: string; pool: string; name: string }[] | null;
 		name?: string;
+		subnet?: string;
+		addresses?: Record<string, string>;
 	}
 
 	let { cluster, onChange }: { cluster?: string; onChange?: () => Promise<void> } = $props();
@@ -25,6 +27,7 @@
 	let settings = $state.raw<Settings>();
 	let zone = $state('pvpriv');
 	let name = $state('');
+	let subnet = $state('10.77.0.0/24');
 	let failed = $state(false);
 	let busy = $state(false);
 	let confirm = $state(false);
@@ -51,7 +54,7 @@
 				settings = await put<Settings>(path, { enabled: !settings.enabled, zone, confirmed: !settings.enabled });
 				await onChange?.();
 			} else {
-				settings = settings.name ? await del<Settings>(path) : await post<Settings>(path, { name });
+				settings = settings.name ? await del<Settings>(path) : await post<Settings>(path, { name, subnet });
 				name = '';
 			}
 		} catch {
@@ -97,7 +100,16 @@
 				</Button></div>
 			{/if}
 		{:else if settings?.name}
-			<p>{settings.name}</p>
+			<p class="font-medium">{settings.name} · <code>{settings.subnet}</code></p>
+			<p class="text-sm text-muted-foreground">{m['privateNetworks.next']()}</p>
+			{#if settings.addresses}
+				<h3 class="font-medium">{m['privateNetworks.usage']()}</h3>
+				<dl class="grid max-w-md grid-cols-2 gap-2 text-sm">
+					{#each Object.entries(settings.addresses) as [id, address] (id)}
+						<dt>VM {id}</dt><dd class="font-mono">{address}</dd>
+					{/each}
+				</dl>
+			{/if}
 			<div><Button variant="secondary" loading={busy} onclick={() => (confirm = true)}>{m['privateNetworks.release']()}</Button></div>
 		{:else if settings?.enabled && !session.creationBlocked}
 			<FormField label={m['common.name']()}>
@@ -105,7 +117,12 @@
 					<TextField {id} {describedBy} bind:value={name} />
 				{/snippet}
 			</FormField>
-			<div><Button loading={busy} disabled={!name.trim()} onclick={() => void save()}>{m['privateNetworks.claim']()}</Button></div>
+			<FormField label={m['privateNetworks.subnet']()} hint={m['privateNetworks.subnetHint']()}>
+				{#snippet children({ id, describedBy })}
+					<TextField {id} {describedBy} bind:value={subnet} />
+				{/snippet}
+			</FormField>
+			<div><Button loading={busy} disabled={!name.trim() || !subnet.trim()} onclick={() => void save()}>{m['privateNetworks.claim']()}</Button></div>
 		{/if}
 	</section>
 	<ConfirmDialog open={confirm} title={m['privateNetworks.title']()}

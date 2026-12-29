@@ -2,6 +2,7 @@
 	import { getVmDetailContext, type VmNetworkInterface } from '../detail.svelte';
 	import EditNetworkInterfaceDialog from './EditNetworkInterfaceDialog.svelte';
 	import { m } from '#lib/paraglide/messages.js';
+	import ConfirmDialog from '#lib/shared/ui/ConfirmDialog.svelte';
 	import Alert from '#lib/shared/ui/Alert.svelte';
 	import Button from '#lib/shared/ui/Button.svelte';
 	import Card from '#lib/shared/ui/Card.svelte';
@@ -10,6 +11,8 @@
 	import TableSkeleton from '#lib/shared/ui/TableSkeleton.svelte';
 
 	const store = getVmDetailContext();
+	const network = $derived(store.entity?.privateNetwork);
+	let confirming = $state(false);
 
 	let editOpen = $state(false);
 	let editTarget = $state<VmNetworkInterface | null>(null);
@@ -99,6 +102,9 @@
 							</td>
 							{#if !readOnly}
 								<td data-label={m['common.actions']()}>
+									{#if network?.bridge === nic.bridge}
+										{network.name}
+									{:else}
 									<Button
 										variant="secondary"
 										size="sm"
@@ -108,6 +114,7 @@
 									>
 										{m['common.edit']()}
 									</Button>
+									{/if}
 								</td>
 							{/if}
 						</tr>
@@ -123,6 +130,25 @@
 			title={m['vms.network.empty']()}
 			class="mt-5 rounded-xl border border-dashed border-border"
 		/>
+	{/if}
+	{#if network}
+		<section class="mt-5 grid gap-2 border-t border-border pt-4">
+			<h3 class="font-medium">{network.name} · <code>{network.subnet}</code></h3>
+			<p class="text-sm text-muted-foreground">{m['privateNetworks.info']()}</p>
+			{#if network.address}
+				<div><CopyChip value={network.address} /></div>
+				<p class="text-sm text-muted-foreground">{m['privateNetworks.manual']()}</p>
+			{/if}
+			{#if !readOnly && !network.readOnly}
+				<div><Button variant="secondary" loading={store.networkInFlight}
+					onclick={() => network?.bridge ? (confirming = true) : void store.setPrivateNetwork(true)}>
+					{network.bridge ? m['privateNetworks.detach']() : m['privateNetworks.attach']()}
+				</Button></div>
+			{/if}
+		</section>
+		<ConfirmDialog open={confirming} title={m['privateNetworks.detach']()} message={m['privateNetworks.detachHint']()}
+			confirmLabel={m['privateNetworks.detach']()} cancelLabel={m['common.cancel']()}
+			onConfirm={() => { confirming = false; void store.setPrivateNetwork(false); }} onClose={() => (confirming = false)} />
 	{/if}
 	{#if store.writeError}
 		<Alert class="mt-3">{store.writeError}</Alert>
