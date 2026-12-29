@@ -77,6 +77,8 @@ func adminMux(handler *httpapi.AdminCatalog, auth *httpapi.Auth) *http.ServeMux 
 	mux.Handle("GET /api/v1/admin/storages", guard(http.HandlerFunc(handler.ServeStorages)))
 	mux.Handle("POST /api/v1/admin/storages/toggle", guard(http.HandlerFunc(handler.ServeStorageToggle)))
 	mux.Handle("DELETE /api/v1/admin/storages/{cluster}/{node}/{name}", guard(http.HandlerFunc(handler.ServeStorageDelete)))
+	mux.Handle("GET /api/v1/admin/private-networks", guard(http.HandlerFunc(handler.ServePreparedNetworks)))
+	mux.Handle("PUT /api/v1/admin/private-networks", guard(http.HandlerFunc(handler.ServePreparedNetworks)))
 	mux.Handle("GET /api/v1/admin/bridges", guard(http.HandlerFunc(handler.ServeBridges)))
 	mux.Handle("POST /api/v1/admin/bridges/toggle", guard(http.HandlerFunc(handler.ServeBridgeToggle)))
 	mux.Handle("DELETE /api/v1/admin/bridges/{cluster}/{node}/{name}", guard(http.HandlerFunc(handler.ServeBridgeDelete)))

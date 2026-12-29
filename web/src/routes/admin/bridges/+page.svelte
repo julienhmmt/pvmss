@@ -1,4 +1,5 @@
 <script lang="ts">
+	import PrivateNetworks from '#lib/features/vms/PrivateNetworks.svelte';
 	import { onMount, onDestroy } from 'svelte';
 	import { setAdminCatalogContext } from '#lib/features/admin-catalog/admin-catalog.svelte.js';
 	import BridgesTable from '#lib/features/admin-catalog/BridgesTable.svelte';
@@ -106,6 +107,11 @@
 	</TableCard>
 </CatalogListStates>
 
+{#if store.cluster}
+	{#key store.cluster}
+		<PrivateNetworks cluster={store.cluster} onChange={() => store.loadAll()} />
+	{/key}
+{/if}
 <IpRangesCard cluster={store.cluster} bridges={store.bridges.map((bridge) => bridge.name)} />
 
 <RemoveApprovalDialog

@@ -19,13 +19,15 @@ exist. Keep the copy until the new version has run cleanly.
 | 1.0     | 0              |
 | 1.1     | 2              |
 | 1.2     | 3              |
-| Next    | 8              |
+| Next    | 9              |
 
 Coming from 1.0, read every section below.
 
 ## From 1.2 to the next release
 
 PVMSS 1.2 refuses to open the database afterwards: the backup is the only way back.
+
+**Prepared networks.** The upgrade adds zone reservations and pool ownership, disabled by default. Configuration import leaves these live records alone. After restoring a database, check each assignment against the actual guest and snapshot configurations before allowing new claims.
 
 **Leases.** An expired VM is no longer deleted at once: PVMSS stops it, then
 deletes it after a grace period of 7 days. This also applies to clusters that

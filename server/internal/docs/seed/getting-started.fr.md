@@ -76,3 +76,7 @@ moins 14 jours de mesures à la taille actuelle sur les 30 derniers jours.
 Des pics de charge CPU restent possibles. Tenez compte des tâches planifiées
 et des besoins en dehors de cette période avant de décider.
 Ouvrir l’onglet Matériel ne change rien. Appliquer une nouvelle taille redémarre la VM.
+
+## Réseaux privés
+
+Si la fonction est activée, réservez un réseau nommé pour votre pool dans **Mes VM**. Il ne dispose ni de DHCP ni d’accès Internet. Libérez-le au même endroit quand aucune VM, aucun conteneur ni aucun instantané ne l’utilise. Cette préversion se limite aux réservations.

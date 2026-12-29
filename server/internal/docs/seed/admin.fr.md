@@ -191,3 +191,11 @@ dernières notifications et la raison d'un échec. L'URL et le secret ne sont pl
 jamais affichés.
 
 Si le script LXC vous a demandé un mot de passe administrateur, connectez-vous sur `/admin/login` avec le compte `admin` et ce mot de passe.
+
+## Réseaux privés préparés
+
+Dans **Infrastructure > Ponts**, utilisez une zone simple dédiée sur un cluster à un seul nœud. La fonction est désactivée par défaut. La commande prépare quatre VNets vides. Vérifiez les modifications en attente avant de la lancer. Appliquer le SDN recharge le réseau du nœud, publie toutes les modifications SDN et réseau de l’hôte en attente et duplique les règles NAT des zones existantes. L’activation des réservations dans PVMSS consulte Proxmox en lecture seule.
+
+Le compte de service doit voir toutes les VM, tous les modèles, conteneurs et instantanés et pouvoir lire la zone entière et les deux configurations de pare-feu. Activez le pare-feu du datacenter avec la politique d’entrée DROP ou REJECT et gardez le pare-feu du nœud actif. N’approuvez pas ces VNets comme ponts partagés. Chaque VNet doit être actif, sans marquage VLAN, sans sous-réseau et inutilisé lors de sa première réservation. Ne donnez pas aux utilisateurs un accès direct aux VNets.
+
+Chaque pool peut réserver un réseau. Il ne dispose ni de DHCP ni d’accès Internet. La désactivation conserve les propriétaires et maintient les VNets hors du catalogue partagé. Toute référence dans une VM, un conteneur ou un instantané empêche la libération. Le rattachement aux VM est indisponible dans cette préversion.

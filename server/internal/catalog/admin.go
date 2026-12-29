@@ -4,6 +4,7 @@ import (
 	"context"
 	"pvmss/server/internal/cluster"
 	"pvmss/server/internal/store"
+	"slices"
 )
 
 // NodeApproval is one discovered node with its admin approval state.
@@ -315,6 +316,15 @@ func AdminListBridges(ctx context.Context, st *store.Store, client cluster.Clien
 	discovered, err := client.ListBridges(ctx)
 	if err != nil {
 		return nil, err
+	}
+
+	private, err := st.PreparedNetworks(ctx, clusterName)
+	if err != nil {
+		return nil, err
+	}
+
+	if len(private.VNets) > 0 {
+		discovered = slices.DeleteFunc(slices.Clone(discovered), func(b cluster.Bridge) bool { return private.Reserved(b.Name) })
 	}
 
 	enabledRows, err := st.CatalogBridgesEnabled(ctx, clusterName)

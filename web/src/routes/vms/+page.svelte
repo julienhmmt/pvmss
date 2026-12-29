@@ -1,4 +1,5 @@
 <script lang="ts">
+	import PrivateNetworks from '#lib/features/vms/PrivateNetworks.svelte';
 	import { onMount, onDestroy } from 'svelte';
 	import { goto } from '$app/navigation';
 	import { resolve } from '$app/paths';
@@ -105,4 +106,7 @@
 
 	<VmBulkActionBar />
 	<MachineList />
+	{#if session.principal?.pool && !session.isAdmin}
+		<PrivateNetworks />
+	{/if}
 </section>

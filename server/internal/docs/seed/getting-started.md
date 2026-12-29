@@ -69,3 +69,7 @@ RAM allocation to consider. The suggestion needs at least 14 days of readings
 at the current size in the last 30 days. Brief CPU peaks can still occur.
 Check scheduled jobs and workloads outside this period before deciding.
 Opening Hardware changes nothing. Applying a new size restarts the VM.
+
+## Private networks
+
+If enabled, reserve one named network for your pool under **My VMs**. There is no DHCP or internet access on it. Release it here when no VM, container or snapshot uses it. This preview supports reservations only.
