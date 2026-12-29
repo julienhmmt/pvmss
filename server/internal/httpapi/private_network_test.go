@@ -8,6 +8,8 @@ import (
 	"pvmss/server/internal/cluster"
 	"pvmss/server/internal/clustertest"
 	"pvmss/server/internal/httpapi"
+	"pvmss/server/internal/pvemock"
+	"pvmss/server/internal/store"
 	"strings"
 	"testing"
 )
@@ -65,4 +67,47 @@ func TestPreparedNetworkLifecycle(t *testing.T) {
 	client.zone.Used["labnet"] = false
 
 	user(http.MethodDelete, http.StatusOK)
+}
+
+func seedPrivateClaim(t *testing.T, st *store.Store) {
+	t.Helper()
+
+	cfg := store.PreparedNetworks{Zone: "private", Enabled: true, Node: testNodePVE01, VNets: []string{"hidden01"}}
+	if err := st.SavePreparedNetworks(t.Context(), auditTestCluster, cfg); err != nil {
+		t.Fatal(err)
+	}
+
+	claim := store.PrivateNetwork{Pool: pvemock.PoolAlice, Name: "Alice backend", VNet: "hidden01", Subnet: "10.88.0.0/24"}
+	if err := st.ClaimNetwork(t.Context(), auditTestCluster, claim); err != nil {
+		t.Fatal(err)
+	}
+}
+
+//nolint:paralleltest // shared demo login
+func TestPrivateNetworkView(t *testing.T) {
+	handler, auth, st := newVMCreateHandlerWithStore(t)
+	seedPrivateClaim(t, st)
+
+	for _, identity := range []struct {
+		cookie  *http.Cookie
+		visible bool
+	}{{aliceCookie(t, auth), true}, {bobCookie(t, auth), false}} {
+		req := httptest.NewRequestWithContext(t.Context(), http.MethodGet, "/api/v1/vm-create/catalog", nil)
+		req.AddCookie(identity.cookie)
+
+		rec := httptest.NewRecorder()
+		handler.ServeCatalog(rec, req)
+
+		if rec.Code != http.StatusOK || strings.Contains(rec.Body.String(), "Alice backend") != identity.visible || strings.Contains(rec.Body.String(), "hidden01") {
+			t.Fatal("incorrect pool-specific catalog")
+		}
+	}
+
+	detail, user, _, db := newVMDetailHandler(t)
+	seedPrivateClaim(t, db)
+
+	rec, _ := serveDetail(detail, detailRequest(http.MethodGet, "/api/v1/vms/default/100", "", aliceCookie(t, user)))
+	if rec.Code != http.StatusOK || !strings.Contains(rec.Body.String(), "Alice backend") {
+		t.Fatal("missing private network option")
+	}
 }

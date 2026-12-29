@@ -256,8 +256,9 @@ type catalogNodeCapacityDTO struct {
 }
 
 type catalogDTO struct {
-	Cluster string   `json:"cluster"`
-	Nodes   []string `json:"nodes"`
+	PrivateNetwork *privateNetworkView `json:"privateNetwork,omitempty"`
+	Cluster        string              `json:"cluster"`
+	Nodes          []string            `json:"nodes"`
 	// UnavailableNodes are ready nodes the cluster does not report online.
 	UnavailableNodes []string                 `json:"unavailableNodes"`
 	Storages         []catalogStorageDTO      `json:"storages"`

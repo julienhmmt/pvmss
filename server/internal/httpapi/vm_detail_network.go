@@ -350,3 +350,54 @@ func changePrivateNIC(w http.ResponseWriter, r *http.Request, deps vm.NetworkDep
 
 	writeJSON(w, http.StatusOK, map[string]string{"address": cidr})
 }
+
+type privateNetworkView struct {
+	Name     string `json:"name"`
+	Subnet   string `json:"subnet"`
+	Bridge   string `json:"bridge,omitempty"`
+	Address  string `json:"address,omitempty"`
+	ReadOnly bool   `json:"readOnly,omitempty"`
+}
+
+func (h *VMDetail) fillPrivateNetwork(r *http.Request, entity vm.Entity, dto *vmDetailDTO) error {
+	if entity.Pool == "" || h.store == nil {
+		return nil
+	}
+
+	cfg, err := h.store.PreparedNetworks(r.Context(), entity.Cluster)
+	if err != nil {
+		return err
+	}
+
+	claim := cfg.ForPool(entity.Pool)
+	if claim.VNet == "" || cfg.Node != entity.Node {
+		return nil
+	}
+
+	actor, err := h.auth.Principal(r)
+	if err != nil {
+		return err
+	}
+
+	view := &privateNetworkView{Name: claim.Name, Subnet: claim.Subnet, ReadOnly: actor.IsAdmin}
+
+	attached := slices.ContainsFunc(entity.NetworkInterfaces, func(n cluster.NetworkInterface) bool { return n.Bridge == claim.VNet })
+	if !attached {
+		if cfg.Enabled && !actor.IsAdmin && !actor.CreationBlocked {
+			dto.PrivateNetwork = view
+		}
+
+		return nil
+	}
+
+	addresses, err := h.store.PrivateAddresses(r.Context(), entity.Cluster, claim)
+	if err != nil {
+		return err
+	}
+
+	view.Bridge = claim.VNet
+	view.Address = addresses[entity.VMID]
+	dto.PrivateNetwork = view
+
+	return nil
+}

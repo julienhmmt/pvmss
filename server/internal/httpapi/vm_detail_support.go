@@ -92,6 +92,11 @@ func (h *VMDetail) writeEntity(w http.ResponseWriter, r *http.Request, entity vm
 
 	h.fillGuestAgent(r.Context(), entity, &dto)
 
+	if err := h.fillPrivateNetwork(r, entity, &dto); err != nil {
+		writeInternalError(w, "private network lookup failed", err)
+		return
+	}
+
 	writeJSON(w, http.StatusOK, dto)
 }
 
