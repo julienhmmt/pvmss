@@ -11,7 +11,7 @@ const SETTINGS: WebhookSettings = {
 	hasSecret: true,
 	allowPrivate: false,
 	events: ['snapshot.failed'],
-	availableEvents: ['quota_request.created', 'quota_request.decided', 'snapshot.failed', 'cluster.unreachable'],
+	availableEvents: ['quota_request.created', 'quota_request.decided', 'snapshot.failed', 'cluster.unreachable', 'lease.expiring', 'lease.expired'],
 	deliveries: [{ event: 'snapshot.failed', status: 'failed', attempts: 5, createdAt: '2026-01-01T00:00:00Z', error: 'http_503' }]
 };
 
@@ -53,6 +53,8 @@ describe('WebhookPanel', () => {
 		expect(document.body.textContent).toContain(deliveryErrorMessage('http_503'));
 		expect(checkbox(m['admin.webhook.event.snapshotFailed']()).checked).toBe(true);
 		expect(checkbox(m['admin.webhook.event.clusterUnreachable']()).checked).toBe(false);
+		expect(checkbox(m['admin.webhook.event.leaseExpiring']()).checked).toBe(false);
+		expect(checkbox(m['admin.webhook.event.leaseExpired']()).checked).toBe(false);
 		expect(button(m['common.save']()).disabled).toBe(true);
 		await unmount(app);
 	});

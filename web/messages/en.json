@@ -1598,6 +1598,8 @@
 	"admin.webhook.event.quotaDecided": "Quota request approved or denied",
 	"admin.webhook.event.snapshotFailed": "Automatic snapshot failed",
 	"admin.webhook.event.clusterUnreachable": "Cluster unreachable",
+	"admin.webhook.event.leaseExpiring": "Machine lease about to expire",
+	"admin.webhook.event.leaseExpired": "Machine lease expired (machine stopped or deleted)",
 	"admin.webhook.allowPrivate": "Allow private network addresses",
 	"admin.webhook.allowPrivateHint": "Only for a receiver on your own network. Also allows http. Loopback and cloud metadata addresses stay blocked.",
 	"admin.webhook.test": "Send a test",

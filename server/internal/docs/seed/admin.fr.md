@@ -189,8 +189,10 @@ sessions ; si le seul propriétaire perd l'accès, définissez
 dans le [Guide administrateur](/docs/admin-guide).
 
 **Paramètres > Notifications** envoie des événements vers un webhook : nouvelles
-demandes de quota, décisions de quota, échecs d'instantanés automatiques et
-clusters injoignables. L'envoi est désactivé par défaut.
+demandes de quota, décisions de quota, échecs d'instantanés automatiques,
+clusters injoignables, baux bientôt expirés ou expirés. L'envoi est désactivé par
+défaut. Les événements de bail viennent d'une vérification quotidienne, une fois
+par date de bail.
 
 1. Choisissez le format : JSON pour votre propre service, ou Slack, Teams ou Discord.
 2. Collez l'URL. Pour JSON, définissez aussi un secret de signature et copiez-le dans votre service.

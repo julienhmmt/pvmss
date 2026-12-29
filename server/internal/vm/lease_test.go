@@ -17,6 +17,9 @@ import (
 
 const metaKey = "meta"
 
+// previousPool owned the VMID before the VM under test.
+const previousPool = "pool-previous"
+
 const leaseDayDuration = 24 * time.Hour
 
 func adminIdentity() auth.Identity {
@@ -318,7 +321,7 @@ func TestSweep_PoolMismatchNotDeletedAndKept(t *testing.T) {
 
 	now := time.Now().UTC()
 
-	stale := store.VMLease{Cluster: testClusterName, VMID: 101, ExpiresAt: now.Add(-leaseDayDuration), Pool: "pool-previous"}
+	stale := store.VMLease{Cluster: testClusterName, VMID: 101, ExpiresAt: now.Add(-leaseDayDuration), Pool: previousPool}
 	if err := st.SetVMLease(context.Background(), stale); err != nil {
 		t.Fatalf("SetVMLease: %v", err)
 	}
@@ -413,7 +416,7 @@ func TestStartLease_OverwritesStaleRow(t *testing.T) {
 	st := bulkTestStore(t)
 	ctx := context.Background()
 
-	stale := store.VMLease{Cluster: testClusterName, VMID: 101, ExpiresAt: time.Now().Add(time.Hour), Pool: "pool-previous"}
+	stale := store.VMLease{Cluster: testClusterName, VMID: 101, ExpiresAt: time.Now().Add(time.Hour), Pool: previousPool}
 	if err := st.SetVMLease(ctx, stale); err != nil {
 		t.Fatalf("SetVMLease: %v", err)
 	}

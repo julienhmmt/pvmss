@@ -393,7 +393,7 @@ While a maintenance runs:
 | Administrators, operators and auditors | Keep working and can sign in. A banner reminds them that the mode is on. This includes Proxmox administrators. |
 | VMs, and Proxmox tasks already accepted | Continue. |
 | Automatic snapshots | Paused. Due ones run after the end. |
-| Expired leases (stop and deletion) | Paused, then held for 24 hours after the end, so users can renew a lease that expired meanwhile. |
+| Expired leases (stop and deletion) | Paused, then held for 24 hours after the end, so users can renew a lease that expired meanwhile. Their webhook events wait too. |
 | `/health` | Unchanged. |
 
 The mode is stored in the database, so it survives a restart. A database
@@ -416,7 +416,7 @@ last until restart. Only the owner can reveal masked configuration on
 - **Route** `/admin/settings?tab=notifications`
 - **API** `GET /api/v1/admin/notifications/webhook` → `PUT /api/v1/admin/notifications/webhook` → `POST /api/v1/admin/notifications/webhook/test`
 - **Steps** 1. Choose the format (JSON, Slack, Teams or Discord), enter the URL and, for JSON, a signing secret. 2. Select the events. 3. Save, then send a test. 4. Turn on **Send notifications** and save.
-- **States** Off by default. The test uses the saved settings and works while sending is off. The page lists the latest 10 notifications with their status and the reason of a failure.
+- **States** Off by default. The test uses the saved settings and works while sending is off. The page lists the latest 10 notifications with their status and the reason of a failure. Lease events follow the daily lease check, once per lease date, and wait during a maintenance and its 24-hour hold.
 - **Safety nets** The URL and the secret are encrypted and never returned. Internal addresses are refused. Delivery runs in the background with limited retries. Changes and tests are audited (`admin.webhook.update`, `admin.webhook.test`).
 
 See the [event list, message format and signature](configuration.md#outgoing-webhook).
