@@ -111,7 +111,7 @@ func (h *VMCreate) refreshAfterCreate(ctx context.Context, creator cluster.Creat
 // projection on the createRefreshBackoff schedule. A failed task is not
 // refreshed: nothing new exists in the cluster.
 func (h *VMCreate) awaitCreateThenRefresh(ctx context.Context, creator cluster.Creator, refresher vm.IndexRefresher, clusterName, upid string) {
-	if err := vm.WaitCreateTask(ctx, creator, upid); err != nil {
+	if err := awaitCreate(ctx, creator, upid); err != nil {
 		h.log.WarnContext(ctx, "create task did not complete; inventory not refreshed", "component", "httpapi", "cluster", clusterName, "upid", upid, "error", err)
 
 		return

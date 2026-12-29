@@ -217,8 +217,11 @@ type CreateDeps struct {
 	// Hold ties the creation to the server shutdown. Nil runs it untied.
 	Hold ShutdownHold
 	// Accepted is called once Proxmox has accepted a clone, before the wait: the
-	// VMID is known, the later steps are still to come. Nil skips it.
-	Accepted func(CreateResult)
+	// VMID is known, the steps of the plan are still to come. It reports whether
+	// the creation was saved, so that a restart can resume it. Nil skips it.
+	Accepted func(CreateResult, ClonePlan) (saved bool)
+	// Checkpoint saves the progress of a saved clone after each step.
+	Checkpoint func(CloneProgress)
 }
 
 // TemplateReader is the clone path's single-template discovery capability
@@ -276,9 +279,18 @@ func Create(ctx context.Context, actor auth.Identity, clusterName string, req Cr
 	}
 	defer done()
 
-	result, err := createFromSource(ctx, policyService, deps, clusterName, actor, req)
+	if req.TemplateID != 0 {
+		result, err := createFromTemplate(ctx, policyService, deps, clusterName, actor, req, gabarit.LeaseDays)
+		if err != nil {
+			releaseSettled(release, err)
+		}
+
+		return result, err
+	}
+
+	result, err := createFromISO(ctx, policyService, deps, clusterName, actor, req)
 	if err != nil {
-		releaseSettled(release, err)
+		release()
 
 		return result, err
 	}
@@ -305,14 +317,6 @@ func reserveCreate(ctx context.Context, policyService *policy.Policy, clusterNam
 	}
 
 	return release, err
-}
-
-func createFromSource(ctx context.Context, policyService *policy.Policy, deps CreateDeps, clusterName string, actor auth.Identity, req CreateRequest) (CreateResult, error) {
-	if req.TemplateID != 0 {
-		return createFromTemplate(ctx, policyService, deps, clusterName, actor, req)
-	}
-
-	return createFromISO(ctx, policyService, deps, clusterName, actor, req)
 }
 
 // ErrPrivilegeLookup prevents dispatch when current privileges cannot be verified.

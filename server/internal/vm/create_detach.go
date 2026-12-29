@@ -20,25 +20,26 @@ type ShutdownHold func() (shutdown context.Context, release func(), ok bool)
 
 // detachCreate returns the context a creation runs on once its name and quota
 // are reserved. The user leaving the page cannot cancel it: only its time limit
-// and the server shutdown can. The caller must call done when the creation ends.
+// and the server shutdown can, the latter with ErrShuttingDown as its cause. The
+// caller must call done when the creation ends.
 func detachCreate(ctx context.Context, hold ShutdownHold) (detached context.Context, done func(), err error) {
-	detached, cancel := context.WithTimeout(context.WithoutCancel(ctx), MaxCreateTaskWait+CreateConfigMargin)
-	if hold == nil {
-		return detached, cancel, nil
+	shutdown, release, ok := context.Background(), func() {}, true
+	if hold != nil {
+		shutdown, release, ok = hold()
 	}
 
-	shutdown, release, ok := hold()
 	if !ok {
-		cancel()
-
 		return nil, nil, ErrShuttingDown
 	}
 
-	stop := context.AfterFunc(shutdown, cancel)
+	stoppable, stop := context.WithCancelCause(context.WithoutCancel(ctx))
+	detached, cancel := context.WithTimeout(stoppable, MaxCreateTaskWait+CreateConfigMargin)
+	unwatch := context.AfterFunc(shutdown, func() { stop(ErrShuttingDown) })
 
 	return detached, func() {
-		stop()
+		unwatch()
 		cancel()
+		stop(nil)
 		release()
 	}, nil
 }

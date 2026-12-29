@@ -14,8 +14,8 @@ const (
 	CreationDone = "done"
 	// CreationFailed means the clone failed and the VM was removed.
 	CreationFailed = "failed"
-	// CreationInterrupted means PVMSS stopped following the clone: the VM is
-	// kept but its settings may be missing.
+	// CreationInterrupted means PVMSS gave up on the clone: the VM is kept but
+	// its settings may be missing.
 	CreationInterrupted = "interrupted"
 )
 
@@ -26,7 +26,7 @@ const creationRetention = 7 * 24 * time.Hour
 const maxListedCreations = 50
 
 // creationsTable follows the VMs made from a template or duplicated, from the
-// moment Proxmox accepts the clone. It never holds a password.
+// moment Proxmox accepts the clone.
 const creationsTable = `
 CREATE TABLE vm_creations (
 	id          INTEGER PRIMARY KEY AUTOINCREMENT,
@@ -46,7 +46,15 @@ CREATE TABLE vm_creations (
 CREATE INDEX vm_creations_actor ON vm_creations (actor, cluster, id);
 `
 
-const creationColumns = `id, actor, cluster, vmid, name, upid, kind, status, warnings, error, created_at, finished_at`
+// creationResumeColumns hold what a restart needs to finish a running creation,
+// as JSON (vm.ClonePlan and vm.CloneProgress). They never hold a password, and
+// are emptied when the creation ends.
+const creationResumeColumns = `
+ALTER TABLE vm_creations ADD COLUMN plan TEXT NOT NULL DEFAULT '';
+ALTER TABLE vm_creations ADD COLUMN progress TEXT NOT NULL DEFAULT '';
+`
+
+const creationColumns = `id, actor, cluster, vmid, name, upid, kind, status, warnings, error, created_at, finished_at, plan, progress`
 
 // VMCreation is one vm_creations row.
 type VMCreation struct {
@@ -63,6 +71,9 @@ type VMCreation struct {
 	Error      string
 	CreatedAt  string
 	FinishedAt string
+	// Plan and Progress are only set while the creation runs.
+	Plan     string
+	Progress string
 }
 
 // StartVMCreation records a clone Proxmox just accepted and returns its id. It
@@ -74,8 +85,8 @@ func (s *Store) StartVMCreation(ctx context.Context, row VMCreation) (int64, err
 	}
 
 	result, err := s.db.ExecContext(ctx,
-		`INSERT INTO vm_creations (actor, cluster, vmid, name, upid, kind, status, created_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?)`,
-		row.Actor, row.Cluster, row.VMID, row.Name, row.UPID, row.Kind, CreationRunning, nowRFC3339())
+		`INSERT INTO vm_creations (actor, cluster, vmid, name, upid, kind, status, created_at, plan) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+		row.Actor, row.Cluster, row.VMID, row.Name, row.UPID, row.Kind, CreationRunning, nowRFC3339(), row.Plan)
 	if err != nil {
 		return 0, fmt.Errorf("insert vm creation: %w", err)
 	}
@@ -88,6 +99,15 @@ func (s *Store) StartVMCreation(ctx context.Context, row VMCreation) (int64, err
 	return id, nil
 }
 
+// SaveVMCreationProgress records how far a running creation went.
+func (s *Store) SaveVMCreationProgress(ctx context.Context, id int64, progress string) error {
+	if _, err := s.db.ExecContext(ctx, `UPDATE vm_creations SET progress = ? WHERE id = ? AND status = ?`, progress, id, CreationRunning); err != nil {
+		return fmt.Errorf("save vm creation progress: %w", err)
+	}
+
+	return nil
+}
+
 // FinishVMCreation records the outcome of a running creation.
 func (s *Store) FinishVMCreation(ctx context.Context, id int64, status string, warnings []string, message string) error {
 	encoded, err := json.Marshal(append([]string{}, warnings...))
@@ -96,7 +116,7 @@ func (s *Store) FinishVMCreation(ctx context.Context, id int64, status string, w
 	}
 
 	_, err = s.db.ExecContext(ctx,
-		`UPDATE vm_creations SET status = ?, warnings = ?, error = ?, finished_at = ? WHERE id = ? AND status = ?`,
+		`UPDATE vm_creations SET status = ?, warnings = ?, error = ?, finished_at = ?, plan = '', progress = '' WHERE id = ? AND status = ?`,
 		status, string(encoded), message, nowRFC3339(), id, CreationRunning)
 	if err != nil {
 		return fmt.Errorf("finish vm creation: %w", err)
@@ -112,21 +132,10 @@ func (s *Store) ListVMCreations(ctx context.Context, actor, cluster string) ([]V
 		actor, cluster, CreationRunning, maxListedCreations)
 }
 
-// InterruptVMCreations closes the creations a previous process left running, and
-// returns them. Call it at startup, before any creation can begin.
-func (s *Store) InterruptVMCreations(ctx context.Context) ([]VMCreation, error) {
-	left, err := s.queryVMCreations(ctx, `SELECT `+creationColumns+` FROM vm_creations WHERE status = ? ORDER BY id`, CreationRunning)
-	if err != nil {
-		return nil, err
-	}
-
-	for _, row := range left {
-		if err := s.FinishVMCreation(ctx, row.ID, CreationInterrupted, nil, ""); err != nil {
-			return nil, err
-		}
-	}
-
-	return left, nil
+// RunningVMCreations returns every creation that has not ended, oldest first. At
+// startup, those are the ones the last stop cut short.
+func (s *Store) RunningVMCreations(ctx context.Context) ([]VMCreation, error) {
+	return s.queryVMCreations(ctx, `SELECT `+creationColumns+` FROM vm_creations WHERE status = ? ORDER BY id`, CreationRunning)
 }
 
 func (s *Store) queryVMCreations(ctx context.Context, query string, args ...any) ([]VMCreation, error) {
@@ -145,7 +154,7 @@ func (s *Store) queryVMCreations(ctx context.Context, query string, args ...any)
 		)
 
 		if err := rows.Scan(&row.ID, &row.Actor, &row.Cluster, &row.VMID, &row.Name, &row.UPID, &row.Kind,
-			&row.Status, &warnings, &row.Error, &row.CreatedAt, &row.FinishedAt); err != nil {
+			&row.Status, &warnings, &row.Error, &row.CreatedAt, &row.FinishedAt, &row.Plan, &row.Progress); err != nil {
 			return nil, fmt.Errorf("scan vm creation: %w", err)
 		}
 

@@ -76,17 +76,13 @@ func CloneOwn(ctx context.Context, actor auth.Identity, index inventory.LookupSo
 	}
 	defer done()
 
-	result, err := dispatchClone(ctx, deps, clusterName, actor, source, name)
+	// A clone is a new VM: it gets its own lease clock, not the source's.
+	result, err := dispatchClone(ctx, deps, clusterName, actor, source, name, gabarit.LeaseDays)
 	if err != nil {
 		releaseSettled(release, err)
-
-		return CreateResult{}, err
 	}
 
-	// A clone is a new VM: it gets its own lease clock, not the source's.
-	LeaseAfterDispatch(context.WithoutCancel(ctx), deps.Store, deps.Log, clusterName, result.VMID, gabarit.LeaseDays, actor.Pool)
-
-	return result, nil
+	return result, err
 }
 
 // checkCloneCatalog applies planCreate's catalog rules to the source: its node,
@@ -194,32 +190,20 @@ func checkCloneCapacity(ctx context.Context, policyService *policy.Policy, clust
 	})
 }
 
-// dispatchClone allocates a VMID, dispatches the full clone, and waits for the
-// task. The wait and the rollback of a failed clone match the create path
-// (runClone), and the caller releases the name and quota reservation
-// (releaseSettled).
-func dispatchClone(ctx context.Context, deps CreateDeps, clusterName string, actor auth.Identity, source Entity, name string) (CreateResult, error) {
+// dispatchClone reserves an address if the copy needs one, then runs the full
+// clone. The caller releases the name and quota reservation (releaseSettled).
+func dispatchClone(ctx context.Context, deps CreateDeps, clusterName string, actor auth.Identity, source Entity, name string, leaseDays int) (CreateResult, error) {
 	lease, err := leaseCopyAddress(ctx, deps, clusterName, source.NetworkInterfaces)
 	if err != nil {
 		return CreateResult{}, err
 	}
 
-	spec := cluster.CloneSpec{
-		SourceVMID: source.VMID, SourceNode: source.Node, Name: name, Full: true, Pool: actor.Pool,
-		DiskStorages: diskStorages(source.Disks),
-	}
-
-	result, err := runClone(ctx, deps, clusterName, actor, spec, auditVMClone, false)
-	if err != nil {
-		lease.release(ctx, deps)
-
-		return CreateResult{}, err
-	}
-
-	applyCloneAddress(ctx, postCloneConfig{Deps: deps, ClusterName: clusterName, VMID: result.VMID, Node: source.Node, Address: lease}, &result)
-
-	detail := fmt.Sprintf("cloned from vmid %d", source.VMID)
-	deps.Store.RecordVMActionDetail(context.WithoutCancel(ctx), actor.Username, clusterName, result.VMID, auditVMClone, detail)
-
-	return result, nil
+	return runClone(ctx, deps, cloneOrder{
+		cluster: clusterName, actor: actor, action: auditVMClone,
+		spec: cluster.CloneSpec{
+			SourceVMID: source.VMID, SourceNode: source.Node, Name: name, Full: true, Pool: actor.Pool,
+			DiskStorages: diskStorages(source.Disks),
+		},
+		plan: ClonePlan{Node: source.Node, Pool: actor.Pool, SourceVMID: source.VMID, LeaseDays: leaseDays, Address: lease.plan()},
+	})
 }
