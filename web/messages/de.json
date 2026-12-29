@@ -1592,6 +1592,8 @@
 	"admin.webhook.event.quotaDecided": "Kontingentanfrage genehmigt oder abgelehnt",
 	"admin.webhook.event.snapshotFailed": "Automatischer Snapshot fehlgeschlagen",
 	"admin.webhook.event.clusterUnreachable": "Cluster nicht erreichbar",
+	"admin.webhook.event.leaseExpiring": "Laufzeit einer Maschine endet bald",
+	"admin.webhook.event.leaseExpired": "Laufzeit einer Maschine abgelaufen (Maschine gestoppt oder gelöscht)",
 	"admin.webhook.allowPrivate": "Adressen im privaten Netz zulassen",
 	"admin.webhook.allowPrivateHint": "Nur für einen Empfänger im eigenen Netz. Erlaubt auch http. Loopback- und Cloud-Metadaten-Adressen bleiben gesperrt.",
 	"admin.webhook.test": "Test senden",

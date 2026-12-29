@@ -1592,6 +1592,8 @@
 	"admin.webhook.event.quotaDecided": "Richiesta di quota approvata o rifiutata",
 	"admin.webhook.event.snapshotFailed": "Snapshot automatico non riuscito",
 	"admin.webhook.event.clusterUnreachable": "Cluster non raggiungibile",
+	"admin.webhook.event.leaseExpiring": "Macchina in scadenza",
+	"admin.webhook.event.leaseExpired": "Macchina scaduta (arrestata o eliminata)",
 	"admin.webhook.allowPrivate": "Consenti indirizzi della rete privata",
 	"admin.webhook.allowPrivateHint": "Solo per un destinatario nella tua rete. Consente anche http. Gli indirizzi di loopback e dei metadati cloud restano bloccati.",
 	"admin.webhook.test": "Invia un test",

@@ -68,6 +68,8 @@ var titles = map[string]string{
 	store.EventQuotaDecided:       "Quota request decided",
 	store.EventSnapshotFailed:     "Automatic snapshot failed",
 	store.EventClusterUnreachable: "Cluster unreachable",
+	store.EventLeaseExpiring:      "VM lease expiring soon",
+	store.EventLeaseExpired:       "VM lease expired",
 	store.EventTest:               "Test notification from PVMSS",
 }
 
@@ -76,6 +78,8 @@ var failures = map[string]string{
 	"create_failed":       "Proxmox could not create the snapshot",
 	"cluster_unavailable": "the cluster data could not be read",
 }
+
+var leaseActions = map[string]string{"stopped": "VM stopped", "deleted": "VM deleted"}
 
 func describe(d store.Delivery) (string, []fact) {
 	title, known := titles[d.Event]
@@ -109,6 +113,9 @@ func describe(d store.Delivery) (string, []fact) {
 		{"Comment", data.Comment},
 		{"Cause", failure},
 		{"Since", data.Since},
+		{"Lease expiry", data.ExpiresAt},
+		{"Action", leaseActions[data.Action]},
+		{"Deleted after", data.DeletesAt},
 	}
 
 	facts := make([]fact, 0, len(all))

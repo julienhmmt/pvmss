@@ -186,6 +186,18 @@ no environment variable. Only full administrators can see or change it.
 | `quota_request.decided` | An administrator approves or denies the request |
 | `snapshot.failed` | A due automatic snapshot could not be taken. Sent once per missed snapshot, not on each retry. A cluster outage sends `cluster.unreachable` instead |
 | `cluster.unreachable` | A cluster has not answered for about two minutes. Sent once per outage |
+| `lease.expiring` | A VM lease has reached the cluster's first warning, or its last day. Sent once per lease date |
+| `lease.expired` | PVMSS stopped or deleted a VM because its lease expired. Sent once per lease date, not again when the grace period ends |
+
+An upgrade does not select new events on a webhook already set up.
+
+**Lease events** come from the lease check, which runs at startup and then once
+a day, so they can arrive up to a day late. `lease.expiring` can be missed when
+the first warning is off and the check cannot run on the last day. A cluster
+that does not answer is skipped until the next check. Like the check itself, they
+wait during a maintenance and for 24 hours after it. Extending a lease sets a new
+date, which is reported again. Selecting an event also reports, at the next check,
+the leases already in that state.
 
 All events go to the same receiver: PVMSS does not send email or contact users.
 Messages contain user names, pool and VM names, and the reasons and comments
@@ -219,6 +231,9 @@ Workflows template that posts to a channel when a webhook request is received.
 
 `snapshot.failed` adds `vmid`, `vmName` and `failure` (`cap_reached`,
 `create_failed` or `cluster_unavailable`). `cluster.unreachable` adds `since`.
+`lease.expiring` adds `vmid`, `vmName` and `expiresAt`. `lease.expired` adds the
+same fields and `action`: `stopped`, with `deletesAt` for the end of the grace
+period, or `deleted` when the cluster has no grace period. Dates are in UTC.
 
 **Signature.** The JSON format needs a signing secret of 16 to 256 characters.
 It is optional for chat tools, which do not check it. Each signed request has:

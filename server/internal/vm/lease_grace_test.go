@@ -279,7 +279,7 @@ func TestSweep_FailedStopStartsNoGrace(t *testing.T) {
 //nolint:paralleltest // serial: shared fake VM fixture
 func TestSweep_UnmatchedVMNotStopped(t *testing.T) {
 	for name, change := range map[string]func(*store.VMLease){
-		"other pool":    func(lease *store.VMLease) { lease.Pool = "pool-previous" },
+		"other pool":    func(lease *store.VMLease) { lease.Pool = previousPool },
 		"other machine": func(lease *store.VMLease) { lease.Identity = "uuid:other" },
 		"unbound":       func(lease *store.VMLease) { lease.Identity = "" },
 	} {

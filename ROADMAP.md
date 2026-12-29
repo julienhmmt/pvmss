@@ -13,9 +13,6 @@ history and the [upgrade guide](docs/upgrade.md) for database compatibility.
   over SMTP. A user's address will be the one on the Proxmox account, replaceable
   in the PVMSS profile. Users will be able to turn off every email except lease
   warnings.
-- **Lease notifications.** No event exists yet for a lease about to expire or
-  expired. Queue them with `store.EnqueueNotification` once the lease warning
-  and grace period are in place.
 
 ## Before running multiple replicas
 

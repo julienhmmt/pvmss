@@ -1592,6 +1592,8 @@
 	"admin.webhook.event.quotaDecided": "Demande de quota acceptée ou refusée",
 	"admin.webhook.event.snapshotFailed": "Échec d'un instantané automatique",
 	"admin.webhook.event.clusterUnreachable": "Cluster injoignable",
+	"admin.webhook.event.leaseExpiring": "Bail d'une machine bientôt expiré",
+	"admin.webhook.event.leaseExpired": "Bail d'une machine expiré (machine arrêtée ou supprimée)",
 	"admin.webhook.allowPrivate": "Autoriser les adresses du réseau privé",
 	"admin.webhook.allowPrivateHint": "Uniquement pour un destinataire sur votre réseau. Autorise aussi http. Les adresses de bouclage et de métadonnées cloud restent bloquées.",
 	"admin.webhook.test": "Envoyer un test",
