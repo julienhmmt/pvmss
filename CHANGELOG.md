@@ -2,6 +2,12 @@
 
 ## Unreleased
 
+- A machine made from a template, or duplicated, is finished even if you close the
+  page: settings, disks, address, sign-in, start, expiry date and audit entry.
+  When you come back, the bell shows the result and any warning.
+- API: `POST /api/v1/vms` with a template, and `POST .../clone`, now answer once
+  Proxmox accepts the clone. Follow it with `GET /api/v1/vm-creations`; the
+  `warnings` moved there.
 - Announcements: administrators publish a banner with a severity and optional
   dates, on public pages too if they choose.
 - Maintenance mode: an announcement can block PVMSS for users, by hand or on its
@@ -12,7 +18,7 @@
   outages to a webhook, as signed JSON or as a Slack, Teams or Discord message.
   Off by default, under **Admin > Settings > Notifications**. See
   [outgoing webhook](docs/configuration.md#outgoing-webhook) (#345).
-- The database moves to schema version 5. Back it up before upgrading: 1.2
+- The database moves to schema version 6. Back it up before upgrading: 1.2
   refuses to open it afterwards.
 
 ## 1.2.1 (2026-12-28)

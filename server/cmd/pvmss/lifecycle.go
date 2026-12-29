@@ -177,6 +177,21 @@ func (jobs *backgroundJobs) start(job func()) {
 	}
 }
 
+// hold makes drain wait until release is called, without starting a goroutine.
+// It reports false once draining has begun.
+func (jobs *backgroundJobs) hold() (release func(), ok bool) {
+	jobs.mu.Lock()
+	defer jobs.mu.Unlock()
+
+	if jobs.closed {
+		return nil, false
+	}
+
+	jobs.wg.Add(1)
+
+	return sync.OnceFunc(jobs.wg.Done), true
+}
+
 // drain gives lease binding time to finish, then cancels outstanding
 // post-create calls and leaves one second for them to unwind.
 func (jobs *backgroundJobs) drain(cancelPostCreate context.CancelFunc) bool {

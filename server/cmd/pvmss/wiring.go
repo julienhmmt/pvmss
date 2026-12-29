@@ -26,6 +26,7 @@ import (
 // (SonarQube go:S107).
 type routerDeps struct {
 	runPostCreate     func(func(context.Context))
+	holdShutdown      vm.ShutdownHold
 	cfg               config.Configuration
 	clusterRegistry   *cluster.Registry
 	inventoryRegistry *inventory.Registry
@@ -44,6 +45,17 @@ func runNotifications(ctx context.Context, st *store.Store, clusters *cluster.Re
 		Clusters: clusters.List, Fresh: indexes.IsIndexFresh,
 	}
 	dispatcher.Run(ctx)
+}
+
+// initialHandler serves the setup router until a first cluster is registered,
+// then the full one.
+func initialHandler(deps routerDeps) http.Handler {
+	build := func() http.Handler { return buildRouter(deps) }
+	if len(deps.clusterRegistry.List()) == 0 {
+		return newSetupRouterSwap(buildSetupRouter(deps), deps.clusterRegistry, build)
+	}
+
+	return build()
 }
 
 // buildRouter wires all HTTP handlers into the final router. On a first run,
@@ -85,6 +97,7 @@ func buildRouter(deps routerDeps) http.Handler {
 		policyService,
 	)
 	vmCreate.SetPostCreateRunner(deps.runPostCreate)
+	vmCreate.SetShutdownHold(deps.holdShutdown)
 	vmCreate.SetInventoryRefreshers(refreshers)
 	vmCreate.SetInventorySource(inventoryRegistry)
 	tasks := httpapi.NewTasksWithRegistry(authHandler, clusterRegistry, refreshers, logger)

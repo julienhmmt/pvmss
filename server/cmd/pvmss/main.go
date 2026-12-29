@@ -172,7 +172,7 @@ func run() int {
 	// stay unreachable. Off until an administrator configures a webhook.
 	jobs.start(func() { runNotifications(inventoryCtx, st, clusterRegistry, inventoryRegistry, logger) })
 
-	startMaintenanceSignOut(inventoryCtx, &jobs, cfg.MaintenanceDisabled, st, logger)
+	startMaintenanceSignOut(inventoryCtx, cfg.MaintenanceDisabled, st, &jobs, logger)
 
 	sessions, err := auth.NewSessionManager(st, cfg.SessionSecret, cfg.CookieSecure)
 	if err != nil {
@@ -184,13 +184,11 @@ func run() int {
 	deps.runPostCreate = func(job func(context.Context)) {
 		jobs.start(func() { job(postCreateCtx) })
 	}
-	build := func() http.Handler { return buildRouter(deps) }
-	var handler http.Handler
-	if len(clusterRegistry.List()) == 0 {
-		handler = newSetupRouterSwap(buildSetupRouter(deps), clusterRegistry, build)
-	} else {
-		handler = build()
+	deps.holdShutdown = func() (context.Context, func(), bool) {
+		release, ok := jobs.hold()
+		return postCreateCtx, release, ok
 	}
+	handler := initialHandler(deps)
 
 	// Discover cluster display names in the background so a down cluster
 	// cannot block startup. DisplayName calls a GET (retried 3× with a 20s

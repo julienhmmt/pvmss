@@ -178,6 +178,7 @@ GET /api/v1/vms/{cluster}/{vmid}/audit
 GET /api/v1/vms/{cluster}/{vmid}/hardware-options
 GET /api/v1/vms/{cluster}/{vmid}/snapshots
 GET /api/v1/vms/{cluster}/{vmid}/snapshots/{name}/config
+GET /api/v1/vms/{cluster}/{vmid}/sizing
 GET /api/v1/vms/{cluster}/{vmid}/metrics/history
 GET /api/v1/vms/{cluster}/{vmid}/metrics/stream`,
 		"operator": `POST /api/v1/admin/quota-requests/{id}/approve
