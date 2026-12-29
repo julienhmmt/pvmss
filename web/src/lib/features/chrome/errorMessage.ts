@@ -72,6 +72,12 @@ const ERROR_CODE_MAP: Record<string, () => string> = {
 	iso_not_approved: () => m['error.not_approved'](),
 	bridge_not_approved: () => m['error.not_approved'](),
 	storage_not_approved: () => m['error.not_approved'](),
+	invalid_webhook_url: () => m['error.invalid_webhook_url'](),
+	webhook_address_blocked: () => m['error.webhook_address_blocked'](),
+	webhook_url_required: () => m['error.webhook_url_required'](),
+	webhook_events_required: () => m['error.webhook_events_required'](),
+	webhook_secret_required: () => m['error.webhook_secret_required'](),
+	webhook_secret_length: () => m['error.webhook_secret_length'](),
 	name_taken: () => m['error.duplicate']()
 };
 

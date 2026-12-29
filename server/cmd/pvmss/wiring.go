@@ -11,6 +11,7 @@ import (
 	"pvmss/server/internal/config"
 	"pvmss/server/internal/httpapi"
 	"pvmss/server/internal/inventory"
+	"pvmss/server/internal/notify"
 	"pvmss/server/internal/policy"
 	"pvmss/server/internal/store"
 	"pvmss/server/internal/telemetry"
@@ -35,6 +36,26 @@ type routerDeps struct {
 	webDir            string
 	logger            *slog.Logger
 	logLevel          *slog.LevelVar
+}
+
+// runNotifications delivers queued notifications until ctx ends.
+func runNotifications(ctx context.Context, st *store.Store, clusters *cluster.Registry, indexes *inventory.Registry, log *slog.Logger) {
+	dispatcher := notify.Dispatcher{
+		Store: st, Sender: notify.NewSender(), Log: log, Now: time.Now,
+		Clusters: clusters.List, Fresh: indexes.IsIndexFresh,
+	}
+	dispatcher.Run(ctx)
+}
+
+// initialHandler serves the setup router until a first cluster is registered,
+// then the full one.
+func initialHandler(deps routerDeps) http.Handler {
+	build := func() http.Handler { return buildRouter(deps) }
+	if len(deps.clusterRegistry.List()) == 0 {
+		return newSetupRouterSwap(buildSetupRouter(deps), deps.clusterRegistry, build)
+	}
+
+	return build()
 }
 
 // buildRouter wires all HTTP handlers into the final router. On a first run,
@@ -145,6 +166,7 @@ func buildRouter(deps routerDeps) http.Handler {
 		Announcements:    httpapi.NewAnnouncements(authHandler, st, logger),
 		AdminMigration:   adminMigration,
 		AdminAccounts:    adminAccounts,
+		Notifications:    httpapi.NewAdminNotifications(authHandler, st, notify.NewSender(), logger),
 		Setup:            setup,
 		TrustedProxyHops: cfg.TrustedProxyHops,
 		RateLimitMax:     cfg.RateLimitMax,

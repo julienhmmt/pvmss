@@ -162,4 +162,18 @@ revokes its sessions; if the only owner loses access, set
 `ADMIN_PASSWORD_HASH` and restart to regain ownership - details in the
 [Administrator guide](/docs/admin-guide).
 
+**Settings > Notifications** sends events to a webhook: new quota requests,
+quota decisions, failed automatic snapshots and unreachable clusters. It is off
+by default.
+
+1. Choose the format: JSON for your own service, or Slack, Teams or Discord.
+2. Paste the URL. For JSON, also set a signing secret and copy it to your service.
+3. Select the events, save, then choose **Send a test**.
+4. Turn on **Send notifications** and save.
+
+Messages contain user names and the reasons people typed, so choose a channel
+only administrators can read. If the receiver is on your own network, turn on
+**Allow private network addresses**. The page lists the latest notifications and
+says why one failed. The URL and the secret are never shown again.
+
 On LXC installations made with the password prompt, sign in at `/admin/login` as `admin` with the password chosen during installation.

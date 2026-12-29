@@ -38,6 +38,7 @@ var clusterScopedSeeds = map[string]string{
 	"vm_leases":             `INSERT INTO vm_leases (cluster, vmid, expires_at) VALUES (?, 100, '2030-01-01T00:00:00Z')`,
 	"vm_snapshot_schedules": `INSERT INTO vm_snapshot_schedules (cluster, vmid, frequency, retain) VALUES (?, 100, 'daily', 2)`,
 	"cluster_test_results":  `INSERT INTO cluster_test_results (cluster, tested_at, status) VALUES (?, '2026-01-01T00:00:00Z', 'ok')`,
+	"cluster_incidents":     `INSERT INTO cluster_incidents (cluster, since) VALUES (?, '2026-01-01T00:00:00Z')`,
 	"pool_quota_overrides":  `INSERT INTO pool_quota_overrides (cluster, pool, max_vms, updated_by, updated_at) VALUES (?, 'team-a', 5, 'admin', '2026-01-01T00:00:00Z')`,
 	"ip_ranges":             `INSERT INTO ip_ranges (cluster, bridge, first_ip, last_ip, prefix) VALUES (?, 'vmbr0', '10.0.0.10', '10.0.0.20', 24)`,
 	"vm_creations":          `INSERT INTO vm_creations (actor, cluster, vmid, name, upid, kind, status, created_at) VALUES ('alice@pve', ?, 100, 'web', 'UPID', 'vm_create', 'done', '2026-01-01T00:00:00Z')`,

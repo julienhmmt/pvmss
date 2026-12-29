@@ -93,6 +93,7 @@ type RouterConfig struct {
 	AdminCatalog    *AdminCatalog
 	AdminPolicy     *AdminPolicy
 	QuotaRequests   *QuotaRequests
+	Notifications   *AdminNotifications
 	AdminPools      *AdminPools
 	AdminRecovery   *AdminRecovery
 	AdminOps        *AdminOps

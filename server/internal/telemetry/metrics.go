@@ -31,6 +31,7 @@ type instruments struct {
 	refreshFailures metric.Int64Counter
 	vmActions       metric.Int64Counter
 	authLogins      metric.Int64Counter
+	notifications   metric.Int64Counter
 }
 
 // providers maps metric.MeterProvider to *instruments so tests can swap providers.
@@ -55,6 +56,7 @@ func inst() *instruments {
 	i.refreshFailures, _ = m.Int64Counter("pvmss.inventory.refresh.failures", metric.WithDescription("Failed inventory refresh cycles"))
 	i.vmActions, _ = m.Int64Counter("pvmss.vm.actions", metric.WithDescription("VM actions recorded in the audit log"))
 	i.authLogins, _ = m.Int64Counter("pvmss.auth.logins", metric.WithDescription("Login attempts"))
+	i.notifications, _ = m.Int64Counter("pvmss.notifications", metric.WithDescription("Outgoing notification delivery attempts"))
 
 	actual, _ := providers.LoadOrStore(mp, i)
 	if cached, ok := actual.(*instruments); ok {
@@ -100,6 +102,12 @@ func RecordVMAction(ctx context.Context, action, result string) {
 // RecordLogin counts a login attempt (result: "success" or "failure").
 func RecordLogin(ctx context.Context, result string) {
 	inst().authLogins.Add(ctx, 1, metric.WithAttributes(attribute.String("result", result)))
+}
+
+// RecordNotification counts a delivery attempt. action is the event name;
+// result is "success" or "failure".
+func RecordNotification(ctx context.Context, action, result string) {
+	inst().notifications.Add(ctx, 1, metric.WithAttributes(attribute.String("action", action), attribute.String("result", result)))
 }
 
 // ClusterStat is one cluster's inventory state for the observable gauges.

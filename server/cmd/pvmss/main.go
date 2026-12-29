@@ -163,9 +163,14 @@ func run() int {
 			Policy:  policyService,
 			Log:     logger,
 			Now:     time.Now,
+			Notify:  st.EnqueueNotification,
 			Paused:  snapshotSweepPaused(st, logger),
 		})
 	})
+
+	// Outgoing notifications: delivers the queue and reports clusters that
+	// stay unreachable. Off until an administrator configures a webhook.
+	jobs.start(func() { runNotifications(inventoryCtx, st, clusterRegistry, inventoryRegistry, logger) })
 
 	startMaintenanceSignOut(inventoryCtx, cfg.MaintenanceDisabled, st, &jobs, logger)
 
@@ -183,13 +188,7 @@ func run() int {
 		release, ok := jobs.hold()
 		return postCreateCtx, release, ok
 	}
-	build := func() http.Handler { return buildRouter(deps) }
-	var handler http.Handler
-	if len(clusterRegistry.List()) == 0 {
-		handler = newSetupRouterSwap(buildSetupRouter(deps), clusterRegistry, build)
-	} else {
-		handler = build()
-	}
+	handler := initialHandler(deps)
 
 	// Discover cluster display names in the background so a down cluster
 	// cannot block startup. DisplayName calls a GET (retried 3× with a 20s

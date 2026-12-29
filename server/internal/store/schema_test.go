@@ -52,6 +52,9 @@ var baselineTables = []string{
 	"onboarding_done",
 	"recovery_dismissals",
 	"cluster_test_results",
+	"notification_webhook",
+	"notification_outbox",
+	"cluster_incidents",
 }
 
 //nolint:paralleltest // serial: shared database fixture
@@ -72,8 +75,8 @@ func TestInitializeSchema_CreatesFinalSchema(t *testing.T) {
 		t.Fatal("fresh database contains a migration ledger")
 	}
 
-	if got := schemaVersion(ctx, t, db); got != 7 {
-		t.Fatalf("fresh user_version = %d, want 7", got)
+	if got := schemaVersion(ctx, t, db); got != 8 {
+		t.Fatalf("fresh user_version = %d, want 8", got)
 	}
 
 	for _, table := range baselineTables {

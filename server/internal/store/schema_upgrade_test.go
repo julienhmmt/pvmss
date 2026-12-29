@@ -33,6 +33,9 @@ func downgradeToV1(ctx context.Context, t *testing.T, db *sql.DB) {
 	t.Helper()
 
 	for _, statement := range []string{
+		"DROP TABLE cluster_incidents",
+		"DROP TABLE notification_outbox",
+		"DROP TABLE notification_webhook",
 		"ALTER TABLE vm_leases DROP COLUMN grace_started_at",
 		"ALTER TABLE vm_limits DROP COLUMN lease_warning_days",
 		"ALTER TABLE vm_limits DROP COLUMN lease_grace_days",
@@ -115,8 +118,8 @@ func TestInitializeSchema_UpgradesV1(t *testing.T) {
 		}
 	}
 
-	if got := schemaVersion(ctx, t, db); got != 7 {
-		t.Fatalf("user_version = %d, want 7", got)
+	if got := schemaVersion(ctx, t, db); got != 8 {
+		t.Fatalf("user_version = %d, want 8", got)
 	}
 
 	assertRealmPending(ctx, t, db)
@@ -136,6 +139,7 @@ func TestInitializeSchema_UpgradesV1(t *testing.T) {
 		"UPDATE maintenance_state SET last_blocked_at = '' WHERE id = 1",
 		"SELECT vmid FROM ip_allocations",
 		"SELECT warnings, plan, progress FROM vm_creations",
+		"SELECT enabled FROM notification_webhook",
 		"SELECT granted_quota, admin_comment FROM quota_requests",
 		"SELECT grace_started_at FROM vm_leases",
 	} {
@@ -150,7 +154,7 @@ func TestInitializeSchema_UpgradesV1(t *testing.T) {
 func TestInitializeSchema_RejectsNewerDatabase(t *testing.T) {
 	t.Parallel()
 
-	for _, version := range []int{8, 9} {
+	for _, version := range []int{9, 10} {
 		t.Run(strconv.Itoa(version), func(t *testing.T) {
 			t.Parallel()
 

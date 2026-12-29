@@ -175,4 +175,19 @@ sessions ; si le seul propriétaire perd l'accès, définissez
 `ADMIN_PASSWORD_HASH` et redémarrez pour redevenir propriétaire - détails
 dans le [Guide administrateur](/docs/admin-guide).
 
+**Paramètres > Notifications** envoie des événements vers un webhook : nouvelles
+demandes de quota, décisions de quota, échecs d'instantanés automatiques et
+clusters injoignables. L'envoi est désactivé par défaut.
+
+1. Choisissez le format : JSON pour votre propre service, ou Slack, Teams ou Discord.
+2. Collez l'URL. Pour JSON, définissez aussi un secret de signature et copiez-le dans votre service.
+3. Choisissez les événements, enregistrez, puis cliquez sur **Envoyer un test**.
+4. Activez **Envoyer les notifications** et enregistrez.
+
+Les messages contiennent des noms d'utilisateurs et les motifs saisis :
+choisissez un canal réservé aux administrateurs. Si le destinataire est sur votre
+réseau, activez **Autoriser les adresses du réseau privé**. La page liste les
+dernières notifications et la raison d'un échec. L'URL et le secret ne sont plus
+jamais affichés.
+
 Si le script LXC vous a demandé un mot de passe administrateur, connectez-vous sur `/admin/login` avec le compte `admin` et ce mot de passe.

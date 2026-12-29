@@ -24,7 +24,11 @@
   dates. Administrators, operators and auditors keep access. Lease deletions and
   automatic snapshots pause. `PVMSS_MAINTENANCE_DISABLED=true` is the way out
   when no administrator can sign in.
-- The database moves to schema version 7. Back it up before upgrading: 1.2
+- Send quota requests and decisions, failed automatic snapshots and cluster
+  outages to a webhook, as signed JSON or as a Slack, Teams or Discord message.
+  Off by default, under **Admin > Settings > Notifications**. See
+  [outgoing webhook](docs/configuration.md#outgoing-webhook) (#345).
+- The database moves to schema version 8. Back it up before upgrading: 1.2
   refuses to open it afterwards. See the
   [upgrade guide](docs/upgrade.md#from-12-to-the-next-release).
 
