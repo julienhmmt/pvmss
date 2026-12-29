@@ -4,10 +4,12 @@ import (
 	"context"
 	"database/sql"
 	"log/slog"
+	"sync"
 )
 
 // Store is a SQLite-backed persistence handle.
 type Store struct {
+	privateWrites sync.Mutex
 	db            *sql.DB
 	staging       *ImportStaging
 	encryptionKey []byte

@@ -13,9 +13,10 @@ import (
 
 // PreparedZone is a live view. A reference in a snapshot also pins the VNet.
 type PreparedZone struct {
-	Node  string
-	VNets []string
-	Used  map[string]bool
+	Node       string
+	VNets      []string
+	Used       map[string]bool
+	References map[string][]int
 }
 
 var sdnID = regexp.MustCompile(`^[a-zA-Z][a-zA-Z0-9]{0,7}$`)
@@ -49,9 +50,11 @@ func (p Proxmox) PreparedZone(ctx context.Context, name string) (PreparedZone, e
 	}
 
 	result.Used = make(map[string]bool)
+
+	result.References = make(map[string][]int)
 	for _, kind := range []string{"qemu", "lxc"} {
 		base := "/nodes/" + url.PathEscape(result.Node) + "/" + kind
-		if err := scanGuestNetworks(ctx, rest, base, result.Used); err != nil {
+		if err := scanGuestNetworks(ctx, rest, base, &result); err != nil {
 			return result, err
 		}
 	}
@@ -125,7 +128,7 @@ func preparedVNets(ctx context.Context, rest proxmoxRESTClient, name, node strin
 	return names, nil
 }
 
-func scanGuestNetworks(ctx context.Context, rest proxmoxRESTClient, base string, used map[string]bool) error {
+func scanGuestNetworks(ctx context.Context, rest proxmoxRESTClient, base string, zone *PreparedZone) error {
 	var guests []struct{ VMID int }
 	if err := rest.read(ctx, http.MethodGet, base, nil, "guest list", &guests); err != nil {
 		return err
@@ -140,9 +143,16 @@ func scanGuestNetworks(ctx context.Context, rest proxmoxRESTClient, base string,
 			return ErrUnsafeZone
 		}
 
+		used := make(map[string]bool)
+
 		path := fmt.Sprintf("%s/%d", base, guest.VMID)
 		if err := scanGuestConfigs(ctx, rest, path, used); err != nil {
 			return err
+		}
+
+		for vnet := range used {
+			zone.Used[vnet] = true
+			zone.References[vnet] = append(zone.References[vnet], guest.VMID)
 		}
 	}
 

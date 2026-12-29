@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"net/http"
+	"pvmss/server/internal/auth"
 	"pvmss/server/internal/cluster"
 	"pvmss/server/internal/store"
 	"slices"
@@ -52,6 +53,8 @@ func (h *AdminCatalog) ServePreparedNetworks(w http.ResponseWriter, r *http.Requ
 	}
 
 	if r.Method == http.MethodPut {
+		defer h.store.LockPrivateNetworks()()
+
 		var input struct {
 			Enabled   *bool  `json:"enabled"`
 			Zone      string `json:"zone"`
@@ -117,8 +120,11 @@ func (h *AdminCatalog) savePrepared(ctx context.Context, name string, cfg store.
 }
 
 type poolNetwork struct {
-	Enabled bool   `json:"enabled"`
-	Name    string `json:"name"`
+	VNet      string         `json:"vnet,omitempty"`
+	Subnet    string         `json:"subnet,omitempty"`
+	Addresses map[int]string `json:"addresses,omitempty"`
+	Enabled   bool           `json:"enabled"`
+	Name      string         `json:"name"`
 }
 
 // ServePrivateNetworks limits ownership to the session cluster and pool.
@@ -129,19 +135,27 @@ func (h *AdminCatalog) ServePrivateNetworks(w http.ResponseWriter, r *http.Reque
 		return
 	}
 
+	if r.Method != http.MethodGet {
+		defer h.store.LockPrivateNetworks()()
+	}
+
 	cfg, err := h.store.PreparedNetworks(r.Context(), id.Cluster)
 	if err != nil {
 		writeAdminFailure(w, "read private networks failed", err)
 		return
 	}
 
-	own := poolClaim(cfg, id.Pool)
+	own := cfg.ForPool(id.Pool)
 
 	if r.Method == http.MethodGet {
-		writeJSON(w, http.StatusOK, poolNetwork{cfg.Enabled, own.Name})
+		h.writePoolNetwork(w, r, id.Cluster, cfg.Enabled, own)
 		return
 	}
 
+	h.modifyPoolNetwork(w, r, id, cfg, own)
+}
+
+func (h *AdminCatalog) modifyPoolNetwork(w http.ResponseWriter, r *http.Request, id auth.Identity, cfg store.PreparedNetworks, own store.PrivateNetwork) {
 	if r.Method == http.MethodPost {
 		if !readNetworkName(w, r, &own) {
 			return
@@ -154,15 +168,25 @@ func (h *AdminCatalog) ServePrivateNetworks(w http.ResponseWriter, r *http.Reque
 		return
 	}
 
+	if !release {
+		latest, err := h.store.PreparedNetworks(r.Context(), id.Cluster)
+		if err != nil {
+			privateFailure(w, err)
+			return
+		}
+
+		own = latest.ForPool(id.Pool)
+	}
+
 	action := "private_network.claim"
 
 	if release {
-		own.Name = ""
+		own = store.PrivateNetwork{}
 		action = "private_network.release"
 	}
 
 	h.auth.recordAdminAction(r, h.store, action, "pool", id.Pool, "updated private network", []any{map[string]any{auditKeyCluster: id.Cluster}})
-	writeJSON(w, http.StatusOK, poolNetwork{cfg.Enabled, own.Name})
+	h.writePoolNetwork(w, r, id.Cluster, cfg.Enabled, own)
 }
 
 func (h *AdminCatalog) changeClaim(ctx context.Context, name string, cfg store.PreparedNetworks, own store.PrivateNetwork, release bool) error {
@@ -197,7 +221,7 @@ func (h *AdminCatalog) assignVNet(ctx context.Context, name string, cfg store.Pr
 
 		if release {
 			if vnet == own.VNet {
-				return h.store.ReleaseNetwork(ctx, name, own.Pool, vnet)
+				return h.releaseUnused(ctx, name, own)
 			}
 
 			continue
@@ -220,9 +244,20 @@ func (h *AdminCatalog) assignVNet(ctx context.Context, name string, cfg store.Pr
 
 func readNetworkName(w http.ResponseWriter, r *http.Request, own *store.PrivateNetwork) bool {
 	var input struct {
-		Name string `json:"name"`
+		Name   string `json:"name"`
+		Subnet string `json:"subnet"`
 	}
 	if decodeJSON(w, r, &input) != nil {
+		writeAPIError(w, http.StatusBadRequest, "invalid_request", msgInvalidRequestBody)
+		return false
+	}
+
+	own.Subnet = strings.TrimSpace(input.Subnet)
+	if own.Subnet == "" {
+		own.Subnet = store.DefaultPrivateSubnet
+	}
+
+	if !store.ValidPrivateSubnet(own.Subnet) {
 		writeAPIError(w, http.StatusBadRequest, "invalid_request", msgInvalidRequestBody)
 		return false
 	}
@@ -236,12 +271,34 @@ func readNetworkName(w http.ResponseWriter, r *http.Request, own *store.PrivateN
 	return true
 }
 
-func poolClaim(cfg store.PreparedNetworks, pool string) store.PrivateNetwork {
-	for _, claim := range cfg.Claims {
-		if claim.Pool == pool {
-			return claim
+func (h *AdminCatalog) writePoolNetwork(w http.ResponseWriter, r *http.Request, name string, enabled bool, own store.PrivateNetwork) {
+	result := poolNetwork{Enabled: enabled, Name: own.Name, VNet: own.VNet, Subnet: own.Subnet}
+	if own.VNet != "" {
+		addresses, err := h.store.PrivateAddresses(r.Context(), name, own)
+		if err != nil {
+			privateFailure(w, err)
+			return
+		}
+
+		result.Addresses = addresses
+	}
+
+	writeJSON(w, http.StatusOK, result)
+}
+
+// releaseUnused runs under the private write lock after a full live scan.
+// The last snapshot holding a detached card may have been deleted meanwhile.
+func (h *AdminCatalog) releaseUnused(ctx context.Context, name string, claim store.PrivateNetwork) error {
+	addresses, err := h.store.PrivateAddresses(ctx, name, claim)
+	if err != nil {
+		return err
+	}
+
+	for id := range addresses {
+		if err := h.store.DropPrivateAddress(ctx, name, claim, id); err != nil {
+			return err
 		}
 	}
 
-	return store.PrivateNetwork{Pool: pool}
+	return h.store.ReleaseNetwork(ctx, name, claim.Pool, claim.VNet)
 }

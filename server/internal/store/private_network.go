@@ -158,3 +158,10 @@ func (s *Store) ReleaseNetwork(ctx context.Context, cluster, pool, vnet string) 
 
 // Reserved reports whether a VNet is excluded from shared approvals.
 func (cfg PreparedNetworks) Reserved(vnet string) bool { return slices.Contains(cfg.VNets, vnet) }
+
+// LockPrivateNetworks serializes ownership changes and Proxmox writes across
+// the gap between a live guest scan and a SQLite transaction.
+func (s *Store) LockPrivateNetworks() func() {
+	s.privateWrites.Lock()
+	return s.privateWrites.Unlock
+}

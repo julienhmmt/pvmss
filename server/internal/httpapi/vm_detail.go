@@ -48,6 +48,7 @@ func (h *VMDetail) dispatchBySuffix(w http.ResponseWriter, r *http.Request) bool
 		{"/boot-cdrom", h.handleBootCDROM},
 		{"/cdrom", h.handleCDROM},
 		{"/network", h.handleNetwork},
+		{"/private-network", h.handleNetwork},
 		{"/hardware", h.handleHardware},
 		{"/serial", h.handleEnableSerial},
 		{"/retrofit-seabios", h.handleRetrofitSeaBIOS},
