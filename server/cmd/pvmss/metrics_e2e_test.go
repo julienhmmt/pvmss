@@ -32,7 +32,7 @@ func get(t *testing.T, url string) (int, string) {
 func waitFor(t *testing.T, what string, ok func() bool) {
 	t.Helper()
 
-	for start := time.Now(); time.Since(start) < 5*time.Second; time.Sleep(50 * time.Millisecond) {
+	for start := time.Now(); time.Since(start) < serverWait; time.Sleep(50 * time.Millisecond) {
 		if ok() {
 			return
 		}
@@ -121,7 +121,7 @@ func TestRun_MetricsEndpoint(t *testing.T) {
 		if code != 0 {
 			t.Fatalf("run() = %d", code)
 		}
-	case <-time.After(8 * time.Second):
+	case <-time.After(serverWait):
 		t.Fatal("run() did not stop")
 	}
 

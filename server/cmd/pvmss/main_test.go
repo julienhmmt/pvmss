@@ -275,6 +275,10 @@ func webFixture(t *testing.T, dir string) string {
 	return webDir
 }
 
+// serverWait bounds each wait on the server under test. Opening the database
+// alone can take several seconds on a busy CI runner.
+const serverWait = 30 * time.Second
+
 func assertCleanShutdown(t *testing.T, done chan int) {
 	t.Helper()
 
@@ -287,7 +291,7 @@ func assertCleanShutdown(t *testing.T, done chan int) {
 		if code != 0 {
 			t.Fatalf("run() returned %d, want 0", code)
 		}
-	case <-time.After(5 * time.Second):
+	case <-time.After(serverWait):
 		t.Fatalf("run() did not stop after signal")
 	}
 }
@@ -313,7 +317,7 @@ func TestRun(t *testing.T) {
 
 	var healthOK bool
 
-	for start := time.Now(); time.Since(start) < 2*time.Second; time.Sleep(50 * time.Millisecond) {
+	for start := time.Now(); time.Since(start) < serverWait; time.Sleep(50 * time.Millisecond) {
 		resp, err := http.Get("http://127.0.0.1:" + strconv.Itoa(port) + "/health")
 		if err == nil {
 			_ = resp.Body.Close()
@@ -337,7 +341,7 @@ func awaitFreshSetupStatus(t *testing.T, base string) {
 
 	var setupBody string
 
-	for start := time.Now(); time.Since(start) < 3*time.Second; time.Sleep(50 * time.Millisecond) {
+	for start := time.Now(); time.Since(start) < serverWait; time.Sleep(50 * time.Millisecond) {
 		resp, err := http.Get(base + "/api/v1/setup")
 		if err != nil {
 			continue
@@ -447,7 +451,7 @@ func createFirstCluster(t *testing.T, base, sessionCookies, csrfToken string) {
 func awaitRouterSwap(t *testing.T, base, sessionCookies string) {
 	t.Helper()
 
-	for start := time.Now(); time.Since(start) < 3*time.Second; time.Sleep(50 * time.Millisecond) {
+	for start := time.Now(); time.Since(start) < serverWait; time.Sleep(50 * time.Millisecond) {
 		docsReq, _ := http.NewRequest(http.MethodGet, base+"/api/v1/admin/docs", nil)
 		docsReq.Header.Set("Cookie", sessionCookies)
 

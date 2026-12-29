@@ -73,6 +73,7 @@ var upgrades = []string{
 	ipTables,
 	announcementTables,
 	creationsTable,
+	creationResumeColumns,
 }
 
 // announcementTables hold the admin banners and when one last blocked access.
@@ -154,7 +155,7 @@ func upgradeSchema(ctx context.Context, tx *sql.Tx) error {
 
 const schema = `
 PRAGMA application_id = 0x50564D31;
-PRAGMA user_version = 5;
+PRAGMA user_version = 6;
 
 CREATE TABLE sessions (
 	token_hash BLOB PRIMARY KEY,
@@ -478,4 +479,4 @@ CREATE TABLE cluster_test_results (
 	duration_ms INTEGER
 );
 CREATE INDEX cluster_test_results_cluster ON cluster_test_results (cluster, tested_at DESC, id DESC);
-` + ipTables + announcementTables + creationsTable
+` + ipTables + announcementTables + creationsTable + creationResumeColumns

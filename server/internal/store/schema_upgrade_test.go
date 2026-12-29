@@ -97,8 +97,8 @@ func TestInitializeSchema_UpgradesV1(t *testing.T) {
 		}
 	}
 
-	if got := schemaVersion(ctx, t, db); got != 5 {
-		t.Fatalf("user_version = %d, want 5", got)
+	if got := schemaVersion(ctx, t, db); got != 6 {
+		t.Fatalf("user_version = %d, want 6", got)
 	}
 
 	assertRealmPending(ctx, t, db)
@@ -115,7 +115,7 @@ func TestInitializeSchema_UpgradesV1(t *testing.T) {
 		"SELECT blocks_access FROM announcements",
 		"UPDATE maintenance_state SET last_blocked_at = '' WHERE id = 1",
 		"SELECT vmid FROM ip_allocations",
-		"SELECT warnings FROM vm_creations",
+		"SELECT warnings, plan, progress FROM vm_creations",
 		"SELECT granted_quota, admin_comment FROM quota_requests",
 	} {
 		if _, err := db.ExecContext(ctx, statement); err != nil {
@@ -129,7 +129,7 @@ func TestInitializeSchema_UpgradesV1(t *testing.T) {
 func TestInitializeSchema_RejectsNewerDatabase(t *testing.T) {
 	t.Parallel()
 
-	for _, version := range []int{6, 7} {
+	for _, version := range []int{7, 8} {
 		t.Run(strconv.Itoa(version), func(t *testing.T) {
 			t.Parallel()
 

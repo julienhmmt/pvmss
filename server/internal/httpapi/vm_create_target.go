@@ -42,26 +42,30 @@ func (h *VMCreate) resolveCreateTarget(ctx context.Context, w http.ResponseWrite
 		return createTarget{}, false
 	}
 
-	creator, ok := client.(cluster.Creator)
-	if !ok {
-		SetError(w, errors.New("cluster client does not implement Creator"))
+	target, err := newCreateTarget(clusterName, client)
+	if err != nil {
+		SetError(w, err)
 		writeAPIError(w, http.StatusInternalServerError, "internal_error", msgInternalServerError)
 
 		return createTarget{}, false
+	}
+
+	return target, true
+}
+
+func newCreateTarget(clusterName string, client cluster.Client) (createTarget, error) {
+	creator, ok := client.(cluster.Creator)
+	if !ok {
+		return createTarget{}, errors.New("cluster client does not implement Creator")
 	}
 
 	writer, ok := client.(vm.HardwareUpdater)
 	if !ok {
-		SetError(w, errors.New("cluster client does not implement HardwareUpdater"))
-		writeAPIError(w, http.StatusInternalServerError, "internal_error", msgInternalServerError)
-
-		return createTarget{}, false
+		return createTarget{}, errors.New("cluster client does not implement HardwareUpdater")
 	}
 
 	// cluster.Client always carries StorageFreeSpace.
-	freeSpace := vm.FreeSpaceChecker(client)
-
-	return createTarget{clusterName: clusterName, creator: creator, writer: writer, freeSpace: freeSpace}, true
+	return createTarget{clusterName: clusterName, creator: creator, writer: writer, freeSpace: client}, nil
 }
 
 // creationOpen refuses create and clone on a cluster the admin closed.
