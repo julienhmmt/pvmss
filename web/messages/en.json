@@ -511,7 +511,7 @@
 	"setup.cluster.testOk": "Connection verified: {name} (Proxmox {version}, {nodes} nodes, {vms} VMs)",
 	"setup.cluster.testWarn": "Connection failed: the cluster can still be saved - check the details.",
 	"setup.cluster.name": "Cluster identifier",
-	"setup.cluster.nameHint": "Lowercase letters, digits and dashes only. Immutable - it appears in URLs and the audit history.",
+	"setup.cluster.nameHint": "Lowercase letters, digits and dashes only. It appears in URLs and the audit history. You can rename it later.",
 	"setup.cluster.displayName": "Display name",
 	"setup.cluster.displayNameHint": "Shown in the interface; can be changed later.",
 	"setup.cluster.suggested": "Suggested from the discovered cluster name \"{name}\".",

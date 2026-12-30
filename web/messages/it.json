@@ -511,7 +511,7 @@
 	"setup.cluster.testOk": "Connessione verificata: {name} (Proxmox {version}, {nodes} nodi, {vms} VM)",
 	"setup.cluster.testWarn": "Connessione non riuscita: il cluster può comunque essere salvato - controlla i dati.",
 	"setup.cluster.name": "Identificativo del cluster",
-	"setup.cluster.nameHint": "Solo lettere minuscole, cifre e trattini. Immutabile - appare negli URL e nello storico di audit.",
+	"setup.cluster.nameHint": "Solo lettere minuscole, cifre e trattini. Appare negli URL e nello storico di audit. Potrai rinominarlo in seguito.",
 	"setup.cluster.displayName": "Nome visualizzato",
 	"setup.cluster.displayNameHint": "Mostrato nell'interfaccia; modificabile in seguito.",
 	"setup.cluster.suggested": "Suggerito dal nome rilevato del cluster \"{name}\".",

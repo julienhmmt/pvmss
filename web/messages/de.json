@@ -511,7 +511,7 @@
 	"setup.cluster.testOk": "Verbindung geprüft: {name} (Proxmox {version}, {nodes} Knoten, {vms} VMs)",
 	"setup.cluster.testWarn": "Verbindung fehlgeschlagen: der Cluster kann trotzdem gespeichert werden - prüfen Sie die Angaben.",
 	"setup.cluster.name": "Cluster-Kennung",
-	"setup.cluster.nameHint": "Nur Kleinbuchstaben, Ziffern und Bindestriche. Unveränderlich - erscheint in URLs und im Audit-Verlauf.",
+	"setup.cluster.nameHint": "Nur Kleinbuchstaben, Ziffern und Bindestriche. Erscheint in URLs und im Audit-Verlauf. Sie können sie später umbenennen.",
 	"setup.cluster.displayName": "Anzeigename",
 	"setup.cluster.displayNameHint": "Wird in der Oberfläche angezeigt; später änderbar.",
 	"setup.cluster.suggested": "Aus dem erkannten Cluster-Namen \"{name}\" vorgeschlagen.",
