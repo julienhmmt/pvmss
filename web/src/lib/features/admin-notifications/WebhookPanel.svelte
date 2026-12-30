@@ -8,6 +8,8 @@
 		type WebhookFormat,
 		type WebhookSettings
 	} from './webhook.svelte';
+	import { eventLabel, formatLabels } from './labels';
+	import WebhookSummary from './WebhookSummary.svelte';
 	import Alert from '#lib/shared/ui/Alert.svelte';
 	import Button from '#lib/shared/ui/Button.svelte';
 	import Card from '#lib/shared/ui/Card.svelte';
@@ -32,20 +34,6 @@
 	let url = $state('');
 	let secret = $state('');
 
-	const formatLabels: Record<WebhookFormat, () => string> = {
-		json: m['admin.webhook.format.json'],
-		slack: () => 'Slack',
-		teams: () => 'Microsoft Teams',
-		discord: () => 'Discord'
-	};
-	const eventLabels: Record<string, () => string> = {
-		'quota_request.created': m['admin.webhook.event.quotaRequested'],
-		'quota_request.decided': m['admin.webhook.event.quotaDecided'],
-		'snapshot.failed': m['admin.webhook.event.snapshotFailed'],
-		'cluster.unreachable': m['admin.webhook.event.clusterUnreachable'],
-		'lease.expiring': m['admin.webhook.event.leaseExpiring'],
-		'lease.expired': m['admin.webhook.event.leaseExpired']
-	};
 	const statuses: Record<WebhookDelivery['status'], { tone: 'ok' | 'info' | 'error'; label: () => string }> = {
 		pending: { tone: 'info', label: m['admin.webhook.status.pending'] },
 		sending: { tone: 'info', label: m['admin.webhook.status.sending'] },
@@ -86,6 +74,10 @@
 		}
 	}
 </script>
+
+{#if stored}
+	<WebhookSummary settings={stored} />
+{/if}
 
 <Card pad="lg" title={m['admin.webhook.title']()} description={m['admin.webhook.description']()}>
 	{#if store.loading}
@@ -139,7 +131,7 @@
 				<legend class="mb-2 text-sm font-medium text-foreground">{m['admin.webhook.events']()}</legend>
 				{#each stored.availableEvents as event (event)}
 					<Checkbox
-						label={eventLabels[event]?.() ?? event}
+						label={eventLabel(event)}
 						checked={events.includes(event)}
 						onToggle={(selected) => toggleEvent(event, selected)}
 					/>
@@ -192,7 +184,7 @@
 							{formatDateTime(delivery.createdAt, 'short')}
 						</time>
 						<span class="min-w-0 flex-1">
-							{eventLabels[delivery.event]?.() ?? delivery.event}
+							{eventLabel(delivery.event)}
 							{#if delivery.error}
 								<span class="block text-xs text-muted-foreground">{deliveryErrorMessage(delivery.error)}</span>
 							{/if}

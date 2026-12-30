@@ -2,6 +2,7 @@
 
 ## 1.3.0 (unreleased)
 
+- **Settings > Notifications** shows the saved webhook configuration at a glance.
 - Leases no longer end by surprise. Owners are warned in the notifications, on
   the dashboard, in the machine list and on the machine's page, and can extend
   from there. The creation and Duplicate forms say when the machine expires.

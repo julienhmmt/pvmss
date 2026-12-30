@@ -425,7 +425,7 @@ restores the Proxmox default. A webhook can run independently.
 - **Route** `/admin/settings?tab=notifications`
 - **API** `GET /api/v1/admin/notifications/webhook` → `PUT /api/v1/admin/notifications/webhook` → `POST /api/v1/admin/notifications/webhook/test`
 - **Steps** 1. Choose the format (JSON, Slack, Teams or Discord), enter the URL and, for JSON, a signing secret. 2. Select the events. 3. Save, then send a test. 4. Turn on **Send notifications** and save.
-- **States** Off by default. The test uses the saved settings and works while sending is off. The page lists the latest 10 notifications with their status and the reason of a failure. Lease events follow the daily lease check, once per lease date, and wait during a maintenance and its 24-hour hold.
+- **States** A **Saved configuration** block lists the stored sending state, format, destination host, secret presence, private address rule and events. Off by default. The test uses the saved settings and works while sending is off. The page lists the latest 10 notifications with their status and the reason of a failure. Lease events follow the daily lease check, once per lease date, and wait during a maintenance and its 24-hour hold.
 - **Safety nets** The URL and the secret are encrypted and never returned. Internal addresses are refused. Delivery runs in the background with limited retries. Changes and tests are audited (`admin.webhook.update`, `admin.webhook.test`).
 
 See the [event list, message format and signature](configuration.md#outgoing-webhook).
