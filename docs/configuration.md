@@ -297,3 +297,21 @@ Only approve a VNet for an imposed isolation VLAN if it is VLAN-aware. Otherwise
 Enable a dedicated single-node Simple zone in **Infrastructure > Bridges** after checking the [preparation requirements](FEATURES.md#prepared-private-networks). PVMSS stores the zone, pool claims and VM addresses in SQLite. The pool's RFC 1918 /24 is used for guest addressing only. Leave the Proxmox VNet without a subnet, DHCP or a gateway.
 
 Grant the service account `SDN.Audit` for the whole dedicated zone and `SDN.Use` for its VNets. PVMSS reads the running zone list and matches the exact name. On PVE 9.3.1 the individual zone endpoint requires `SDN.Allocate` even for GET. Prepared mode does not need this privilege.
+
+### Check repeated SDN NAT rules
+
+On PVE 9.3.1 with libpve-network-perl 1.6.16, the Simple zone plugin writes a pair of IPv4 hooks per SNAT subnet in `/etc/network/interfaces.d/sdn`. Each post-up appends a SNAT rule and inserts a conntrack zone rule. The corresponding post-down removes one copy. An SDN reload can run post-up again without the matching removal, including for unrelated zones. Reserving or attaching an already prepared VNet does not reload SDN.
+
+Run the read-only check from a checkout against the node. It needs Python 3 and permission to read the generated file and both iptables tables.
+
+```sh
+ssh root@NODE 'python3 -B -' < tools/sdn/audit_snat.py
+```
+
+The check compares exact argument sequences for the generated IPv4 SNAT and conntrack hooks with `iptables-save`. It reports counts only. Exit 0 means matching counts, 1 means a difference or execution failure, and 2 means no supported hooks. Inspect errors and rule ordering before drawing conclusions. IPv6, MASQUERADE, native nftables rules and alternate command formats are outside its scope.
+
+In a test with three subnets, one reload raised each of three distinct SNAT rules from one to two copies. The identical conntrack rule went from three copies to six. **Keep the three expected copies** while each subnet still has an independent post-down. Collapsing them to one could break other subnets when one goes down.
+
+- Prefer preparing the whole batch in one maintenance window. Check pending changes, take a protected backup of the rules and compare counts before and after the reload.
+- If there is a surplus, review exact matches, counters, ownership and ordering. During a maintenance window, remove only confirmed surplus entries by position from the end of each chain, checking positions again after every change. Preserve the first effective SNAT rule and the expected conntrack count. Check outbound connectivity and rerun the audit. Do not flush tables or edit the generated file.
+- A durable fix belongs in the SDN generator or reload lifecycle. An existence check (`iptables -C`) before appending can prevent repeated per-subnet SNAT rules. Shared conntrack rules need coordinated creation and removal across subnets. Test repeated reloads and removal of one subnet while the others remain active before enabling on-demand provisioning.

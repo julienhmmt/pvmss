@@ -13,6 +13,8 @@
 !/tools/pq
 !/tools/dist/
 !/tools/lxc/
+!/tools/sdn/
+/tools/sdn/__pycache__/
 
 # Test, lint and analysis output
 web/coverage/
