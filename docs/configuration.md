@@ -201,8 +201,8 @@ enabling delivery. The test only goes to the saved administrator address.
 
 ## Outgoing webhook
 
-PVMSS can send events to one webhook. It is off by default, and an upgrade
-sends nothing. Set it up under **Admin > Settings > Notifications**; there is
+PVMSS can send events to up to **10 webhooks**, each with its own name, format,
+URL, secret and events. None is set up by default, and an upgrade sends nothing. Set it up under **Admin > Settings > Notifications**; there is
 no environment variable. Only full administrators can see or change it.
 
 | Event | Sent when |
@@ -214,8 +214,6 @@ no environment variable. Only full administrators can see or change it.
 | `lease.expiring` | A VM lease has reached the cluster's first warning, or its last day. Sent once per lease date |
 | `lease.expired` | PVMSS stopped or deleted a VM because its lease expired. Sent once per lease date, not again when the grace period ends |
 
-An upgrade does not select new events on a webhook already set up.
-
 **Lease events** come from the lease check, which runs at startup and then once
 a day, so they can arrive up to a day late. `lease.expiring` can be missed when
 the first warning is off and the check cannot run on the last day. A cluster
@@ -224,7 +222,7 @@ wait during a maintenance and for 24 hours after it. Extending a lease sets a ne
 date, which is reported again. Selecting an event also reports, at the next check,
 the leases already in that state.
 
-All selected webhook events go to the same receiver. Email is configured separately.
+Each webhook receives the events selected for it, with its own queue and retries. Email is configured separately.
 Messages contain user names, pool and VM names, and the reasons and comments
 people typed. Choose a channel only administrators can read.
 

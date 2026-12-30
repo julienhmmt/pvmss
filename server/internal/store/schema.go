@@ -60,12 +60,12 @@ func InitializeSchema(ctx context.Context, db *sql.DB) error {
 
 const applicationID = 0x50564D31 // PVM1
 
-// schemaVersion is the user_version of a new database. Versions 4 to 14 were
+// schemaVersion is the user_version of a new database. Versions 4 to 15 were
 // only stamped by unreleased builds; never reuse them.
-const schemaVersion = 15
+const schemaVersion = 16
 
 // upgrades take a released database to the next release, in order. Versions
-// are 0 (PVMSS 1.0), 2 (1.1), 3 (1.2) and 15 (1.3). Append only, make the same
+// are 0 (PVMSS 1.0), 2 (1.1), 3 (1.2) and 16 (1.3). Append only, make the same
 // change in schema and raise schemaVersion. A release adds at most one entry.
 var upgrades = []struct {
 	from, to int
@@ -183,7 +183,7 @@ func upgradeSchema(ctx context.Context, tx *sql.Tx) error {
 
 const schema = `
 PRAGMA application_id = 0x50564D31;
-PRAGMA user_version = 15;
+PRAGMA user_version = 16;
 
 CREATE TABLE sessions (
 	token_hash BLOB PRIMARY KEY,

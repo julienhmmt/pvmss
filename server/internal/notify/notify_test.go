@@ -395,7 +395,7 @@ func newDispatcher(t *testing.T, sender WebhookSender) (Dispatcher, *clock) {
 
 	t.Cleanup(func() { _ = st.Close() })
 
-	if err := st.SaveWebhook(t.Context(), store.WebhookUpdate{Enabled: true, Format: FormatJSON, URL: "https://hooks.example.test/x", Secret: testSecret, Events: store.NotificationEvents()}); err != nil {
+	if _, err := st.SaveWebhook(t.Context(), store.WebhookUpdate{Enabled: true, Format: FormatJSON, URL: "https://hooks.example.test/x", Secret: testSecret, Events: store.NotificationEvents()}); err != nil {
 		t.Fatal(err)
 	}
 

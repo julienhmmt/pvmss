@@ -1,4 +1,4 @@
-import { get, post, put, ApiRequestError } from '#lib/shared/api/client.js';
+import { del, get, post, put, ApiRequestError } from '#lib/shared/api/client.js';
 import { getContext, setContext } from 'svelte';
 import { m } from '#lib/paraglide/messages.js';
 
@@ -6,6 +6,8 @@ export const WEBHOOK_FORMATS = ['json', 'slack', 'teams', 'discord'] as const;
 export type WebhookFormat = (typeof WEBHOOK_FORMATS)[number];
 
 export interface WebhookDelivery {
+	/** Name of the webhook it was queued for. */
+	webhook: string;
 	event: string;
 	status: 'pending' | 'sending' | 'sent' | 'failed';
 	attempts: number;
@@ -13,7 +15,9 @@ export interface WebhookDelivery {
 	error: string;
 }
 
-export interface WebhookSettings {
+export interface Webhook {
+	id: number;
+	name: string;
 	enabled: boolean;
 	format: WebhookFormat;
 	/** Host of the stored URL; the URL itself is never returned. */
@@ -21,12 +25,18 @@ export interface WebhookSettings {
 	hasSecret: boolean;
 	allowPrivate: boolean;
 	events: string[];
+}
+
+export interface WebhookSettings {
+	webhooks: Webhook[];
+	max: number;
 	availableEvents: string[];
 	deliveries: WebhookDelivery[];
 }
 
 /** An empty url or secret keeps the stored one. */
 export interface WebhookUpdate {
+	name: string;
 	enabled: boolean;
 	format: WebhookFormat;
 	url: string;
@@ -35,12 +45,13 @@ export interface WebhookUpdate {
 	events: string[];
 }
 
-interface WebhookTestResult {
+export interface WebhookTestResult {
+	id: number;
 	delivered: boolean;
 	error: string;
 }
 
-const PATH = '/api/v1/admin/notifications/webhook';
+const PATH = '/api/v1/admin/notifications/webhooks';
 
 function messageOf(err: unknown, fallback: () => string): string {
 	return err instanceof ApiRequestError ? err.message : fallback();
@@ -53,7 +64,10 @@ export class WebhookStore {
 	saving = $state.raw(false);
 	saveError = $state.raw<string | null>(null);
 	saved = $state.raw(false);
-	testing = $state.raw(false);
+	deleting = $state.raw(false);
+	deleteError = $state.raw<string | null>(null);
+	/** Webhook being tested. */
+	testing = $state.raw<number | null>(null);
 	testError = $state.raw<string | null>(null);
 	testResult = $state.raw<WebhookTestResult | null>(null);
 
@@ -69,14 +83,21 @@ export class WebhookStore {
 		}
 	}
 
-	async save(update: WebhookUpdate): Promise<boolean> {
-		this.saving = true;
-		this.saveError = null;
+	/** Forgets the outcome of the last action. */
+	clearNotices(): void {
 		this.saved = false;
+		this.saveError = null;
+		this.deleteError = null;
 		this.testResult = null;
 		this.testError = null;
+	}
+
+	/** Creates a webhook when id is null, otherwise replaces it. */
+	async save(id: number | null, update: WebhookUpdate): Promise<boolean> {
+		this.saving = true;
+		this.clearNotices();
 		try {
-			this.settings = await put<WebhookSettings>(PATH, update);
+			this.settings = id === null ? await post<WebhookSettings>(PATH, update) : await put<WebhookSettings>(`${PATH}/${id}`, update);
 			this.saved = true;
 		} catch (err) {
 			this.saveError = messageOf(err, m['admin.webhook.saveError']);
@@ -86,17 +107,30 @@ export class WebhookStore {
 		return this.saved;
 	}
 
-	async test(): Promise<void> {
-		this.testing = true;
-		this.testResult = null;
-		this.testError = null;
-		this.saved = false;
+	async remove(id: number): Promise<boolean> {
+		this.deleting = true;
+		this.clearNotices();
 		try {
-			this.testResult = await post<WebhookTestResult>(`${PATH}/test`);
+			this.settings = await del<WebhookSettings>(`${PATH}/${id}`);
+			return true;
+		} catch (err) {
+			this.deleteError = messageOf(err, m['admin.webhook.deleteError']);
+			return false;
+		} finally {
+			this.deleting = false;
+		}
+	}
+
+	async test(id: number): Promise<void> {
+		this.testing = id;
+		this.clearNotices();
+		try {
+			const result = await post<{ delivered: boolean; error: string }>(`${PATH}/${id}/test`);
+			this.testResult = { id, ...result };
 		} catch (err) {
 			this.testError = messageOf(err, m['admin.webhook.testError']);
 		} finally {
-			this.testing = false;
+			this.testing = null;
 		}
 	}
 }

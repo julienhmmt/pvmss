@@ -125,7 +125,7 @@ func submitSMTP(conn net.Conn, c store.SMTP, password, to string, d store.Delive
 
 func (d Dispatcher) send(ctx context.Context, item store.Delivery) error {
 	if item.Channel != "smtp" {
-		target, err := d.Store.WebhookTarget(ctx)
+		target, err := d.Store.WebhookTarget(ctx, item.WebhookID)
 		if err != nil {
 			return &SendError{Code: invalidConfig}
 		}
