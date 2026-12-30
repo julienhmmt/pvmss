@@ -19,13 +19,17 @@ exist. Keep the copy until the new version has run cleanly.
 | 1.0     | 0              |
 | 1.1     | 2              |
 | 1.2     | 3              |
-| Next    | 10             |
+| 1.3     | 15             |
 
 Coming from 1.0, read every section below.
 
-## From 1.2 to the next release
+## From 1.2 to 1.3
 
 PVMSS 1.2 refuses to open the database afterwards: the backup is the only way back.
+
+**Development images.** A database already opened by an image built from `main`
+after 1.2 (schema 4 to 14) is refused. Restore a 1.0 to 1.2 backup, or start with
+an empty database.
 
 **Email.** SMTP starts disabled. Existing webhook deliveries stay in their queue.
 
@@ -147,4 +151,4 @@ a clone also gets a fixed address through `ipconfigN`. Every other card uses DHC
 
 ## Private network journal
 
-SQLite schema 12 keeps existing private networks in prepared mode. Upgrading does not apply SDN or require new privileges. Before a downgrade or restore, reconcile pending operations and back up the database and encryption key together. Check live VNet ownership before enabling reservations again. See [on-demand configuration](configuration.md#on-demand-private-networks).
+Upgrading keeps private networks disabled until an administrator prepares them. It does not apply SDN or require new privileges. Before a downgrade or restore, reconcile pending operations and back up the database and encryption key together. Check live VNet ownership before enabling reservations again. See [on-demand configuration](configuration.md#on-demand-private-networks).

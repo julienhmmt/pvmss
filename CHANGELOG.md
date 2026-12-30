@@ -1,6 +1,6 @@
 # Changelog
 
-## Unreleased
+## 1.3.0 (unreleased)
 
 - Leases no longer end by surprise. Owners are warned in the notifications, on
   the dashboard, in the machine list and on the machine's page, and can extend
@@ -41,9 +41,10 @@
 - Send notifications by email through a TLS SMTP relay. Users set their address
   and can mute quota decisions and snapshot failures in their profile. Off by
   default. See [outgoing email](docs/configuration.md#outgoing-email) (#345).
-- The database moves to schema version 8. Back it up before upgrading: 1.2
+- The database moves to schema version 15. Back it up before upgrading: 1.2
   refuses to open it afterwards. See the
-  [upgrade guide](docs/upgrade.md#from-12-to-the-next-release).
+  [upgrade guide](docs/upgrade.md#from-12-to-13). A database opened
+  by a development image after 1.2 is refused.
 
 ## 1.2.1 (2026-12-28)
 

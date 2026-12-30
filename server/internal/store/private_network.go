@@ -9,10 +9,12 @@ import (
 
 const preparedTables = `
 CREATE TABLE private_zones (
- cluster TEXT PRIMARY KEY, zone TEXT NOT NULL, node TEXT NOT NULL, enabled INTEGER NOT NULL
+ cluster TEXT PRIMARY KEY, zone TEXT NOT NULL, node TEXT NOT NULL, enabled INTEGER NOT NULL,
+ on_demand INTEGER NOT NULL DEFAULT 0
 );
 CREATE TABLE private_networks (
  cluster TEXT NOT NULL, vnet TEXT NOT NULL, pool TEXT, name TEXT NOT NULL DEFAULT '',
+ subnet TEXT NOT NULL DEFAULT '` + DefaultPrivateSubnet + `',
  PRIMARY KEY(cluster,vnet), UNIQUE(cluster,pool)
 );
 CREATE TRIGGER reserve_private_bridge BEFORE INSERT ON catalog_bridges
