@@ -48,6 +48,7 @@ func (h *VMDetail) dispatchBySuffix(w http.ResponseWriter, r *http.Request) bool
 		{"/boot-cdrom", h.handleBootCDROM},
 		{"/cdrom", h.handleCDROM},
 		{"/network", h.handleNetwork},
+		{"/private-network", h.handleNetwork},
 		{"/hardware", h.handleHardware},
 		{"/serial", h.handleEnableSerial},
 		{"/retrofit-seabios", h.handleRetrofitSeaBIOS},
@@ -203,14 +204,15 @@ func (h *VMDetail) guestNetReaderFor(clusterName string) cluster.GuestNetworkRea
 }
 
 type vmDetailDTO struct {
-	Resources *policy.ResourceUsage `json:"resources,omitempty"`
-	Cluster   string                `json:"cluster"`
-	VMID      int                   `json:"vmid"`
-	Name      string                `json:"name"`
-	Node      string                `json:"node"`
-	Pool      string                `json:"pool"`
-	Status    string                `json:"status"`
-	Tags      []string              `json:"tags"`
+	PrivateNetwork *privateNetworkView   `json:"privateNetwork,omitempty"`
+	Cluster        string                `json:"cluster"`
+	VMID           int                   `json:"vmid"`
+	Name           string                `json:"name"`
+	Node           string                `json:"node"`
+	Pool           string                `json:"pool"`
+	Status         string                `json:"status"`
+	Tags           []string              `json:"tags"`
+	Resources      *policy.ResourceUsage `json:"resources,omitempty"`
 	// OSType is Proxmox's kernel family ("l26", "win11"), not a distribution.
 	OSType      string             `json:"ostype"`
 	CPUCores    int                `json:"cpuCores"`

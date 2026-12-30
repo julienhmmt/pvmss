@@ -378,10 +378,12 @@ func IsVMCapableStorage(storage Storage) bool {
 // Bridge is a network bridge reported by a node. Approval (catalog_bridges) is
 // keyed by (cluster, node, name).
 type Bridge struct {
-	Name    string
-	Node    string
-	Active  bool
-	Comment string
+	VLANAware bool
+	Type      string
+	Name      string
+	Node      string
+	Active    bool
+	Comment   string
 }
 
 // ISOImage is one discovered ISO; approval is keyed by node, storage, and file.

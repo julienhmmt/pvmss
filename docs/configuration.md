@@ -324,3 +324,50 @@ Points that differ from the Docker image:
 
 To build the tarball from a checkout, run `make dist` (or
 `make dist ARCH=arm64`). Output goes to `dist/`.
+
+## Bridge access
+
+Infrastructure > Bridges lists Linux bridges, Open vSwitch bridges and SDN VNets visible to the service on each node. Approve each network separately per node. A VNet alias appears as its comment.
+
+Grant `SDN.Use` on `/sdn/zones/<zone>/<vnet>` for each permitted VNet, or on `/sdn` for all networks. Keep local bridge access on `/sdn/zones/localnetwork`. Reading SDN metadata also requires `SDN.Audit`. Discovery and approval do not create networks or grant Proxmox privileges.
+
+Only approve a VNet for an imposed isolation VLAN if it is VLAN-aware. Otherwise leave the NIC untagged and use VLAN 0 for IP ranges. Proxmox rejects tags on such VNets. Clones retain the source NICs and their tags.
+
+## Prepared private networks
+
+Enable a dedicated single-node Simple zone in **Infrastructure > Bridges** after checking the [preparation requirements](FEATURES.md#prepared-private-networks). PVMSS stores the zone, pool claims and VM addresses in SQLite. The pool's RFC 1918 /24 is used for guest addressing only. Leave the Proxmox VNet without a subnet, DHCP or a gateway.
+
+Grant the service account `SDN.Audit` for the whole dedicated zone and `SDN.Use` for its VNets. PVMSS reads the running zone list and matches the exact name. On PVE 9.3.1 the individual zone endpoint requires `SDN.Allocate` even for GET. Prepared mode does not need this privilege.
+
+### Check repeated SDN NAT rules
+
+On PVE 9.3.1 with libpve-network-perl 1.6.16, the Simple zone plugin writes a pair of IPv4 hooks per SNAT subnet in `/etc/network/interfaces.d/sdn`. Each post-up appends a SNAT rule and inserts a conntrack zone rule. The corresponding post-down removes one copy. An SDN reload can run post-up again without the matching removal, including for unrelated zones. Reserving or attaching an already prepared VNet does not reload SDN.
+
+Run the read-only check from a checkout against the node. It needs Python 3 and permission to read the generated file and both iptables tables.
+
+```sh
+ssh root@NODE 'python3 -B -' < tools/sdn/audit_snat.py
+```
+
+The check compares exact argument sequences for the generated IPv4 SNAT and conntrack hooks with `iptables-save`. It reports counts only. Exit 0 means matching counts, 1 means a difference or execution failure, and 2 means no supported hooks. Inspect errors and rule ordering before drawing conclusions. IPv6, MASQUERADE, native nftables rules and alternate command formats are outside its scope.
+
+In a test with three subnets, one reload raised each of three distinct SNAT rules from one to two copies. The identical conntrack rule went from three copies to six. **Keep the three expected copies** while each subnet still has an independent post-down. Collapsing them to one could break other subnets when one goes down.
+
+- Prefer preparing the whole batch in one maintenance window. Check pending changes, take a protected backup of the rules and compare counts before and after the reload.
+- If there is a surplus, review exact matches, counters, ownership and ordering. During a maintenance window, remove only confirmed surplus entries by position from the end of each chain, checking positions again after every change. Preserve the first effective SNAT rule and the expected conntrack count. Check outbound connectivity and rerun the audit. Do not flush tables or edit the generated file.
+- A durable fix belongs in the SDN generator or reload lifecycle. An existence check (`iptables -C`) before appending can prevent repeated per-subnet SNAT rules. Shared conntrack rules need coordinated creation and removal across subnets. Test repeated reloads and removal of one subnet while the others remain active before enabling on-demand provisioning.
+
+## On-demand private networks
+
+Prepared mode is the default. Keep it on production clusters until a supported fix has been validated for every affected node, including upgrades, IPv6, reboot and partial failures. On demand is an opt-in for tested single-node installations. Each reservation and release applies SDN across the cluster. An apply can interrupt running guests.
+
+1. Meet the prepared mode requirements above. The dedicated Simple zone can start empty. Leave existing VNets and their aliases alone. Keep direct access restricted to administrators and the service account.
+2. Verify repeated applies during maintenance. Compare SNAT and conntrack counts, ordering and outbound connectivity before and after each apply. PVMSS cannot inspect or install a host fix. The confirmation records an operator decision. The IPv4 audit alone cannot certify a fix.
+3. In addition to audit and use permissions, the service token needs `SDN.Allocate` on `/sdn` including the target zone, host network and task visibility (`Sys.Audit`) and access to all guests and snapshots. This grants broad write access. Protect the token, database and encryption key.
+4. Release existing claims, disable reservations and choose **On demand** in **Infrastructure > Bridges**. Confirm the host checks. Avoid simultaneous host network maintenance. The SDN lock cannot prevent concurrent edits to the node interfaces.
+
+PVMSS journals one operation per cluster, checks host changes before locking and again before apply, and requests a lock that rejects pending SDN changes. It checks guest references and the VNet ownership alias before deletion. It checks the global task, node networking reload and live state before publishing. Previously generated identifiers stay retired.
+
+### Interrupted operations
+
+A staging failure can trigger SDN rollback under the original clean lock. An uncertain result blocks further reservations and attachments. Inspect the displayed VNet, host diff, SDN changes and both tasks in Proxmox. Wait for running tasks to finish. Verify guest connectivity and rules. Use the recovery control in **Infrastructure > Bridges** to reconcile the live state without another apply. If staging survived a crash, resolve only the identified PVMSS change in Proxmox before checking again. Never force a lock or discard unrelated work. If ownership or task results remain uncertain, keep the operation blocked and investigate before restoring a database.

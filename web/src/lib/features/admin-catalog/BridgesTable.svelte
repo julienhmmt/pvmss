@@ -65,7 +65,20 @@
 		{#each bridges as bridge (bridge.name + bridge.node)}
 			<tr class="group transition-colors {bridge.missing ? 'opacity-60' : 'hover:bg-muted/40'}" data-testid="bridge-row">
 				<td class="font-mono font-medium" data-label={m['common.name']()}>
-					{bridge.name}{#if bridge.missing}
+					{bridge.name}
+					{#if bridge.type}
+						<div class="font-sans text-xs text-muted-foreground">
+							{#if bridge.type === 'vnet'}
+								{m['admin.bridges.vnet']()}
+								{#if !bridge.vlanAware}
+									<p class="max-w-xs whitespace-normal">{m['admin.bridges.noVlan']()}</p>
+								{/if}
+							{:else}
+								{bridge.type === 'OVSBridge' ? m['admin.bridges.ovs']() : m['admin.bridges.linux']()}
+							{/if}
+						</div>
+					{/if}
+					{#if bridge.missing}
 						<Pill
 							tone="error"
 							dot={false}

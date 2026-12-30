@@ -124,6 +124,7 @@ export interface CatalogNodeCapacity {
 }
 
 export interface VmCreateCatalog {
+	privateNetwork?: { name: string; subnet: string };
 	cluster: string;
 	nodes: string[];
 	/** Ready nodes the cluster does not report online: shown, not selectable. */
@@ -200,6 +201,7 @@ export interface VMCreateRequest {
 	uefi?: boolean;
 	tpm?: boolean;
 	startAfterCreate?: boolean;
+	privateNetwork?: boolean;
 	/** First account of the clone (cloud-init templates only). */
 	cloudInit?: CloudInitRequest;
 }
@@ -244,6 +246,8 @@ const FIXED_SUBMIT_ERRORS: Partial<Record<string, () => string>> = {
 	invalid_request: m['vms.create.errorInvalidRequest'],
 	invalid_cloudinit: m['vms.create.login.errorRejected'],
 	no_free_address: m['error.no_free_address'],
+	private_network_unavailable: m['privateNetworks.error'],
+	network_cards_exceed_limit: m['privateNetworks.limit'],
 	disk_reduction: m['vms.create.errorDiskReduction'],
 	bus_full: m['vms.create.errorBusFull'],
 	insufficient_disk_space: m['vms.create.errorInsufficientDiskSpace'],
@@ -470,6 +474,7 @@ export class VmCreateStore {
 	 *  shrink a clone's source disk). */
 	templateMinDiskGB = $state(0);
 	startAfterCreate = $state(true);
+	privateNetwork = $state(false);
 	/** Login of the clone; only sent when the template supports it. */
 	loginUser = $state('');
 	loginPassword = $state('');
@@ -510,6 +515,7 @@ export class VmCreateStore {
 	setCluster(name: string): void {
 		this.cluster = name;
 		this.catalog = null;
+		this.privateNetwork = false;
 		void this.loadCatalog();
 		void this.loadExistingMachines();
 	}
@@ -608,7 +614,7 @@ export class VmCreateStore {
 	/** Adds a NIC row in detailed mode, up to gabarit.maxNetworkCards (US2/D3a). */
 	addNIC(): void {
 		const max = this.catalog?.gabarit?.maxNetworkCards ?? 4;
-		if (max !== 0 && this.nics.length >= max) return;
+		if (max !== 0 && this.nics.length + Number(this.privateNetwork) >= max) return;
 		this.nics.push({ bridge: '', model: this.ostype === 'l26' ? 'virtio' : 'e1000' });
 	}
 
@@ -791,6 +797,7 @@ export class VmCreateStore {
 			name: normalizeVmName(this.name),
 			startAfterCreate: this.startAfterCreate
 		};
+		if (this.privateNetwork && this.catalog?.privateNetwork) request.privateNetwork = true;
 		// Tags apply to every source and mode, so they are set before the branches.
 		const tags = this.selectedTags();
 		if (tags.length > 0) request.tags = tags;

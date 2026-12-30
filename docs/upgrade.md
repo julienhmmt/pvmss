@@ -19,7 +19,7 @@ exist. Keep the copy until the new version has run cleanly.
 | 1.0     | 0              |
 | 1.1     | 2              |
 | 1.2     | 3              |
-| Next    | 8              |
+| Next    | 10             |
 
 Coming from 1.0, read every section below.
 
@@ -28,6 +28,8 @@ Coming from 1.0, read every section below.
 PVMSS 1.2 refuses to open the database afterwards: the backup is the only way back.
 
 **Email.** SMTP starts disabled. Existing webhook deliveries stay in their queue.
+
+**Prepared networks.** The upgrade adds zone reservations, pool ownership and per-VM IPv4 reservations, disabled by default. Configuration import leaves these live records alone. After restoring a database, check each assignment against the actual guest and snapshot configurations before allowing new claims.
 
 **Leases.** An expired VM is no longer deleted at once: PVMSS stops it, then
 deletes it after a grace period of 7 days. This also applies to clusters that
@@ -142,3 +144,7 @@ change. It never removes an old account or a key already installed in the guest.
 
 Where an administrator defined an [IP address range](FEATURES.md#ip-address-ranges),
 a clone also gets a fixed address through `ipconfigN`. Every other card uses DHCP.
+
+## Private network journal
+
+SQLite schema 12 keeps existing private networks in prepared mode. Upgrading does not apply SDN or require new privileges. Before a downgrade or restore, reconcile pending operations and back up the database and encryption key together. Check live VNet ownership before enabling reservations again. See [on-demand configuration](configuration.md#on-demand-private-networks).

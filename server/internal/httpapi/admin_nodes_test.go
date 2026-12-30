@@ -182,7 +182,7 @@ func TestAdminNodeNetwork_AsAdmin_ReturnsInterfaces(t *testing.T) {
 	if err := json.Unmarshal(rec.Body.Bytes(), &section); err != nil {
 		t.Fatalf("decode node network: %v", err)
 	}
-	if !section.Available || len(section.Interfaces) != 3 || section.Interfaces[1].CIDR == "" {
+	if !section.Available || len(section.Interfaces) != 5 || section.Interfaces[1].CIDR == "" {
 		t.Fatalf("network = %+v", section)
 	}
 }

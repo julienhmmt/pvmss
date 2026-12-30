@@ -394,6 +394,7 @@ var vmRequestBodies = map[string]string{
 	"POST /api/v1/vms/{cluster}/{vmid}/disks":                 `{"bus":"scsi","storage":"local-lvm","sizeGb":10}`,
 	"PUT /api/v1/vms/{cluster}/{vmid}/disks/{diskKey}/resize": `{"sizeGb":20}`,
 	"PATCH /api/v1/vms/{cluster}/{vmid}/cdrom":                `{"action":"eject"}`,
+	"PUT /api/v1/vms/{cluster}/{vmid}/private-network":        `{"attached":true}`,
 	"PUT /api/v1/vms/{cluster}/{vmid}/network":                `{"interfaces":[]}`,
 	"PUT /api/v1/vms/{cluster}/{vmid}/cloudinit":              `{"user":"demo","sshKeys":[]}`,
 	"PUT /api/v1/vms/{cluster}/{vmid}/hardware":               `{"sockets":2}`,

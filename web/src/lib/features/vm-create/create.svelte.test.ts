@@ -71,6 +71,17 @@ describe('VmCreateStore.buildRequest in simple mode', () => {
 		};
 	}
 
+	it.each(['simple', 'detailed'] as const)('only requests an available private NIC when selected in %s mode', (mode) => {
+		const store = new VmCreateStore();
+		store.mode = mode;
+		store.catalog = { ...catalog(), privateNetwork: { name: 'backend', subnet: '10.77.0.0/24' } };
+		expect(store.buildRequest().privateNetwork).toBeUndefined();
+		store.privateNetwork = true;
+		expect(store.buildRequest().privateNetwork).toBe(true);
+		store.catalog = catalog();
+		expect(store.buildRequest().privateNetwork).toBeUndefined();
+	});
+
 	it('builds a profile request with adjusted placement', () => {
 		const store = new VmCreateStore();
 		store.catalog = catalog();

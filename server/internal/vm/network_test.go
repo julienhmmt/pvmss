@@ -14,6 +14,11 @@ import (
 	"testing"
 )
 
+const (
+	testVNet = "labnet"
+	testOVS  = "ovs0"
+)
+
 //nolint:paralleltest // serial: shared fake cluster dataset
 func TestUpdateNetwork_ValidatesBridgeAndCardCount(t *testing.T) {
 	tests := []struct {
@@ -22,6 +27,8 @@ func TestUpdateNetwork_ValidatesBridgeAndCardCount(t *testing.T) {
 		actor      auth.Identity
 		wantErr    error
 	}{
+		{name: "OVS", interfaces: []cluster.NetworkInterface{{Index: 0, Bridge: testOVS, Model: testModelVirtio}}},
+		{name: "VNet", interfaces: []cluster.NetworkInterface{{Index: 0, Bridge: testVNet, Model: testModelVirtio}}},
 		{name: "approved bridge", interfaces: []cluster.NetworkInterface{{Index: 0, Bridge: testBridgeVMbr1, Model: testModelVirtio}}},
 		{name: "negative index", interfaces: []cluster.NetworkInterface{{Index: -1, Bridge: testBridgeVMbr1, Model: testModelVirtio}}, wantErr: vm.ErrInvalidNetworkIndex},
 		{name: "index past last slot", interfaces: []cluster.NetworkInterface{{Index: 32, Bridge: testBridgeVMbr1, Model: testModelVirtio}}, wantErr: vm.ErrInvalidNetworkIndex},
@@ -69,7 +76,7 @@ func runNetworkCase(t *testing.T, interfaces []cluster.NetworkInterface, actor a
 		t.Fatalf("unexpected error: %v", err)
 	}
 
-	if len(result) != 1 || result[0].Bridge != testBridgeVMbr1 || result[0].MAC == "" {
+	if len(result) != 1 || result[0].Bridge != interfaces[0].Bridge || result[0].MAC == "" {
 		t.Fatalf("result = %+v, want updated bridge with server MAC", result)
 	}
 }
@@ -185,7 +192,7 @@ func networkDependencies(t *testing.T, index *inventory.Index, actor auth.Identi
 
 	return vm.NetworkDependencies{
 		Index: index, Actor: actor, ClusterName: testClusterName, VMID: vmid, Writer: clustertest.For(t),
-		Resources: catalog.Resources{Bridges: []catalog.Bridge{{Name: testBridgeVMbr0, Node: pvemock.Node01}, {Name: testBridgeVMbr1, Node: pvemock.Node01}}}, Gabarit: policy.DefaultGabarit(), Audit: noopAudit{}, Refresher: noopRefresher{},
+		Resources: catalog.Resources{Bridges: []catalog.Bridge{{Name: testOVS, Node: pvemock.Node01}, {Name: testVNet, Node: pvemock.Node01}, {Name: testBridgeVMbr0, Node: pvemock.Node01}, {Name: testBridgeVMbr1, Node: pvemock.Node01}}}, Gabarit: policy.DefaultGabarit(), Audit: noopAudit{}, Refresher: noopRefresher{},
 	}
 }
 

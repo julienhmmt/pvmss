@@ -313,9 +313,7 @@ func catalogTemplateView(tmpl catalog.Template, support templateCloudInit) catal
 	}
 }
 
-// ServeCatalog handles GET /api/v1/vm-create/catalog. The catalog is the same
-// for every user of a cluster (contracts behavioural rules) - no
-// identity-specific filtering beyond requiring authentication.
+// ServeCatalog returns shared approvals and separate pool-scoped options.
 func (h *VMCreate) ServeCatalog(w http.ResponseWriter, r *http.Request) {
 	identity, err := h.auth.Principal(r)
 	if err != nil {
@@ -336,6 +334,17 @@ func (h *VMCreate) ServeCatalog(w http.ResponseWriter, r *http.Request) {
 	}
 
 	dto := buildCatalogDTO(clusterName, data)
+	if !identity.IsAdmin && identity.Pool != "" && !identity.CreationBlocked {
+		cfg, err := h.store.PreparedNetworks(r.Context(), clusterName)
+		if err != nil {
+			writeInternalError(w, "private network lookup failed", err)
+			return
+		}
+
+		if claim := cfg.ForPool(identity.Pool); cfg.Enabled && !cfg.Pending && claim.VNet != "" {
+			dto.PrivateNetwork = &privateNetworkView{Name: claim.Name, Subnet: claim.Subnet}
+		}
+	}
 
 	if err := h.attachLimits(r.Context(), &dto, clusterName, identity); err != nil {
 		writeInternalError(w, "policy read failed", err)

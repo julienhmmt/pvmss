@@ -95,6 +95,8 @@ func registerAdminCatalogRoutes(mux routeRegistrar, adminProtect adminRouteProte
 	mux.Handle("GET /api/v1/admin/storages", adminProtect(http.HandlerFunc(h.ServeStorages)))
 	mux.Handle("POST /api/v1/admin/storages/toggle", adminProtect(http.HandlerFunc(h.ServeStorageToggle)))
 	mux.Handle("DELETE /api/v1/admin/storages/{cluster}/{node}/{name}", adminProtect(http.HandlerFunc(h.ServeStorageDelete)))
+	mux.Handle("GET /api/v1/admin/private-networks", adminProtect(http.HandlerFunc(h.ServePreparedNetworks)))
+	mux.Handle("PUT /api/v1/admin/private-networks", adminProtect(http.HandlerFunc(h.ServePreparedNetworks)))
 	mux.Handle("GET /api/v1/admin/bridges", adminProtect(http.HandlerFunc(h.ServeBridges)))
 	mux.Handle("POST /api/v1/admin/bridges/toggle", adminProtect(http.HandlerFunc(h.ServeBridgeToggle)))
 	mux.Handle("DELETE /api/v1/admin/bridges/{cluster}/{node}/{name}", adminProtect(http.HandlerFunc(h.ServeBridgeDelete)))

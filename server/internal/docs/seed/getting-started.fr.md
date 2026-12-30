@@ -85,3 +85,13 @@ adresse Proxmox. Choisissez de recevoir ou non les décisions de quota et les
 échecs de snapshot automatique, puis enregistrez. Ces réglages concernent votre
 compte sur ce cluster. Si les administrateurs activent les courriels, les alertes
 et avis d’expiration de bail sont toujours envoyés à l’adresse choisie.
+
+## Réseaux privés
+
+Si la fonction est activée, réservez un réseau nommé pour votre pool dans **Mes VM**. Il ne dispose ni de DHCP ni d’accès Internet. Libérez-le au même endroit quand aucune VM, aucun conteneur ni aucun instantané ne l’utilise.
+
+Choisissez un sous-réseau IPv4 privé en /24 qui ne chevauche pas vos autres réseaux (par défaut `10.77.0.0/24`). Sélectionnez-le à la création ou rattachez-le ensuite dans l’onglet **Réseau** de la VM. La carte supplémentaire compte dans la limite de cartes de la VM. Chaque VM dispose de sa propre adresse réservée.
+
+Pour les clones Linux compatibles avec cloud-init, PVMSS configure l’adresse privée avant le premier démarrage. Pour les installations ISO, les autres systèmes et les rattachements ultérieurs, copiez l’adresse depuis **Réseau** et configurez-la dans la VM sans passerelle. Conservez la route par défaut sur la carte principale. Détachez la carte privée depuis **Réseau** avant de libérer le réseau. Une configuration en attente ou un instantané peut maintenir la réservation d’une adresse.
+
+En mode à la demande, réserver ou libérer un réseau recharge le réseau du cluster. Attendez la confirmation. Si l’opération reste en attente, contactez un administrateur avant de réessayer.

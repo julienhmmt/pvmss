@@ -50,7 +50,15 @@ func (p Proxmox) cacheKey() string {
 // A temporarily unavailable node (Proxmox 595) is skipped so one offline node
 // does not blank the cluster-wide bridge listing.
 func proxmoxListNodeBridges(ctx context.Context, rest proxmoxRESTClient, node string) ([]Bridge, error) {
-	raw, err := rest.do(ctx, http.MethodGet, fmt.Sprintf("/nodes/%s/network", url.PathEscape(node)), nil)
+	path := fmt.Sprintf("/nodes/%s/network", url.PathEscape(node))
+	raw, err := rest.do(ctx, http.MethodGet, path, url.Values{"type": {"any_bridge"}})
+
+	// Some tokens may list local interfaces but lack SDN access.
+	var rejection *RejectionError
+	if errors.As(err, &rejection) && rejection.Status == http.StatusForbidden {
+		raw, err = rest.do(ctx, http.MethodGet, path, nil)
+	}
+
 	if err != nil {
 		if isNodeUnavailable(err) {
 			return nil, nil
@@ -60,10 +68,12 @@ func proxmoxListNodeBridges(ctx context.Context, rest proxmoxRESTClient, node st
 	}
 
 	var rows []struct {
-		Iface    string `json:"iface"`
-		Type     string `json:"type"`
-		Active   int    `json:"active"`
-		Comments string `json:"comments"`
+		VLANAware int         `json:"vlanaware"`
+		Alias     string      `json:"alias"`
+		Iface     string      `json:"iface"`
+		Type      string      `json:"type"`
+		Active    proxmoxBool `json:"active"`
+		Comments  string      `json:"comments"`
 	}
 	if err := decodeData(raw, &rows); err != nil {
 		return nil, fmt.Errorf("decode network interfaces on %q: %w", node, err)
@@ -72,11 +82,14 @@ func proxmoxListNodeBridges(ctx context.Context, rest proxmoxRESTClient, node st
 	var bridges []Bridge
 
 	for _, row := range rows {
-		if row.Type != "bridge" {
+		if row.Type != "bridge" && row.Type != "OVSBridge" && row.Type != "vnet" {
 			continue
 		}
 
-		bridges = append(bridges, Bridge{Name: row.Iface, Node: node, Active: row.Active == 1, Comment: strings.TrimSpace(row.Comments)})
+		bridges = append(bridges, Bridge{
+			Name: row.Iface, Node: node, Type: row.Type, VLANAware: row.VLANAware == 1, Active: bool(row.Active),
+			Comment: cmp.Or(strings.TrimSpace(row.Comments), strings.TrimSpace(row.Alias)),
+		})
 	}
 
 	return bridges, nil

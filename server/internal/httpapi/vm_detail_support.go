@@ -93,6 +93,11 @@ func (h *VMDetail) writeEntity(w http.ResponseWriter, r *http.Request, entity vm
 
 	h.fillGuestAgent(r.Context(), entity, &dto)
 
+	if err := h.fillPrivateNetwork(r, entity, &dto); err != nil {
+		writeInternalError(w, "private network lookup failed", err)
+		return
+	}
+
 	if h.policy != nil && entity.Pool != "" {
 		q, err := h.policy.Quota(r.Context(), entity.Cluster, auth.Identity{Pool: entity.Pool})
 		if err == nil {

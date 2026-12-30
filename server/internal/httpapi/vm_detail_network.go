@@ -9,6 +9,7 @@ import (
 	"pvmss/server/internal/policy"
 	"pvmss/server/internal/vm"
 	"slices"
+	"strings"
 )
 
 // retrofitErrors are the refusals of the SeaBIOS retrofit.
@@ -68,6 +69,15 @@ func (h *VMDetail) handleNetwork(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
+	deps := vm.NetworkDependencies{
+		Index: index, Actor: identity, ClusterName: clusterName, VMID: vmid, Writer: writer,
+		Store: h.store, Resources: resources, Policy: h.policy, Audit: h.store, Refresher: refresherOrMissing(h.refreshers, clusterName),
+	}
+	if strings.HasSuffix(r.URL.Path, "/private-network") {
+		changePrivateNIC(w, r, deps)
+		return
+	}
+
 	var request networkRequest
 	if err := decodeJSON(w, r, &request); err != nil {
 		writeAPIError(w, http.StatusBadRequest, "invalid_request", msgInvalidRequestBody)
@@ -81,10 +91,7 @@ func (h *VMDetail) handleNetwork(w http.ResponseWriter, r *http.Request) {
 		})
 	}
 
-	updated, err := vm.UpdateNetwork(r.Context(), vm.NetworkDependencies{
-		Index: index, Actor: identity, ClusterName: clusterName, VMID: vmid, Writer: writer,
-		Resources: resources, Policy: h.policy, Audit: h.store, Refresher: refresherOrMissing(h.refreshers, clusterName),
-	}, interfaces)
+	updated, err := vm.UpdateNetwork(r.Context(), deps, interfaces)
 	if err != nil {
 		writeVMError(w, err, networkErrors, "vm network operation failed")
 		return
@@ -322,4 +329,76 @@ var diskErrors = errorTable{
 	{err: policy.ErrGabaritExceeded, status: http.StatusBadRequest, code: "gabarit_exceeded"},
 	{err: vm.ErrDiskSizeNotGreater, status: http.StatusBadRequest, code: "disk_size_not_greater"},
 	{err: vm.ErrBusFull, status: http.StatusBadRequest, code: "bus_full"},
+}
+
+func changePrivateNIC(w http.ResponseWriter, r *http.Request, deps vm.NetworkDependencies) {
+	var input struct {
+		Attached *bool `json:"attached"`
+	}
+	if decodeJSON(w, r, &input) != nil || input.Attached == nil {
+		writeAPIError(w, http.StatusBadRequest, codeInvalidRequest, msgInvalidRequestBody)
+		return
+	}
+
+	cidr, err := vm.ChangePrivateNIC(r.Context(), deps, *input.Attached)
+	if err != nil {
+		if !vmAccessErrors.write(w, err) && !networkErrors.write(w, err) {
+			privateFailure(w, err)
+		}
+
+		return
+	}
+
+	writeJSON(w, http.StatusOK, map[string]string{"address": cidr})
+}
+
+type privateNetworkView struct {
+	Name     string `json:"name"`
+	Subnet   string `json:"subnet"`
+	Bridge   string `json:"bridge,omitempty"`
+	Address  string `json:"address,omitempty"`
+	ReadOnly bool   `json:"readOnly,omitempty"`
+}
+
+func (h *VMDetail) fillPrivateNetwork(r *http.Request, entity vm.Entity, dto *vmDetailDTO) error {
+	if entity.Pool == "" || h.store == nil {
+		return nil
+	}
+
+	cfg, err := h.store.PreparedNetworks(r.Context(), entity.Cluster)
+	if err != nil {
+		return err
+	}
+
+	claim := cfg.ForPool(entity.Pool)
+	if claim.VNet == "" || cfg.Node != entity.Node {
+		return nil
+	}
+
+	actor, err := h.auth.Principal(r)
+	if err != nil {
+		return err
+	}
+
+	view := &privateNetworkView{Name: claim.Name, Subnet: claim.Subnet, ReadOnly: actor.IsAdmin}
+
+	attached := slices.ContainsFunc(entity.NetworkInterfaces, func(n cluster.NetworkInterface) bool { return n.Bridge == claim.VNet })
+	if !attached {
+		if cfg.Enabled && !cfg.Pending && !actor.IsAdmin && !actor.CreationBlocked {
+			dto.PrivateNetwork = view
+		}
+
+		return nil
+	}
+
+	addresses, err := h.store.PrivateAddresses(r.Context(), entity.Cluster, claim)
+	if err != nil {
+		return err
+	}
+
+	view.Bridge = claim.VNet
+	view.Address = addresses[entity.VMID]
+	dto.PrivateNetwork = view
+
+	return nil
 }

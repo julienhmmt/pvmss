@@ -28,7 +28,7 @@ func createFromISO(ctx context.Context, policyService *policy.Policy, deps Creat
 	spec := buildCreateSpec(actor, req, plan, vmid)
 	spec.CPUType = resolveCPUType(ctx, deps.Creator, clusterName)
 
-	finalVMID, upid, err := dispatchCreateWithRetry(ctx, deps, spec)
+	finalVMID, upid, err := dispatchISO(ctx, deps, clusterName, spec, req.PrivateNetwork)
 	if err != nil {
 		free()
 		return CreateResult{}, err

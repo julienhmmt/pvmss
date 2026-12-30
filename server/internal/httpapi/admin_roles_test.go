@@ -232,6 +232,7 @@ GET /api/v1/admin/nodes/{cluster}/{name}/network
 GET /api/v1/admin/nodes/{cluster}/{name}/pci
 GET /api/v1/admin/storages
 GET /api/v1/admin/bridges
+GET /api/v1/admin/private-networks
 GET /api/v1/admin/ip-ranges
 GET /api/v1/admin/isos
 GET /api/v1/admin/template-builds

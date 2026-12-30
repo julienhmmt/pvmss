@@ -485,11 +485,11 @@ func TestEmailPreferences(t *testing.T) {
 	st := notificationStore(t)
 
 	ctx := t.Context()
-	if err := st.RegisterManagedPool(ctx, "one", "alice"); err != nil {
+	if err := st.RegisterManagedPool(ctx, "one", testPool); err != nil {
 		t.Fatal(err)
 	}
 
-	data := store.NotificationData{Cluster: "one", Pool: "alice", User: "alice@pve"}
+	data := store.NotificationData{Cluster: "one", Pool: testPool, User: "alice@pve"}
 
 	prefs := store.EmailPreferences{Address: "personal@example.org"}
 	if err := st.SaveEmailPreferences(ctx, data, prefs); err != nil {
@@ -512,7 +512,7 @@ func TestEmailPreferences(t *testing.T) {
 
 	checkEmailIsolation(t, st, data)
 
-	if err := st.UnregisterManagedPool(ctx, "one", "alice"); err != nil {
+	if err := st.UnregisterManagedPool(ctx, "one", testPool); err != nil {
 		t.Fatal(err)
 	}
 
@@ -525,7 +525,7 @@ func checkEmailIsolation(t *testing.T, st *store.Store, data store.NotificationD
 	t.Helper()
 
 	ctx := t.Context()
-	for _, other := range []store.NotificationData{{Cluster: "two", Pool: "alice", User: data.User}, {Cluster: "one", Pool: "alice", User: "other@pve"}} {
+	for _, other := range []store.NotificationData{{Cluster: "two", Pool: testPool, User: data.User}, {Cluster: "one", Pool: testPool, User: "other@pve"}} {
 		got, err := st.EmailPreferences(ctx, other)
 		if err != nil || got.Address != "" || !got.Quota || !got.Snapshot {
 			t.Fatal("preferences leaked across identities", err)

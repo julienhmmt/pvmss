@@ -11,12 +11,14 @@ import (
 )
 
 type adminBridgeDTO struct {
-	Name    string `json:"name"`
-	Node    string `json:"node"`
-	Active  bool   `json:"active"`
-	Comment string `json:"comment"`
-	Enabled bool   `json:"enabled"`
-	Missing bool   `json:"missing"`
+	VLANAware bool   `json:"vlanAware"`
+	Type      string `json:"type,omitempty"`
+	Name      string `json:"name"`
+	Node      string `json:"node"`
+	Active    bool   `json:"active"`
+	Comment   string `json:"comment"`
+	Enabled   bool   `json:"enabled"`
+	Missing   bool   `json:"missing"`
 }
 
 // ServeBridges handles GET /api/v1/admin/bridges.
@@ -38,15 +40,19 @@ func (h *AdminCatalog) ServeBridges(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
+	writeJSON(w, http.StatusOK, bridgeDTOs(bridges))
+}
+
+func bridgeDTOs(bridges []catalog.BridgeApproval) []adminBridgeDTO {
 	dto := make([]adminBridgeDTO, len(bridges))
 	for i, b := range bridges {
 		dto[i] = adminBridgeDTO{
-			Name: b.Name, Node: b.Node, Active: b.Active,
+			VLANAware: b.VLANAware, Type: b.Type, Name: b.Name, Node: b.Node, Active: b.Active,
 			Comment: b.Comment, Enabled: b.Enabled, Missing: b.Missing,
 		}
 	}
 
-	writeJSON(w, http.StatusOK, dto)
+	return dto
 }
 
 type bridgeToggleRequest struct {

@@ -18,6 +18,7 @@ const (
 	testStoreLogOutput = "stdout"
 	testStoreCluster   = "default"
 	testAuditActor     = "alice@pve"
+	testPool           = "alice"
 	testAuditAction    = "start"
 )
 

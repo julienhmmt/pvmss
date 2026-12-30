@@ -39,6 +39,8 @@ export interface AdminStorage {
 }
 
 export interface AdminBridge {
+	type?: 'bridge' | 'OVSBridge' | 'vnet';
+	vlanAware?: boolean;
 	name: string;
 	node: string;
 	active: boolean;
