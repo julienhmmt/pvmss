@@ -384,7 +384,7 @@ func (h *VMDetail) fillPrivateNetwork(r *http.Request, entity vm.Entity, dto *vm
 
 	attached := slices.ContainsFunc(entity.NetworkInterfaces, func(n cluster.NetworkInterface) bool { return n.Bridge == claim.VNet })
 	if !attached {
-		if cfg.Enabled && !actor.IsAdmin && !actor.CreationBlocked {
+		if cfg.Enabled && !cfg.Pending && !actor.IsAdmin && !actor.CreationBlocked {
 			dto.PrivateNetwork = view
 		}
 

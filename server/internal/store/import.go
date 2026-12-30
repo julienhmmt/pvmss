@@ -44,6 +44,8 @@ var excludedImportTables = map[string]string{
 	"clusters":              "holds Proxmox API token secrets; re-enter clusters by hand",
 	"vm_leases":             "per-VM expiry runtime state; restored VMs come back without a lease",
 	"vm_creations":          "progress of recent VM creations, not configuration",
+	"sdn_ids":               "retired SDN identifiers are local to the cluster",
+	"sdn_pending":           "in-flight operations and encrypted locks must remain local",
 	"private_zones":         "live SDN configuration must be verified before enabling",
 	"private_addresses":     "live addresses belong to local VMs",
 	"private_networks":      "runtime pool ownership must not be overwritten on import",

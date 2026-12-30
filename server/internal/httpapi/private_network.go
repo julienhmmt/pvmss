@@ -38,7 +38,7 @@ func privateFailure(w http.ResponseWriter, err error) {
 	writeAPIError(w, http.StatusConflict, "private_network_unavailable", "Check firewall, zone, bridge approvals and guest usage")
 }
 
-// ServePreparedNetworks reads or enables a dedicated zone without modifying Proxmox.
+// ServePreparedNetworks configures the zone or reconciles a previous SDN operation.
 func (h *AdminCatalog) ServePreparedNetworks(w http.ResponseWriter, r *http.Request) {
 	name, ok := requireCluster(w, queryCluster(r), h.clusters)
 	if !ok {
@@ -57,22 +57,9 @@ func (h *AdminCatalog) ServePreparedNetworks(w http.ResponseWriter, r *http.Requ
 	}
 
 	if r.Method == http.MethodPut {
-		var input struct {
-			Enabled   *bool  `json:"enabled"`
-			Zone      string `json:"zone"`
-			Confirmed bool   `json:"confirmed"`
-		}
-		if decodeJSON(w, r, &input) != nil || input.Enabled == nil || (*input.Enabled && (!input.Confirmed || input.Zone == "")) {
-			writeAPIError(w, http.StatusBadRequest, "invalid_request", msgInvalidRequestBody)
+		if !h.configurePrivate(w, r, name, cfg) {
 			return
 		}
-
-		if err := h.savePrepared(ctx, name, cfg, *input.Enabled, input.Zone); err != nil {
-			privateFailure(w, err)
-			return
-		}
-
-		h.auth.recordAdminAction(r, h.store, "admin.private_networks.configure", "cluster", name, "updated prepared networks", []any{map[string]any{auditKeyEnabled: *input.Enabled}})
 
 		cfg, err = h.store.PreparedNetworks(ctx, name)
 		if err != nil {
@@ -104,7 +91,7 @@ func (h *AdminCatalog) savePrepared(ctx context.Context, name string, cfg store.
 		return err
 	}
 
-	live, err := reader.PreparedZone(ctx, zone)
+	live, err := readPrivateZone(ctx, reader, zone, cfg.OnDemand)
 	if err != nil {
 		return err
 	}
@@ -121,6 +108,8 @@ func (h *AdminCatalog) savePrepared(ctx context.Context, name string, cfg store.
 }
 
 type poolNetwork struct {
+	Pending   bool           `json:"pending"`
+	OnDemand  bool           `json:"onDemand"`
 	VNet      string         `json:"vnet,omitempty"`
 	Subnet    string         `json:"subnet,omitempty"`
 	Addresses map[int]string `json:"addresses,omitempty"`
@@ -149,7 +138,7 @@ func (h *AdminCatalog) ServePrivateNetworks(w http.ResponseWriter, r *http.Reque
 	own := cfg.ForPool(id.Pool)
 
 	if r.Method == http.MethodGet {
-		h.writePoolNetwork(w, r, id.Cluster, cfg.Enabled, own)
+		h.writePoolNetwork(w, r, id.Cluster, cfg, own)
 		return
 	}
 
@@ -187,11 +176,11 @@ func (h *AdminCatalog) modifyPoolNetwork(w http.ResponseWriter, r *http.Request,
 	}
 
 	h.auth.recordAdminAction(r, h.store, action, "pool", id.Pool, "updated private network", []any{map[string]any{auditKeyCluster: id.Cluster}})
-	h.writePoolNetwork(w, r, id.Cluster, cfg.Enabled, own)
+	h.writePoolNetwork(w, r, id.Cluster, cfg, own)
 }
 
 func (h *AdminCatalog) changeClaim(ctx context.Context, name string, cfg store.PreparedNetworks, own store.PrivateNetwork, release bool) error {
-	if release != (own.VNet != "") || (!release && !cfg.Enabled) {
+	if cfg.Pending || release != (own.VNet != "") || (!release && !cfg.Enabled) {
 		return store.ErrNetworkUnavailable
 	}
 
@@ -200,13 +189,17 @@ func (h *AdminCatalog) changeClaim(ctx context.Context, name string, cfg store.P
 		return err
 	}
 
-	live, err := reader.PreparedZone(ctx, cfg.Zone)
+	live, err := readPrivateZone(ctx, reader, cfg.Zone, cfg.OnDemand)
 	if err != nil {
 		return err
 	}
 
 	if live.Node != cfg.Node {
 		return cluster.ErrUnsafeZone
+	}
+
+	if cfg.OnDemand {
+		return h.changeDemand(ctx, name, cfg, own, live, release, reader)
 	}
 
 	return h.assignVNet(ctx, name, cfg, own, live, release)
@@ -222,7 +215,11 @@ func (h *AdminCatalog) assignVNet(ctx context.Context, name string, cfg store.Pr
 
 		if release {
 			if vnet == own.VNet {
-				return h.releaseUnused(ctx, name, cfg.Node, own)
+				if err := h.clearUnused(ctx, name, cfg.Node, own); err != nil {
+					return err
+				}
+
+				return h.store.ReleaseNetwork(ctx, name, own.Pool, own.VNet)
 			}
 
 			continue
@@ -272,8 +269,8 @@ func readNetworkName(w http.ResponseWriter, r *http.Request, own *store.PrivateN
 	return true
 }
 
-func (h *AdminCatalog) writePoolNetwork(w http.ResponseWriter, r *http.Request, name string, enabled bool, own store.PrivateNetwork) {
-	result := poolNetwork{Enabled: enabled, Name: own.Name, VNet: own.VNet, Subnet: own.Subnet}
+func (h *AdminCatalog) writePoolNetwork(w http.ResponseWriter, r *http.Request, name string, cfg store.PreparedNetworks, own store.PrivateNetwork) {
+	result := poolNetwork{Enabled: cfg.Enabled, Pending: cfg.Pending, OnDemand: cfg.OnDemand, Name: own.Name, VNet: own.VNet, Subnet: own.Subnet}
 	if own.VNet != "" {
 		addresses, err := h.store.PrivateAddresses(r.Context(), name, own)
 		if err != nil {
@@ -287,9 +284,9 @@ func (h *AdminCatalog) writePoolNetwork(w http.ResponseWriter, r *http.Request, 
 	writeJSON(w, http.StatusOK, result)
 }
 
-// releaseUnused runs under the private write lock after a full live scan.
+// clearUnused runs under the private write lock after a full live scan.
 // The last snapshot holding a detached card may have been deleted meanwhile.
-func (h *AdminCatalog) releaseUnused(ctx context.Context, name, node string, claim store.PrivateNetwork) error {
+func (h *AdminCatalog) clearUnused(ctx context.Context, name, node string, claim store.PrivateNetwork) error {
 	addresses, err := h.store.PrivateAddresses(ctx, name, claim)
 	if err != nil {
 		return err
@@ -318,5 +315,5 @@ func (h *AdminCatalog) releaseUnused(ctx context.Context, name, node string, cla
 		}
 	}
 
-	return h.store.ReleaseNetwork(ctx, name, claim.Pool, claim.VNet)
+	return nil
 }

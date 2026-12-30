@@ -341,7 +341,7 @@ func (h *VMCreate) ServeCatalog(w http.ResponseWriter, r *http.Request) {
 			return
 		}
 
-		if claim := cfg.ForPool(identity.Pool); cfg.Enabled && claim.VNet != "" {
+		if claim := cfg.ForPool(identity.Pool); cfg.Enabled && !cfg.Pending && claim.VNet != "" {
 			dto.PrivateNetwork = &privateNetworkView{Name: claim.Name, Subnet: claim.Subnet}
 		}
 	}

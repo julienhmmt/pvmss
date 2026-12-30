@@ -13,6 +13,7 @@ import (
 
 // PreparedZone is a live view. A reference in a snapshot also pins the VNet.
 type PreparedZone struct {
+	Markers    map[string]string
 	Node       string
 	VNets      []string
 	Used       map[string]bool
@@ -26,7 +27,18 @@ var ErrUnsafeZone = errors.New("private zone is unavailable or unsafe")
 
 // PreparedZone deliberately bypasses discovery caches for ownership changes.
 func (p Proxmox) PreparedZone(ctx context.Context, name string) (PreparedZone, error) {
+	result, err := p.privateZone(ctx, name)
+	if err == nil && len(result.VNets) == 0 {
+		return result, ErrUnsafeZone
+	}
+
+	return result, err
+}
+
+func (p Proxmox) privateZone(ctx context.Context, name string) (PreparedZone, error) {
 	var result PreparedZone
+
+	result.Markers = make(map[string]string)
 
 	rest := p.rest()
 
@@ -44,7 +56,7 @@ func (p Proxmox) PreparedZone(ctx context.Context, name string) (PreparedZone, e
 		return result, err
 	}
 
-	result.VNets, err = preparedVNets(ctx, rest, name, result.Node)
+	result.VNets, err = preparedVNets(ctx, rest, name, result.Node, result.Markers)
 	if err != nil {
 		return result, err
 	}
@@ -78,7 +90,7 @@ func checkSimpleZone(ctx context.Context, rest proxmoxRESTClient, name, node str
 	return ErrUnsafeZone
 }
 
-func preparedVNets(ctx context.Context, rest proxmoxRESTClient, name, node string) ([]string, error) {
+func preparedVNets(ctx context.Context, rest proxmoxRESTClient, name, node string, markers map[string]string) ([]string, error) {
 	running := url.Values{"running": {"1"}}
 
 	if err := checkSimpleZone(ctx, rest, name, node, running); err != nil {
@@ -86,8 +98,8 @@ func preparedVNets(ctx context.Context, rest proxmoxRESTClient, name, node strin
 	}
 
 	var rows []struct {
-		Zone, VNet string
-		VLANAware  proxmoxBool
+		Zone, VNet, Alias string
+		VLANAware         proxmoxBool
 	}
 	if err := rest.read(ctx, http.MethodGet, "/cluster/sdn/vnets", running, "SDN VNets", &rows); err != nil {
 		return nil, err
@@ -119,10 +131,11 @@ func preparedVNets(ctx context.Context, rest proxmoxRESTClient, name, node strin
 			return nil, ErrUnsafeZone
 		}
 
+		markers[row.VNet] = row.Alias
 		names = append(names, row.VNet)
 	}
 
-	if len(names) == 0 {
+	if rows == nil {
 		return nil, ErrUnsafeZone
 	}
 
