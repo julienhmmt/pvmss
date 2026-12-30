@@ -4,15 +4,22 @@ import { m } from '#lib/paraglide/messages.js';
 import WebhookHarness from './WebhookHarness.test.svelte';
 import { deliveryErrorMessage, generateSecret, WebhookStore, type WebhookSettings } from './webhook.svelte';
 
-const SETTINGS: WebhookSettings = {
+const HOOK = {
+	id: 7,
+	name: 'ops',
 	enabled: true,
-	format: 'json',
+	format: 'json' as const,
 	host: 'hooks.example.test',
 	hasSecret: true,
 	allowPrivate: false,
-	events: ['snapshot.failed'],
+	events: ['snapshot.failed']
+};
+
+const SETTINGS: WebhookSettings = {
+	webhooks: [HOOK],
+	max: 10,
 	availableEvents: ['quota_request.created', 'quota_request.decided', 'snapshot.failed', 'cluster.unreachable', 'lease.expiring', 'lease.expired'],
-	deliveries: [{ event: 'snapshot.failed', status: 'failed', attempts: 5, createdAt: '2026-01-01T00:00:00Z', error: 'http_503' }]
+	deliveries: [{ webhook: 'ops', event: 'snapshot.failed', status: 'failed', attempts: 5, createdAt: '2026-01-01T00:00:00Z', error: 'http_503' }]
 };
 
 function json(status: number, body: unknown): Response {
@@ -44,67 +51,60 @@ describe('WebhookPanel', () => {
 		vi.unstubAllGlobals();
 	});
 
-	it('shows the stored host, the selected events and the last failure', async () => {
-		vi.stubGlobal('fetch', vi.fn().mockResolvedValue(json(200, SETTINGS)));
+	async function show(...responses: Response[]) {
+		const fetchMock = vi.fn();
+		for (const response of responses) fetchMock.mockResolvedValueOnce(response);
+		vi.stubGlobal('fetch', fetchMock);
 		const app = mount(WebhookHarness, { target: document.body });
 		await settle();
+		return { app, fetchMock };
+	}
 
-		expect(document.body.textContent).toContain('hooks.example.test');
-		expect(document.body.textContent).toContain(deliveryErrorMessage('http_503'));
-		expect(checkbox(m['admin.webhook.event.snapshotFailed']()).checked).toBe(true);
-		expect(checkbox(m['admin.webhook.event.clusterUnreachable']()).checked).toBe(false);
-		expect(checkbox(m['admin.webhook.event.leaseExpiring']()).checked).toBe(false);
-		expect(checkbox(m['admin.webhook.event.leaseExpired']()).checked).toBe(false);
-		expect(button(m['common.save']()).disabled).toBe(true);
-		await unmount(app);
-	});
-
-	it('summarizes the stored configuration and ignores unsaved edits', async () => {
-		vi.stubGlobal('fetch', vi.fn().mockResolvedValue(json(200, SETTINGS)));
-		const app = mount(WebhookHarness, { target: document.body });
+	async function click(label: string): Promise<void> {
+		button(label).click();
 		await settle();
+	}
 
-		const summary = () => document.body.querySelector('[data-testid="webhook-summary"]')?.textContent ?? '';
-		expect(summary()).toContain(m['admin.webhook.current.on']());
-		expect(summary()).toContain('hooks.example.test');
-		expect(summary()).toContain(m['admin.webhook.current.secretSet']());
-		expect(summary()).toContain(m['admin.webhook.event.snapshotFailed']());
-		expect(summary()).not.toContain(m['admin.webhook.event.clusterUnreachable']());
+	it('lists what is stored for each webhook and the last failure', async () => {
+		const { app } = await show(json(200, SETTINGS));
 
-		checkbox(m['admin.webhook.event.clusterUnreachable']()).click();
-		await settle();
-		expect(summary()).not.toContain(m['admin.webhook.event.clusterUnreachable']());
+		const text = document.body.textContent;
+		expect(text).toContain('hooks.example.test');
+		expect(text).toContain(m['admin.webhook.current.secretSet']());
+		expect(text).toContain(m['admin.webhook.count']({ count: 1, max: 10 }));
+		expect(text).toContain(deliveryErrorMessage('http_503'));
+		expect(document.body.querySelector('form')).toBeNull();
 		await unmount(app);
 	});
 
 	it('says when no webhook is configured', async () => {
-		vi.stubGlobal('fetch', vi.fn().mockResolvedValue(json(200, { ...SETTINGS, enabled: false, host: '', hasSecret: false, events: [] })));
-		const app = mount(WebhookHarness, { target: document.body });
-		await settle();
+		const { app } = await show(json(200, { ...SETTINGS, webhooks: [] }));
 
 		expect(document.body.textContent).toContain(m['admin.webhook.current.none']());
 		await unmount(app);
 	});
 
-	it('saves edits, sends an empty url to keep the stored one, and blocks the test meanwhile', async () => {
-		const fetchMock = vi
-			.fn()
-			.mockResolvedValueOnce(json(200, SETTINGS))
-			.mockResolvedValueOnce(json(200, { ...SETTINGS, events: ['snapshot.failed', 'cluster.unreachable'] }));
-		vi.stubGlobal('fetch', fetchMock);
-		const app = mount(WebhookHarness, { target: document.body });
-		await settle();
+	it('blocks adding at the limit', async () => {
+		const webhooks = Array.from({ length: 10 }, (_, index) => ({ ...HOOK, id: index + 1 }));
+		const { app } = await show(json(200, { ...SETTINGS, webhooks }));
 
+		expect(button(m['admin.webhook.add']()).disabled).toBe(true);
+		await unmount(app);
+	});
+
+	it('saves edits and sends an empty url to keep the stored one', async () => {
+		const { app, fetchMock } = await show(json(200, SETTINGS), json(200, SETTINGS));
+
+		await click(m['common.edit']());
 		checkbox(m['admin.webhook.event.clusterUnreachable']()).click();
 		await settle();
-		expect(button(m['admin.webhook.test']()).disabled).toBe(true);
+		await click(m['common.save']());
 
-		button(m['common.save']()).click();
-		await settle();
-
+		expect(fetchMock.mock.calls[1]?.[0]).toBe('/api/v1/admin/notifications/webhooks/7');
 		const init = fetchMock.mock.calls[1]?.[1] as RequestInit;
 		expect(init.method).toBe('PUT');
 		expect(JSON.parse(init.body as string)).toEqual({
+			name: 'ops',
 			enabled: true,
 			format: 'json',
 			url: '',
@@ -113,47 +113,47 @@ describe('WebhookPanel', () => {
 			events: ['snapshot.failed', 'cluster.unreachable']
 		});
 		expect(document.body.textContent).toContain(m['admin.webhook.saved']());
-		expect(button(m['admin.webhook.test']()).disabled).toBe(false);
+		expect(document.body.querySelector('form')).toBeNull();
 		await unmount(app);
 	});
 
-	it('keeps the edits when saving fails', async () => {
-		vi.stubGlobal(
-			'fetch',
-			vi
-				.fn()
-				.mockResolvedValueOnce(json(200, SETTINGS))
-				.mockResolvedValueOnce(json(400, { code: 'webhook_address_blocked', message: 'x' }))
-		);
-		const app = mount(WebhookHarness, { target: document.body });
-		await settle();
+	it('keeps the form when saving fails', async () => {
+		const { app } = await show(json(200, SETTINGS), json(400, { code: 'webhook_address_blocked', message: 'x' }));
 
-		button(m['admin.webhook.generate']()).click();
-		await settle();
-		button(m['common.save']()).click();
-		await settle();
+		await click(m['common.edit']());
+		await click(m['admin.webhook.generate']());
+		await click(m['common.save']());
 
 		expect(document.body.textContent).toContain(m['error.webhook_address_blocked']());
 		expect((document.body.querySelector('input[autocomplete="new-password"]') as HTMLInputElement).value).toHaveLength(64);
 		await unmount(app);
 	});
 
-	it('reports the outcome of a test', async () => {
-		const fetchMock = vi
-			.fn()
-			.mockResolvedValueOnce(json(200, SETTINGS))
-			.mockResolvedValueOnce(json(200, { delivered: false, error: 'blocked_address' }))
-			.mockResolvedValueOnce(json(200, { delivered: true, error: '' }));
-		vi.stubGlobal('fetch', fetchMock);
-		const app = mount(WebhookHarness, { target: document.body });
+	it('deletes a webhook after confirmation', async () => {
+		const { app, fetchMock } = await show(json(200, SETTINGS), json(200, { ...SETTINGS, webhooks: [] }));
+
+		await click(m['common.delete']());
+		expect(fetchMock).toHaveBeenCalledTimes(1);
+		const confirm = [...document.body.querySelectorAll('button')].filter((item) => item.textContent?.trim() === m['common.delete']());
+		confirm.at(-1)?.click();
 		await settle();
 
-		button(m['admin.webhook.test']()).click();
-		await settle();
+		expect((fetchMock.mock.calls[1]?.[1] as RequestInit).method).toBe('DELETE');
+		expect(document.body.textContent).toContain(m['admin.webhook.current.none']());
+		await unmount(app);
+	});
+
+	it('reports the outcome of a test', async () => {
+		const { app } = await show(
+			json(200, SETTINGS),
+			json(200, { delivered: false, error: 'blocked_address' }),
+			json(200, { delivered: true, error: '' })
+		);
+
+		await click(m['admin.webhook.test']());
 		expect(document.body.textContent).toContain(m['admin.webhook.failure.blocked']());
 
-		button(m['admin.webhook.test']()).click();
-		await settle();
+		await click(m['admin.webhook.test']());
 		expect(document.body.textContent).toContain(m['admin.webhook.testSent']());
 		await unmount(app);
 	});
@@ -166,7 +166,7 @@ describe('webhook store', () => {
 		vi.stubGlobal('fetch', vi.fn().mockRejectedValue(new Error('offline')));
 		const store = new WebhookStore();
 		await store.load();
-		await store.test();
+		await store.test(1);
 		expect(store.error).not.toBeNull();
 		expect(store.testError).not.toBeNull();
 		expect(store.settings).toBeNull();

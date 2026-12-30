@@ -28,7 +28,7 @@ Coming from 1.0, read every section below.
 PVMSS 1.2 refuses to open the database afterwards: the backup is the only way back.
 
 **Development images.** A database already opened by an image built from `main`
-after 1.2 (schema 4 to 14) is refused. Restore a 1.0 to 1.2 backup, or start with
+after 1.2 (schema 4 to 15) is refused. Restore a 1.0 to 1.2 backup, or start with
 an empty database.
 
 **Email.** SMTP starts disabled. Existing webhook deliveries stay in their queue.

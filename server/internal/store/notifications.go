@@ -48,14 +48,22 @@ const (
 // in a database file restored from a backup.
 const maxNotificationAge = 24 * time.Hour
 
-// ErrNoWebhook reports that no webhook URL is stored.
-var ErrNoWebhook = errors.New("no webhook configured")
+// MaxWebhooks is how many webhooks can be configured.
+const MaxWebhooks = 10
 
-// notificationTables hold the outgoing webhook (one row), its queue, and the
-// cluster outages already reported.
+var (
+	// ErrNoWebhook reports a webhook that does not exist.
+	ErrNoWebhook = errors.New("webhook not found")
+	// ErrWebhookLimit reports that MaxWebhooks are already configured.
+	ErrWebhookLimit = errors.New("webhook limit reached")
+)
+
+// notificationTables hold the outgoing webhooks, their queue, and the cluster
+// outages already reported.
 const notificationTables = `
 CREATE TABLE notification_webhook (
-	id                INTEGER PRIMARY KEY CHECK (id = 1),
+	id                INTEGER PRIMARY KEY AUTOINCREMENT,
+	name              TEXT NOT NULL,
 	enabled           INTEGER NOT NULL DEFAULT 0,
 	format            TEXT NOT NULL DEFAULT 'json',
 	-- The URL is a secret too: chat tools put their token in it.
@@ -65,7 +73,6 @@ CREATE TABLE notification_webhook (
 	allow_private     INTEGER NOT NULL DEFAULT 0,
 	events            TEXT NOT NULL DEFAULT ''
 );
-INSERT INTO notification_webhook (id) VALUES (1);
 CREATE TABLE notification_outbox (
 	id              INTEGER PRIMARY KEY AUTOINCREMENT,
 	dedupe_key      TEXT NOT NULL UNIQUE,
@@ -77,7 +84,8 @@ CREATE TABLE notification_outbox (
 	next_attempt_at INTEGER NOT NULL,
 	created_at      INTEGER NOT NULL,
 	last_error      TEXT NOT NULL DEFAULT '',
-	channel         TEXT NOT NULL DEFAULT 'webhook'
+	channel         TEXT NOT NULL DEFAULT 'webhook',
+	webhook_id      INTEGER NOT NULL DEFAULT 0
 );
 CREATE INDEX notification_outbox_due ON notification_outbox (status, next_attempt_at);
 CREATE TABLE cluster_incidents (
@@ -117,20 +125,23 @@ type Notification struct {
 	Data  NotificationData
 }
 
-// Webhook is the stored configuration without its secrets.
+// Webhook is one stored configuration without its secrets.
 type Webhook struct {
+	ID           int64
+	Name         string
 	Enabled      bool
 	Format       string
 	Host         string
-	HasURL       bool
 	HasSecret    bool
 	AllowPrivate bool
 	Events       []string
 }
 
-// WebhookUpdate replaces the configuration. An empty URL or Secret keeps the
-// stored one.
+// WebhookUpdate creates a webhook (ID 0) or replaces one. An empty URL or
+// Secret keeps the stored one.
 type WebhookUpdate struct {
+	ID           int64
+	Name         string
 	Enabled      bool
 	Format       string
 	URL          string
@@ -150,29 +161,29 @@ type WebhookTarget struct {
 // Delivery is one queued notification. Error is a short code, never a URL or
 // a response body.
 type Delivery struct {
-	Channel   string
-	ID        int64
-	EventID   string
-	Event     string
-	Data      NotificationData
-	Status    string
-	Attempts  int
-	CreatedAt time.Time
-	Error     string
+	Channel string
+	// WebhookID and WebhookName are zero for email.
+	WebhookID   int64
+	WebhookName string
+	ID          int64
+	EventID     string
+	Event       string
+	Data        NotificationData
+	Status      string
+	Attempts    int
+	CreatedAt   time.Time
+	Error       string
 }
 
-// Webhook returns the configuration. It decrypts nothing, so it stays
-// readable after the session secret changed.
-func (s *Store) Webhook(ctx context.Context) (Webhook, error) {
+const webhookColumns = `id, name, enabled, format, url_host, COALESCE(length(secret_ciphertext), 0) > 0, allow_private, events`
+
+func scanWebhook(row interface{ Scan(dest ...any) error }) (Webhook, error) {
 	var (
 		webhook Webhook
 		events  string
 	)
 
-	err := s.db.QueryRowContext(ctx, `SELECT enabled, format, url_host, COALESCE(length(url_ciphertext), 0) > 0,
-		COALESCE(length(secret_ciphertext), 0) > 0, allow_private, events FROM notification_webhook WHERE id = 1`,
-	).Scan(&webhook.Enabled, &webhook.Format, &webhook.Host, &webhook.HasURL, &webhook.HasSecret, &webhook.AllowPrivate, &events)
-	if err != nil {
+	if err := row.Scan(&webhook.ID, &webhook.Name, &webhook.Enabled, &webhook.Format, &webhook.Host, &webhook.HasSecret, &webhook.AllowPrivate, &events); err != nil {
 		return Webhook{}, fmt.Errorf("read webhook: %w", err)
 	}
 
@@ -183,22 +194,59 @@ func (s *Store) Webhook(ctx context.Context) (Webhook, error) {
 	return webhook, nil
 }
 
+// Webhooks returns the configurations, oldest first. It decrypts nothing, so
+// they stay readable after the session secret changed.
+func (s *Store) Webhooks(ctx context.Context) ([]Webhook, error) {
+	rows, err := s.db.QueryContext(ctx, `SELECT `+webhookColumns+` FROM notification_webhook ORDER BY id`)
+	if err != nil {
+		return nil, fmt.Errorf("list webhooks: %w", err)
+	}
+	defer func() { _ = rows.Close() }()
+
+	var out []Webhook
+
+	for rows.Next() {
+		webhook, err := scanWebhook(rows)
+		if err != nil {
+			return nil, err
+		}
+
+		out = append(out, webhook)
+	}
+
+	if err := rows.Err(); err != nil {
+		return nil, fmt.Errorf("iterate webhooks: %w", err)
+	}
+
+	return out, nil
+}
+
+// Webhook returns one configuration, or ErrNoWebhook.
+func (s *Store) Webhook(ctx context.Context, id int64) (Webhook, error) {
+	webhook, err := scanWebhook(s.db.QueryRowContext(ctx, `SELECT `+webhookColumns+` FROM notification_webhook WHERE id = ?`, id))
+	if errors.Is(err, sql.ErrNoRows) {
+		return Webhook{}, ErrNoWebhook
+	}
+
+	return webhook, err
+}
+
 // WebhookTarget returns the decrypted destination, or ErrNoWebhook.
-func (s *Store) WebhookTarget(ctx context.Context) (WebhookTarget, error) {
+func (s *Store) WebhookTarget(ctx context.Context, id int64) (WebhookTarget, error) {
 	var (
 		target      WebhookTarget
 		url, secret []byte
 	)
 
 	err := s.db.QueryRowContext(ctx,
-		`SELECT format, url_ciphertext, secret_ciphertext, allow_private FROM notification_webhook WHERE id = 1`,
+		`SELECT format, url_ciphertext, secret_ciphertext, allow_private FROM notification_webhook WHERE id = ?`, id,
 	).Scan(&target.Format, &url, &secret, &target.AllowPrivate)
-	if err != nil {
-		return WebhookTarget{}, fmt.Errorf("read webhook target: %w", err)
+	if errors.Is(err, sql.ErrNoRows) || (err == nil && len(url) == 0) {
+		return WebhookTarget{}, ErrNoWebhook
 	}
 
-	if len(url) == 0 {
-		return WebhookTarget{}, ErrNoWebhook
+	if err != nil {
+		return WebhookTarget{}, fmt.Errorf("read webhook target: %w", err)
 	}
 
 	if target.URL, err = s.decryptToken(url); err != nil {
@@ -212,61 +260,147 @@ func (s *Store) WebhookTarget(ctx context.Context) (WebhookTarget, error) {
 	return target, nil
 }
 
-// SaveWebhook stores a validated configuration. Turning the webhook off drops
-// what was still waiting, so turning it on again sends no backlog.
-func (s *Store) SaveWebhook(ctx context.Context, update WebhookUpdate) error {
-	var (
-		urlCipher, secretCipher []byte
-		host                    string
-		err                     error
-	)
+// SaveWebhook stores a validated configuration and returns its ID. Turning a
+// webhook off drops what was still waiting, so turning it on again sends no
+// backlog.
+func (s *Store) SaveWebhook(ctx context.Context, update WebhookUpdate) (int64, error) {
+	urlCipher, host, secretCipher, err := s.sealWebhook(update)
+	if err != nil {
+		return 0, err
+	}
 
+	tx, err := s.db.BeginTx(ctx, nil)
+	if err != nil {
+		return 0, fmt.Errorf("begin webhook update: %w", err)
+	}
+	defer func() { _ = tx.Rollback() }()
+
+	id := update.ID
+	if id == 0 {
+		if id, err = insertWebhook(ctx, tx, update.Name); err != nil {
+			return 0, err
+		}
+	}
+
+	result, err := tx.ExecContext(ctx, `UPDATE notification_webhook SET name = ?, enabled = ?, format = ?, allow_private = ?, events = ?,
+		url_ciphertext = COALESCE(?, url_ciphertext), url_host = CASE WHEN ? = '' THEN url_host ELSE ? END,
+		secret_ciphertext = COALESCE(?, secret_ciphertext) WHERE id = ?`,
+		update.Name, update.Enabled, update.Format, update.AllowPrivate, strings.Join(update.Events, ","),
+		nullableBlob(urlCipher), host, host, nullableBlob(secretCipher), id)
+	if err != nil {
+		return 0, fmt.Errorf("update webhook: %w", err)
+	}
+
+	if changed, err := result.RowsAffected(); err != nil || changed == 0 {
+		return 0, errors.Join(ErrNoWebhook, err)
+	}
+
+	if !update.Enabled {
+		if _, err := tx.ExecContext(ctx, `DELETE FROM notification_outbox WHERE webhook_id = ? AND status = ?`, id, DeliveryPending); err != nil {
+			return 0, fmt.Errorf("drop waiting notifications: %w", err)
+		}
+
+		if err := forgetUnreportedOutages(ctx, tx); err != nil {
+			return 0, err
+		}
+	}
+
+	if err := tx.Commit(); err != nil {
+		return 0, fmt.Errorf("commit webhook update: %w", err)
+	}
+
+	return id, nil
+}
+
+// sealWebhook encrypts the URL and the secret; an empty one stays nil.
+func (s *Store) sealWebhook(update WebhookUpdate) (urlCipher []byte, host string, secretCipher []byte, err error) {
 	if update.URL != "" {
 		parsed, parseErr := url.Parse(update.URL)
 		if parseErr != nil {
-			return errors.New("invalid webhook url") // parseErr quotes the URL
+			return nil, "", nil, errors.New("invalid webhook url") // parseErr quotes the URL
 		}
 
 		host = parsed.Host
 
 		if urlCipher, err = s.encryptToken(update.URL); err != nil {
-			return fmt.Errorf("encrypt webhook url: %w", err)
+			return nil, "", nil, fmt.Errorf("encrypt webhook url: %w", err)
 		}
 	}
 
 	if update.Secret != "" {
 		if secretCipher, err = s.encryptToken(update.Secret); err != nil {
-			return fmt.Errorf("encrypt webhook secret: %w", err)
+			return nil, "", nil, fmt.Errorf("encrypt webhook secret: %w", err)
 		}
 	}
 
+	return urlCipher, host, secretCipher, nil
+}
+
+// insertWebhook creates an empty webhook, up to MaxWebhooks.
+func insertWebhook(ctx context.Context, tx *sql.Tx, name string) (int64, error) {
+	var count int
+	if err := tx.QueryRowContext(ctx, `SELECT COUNT(*) FROM notification_webhook`).Scan(&count); err != nil {
+		return 0, fmt.Errorf("count webhooks: %w", err)
+	}
+
+	if count >= MaxWebhooks {
+		return 0, ErrWebhookLimit
+	}
+
+	result, err := tx.ExecContext(ctx, `INSERT INTO notification_webhook (name) VALUES (?)`, name)
+	if err != nil {
+		return 0, fmt.Errorf("create webhook: %w", err)
+	}
+
+	id, err := result.LastInsertId()
+	if err != nil {
+		return 0, fmt.Errorf("create webhook: %w", err)
+	}
+
+	return id, nil
+}
+
+// DeleteWebhook removes a webhook with its queue and history, or returns
+// ErrNoWebhook.
+func (s *Store) DeleteWebhook(ctx context.Context, id int64) error {
 	tx, err := s.db.BeginTx(ctx, nil)
 	if err != nil {
-		return fmt.Errorf("begin webhook update: %w", err)
+		return fmt.Errorf("begin webhook deletion: %w", err)
 	}
 	defer func() { _ = tx.Rollback() }()
 
-	if _, err := tx.ExecContext(ctx, `UPDATE notification_webhook SET enabled = ?, format = ?, allow_private = ?, events = ?,
-		url_ciphertext = COALESCE(?, url_ciphertext), url_host = CASE WHEN ? = '' THEN url_host ELSE ? END,
-		secret_ciphertext = COALESCE(?, secret_ciphertext) WHERE id = 1`,
-		update.Enabled, update.Format, update.AllowPrivate, strings.Join(update.Events, ","),
-		nullableBlob(urlCipher), host, host, nullableBlob(secretCipher)); err != nil {
-		return fmt.Errorf("update webhook: %w", err)
+	result, err := tx.ExecContext(ctx, `DELETE FROM notification_webhook WHERE id = ?`, id)
+	if err != nil {
+		return fmt.Errorf("delete webhook: %w", err)
 	}
 
-	if !update.Enabled {
-		if _, err := tx.ExecContext(ctx, `DELETE FROM notification_outbox WHERE channel='webhook' AND status = ?`, DeliveryPending); err != nil {
-			return fmt.Errorf("drop waiting notifications: %w", err)
-		}
+	if deleted, err := result.RowsAffected(); err != nil || deleted == 0 {
+		return errors.Join(ErrNoWebhook, err)
+	}
 
-		// An outage still going on is reported when the webhook comes back.
-		if _, err := tx.ExecContext(ctx, `DELETE FROM cluster_incidents WHERE NOT EXISTS(SELECT 1 FROM notification_smtp WHERE enabled=1)`); err != nil {
-			return fmt.Errorf("drop reported outages: %w", err)
-		}
+	if _, err := tx.ExecContext(ctx, `DELETE FROM notification_outbox WHERE webhook_id = ?`, id); err != nil {
+		return fmt.Errorf("delete webhook deliveries: %w", err)
+	}
+
+	if err := forgetUnreportedOutages(ctx, tx); err != nil {
+		return err
 	}
 
 	if err := tx.Commit(); err != nil {
-		return fmt.Errorf("commit webhook update: %w", err)
+		return fmt.Errorf("commit webhook deletion: %w", err)
+	}
+
+	return nil
+}
+
+// forgetUnreportedOutages drops the reported outages once no channel wants
+// them, so an outage still going on is reported when one comes back.
+func forgetUnreportedOutages(ctx context.Context, db dbRunner) error {
+	_, err := db.ExecContext(ctx, `DELETE FROM cluster_incidents WHERE NOT EXISTS(SELECT 1 FROM notification_smtp WHERE enabled = 1)
+		AND NOT EXISTS(SELECT 1 FROM notification_webhook WHERE enabled = 1 AND instr(',' || events || ',', ',' || ? || ',') > 0)`,
+		EventClusterUnreachable)
+	if err != nil {
+		return fmt.Errorf("drop reported outages: %w", err)
 	}
 
 	return nil
@@ -319,11 +453,11 @@ func insertNotification(ctx context.Context, db dbRunner, n Notification) error 
 
 	now := time.Now().UnixMilli()
 
-	if _, err := db.ExecContext(ctx, `INSERT INTO notification_outbox (channel, dedupe_key, event_id, event, data, next_attempt_at, created_at)
-  SELECT channel, prefix || ?, ?, ?, ?, ?, ? FROM (
-   SELECT 'webhook' AS channel, '' AS prefix FROM notification_webhook
+	if _, err := db.ExecContext(ctx, `INSERT INTO notification_outbox (channel, webhook_id, dedupe_key, event_id, event, data, next_attempt_at, created_at)
+  SELECT channel, webhook_id, prefix || ?, ?, ?, ?, ?, ? FROM (
+   SELECT 'webhook' AS channel, id AS webhook_id, 'webhook:' || id || ':' AS prefix FROM notification_webhook
    WHERE enabled = 1 AND instr(',' || events || ',', ',' || ? || ',') > 0
-   UNION ALL SELECT 'smtp', 'smtp:' FROM notification_smtp WHERE enabled = 1
+   UNION ALL SELECT 'smtp', 0, 'smtp:' FROM notification_smtp WHERE enabled = 1
   ) WHERE true ON CONFLICT (dedupe_key) DO NOTHING`,
 		n.Key, hex.EncodeToString(id), n.Event, string(data), now, now, n.Event); err != nil {
 		return fmt.Errorf("insert notification: %w", err)
@@ -370,7 +504,7 @@ func (s *Store) ClaimDelivery(ctx context.Context, now time.Time) (delivery Deli
 // given up instead when the channel was turned off during the attempt.
 func (s *Store) RetryDelivery(ctx context.Context, id int64, code string, at time.Time) error {
 	return execWrite(ctx, s.db, `UPDATE notification_outbox SET last_error = ?, next_attempt_at = ?,
-		status = CASE WHEN (CASE channel WHEN 'smtp' THEN (SELECT enabled FROM notification_smtp) ELSE (SELECT enabled FROM notification_webhook) END) THEN ? ELSE ? END WHERE id = ?`,
+		status = CASE WHEN (CASE channel WHEN 'smtp' THEN (SELECT enabled FROM notification_smtp) ELSE (SELECT enabled FROM notification_webhook WHERE id = webhook_id) END) THEN ? ELSE ? END WHERE id = ?`,
 		[]any{code, at.UnixMilli(), DeliveryPending, DeliveryFailed, id})
 }
 
@@ -424,7 +558,8 @@ func (s *Store) RecentDeliveries(ctx context.Context, limit int) ([]Delivery, er
 	return out, nil
 }
 
-const deliveryColumns = `channel, id, event_id, event, data, status, attempts, created_at, last_error`
+const deliveryColumns = `channel, webhook_id,
+	COALESCE((SELECT name FROM notification_webhook w WHERE w.id = webhook_id), ''), id, event_id, event, data, status, attempts, created_at, last_error`
 
 func scanDelivery(row interface{ Scan(dest ...any) error }) (Delivery, error) {
 	var (
@@ -433,7 +568,7 @@ func scanDelivery(row interface{ Scan(dest ...any) error }) (Delivery, error) {
 		created  int64
 	)
 
-	if err := row.Scan(&delivery.Channel, &delivery.ID, &delivery.EventID, &delivery.Event, &data, &delivery.Status, &delivery.Attempts, &created, &delivery.Error); err != nil {
+	if err := row.Scan(&delivery.Channel, &delivery.WebhookID, &delivery.WebhookName, &delivery.ID, &delivery.EventID, &delivery.Event, &data, &delivery.Status, &delivery.Attempts, &created, &delivery.Error); err != nil {
 		return Delivery{}, fmt.Errorf("scan delivery: %w", err)
 	}
 

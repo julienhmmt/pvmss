@@ -109,8 +109,8 @@ func TestInitializeSchema_UpgradedMatchesNew(t *testing.T) {
 				t.Errorf("schema differs from a new database\ngot:  %s\nwant: %s", strings.Join(got, "\n"), strings.Join(want, "\n"))
 			}
 
-			if got := schemaVersion(ctx, t, db); got != 15 {
-				t.Errorf("user_version = %d, want 15", got)
+			if got := schemaVersion(ctx, t, db); got != 16 {
+				t.Errorf("user_version = %d, want 16", got)
 			}
 		})
 	}
@@ -172,8 +172,8 @@ func TestInitializeSchema_UpgradesV1(t *testing.T) {
 		}
 	}
 
-	if got := schemaVersion(ctx, t, db); got != 15 {
-		t.Fatalf("user_version = %d, want 15", got)
+	if got := schemaVersion(ctx, t, db); got != 16 {
+		t.Fatalf("user_version = %d, want 16", got)
 	}
 
 	assertRealmPending(ctx, t, db)
@@ -192,8 +192,8 @@ func TestInitializeSchema_UpgradesV1(t *testing.T) {
 	// Rows that the new tables start with.
 	var rows int
 	if err := db.QueryRowContext(ctx, `SELECT (SELECT COUNT(*) FROM maintenance_state) +
-		(SELECT COUNT(*) FROM notification_webhook) + (SELECT COUNT(*) FROM notification_smtp)`).Scan(&rows); err != nil || rows != 3 {
-		t.Errorf("seeded rows = %d, err = %v, want 3", rows, err)
+		(SELECT COUNT(*) FROM notification_webhook) + (SELECT COUNT(*) FROM notification_smtp)`).Scan(&rows); err != nil || rows != 2 {
+		t.Errorf("seeded rows = %d, err = %v, want 2", rows, err)
 	}
 }
 
@@ -202,7 +202,7 @@ func TestInitializeSchema_UpgradesV1(t *testing.T) {
 func TestInitializeSchema_RejectsUnsupportedVersion(t *testing.T) {
 	t.Parallel()
 
-	for _, version := range []int{-1, 1, 4, 14, 16} {
+	for _, version := range []int{-1, 1, 4, 15, 17} {
 		t.Run(strconv.Itoa(version), func(t *testing.T) {
 			t.Parallel()
 

@@ -2,7 +2,8 @@
 
 ## Unreleased
 
-- **Settings > Notifications** shows the saved webhook configuration at a glance.
+- **Settings > Notifications** takes up to 10 webhooks, each with its own name
+  and events, and shows what is saved for each.
 - Leases no longer end by surprise. Owners are warned in the notifications, on
   the dashboard, in the machine list and on the machine's page, and can extend
   from there. The creation and Duplicate forms say when the machine expires.
@@ -30,7 +31,7 @@
   Slack, Teams or Discord message.
   Off by default, under **Admin > Settings > Notifications**. See
   [outgoing webhook](docs/configuration.md#outgoing-webhook) (#345).
-- The database moves to schema version 15. Back it up before upgrading: 1.2
+- The database moves to schema version 16. Back it up before upgrading: 1.2
   refuses to open it afterwards. See the
   [upgrade guide](docs/upgrade.md#from-12-to-the-next-release). A database opened
   by a development image after 1.2 is refused.

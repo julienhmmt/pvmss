@@ -9,18 +9,21 @@ import (
 	"pvmss/server/internal/notify"
 	"pvmss/server/internal/store"
 	"slices"
+	"strconv"
 	"strings"
 	"time"
+	"unicode/utf8"
 )
 
 const (
 	maxWebhookURLLength    = 2048
 	minWebhookSecretLength = 16
 	maxWebhookSecretLength = 256
+	maxWebhookNameLength   = 64
 	recentDeliveriesLimit  = 10
 )
 
-// AdminNotifications serves the outgoing webhook settings. The URL and the
+// AdminNotifications serves the outgoing webhook and email settings. The URL and the
 // signing secret are write-only: only the host is ever returned.
 type AdminNotifications struct {
 	auth   *Auth
@@ -38,12 +41,15 @@ func registerAdminNotificationRoutes(mux routeRegistrar, adminProtect adminRoute
 	mux.Handle("GET /api/v1/admin/notifications/smtp", adminProtect(http.HandlerFunc(h.ServeSMTP)))
 	mux.Handle("PUT /api/v1/admin/notifications/smtp", adminProtect(http.HandlerFunc(h.ServeSMTPUpdate)))
 	mux.Handle("POST /api/v1/admin/notifications/smtp/test", adminProtect(http.HandlerFunc(h.ServeSMTPTest)))
-	mux.Handle("GET /api/v1/admin/notifications/webhook", adminProtect(http.HandlerFunc(h.ServeWebhook)))
-	mux.Handle("PUT /api/v1/admin/notifications/webhook", adminProtect(http.HandlerFunc(h.ServeWebhookUpdate)))
-	mux.Handle("POST /api/v1/admin/notifications/webhook/test", adminProtect(http.HandlerFunc(h.ServeWebhookTest)))
+	mux.Handle("GET /api/v1/admin/notifications/webhooks", adminProtect(http.HandlerFunc(h.ServeWebhooks)))
+	mux.Handle("POST /api/v1/admin/notifications/webhooks", adminProtect(http.HandlerFunc(h.ServeWebhookCreate)))
+	mux.Handle("PUT /api/v1/admin/notifications/webhooks/{id}", adminProtect(http.HandlerFunc(h.ServeWebhookUpdate)))
+	mux.Handle("DELETE /api/v1/admin/notifications/webhooks/{id}", adminProtect(http.HandlerFunc(h.ServeWebhookDelete)))
+	mux.Handle("POST /api/v1/admin/notifications/webhooks/{id}/test", adminProtect(http.HandlerFunc(h.ServeWebhookTest)))
 }
 
 type deliveryDTO struct {
+	Webhook   string `json:"webhook"`
 	Event     string `json:"event"`
 	Status    string `json:"status"`
 	Attempts  int    `json:"attempts"`
@@ -52,17 +58,25 @@ type deliveryDTO struct {
 }
 
 type webhookDTO struct {
-	Enabled         bool          `json:"enabled"`
-	Format          string        `json:"format"`
-	Host            string        `json:"host"`
-	HasSecret       bool          `json:"hasSecret"`
-	AllowPrivate    bool          `json:"allowPrivate"`
-	Events          []string      `json:"events"`
+	ID           int64    `json:"id"`
+	Name         string   `json:"name"`
+	Enabled      bool     `json:"enabled"`
+	Format       string   `json:"format"`
+	Host         string   `json:"host"`
+	HasSecret    bool     `json:"hasSecret"`
+	AllowPrivate bool     `json:"allowPrivate"`
+	Events       []string `json:"events"`
+}
+
+type webhooksDTO struct {
+	Webhooks        []webhookDTO  `json:"webhooks"`
+	Max             int           `json:"max"`
 	AvailableEvents []string      `json:"availableEvents"`
 	Deliveries      []deliveryDTO `json:"deliveries"`
 }
 
 type webhookRequest struct {
+	Name         string   `json:"name"`
 	Enabled      bool     `json:"enabled"`
 	Format       string   `json:"format"`
 	URL          string   `json:"url"`
@@ -76,13 +90,13 @@ type webhookTestDTO struct {
 	Error     string `json:"error"`
 }
 
-// ServeWebhook handles GET /api/v1/admin/notifications/webhook.
-func (h *AdminNotifications) ServeWebhook(w http.ResponseWriter, r *http.Request) {
-	h.writeWebhook(w, r)
+// ServeWebhooks handles GET /api/v1/admin/notifications/webhooks.
+func (h *AdminNotifications) ServeWebhooks(w http.ResponseWriter, r *http.Request) {
+	h.writeWebhooks(w, r, http.StatusOK)
 }
 
-func (h *AdminNotifications) writeWebhook(w http.ResponseWriter, r *http.Request) {
-	webhook, err := h.store.Webhook(r.Context())
+func (h *AdminNotifications) writeWebhooks(w http.ResponseWriter, r *http.Request, status int) {
+	webhooks, err := h.store.Webhooks(r.Context())
 	if err != nil {
 		writeInternalError(w, "read webhook settings failed", err)
 		return
@@ -94,23 +108,67 @@ func (h *AdminNotifications) writeWebhook(w http.ResponseWriter, r *http.Request
 		return
 	}
 
-	deliveries := make([]deliveryDTO, 0, len(rows))
-	for _, row := range rows {
-		deliveries = append(deliveries, deliveryDTO{
-			Event: row.Event, Status: row.Status, Attempts: row.Attempts, CreatedAt: row.CreatedAt.Format(time.RFC3339), Error: row.Error,
+	items := make([]webhookDTO, 0, len(webhooks))
+	for _, webhook := range webhooks {
+		items = append(items, webhookDTO{
+			ID: webhook.ID, Name: webhook.Name, Enabled: webhook.Enabled, Format: webhook.Format, Host: webhook.Host,
+			HasSecret: webhook.HasSecret, AllowPrivate: webhook.AllowPrivate, Events: append([]string{}, webhook.Events...),
 		})
 	}
 
-	writeJSON(w, http.StatusOK, webhookDTO{
-		Enabled: webhook.Enabled, Format: webhook.Format, Host: webhook.Host, HasSecret: webhook.HasSecret,
-		AllowPrivate: webhook.AllowPrivate, Events: append([]string{}, webhook.Events...),
-		AvailableEvents: store.NotificationEvents(), Deliveries: deliveries,
+	deliveries := make([]deliveryDTO, 0, len(rows))
+	for _, row := range rows {
+		deliveries = append(deliveries, deliveryDTO{
+			Webhook: row.WebhookName, Event: row.Event, Status: row.Status, Attempts: row.Attempts,
+			CreatedAt: row.CreatedAt.Format(time.RFC3339), Error: row.Error,
+		})
+	}
+
+	writeJSON(w, status, webhooksDTO{
+		Webhooks: items, Max: store.MaxWebhooks, AvailableEvents: store.NotificationEvents(), Deliveries: deliveries,
 	})
 }
 
-// ServeWebhookUpdate handles PUT /api/v1/admin/notifications/webhook. An empty
-// url or secret keeps the stored one.
+// ServeWebhookCreate handles POST /api/v1/admin/notifications/webhooks.
+func (h *AdminNotifications) ServeWebhookCreate(w http.ResponseWriter, r *http.Request) {
+	h.saveWebhook(w, r, store.Webhook{})
+}
+
+// ServeWebhookUpdate handles PUT /api/v1/admin/notifications/webhooks/{id}. An
+// empty url or secret keeps the stored one.
 func (h *AdminNotifications) ServeWebhookUpdate(w http.ResponseWriter, r *http.Request) {
+	before, ok := h.pathWebhook(w, r)
+	if ok {
+		h.saveWebhook(w, r, before)
+	}
+}
+
+// pathWebhook reads the webhook named by the path, or answers the request.
+func (h *AdminNotifications) pathWebhook(w http.ResponseWriter, r *http.Request) (store.Webhook, bool) {
+	id, err := strconv.ParseInt(r.PathValue("id"), 10, 64)
+
+	webhook := store.Webhook{}
+	if err == nil {
+		webhook, err = h.store.Webhook(r.Context(), id)
+	} else {
+		err = store.ErrNoWebhook
+	}
+
+	if errors.Is(err, store.ErrNoWebhook) {
+		writeAPIError(w, http.StatusNotFound, "webhook_not_found", "this webhook does not exist")
+		return store.Webhook{}, false
+	}
+
+	if err != nil {
+		writeInternalError(w, "read webhook settings failed", err)
+		return store.Webhook{}, false
+	}
+
+	return webhook, true
+}
+
+// saveWebhook creates a webhook when before has no ID, otherwise replaces it.
+func (h *AdminNotifications) saveWebhook(w http.ResponseWriter, r *http.Request, before store.Webhook) {
 	var req webhookRequest
 	if err := decodeJSON(w, r, &req); err != nil {
 		writeAPIError(w, http.StatusBadRequest, "invalid_request", "invalid request body")
@@ -118,28 +176,35 @@ func (h *AdminNotifications) ServeWebhookUpdate(w http.ResponseWriter, r *http.R
 	}
 
 	req.URL = strings.TrimSpace(req.URL)
-
-	before, err := h.store.Webhook(r.Context())
-	if err != nil {
-		writeInternalError(w, "read webhook settings failed", err)
-		return
-	}
+	req.Name = strings.TrimSpace(req.Name)
 
 	if code, message := h.validateWebhook(r.Context(), req, before); code != "" {
 		writeAPIError(w, http.StatusBadRequest, code, message)
 		return
 	}
 
-	err = h.store.SaveWebhook(r.Context(), store.WebhookUpdate{
-		Enabled: req.Enabled, Format: req.Format, URL: req.URL, Secret: req.Secret, AllowPrivate: req.AllowPrivate, Events: req.Events,
+	id, err := h.store.SaveWebhook(r.Context(), store.WebhookUpdate{
+		ID: before.ID, Name: req.Name, Enabled: req.Enabled, Format: req.Format, URL: req.URL, Secret: req.Secret,
+		AllowPrivate: req.AllowPrivate, Events: req.Events,
 	})
+	if errors.Is(err, store.ErrWebhookLimit) {
+		writeAPIError(w, http.StatusConflict, "webhook_limit", "no more than 10 webhooks can be configured")
+		return
+	}
+
 	if err != nil {
 		writeInternalError(w, "save webhook settings failed", err)
 		return
 	}
 
+	action, summary, status := "admin.webhook.update", "outgoing webhook updated", http.StatusOK
+	if before.ID == 0 {
+		action, summary, status = "admin.webhook.create", "outgoing webhook created", http.StatusCreated
+	}
+
 	// The audit trail says that the URL or the secret changed, never its value.
-	h.auth.recordAdminAction(r, h.store, "admin.webhook.update", "webhook", "", "outgoing webhook updated", []any{
+	h.auth.recordAdminAction(r, h.store, action, "webhook", strconv.FormatInt(id, 10), summary, []any{
+		store.AuditChange("name", before.Name, req.Name),
 		store.AuditChange("enabled", before.Enabled, req.Enabled),
 		store.AuditChange("format", before.Format, req.Format),
 		store.AuditChange("allowPrivate", before.AllowPrivate, req.AllowPrivate),
@@ -148,11 +213,34 @@ func (h *AdminNotifications) ServeWebhookUpdate(w http.ResponseWriter, r *http.R
 		store.AuditChange("secretReplaced", false, req.Secret != ""),
 	})
 
-	h.writeWebhook(w, r)
+	h.writeWebhooks(w, r, status)
+}
+
+// ServeWebhookDelete handles DELETE /api/v1/admin/notifications/webhooks/{id}.
+func (h *AdminNotifications) ServeWebhookDelete(w http.ResponseWriter, r *http.Request) {
+	webhook, ok := h.pathWebhook(w, r)
+	if !ok {
+		return
+	}
+
+	if err := h.store.DeleteWebhook(r.Context(), webhook.ID); err != nil {
+		writeInternalError(w, "delete webhook failed", err)
+		return
+	}
+
+	h.auth.recordAdminAction(r, h.store, "admin.webhook.delete", "webhook", strconv.FormatInt(webhook.ID, 10), "outgoing webhook deleted", []any{
+		store.AuditChange("name", webhook.Name, ""),
+	})
+
+	h.writeWebhooks(w, r, http.StatusOK)
 }
 
 // validateWebhook returns an error code and message, or two empty strings.
 func (h *AdminNotifications) validateWebhook(ctx context.Context, req webhookRequest, before store.Webhook) (code, message string) {
+	if req.Name == "" || utf8.RuneCountInString(req.Name) > maxWebhookNameLength {
+		return "webhook_name_required", "a name of 1 to 64 characters is required"
+	}
+
 	if !notify.ValidFormat(req.Format) {
 		return "invalid_request", "format must be one of " + strings.Join(notify.Formats(), ", ")
 	}
@@ -178,7 +266,7 @@ func (h *AdminNotifications) validateWebhook(ctx context.Context, req webhookReq
 // missingSetting names what an enabled webhook still lacks.
 func missingSetting(req webhookRequest, before store.Webhook) (code, message string) {
 	switch {
-	case req.URL == "" && !before.HasURL:
+	case req.URL == "" && before.Host == "":
 		return "webhook_url_required", "a webhook url is required"
 	case len(req.Events) == 0:
 		return "webhook_events_required", "select at least one event"
@@ -194,9 +282,9 @@ func missingSetting(req webhookRequest, before store.Webhook) (code, message str
 func (h *AdminNotifications) validateDestination(ctx context.Context, req webhookRequest, before store.Webhook) (code, message string) {
 	raw := req.URL
 
-	if raw == "" && before.HasURL && before.AllowPrivate && !req.AllowPrivate {
+	if raw == "" && before.Host != "" && before.AllowPrivate && !req.AllowPrivate {
 		// An unreadable URL is not a reason to refuse: it has to be replaced.
-		if target, err := h.store.WebhookTarget(ctx); err == nil {
+		if target, err := h.store.WebhookTarget(ctx, before.ID); err == nil {
 			raw = target.URL
 		}
 	}
@@ -219,11 +307,16 @@ func (h *AdminNotifications) validateDestination(ctx context.Context, req webhoo
 	return "", ""
 }
 
-// ServeWebhookTest handles POST /api/v1/admin/notifications/webhook/test: one
+// ServeWebhookTest handles POST /api/v1/admin/notifications/webhooks/{id}/test: one
 // attempt with the stored settings, on or off. The receiver's answer is
 // reduced to a code, so the button cannot read an internal service.
 func (h *AdminNotifications) ServeWebhookTest(w http.ResponseWriter, r *http.Request) {
-	target, err := h.store.WebhookTarget(r.Context())
+	webhook, ok := h.pathWebhook(w, r)
+	if !ok {
+		return
+	}
+
+	target, err := h.store.WebhookTarget(r.Context(), webhook.ID)
 	if errors.Is(err, store.ErrNoWebhook) {
 		writeAPIError(w, http.StatusBadRequest, "webhook_url_required", "a webhook url is required")
 		return
@@ -248,7 +341,7 @@ func (h *AdminNotifications) ServeWebhookTest(w http.ResponseWriter, r *http.Req
 			"component", "notify", "event", "webhook_test_failed", "reason", result.Error)
 	}
 
-	h.auth.recordAdminAction(r, h.store, "admin.webhook.test", "webhook", "", "outgoing webhook tested", []any{
+	h.auth.recordAdminAction(r, h.store, "admin.webhook.test", "webhook", strconv.FormatInt(webhook.ID, 10), "outgoing webhook tested", []any{
 		store.AuditChange("delivered", false, result.Delivered),
 	})
 
