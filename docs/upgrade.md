@@ -142,3 +142,7 @@ change. It never removes an old account or a key already installed in the guest.
 
 Where an administrator defined an [IP address range](FEATURES.md#ip-address-ranges),
 a clone also gets a fixed address through `ipconfigN`. Every other card uses DHCP.
+
+## Private network journal
+
+SQLite schema 12 keeps existing private networks in prepared mode. Upgrading does not apply SDN or require new privileges. Before a downgrade or restore, reconcile pending operations and back up the database and encryption key together. Check live VNet ownership before enabling reservations again. See [on-demand configuration](configuration.md#on-demand-private-networks).

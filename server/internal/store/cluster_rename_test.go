@@ -42,6 +42,8 @@ var clusterScopedSeeds = map[string]string{
 	"pool_quota_overrides":  `INSERT INTO pool_quota_overrides (cluster, pool, max_vms, updated_by, updated_at) VALUES (?, 'team-a', 5, 'admin', '2026-01-01T00:00:00Z')`,
 	"private_addresses":     `INSERT INTO private_addresses(cluster,vnet,vmid,host) VALUES (?,'priv0001',100,1)`,
 	"private_networks":      `INSERT INTO private_networks(cluster,vnet) VALUES (?,'priv0001')`,
+	"sdn_ids":               `INSERT INTO sdn_ids(cluster,vnet,marker) VALUES (?,'testnet','marker')`,
+	"sdn_pending":           `INSERT INTO sdn_pending(cluster,vnet,pool,name,subnet,removing) VALUES (?,'testnet','pool','lab','10.77.0.0/24',0)`,
 	"private_zones":         `INSERT INTO private_zones(cluster,zone,node,enabled) VALUES (?,'private','node1',1)`,
 	"ip_ranges":             `INSERT INTO ip_ranges (cluster, bridge, first_ip, last_ip, prefix) VALUES (?, 'vmbr0', '10.0.0.10', '10.0.0.20', 24)`,
 	"vm_creations":          `INSERT INTO vm_creations (actor, cluster, vmid, name, upid, kind, status, created_at) VALUES ('alice@pve', ?, 100, 'web', 'UPID', 'vm_create', 'done', '2026-01-01T00:00:00Z')`,

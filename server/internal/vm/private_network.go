@@ -33,7 +33,7 @@ func (t privateTarget) claim(ctx context.Context, attach bool) (store.PrivateNet
 	}
 
 	claim := cfg.ForPool(t.pool)
-	if t.pool == "" || claim.VNet == "" || t.node != cfg.Node || (attach && !cfg.Enabled) {
+	if cfg.Pending || t.pool == "" || claim.VNet == "" || t.node != cfg.Node || (attach && !cfg.Enabled) {
 		return claim, store.ErrNetworkUnavailable
 	}
 
@@ -46,11 +46,19 @@ func (t privateTarget) claim(ctx context.Context, attach bool) (store.PrivateNet
 		return claim, err
 	}
 
-	if live.Node != t.node || !slices.Contains(live.VNets, claim.VNet) {
+	if live.Node != t.node || !matchesPrivateVNet(cfg, live, claim.VNet) {
 		return claim, cluster.ErrUnsafeZone
 	}
 
 	return claim, t.checkOwners(ctx, live.References[claim.VNet])
+}
+
+func matchesPrivateVNet(cfg store.PreparedNetworks, live cluster.PreparedZone, vnet string) bool {
+	if !slices.Contains(live.VNets, vnet) {
+		return false
+	}
+
+	return !cfg.OnDemand || (cfg.Markers[vnet] != "" && cfg.Markers[vnet] == live.Markers[vnet])
 }
 
 // Fail closed if a restored database disagrees with live guest ownership.

@@ -30,7 +30,7 @@ var baselineTables = []string{
 	"local_accounts",
 	"audit_log",
 	"clusters",
-	"private_zones", "private_networks", "private_addresses", "ip_ranges",
+	"sdn_ids", "sdn_pending", "private_zones", "private_networks", "private_addresses", "ip_ranges",
 	"ip_allocations",
 	"vm_creations",
 	"catalog_nodes",
@@ -75,8 +75,8 @@ func TestInitializeSchema_CreatesFinalSchema(t *testing.T) {
 		t.Fatal("fresh database contains a migration ledger")
 	}
 
-	if got := schemaVersion(ctx, t, db); got != 11 {
-		t.Fatalf("fresh user_version = %d, want 11", got)
+	if got := schemaVersion(ctx, t, db); got != 12 {
+		t.Fatalf("fresh user_version = %d, want 12", got)
 	}
 
 	for _, table := range baselineTables {

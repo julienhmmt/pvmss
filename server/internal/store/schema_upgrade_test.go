@@ -48,7 +48,7 @@ func downgradeToV1(ctx context.Context, t *testing.T, db *sql.DB) {
 		"DROP TABLE announcements",
 		"DROP TABLE maintenance_state",
 		"DROP TABLE ip_allocations",
-		"DROP TRIGGER reserve_private_bridge", "DROP TRIGGER protect_private_bridge", "DROP TABLE private_addresses", "DROP TABLE private_networks", "DROP TABLE private_zones", "DROP TABLE ip_ranges",
+		"DROP TRIGGER reserve_private_bridge", "DROP TRIGGER protect_private_bridge", "DROP TABLE sdn_pending", "DROP TABLE sdn_ids", "DROP TABLE private_addresses", "DROP TABLE private_networks", "DROP TABLE private_zones", "DROP TABLE ip_ranges",
 		"ALTER TABLE clusters DROP COLUMN realm_policy",
 		"ALTER TABLE managed_pools DROP COLUMN approved_generation",
 		"ALTER TABLE clusters DROP COLUMN require_totp",
@@ -123,8 +123,8 @@ func TestInitializeSchema_UpgradesV1(t *testing.T) {
 		}
 	}
 
-	if got := schemaVersion(ctx, t, db); got != 11 {
-		t.Fatalf("user_version = %d, want 11", got)
+	if got := schemaVersion(ctx, t, db); got != 12 {
+		t.Fatalf("user_version = %d, want 12", got)
 	}
 
 	assertRealmPending(ctx, t, db)
@@ -159,7 +159,7 @@ func TestInitializeSchema_UpgradesV1(t *testing.T) {
 func TestInitializeSchema_RejectsNewerDatabase(t *testing.T) {
 	t.Parallel()
 
-	for _, version := range []int{12, 13} {
+	for _, version := range []int{13, 14} {
 		t.Run(strconv.Itoa(version), func(t *testing.T) {
 			t.Parallel()
 
