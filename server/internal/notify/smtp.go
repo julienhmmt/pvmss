@@ -16,14 +16,17 @@ import (
 	"time"
 )
 
-func validMailbox(raw string) bool {
+var errMuted = errors.New("email disabled by user")
+
+// ValidMailbox accepts one bare email address without display names or headers.
+func ValidMailbox(raw string) bool {
 	a, err := mail.ParseAddress(raw)
 	return err == nil && a.Address == raw && len(raw) <= 254 && !strings.ContainsAny(raw, "<>\r\n\x00")
 }
 
 // ValidSMTP checks relay settings before saving or connecting.
 func ValidSMTP(c store.SMTP) bool {
-	if !validMailbox(c.From) || !validMailbox(c.Admin) || c.Port < 1 || c.Port > 65535 || len(c.Username) > 254 || strings.ContainsAny(c.Username, "\x00\r\n") {
+	if !ValidMailbox(c.From) || !ValidMailbox(c.Admin) || c.Port < 1 || c.Port > 65535 || len(c.Username) > 254 || strings.ContainsAny(c.Username, "\x00\r\n") {
 		return false
 	}
 
@@ -36,7 +39,7 @@ func ValidSMTP(c store.SMTP) bool {
 
 // SendSMTP never exposes a server response or an address to logs or the API.
 func SendSMTP(ctx context.Context, c store.SMTP, password, to string, d store.Delivery) error {
-	if !ValidSMTP(c) || !validMailbox(to) {
+	if !ValidSMTP(c) || !ValidMailbox(to) {
 		return &SendError{Code: invalidConfig}
 	}
 
@@ -135,17 +138,41 @@ func (d Dispatcher) send(ctx context.Context, item store.Delivery) error {
 		return &SendError{Code: invalidConfig}
 	}
 
-	to := c.Admin
-	if item.Event != store.EventQuotaRequested && item.Event != store.EventClusterUnreachable {
-		to, err = d.UserEmail(ctx, item.Data)
-		if err != nil {
-			return &SendError{Code: "recipient_unavailable", Retry: true}
-		}
-
-		if !validMailbox(to) {
-			return &SendError{Code: "missing_email"}
-		}
+	to, err := d.destination(ctx, item, c.Admin)
+	if err != nil {
+		return err
 	}
 
 	return SendSMTP(ctx, c, password, to, item)
+}
+
+func (d Dispatcher) destination(ctx context.Context, item store.Delivery, admin string) (string, error) {
+	if item.Event == store.EventQuotaRequested || item.Event == store.EventClusterUnreachable {
+		return admin, nil
+	}
+
+	recipient, lookupErr := d.Store.EmailRecipient(ctx, item)
+	if lookupErr != nil {
+		return "", &SendError{Code: "recipient_unavailable", Retry: true}
+	}
+
+	if recipient.Muted {
+		return "", errMuted
+	}
+
+	to := recipient.Address
+
+	var err error
+	if to == "" && recipient.Username != "" {
+		to, err = d.UserEmail(ctx, item.Data.Cluster, recipient.Username)
+		if err != nil {
+			return "", &SendError{Code: "recipient_unavailable", Retry: true}
+		}
+	}
+
+	if !ValidMailbox(to) {
+		return "", &SendError{Code: "missing_email"}
+	}
+
+	return to, nil
 }

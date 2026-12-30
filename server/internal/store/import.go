@@ -51,6 +51,7 @@ var excludedImportTables = map[string]string{
 	"maintenance_state":     "runtime state of the maintenance mode",
 	"cluster_test_results":  "connection test history, not configuration",
 	"notification_webhook":  "holds the webhook URL and signing secret; re-enter them in the UI",
+	"email_preferences":     "personal addresses are specific to local accounts",
 	"notification_smtp":     "holds SMTP credentials; re-enter them in the UI",
 	"notification_outbox":   "delivery queue; importing it would send old notifications again",
 	"cluster_incidents":     "runtime state of the cluster outage notifications",

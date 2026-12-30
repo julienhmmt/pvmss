@@ -193,7 +193,7 @@ Saisissez le relais, l’expéditeur et l’adresse ou la liste des administrate
 Utilisez le port 465 pour TLS implicite ou STARTTLS sur les autres ports.
 Si nécessaire, renseignez les deux identifiants. Enregistrez, envoyez un test,
 puis activez les envois. Les administrateurs reçoivent les demandes de quota
-et les alertes de panne. Renseignez l’adresse du demandeur ou du compte du pool
+et les alertes de panne. Les utilisateurs peuvent choisir une autre adresse dans leur profil. Renseignez l’adresse du demandeur ou du compte du pool
 dans Proxmox pour les décisions, alertes de bail et échecs de snapshot.
 Désactiver les courriels vide leur file sans interrompre le webhook.
 

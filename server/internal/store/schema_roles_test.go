@@ -41,6 +41,7 @@ func TestInitializeSchema_UpgradesLocalRoles(t *testing.T) {
 			exec("DROP TABLE cluster_incidents")
 			exec("DROP TABLE notification_outbox")
 			exec("DROP TABLE notification_webhook")
+			exec("DROP TABLE email_preferences")
 			exec("DROP TABLE notification_smtp")
 			exec("ALTER TABLE clusters DROP COLUMN realm_policy")
 			exec("ALTER TABLE managed_pools DROP COLUMN approved_generation")

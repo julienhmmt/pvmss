@@ -189,8 +189,12 @@ enabling delivery. The test only goes to the saved administrator address.
   as for webhooks apply when connecting.
 - Administrators receive new quota requests and cluster outages. Decisions go to
   the requester. Lease warnings, expirations and automatic snapshot failures go
-  to the managed pool account (SSO owner or `<pool>@pve`). PVMSS reads the email
-  from Proxmox at delivery time. Missing addresses fail without forwarding to anyone else.
+  to the managed pool account (SSO owner or `<pool>@pve`). At delivery time PVMSS uses
+  the address saved in **Profile > Email notifications** or reads the Proxmox
+  address if the field is empty. Missing addresses fail without forwarding to anyone else.
+- Users can disable quota decisions and snapshot failure emails independently.
+  Lease warnings and expirations remain enabled. Preferences apply on every
+  attempt, including retries, and never affect webhooks or the administrator mailbox.
 - Messages are in English. Use a restricted mailbox because quota messages can
   include user comments. Email is off by default. Each channel has its own queue
   entries and up to five attempts. Turning off email drops pending emails only.

@@ -479,3 +479,56 @@ func TestSMTPQueue(t *testing.T) {
 		t.Fatal("duplicate delivery", err)
 	}
 }
+
+func TestEmailPreferences(t *testing.T) {
+	t.Parallel()
+	st := notificationStore(t)
+
+	ctx := t.Context()
+	if err := st.RegisterManagedPool(ctx, "one", "alice"); err != nil {
+		t.Fatal(err)
+	}
+
+	data := store.NotificationData{Cluster: "one", Pool: "alice", User: "alice@pve"}
+
+	prefs := store.EmailPreferences{Address: "personal@example.org"}
+	if err := st.SaveEmailPreferences(ctx, data, prefs); err != nil {
+		t.Fatal(err)
+	}
+
+	for _, event := range []string{store.EventQuotaDecided, store.EventSnapshotFailed, store.EventLeaseExpiring, store.EventLeaseExpired} {
+		d := store.Delivery{Event: event, Data: data}
+		if event != store.EventQuotaDecided {
+			d.Data.User = ""
+		}
+
+		recipient, err := st.EmailRecipient(ctx, d)
+
+		lease := event == store.EventLeaseExpiring || event == store.EventLeaseExpired
+		if err != nil || recipient.Muted == lease || recipient.Address != prefs.Address {
+			t.Fatalf("incorrect routing for %s: %v", event, err)
+		}
+	}
+
+	checkEmailIsolation(t, st, data)
+
+	if err := st.UnregisterManagedPool(ctx, "one", "alice"); err != nil {
+		t.Fatal(err)
+	}
+
+	if got, err := st.EmailPreferences(ctx, data); err != nil || got.Address != "" {
+		t.Fatal("stale preferences", err)
+	}
+}
+
+func checkEmailIsolation(t *testing.T, st *store.Store, data store.NotificationData) {
+	t.Helper()
+
+	ctx := t.Context()
+	for _, other := range []store.NotificationData{{Cluster: "two", Pool: "alice", User: data.User}, {Cluster: "one", Pool: "alice", User: "other@pve"}} {
+		got, err := st.EmailPreferences(ctx, other)
+		if err != nil || got.Address != "" || !got.Quota || !got.Snapshot {
+			t.Fatal("preferences leaked across identities", err)
+		}
+	}
+}

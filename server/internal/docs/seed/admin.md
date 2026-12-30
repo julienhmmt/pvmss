@@ -177,7 +177,7 @@ sender and administrator mailbox or list. Use port 465 for implicit TLS or
 STARTTLS on other ports. Enter both credentials if required. Save, send a test,
 then enable delivery. Administrators receive quota requests and outages.
 Set the email address in Proxmox for each requester or managed pool account
-to receive quota decisions, lease alerts and snapshot failures. Disabling email
+to receive quota decisions, lease alerts and snapshot failures. Users can choose another address in their profile. Disabling email
 drops waiting emails and leaves the webhook running.
 
 **Settings > Notifications** sends events to a webhook: new quota requests,

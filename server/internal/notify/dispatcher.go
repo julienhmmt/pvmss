@@ -28,7 +28,7 @@ type WebhookSender interface {
 type Dispatcher struct {
 	Store     *store.Store
 	Sender    WebhookSender
-	UserEmail func(context.Context, store.NotificationData) (string, error)
+	UserEmail func(context.Context, string, string) (string, error)
 	Log       *slog.Logger
 	Now       func() time.Time
 	// Clusters lists the active clusters; Fresh tells whether one answers.
@@ -119,7 +119,16 @@ func (d Dispatcher) deliverDue(ctx context.Context) {
 func (d Dispatcher) deliver(ctx context.Context, delivery store.Delivery) {
 	log := d.Log.With("component", "notify", "notification", delivery.Event, "deliveryId", delivery.EventID, "attempt", delivery.Attempts)
 
-	failure := asSendError(d.send(ctx, delivery))
+	sendErr := d.send(ctx, delivery)
+	if errors.Is(sendErr, errMuted) {
+		if err := d.Store.SkipEmail(ctx, delivery.ID); err != nil {
+			d.logStoreError(ctx, err)
+		}
+
+		return
+	}
+
+	failure := asSendError(sendErr)
 	if failure == nil {
 		telemetry.RecordNotification(ctx, delivery.Event, "success")
 		log.DebugContext(ctx, "notification sent", "event", "notification_sent")

@@ -76,6 +76,10 @@ func (s *Store) UnregisterManagedPool(ctx context.Context, cluster, name string)
 		return fmt.Errorf("exec pool quota override delete: %w", err)
 	}
 
+	if _, err := tx.ExecContext(ctx, `DELETE FROM email_preferences WHERE cluster=? AND pool=?`, cluster, name); err != nil {
+		return fmt.Errorf("delete pool email preferences: %w", err)
+	}
+
 	// Pending requests die with the pool: approving one later would write an
 	// override that a future pool of the same name would inherit.
 	if _, err := tx.ExecContext(ctx, `UPDATE quota_requests SET status = ?, decided_by = ?, decided_at = ?

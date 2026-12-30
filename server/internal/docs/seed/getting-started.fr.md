@@ -76,3 +76,12 @@ moins 14 jours de mesures à la taille actuelle sur les 30 derniers jours.
 Des pics de charge CPU restent possibles. Tenez compte des tâches planifiées
 et des besoins en dehors de cette période avant de décider.
 Ouvrir l’onglet Matériel ne change rien. Appliquer une nouvelle taille redémarre la VM.
+
+## Notifications par courriel
+
+Dans [votre profil](/profile), ouvrez **Notifications par courriel**. Indiquez
+une adresse qui vous appartient ou laissez le champ vide pour utiliser votre
+adresse Proxmox. Choisissez de recevoir ou non les décisions de quota et les
+échecs de snapshot automatique, puis enregistrez. Ces réglages concernent votre
+compte sur ce cluster. Si les administrateurs activent les courriels, les alertes
+et avis d’expiration de bail sont toujours envoyés à l’adresse choisie.

@@ -9,10 +9,6 @@ history and the [upgrade guide](docs/upgrade.md) for database compatibility.
   Proxmox node that issued the OIDC state. Document any routing requirements
   in the [SSO guide](docs/oidc.md).
 
-- **Email preferences.** Allow users to replace their Proxmox email address
-  in the PVMSS profile. Users will be able to turn off every email except lease
-  warnings.
-
 ## Before running multiple replicas
 
 - Coordinate first-login pool creation and ACL grants across processes.
