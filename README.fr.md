@@ -131,7 +131,7 @@ Prérequis : Docker, un cluster Proxmox VE 9.x et un jeton d'API (voir [Prépare
    ```yaml
    services:
      pvmss:
-       image: jhmmt/pvmss:1.2.1
+       image: jhmmt/pvmss:1.3.0
        container_name: pvmss
        restart: unless-stopped
        ports:
@@ -241,7 +241,7 @@ pveum role modify PVMSS_Service --append 1 -privs "Datastore.AllocateTemplate Sy
 | Chaque fonctionnalité, route par route                            | [docs/FEATURES.md](docs/FEATURES.md)           |
 | Stack de développement, tests, contribuer                         | [CONTRIBUTING.md](CONTRIBUTING.md)             |
 
-**PVMSS 1.2.1** prend en charge une seule réplique. Toute
+**PVMSS 1.3.0** prend en charge une seule réplique. Toute
 rupture de compatibilité de `/api/v1/*` ou des [variables d’environnement](docs/configuration.md)
 exige une nouvelle version majeure. Avant une mise à jour, sauvegardez la base SQLite.
 Consultez le [guide de mise à jour](docs/upgrade.md) et le [journal des modifications](CHANGELOG.md).

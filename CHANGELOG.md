@@ -29,6 +29,18 @@
   Slack, Teams or Discord message.
   Off by default, under **Admin > Settings > Notifications**. See
   [outgoing webhook](docs/configuration.md#outgoing-webhook) (#345).
+- Pool limits for vCPUs and memory: defaults per cluster and overrides per pool,
+  checked when a machine is created, cloned, duplicated, edited or rolled back.
+  Existing installations stay unlimited (#341).
+- The bridge catalog also lists Open vSwitch bridges and SDN VNets (#357).
+- Private networks: on a single-node cluster, each pool can reserve one isolated
+  network with fixed IPv4 addresses. Administrators can use VNets prepared in
+  advance, or let PVMSS create them on demand. Both are off by default. See
+  [prepared private networks](docs/configuration.md#prepared-private-networks)
+  (#346).
+- Send notifications by email through a TLS SMTP relay. Users set their address
+  and can mute quota decisions and snapshot failures in their profile. Off by
+  default. See [outgoing email](docs/configuration.md#outgoing-email) (#345).
 - The database moves to schema version 8. Back it up before upgrading: 1.2
   refuses to open it afterwards. See the
   [upgrade guide](docs/upgrade.md#from-12-to-the-next-release).
