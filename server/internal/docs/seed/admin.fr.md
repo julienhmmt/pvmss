@@ -188,6 +188,15 @@ sessions ; si le seul propriétaire perd l'accès, définissez
 `ADMIN_PASSWORD_HASH` et redémarrez pour redevenir propriétaire - détails
 dans le [Guide administrateur](/docs/admin-guide).
 
+**Paramètres > Notifications > Courriel (SMTP)** est désactivé par défaut.
+Saisissez le relais, l’expéditeur et l’adresse ou la liste des administrateurs.
+Utilisez le port 465 pour TLS implicite ou STARTTLS sur les autres ports.
+Si nécessaire, renseignez les deux identifiants. Enregistrez, envoyez un test,
+puis activez les envois. Les administrateurs reçoivent les demandes de quota
+et les alertes de panne. Renseignez l’adresse du demandeur ou du compte du pool
+dans Proxmox pour les décisions, alertes de bail et échecs de snapshot.
+Désactiver les courriels vide leur file sans interrompre le webhook.
+
 **Paramètres > Notifications** envoie des événements vers un webhook : nouvelles
 demandes de quota, décisions de quota, échecs d'instantanés automatiques,
 clusters injoignables, baux bientôt expirés ou expirés. L'envoi est désactivé par

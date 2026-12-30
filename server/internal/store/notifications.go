@@ -149,6 +149,7 @@ type WebhookTarget struct {
 // Delivery is one queued notification. Error is a short code, never a URL or
 // a response body.
 type Delivery struct {
+	Channel   string
 	ID        int64
 	EventID   string
 	Event     string
@@ -253,12 +254,12 @@ func (s *Store) SaveWebhook(ctx context.Context, update WebhookUpdate) error {
 	}
 
 	if !update.Enabled {
-		if _, err := tx.ExecContext(ctx, `DELETE FROM notification_outbox WHERE status = ?`, DeliveryPending); err != nil {
+		if _, err := tx.ExecContext(ctx, `DELETE FROM notification_outbox WHERE channel='webhook' AND status = ?`, DeliveryPending); err != nil {
 			return fmt.Errorf("drop waiting notifications: %w", err)
 		}
 
 		// An outage still going on is reported when the webhook comes back.
-		if _, err := tx.ExecContext(ctx, `DELETE FROM cluster_incidents`); err != nil {
+		if _, err := tx.ExecContext(ctx, `DELETE FROM cluster_incidents WHERE NOT EXISTS(SELECT 1 FROM notification_smtp WHERE enabled=1)`); err != nil {
 			return fmt.Errorf("drop reported outages: %w", err)
 		}
 	}
@@ -284,8 +285,8 @@ type dbRunner interface {
 	QueryRowContext(ctx context.Context, query string, args ...any) *sql.Row
 }
 
-// EnqueueNotification queues one event when the webhook is on and subscribed
-// to it. A failure is logged, never returned: the caller's work comes first.
+// EnqueueNotification queues one delivery for each subscribed channel.
+// A failure is logged, never returned: the caller's work comes first.
 func (s *Store) EnqueueNotification(ctx context.Context, n Notification) {
 	s.enqueue(ctx, s.db, n)
 }
@@ -317,9 +318,13 @@ func insertNotification(ctx context.Context, db dbRunner, n Notification) error 
 
 	now := time.Now().UnixMilli()
 
-	if _, err := db.ExecContext(ctx, `INSERT INTO notification_outbox (dedupe_key, event_id, event, data, next_attempt_at, created_at)
-		VALUES (?, ?, ?, ?, ?, ?) ON CONFLICT (dedupe_key) DO NOTHING`,
-		n.Key, hex.EncodeToString(id), n.Event, string(data), now, now); err != nil {
+	if _, err := db.ExecContext(ctx, `INSERT INTO notification_outbox (channel, dedupe_key, event_id, event, data, next_attempt_at, created_at)
+  SELECT channel, prefix || ?, ?, ?, ?, ?, ? FROM (
+   SELECT 'webhook' AS channel, '' AS prefix FROM notification_webhook
+   WHERE enabled = 1 AND instr(',' || events || ',', ',' || ? || ',') > 0
+   UNION ALL SELECT 'smtp', 'smtp:' FROM notification_smtp WHERE enabled = 1
+  ) WHERE true ON CONFLICT (dedupe_key) DO NOTHING`,
+		n.Key, hex.EncodeToString(id), n.Event, string(data), now, now, n.Event); err != nil {
 		return fmt.Errorf("insert notification: %w", err)
 	}
 
@@ -330,10 +335,10 @@ func subscribed(ctx context.Context, db dbRunner, event string) (bool, error) {
 	var wanted bool
 
 	err := db.QueryRowContext(ctx,
-		`SELECT EXISTS(SELECT 1 FROM notification_webhook WHERE enabled = 1 AND instr(',' || events || ',', ',' || ? || ',') > 0)`,
+		`SELECT (SELECT enabled FROM notification_smtp) OR EXISTS(SELECT 1 FROM notification_webhook WHERE enabled = 1 AND instr(',' || events || ',', ',' || ? || ',') > 0)`,
 		event).Scan(&wanted)
 	if err != nil {
-		return false, fmt.Errorf("read webhook subscription: %w", err)
+		return false, fmt.Errorf("read notification subscriptions: %w", err)
 	}
 
 	return wanted, nil
@@ -361,10 +366,10 @@ func (s *Store) ClaimDelivery(ctx context.Context, now time.Time) (delivery Deli
 }
 
 // RetryDelivery puts a claimed notification back in the queue until at. It is
-// given up instead when the webhook was turned off during the attempt.
+// given up instead when the channel was turned off during the attempt.
 func (s *Store) RetryDelivery(ctx context.Context, id int64, code string, at time.Time) error {
 	return execWrite(ctx, s.db, `UPDATE notification_outbox SET last_error = ?, next_attempt_at = ?,
-		status = CASE WHEN (SELECT enabled FROM notification_webhook WHERE id = 1) THEN ? ELSE ? END WHERE id = ?`,
+		status = CASE WHEN (CASE channel WHEN 'smtp' THEN (SELECT enabled FROM notification_smtp) ELSE (SELECT enabled FROM notification_webhook) END) THEN ? ELSE ? END WHERE id = ?`,
 		[]any{code, at.UnixMilli(), DeliveryPending, DeliveryFailed, id})
 }
 
@@ -392,9 +397,9 @@ func (s *Store) PruneDeliveries(ctx context.Context, before time.Time) error {
 		[]any{before.UnixMilli(), DeliverySending})
 }
 
-// RecentDeliveries returns the latest notifications, newest first.
+// RecentDeliveries returns the latest webhook deliveries, newest first.
 func (s *Store) RecentDeliveries(ctx context.Context, limit int) ([]Delivery, error) {
-	rows, err := s.db.QueryContext(ctx, `SELECT `+deliveryColumns+` FROM notification_outbox ORDER BY id DESC LIMIT ?`, limit)
+	rows, err := s.db.QueryContext(ctx, `SELECT `+deliveryColumns+` FROM notification_outbox WHERE channel='webhook' ORDER BY id DESC LIMIT ?`, limit)
 	if err != nil {
 		return nil, fmt.Errorf("list deliveries: %w", err)
 	}
@@ -418,7 +423,7 @@ func (s *Store) RecentDeliveries(ctx context.Context, limit int) ([]Delivery, er
 	return out, nil
 }
 
-const deliveryColumns = `id, event_id, event, data, status, attempts, created_at, last_error`
+const deliveryColumns = `channel, id, event_id, event, data, status, attempts, created_at, last_error`
 
 func scanDelivery(row interface{ Scan(dest ...any) error }) (Delivery, error) {
 	var (
@@ -427,7 +432,7 @@ func scanDelivery(row interface{ Scan(dest ...any) error }) (Delivery, error) {
 		created  int64
 	)
 
-	if err := row.Scan(&delivery.ID, &delivery.EventID, &delivery.Event, &data, &delivery.Status, &delivery.Attempts, &created, &delivery.Error); err != nil {
+	if err := row.Scan(&delivery.Channel, &delivery.ID, &delivery.EventID, &delivery.Event, &data, &delivery.Status, &delivery.Attempts, &created, &delivery.Error); err != nil {
 		return Delivery{}, fmt.Errorf("scan delivery: %w", err)
 	}
 

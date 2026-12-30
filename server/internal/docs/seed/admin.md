@@ -172,6 +172,14 @@ revokes its sessions; if the only owner loses access, set
 `ADMIN_PASSWORD_HASH` and restart to regain ownership - details in the
 [Administrator guide](/docs/admin-guide).
 
+**Settings > Notifications > Email (SMTP)** is off by default. Enter the relay,
+sender and administrator mailbox or list. Use port 465 for implicit TLS or
+STARTTLS on other ports. Enter both credentials if required. Save, send a test,
+then enable delivery. Administrators receive quota requests and outages.
+Set the email address in Proxmox for each requester or managed pool account
+to receive quota decisions, lease alerts and snapshot failures. Disabling email
+drops waiting emails and leaves the webhook running.
+
 **Settings > Notifications** sends events to a webhook: new quota requests,
 quota decisions, failed automatic snapshots, unreachable clusters, and leases
 about to expire or expired. It is off by default. Lease events come from a daily

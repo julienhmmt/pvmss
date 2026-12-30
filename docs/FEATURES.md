@@ -409,6 +409,13 @@ before changing retention. [Log level changes](observability.md#changing-the-lev
 last until restart. Only the owner can reveal masked configuration on
 `/admin/appinfo`, and the reveal is audited.
 
+### Send notifications by email
+
+Under **Settings > Notifications**, save the [SMTP configuration](configuration.md#outgoing-email),
+send a test to the administrator mailbox and enable email. Administrators receive
+quota requests and outage reports. Users receive decisions, lease alerts and failed
+snapshot notices at their Proxmox address. A webhook can run independently.
+
 ### Send events to a webhook
 
 - **Audience** full administrator

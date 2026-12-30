@@ -26,10 +26,11 @@ type WebhookSender interface {
 
 // Dispatcher delivers the queue in the background and watches the clusters.
 type Dispatcher struct {
-	Store  *store.Store
-	Sender WebhookSender
-	Log    *slog.Logger
-	Now    func() time.Time
+	Store     *store.Store
+	Sender    WebhookSender
+	UserEmail func(context.Context, store.NotificationData) (string, error)
+	Log       *slog.Logger
+	Now       func() time.Time
 	// Clusters lists the active clusters; Fresh tells whether one answers.
 	Clusters func() []string
 	Fresh    func(name string) bool
@@ -118,18 +119,7 @@ func (d Dispatcher) deliverDue(ctx context.Context) {
 func (d Dispatcher) deliver(ctx context.Context, delivery store.Delivery) {
 	log := d.Log.With("component", "notify", "notification", delivery.Event, "deliveryId", delivery.EventID, "attempt", delivery.Attempts)
 
-	target, err := d.Store.WebhookTarget(ctx)
-	if err != nil {
-		log.ErrorContext(ctx, "webhook settings unreadable", "event", "notification_failed", "error", err)
-
-		if err := d.Store.FinishDelivery(ctx, delivery.ID, "invalid_config"); err != nil {
-			d.logStoreError(ctx, err)
-		}
-
-		return
-	}
-
-	failure := asSendError(d.Sender.Send(ctx, target, delivery))
+	failure := asSendError(d.send(ctx, delivery))
 	if failure == nil {
 		telemetry.RecordNotification(ctx, delivery.Event, "success")
 		log.DebugContext(ctx, "notification sent", "event", "notification_sent")
@@ -169,7 +159,7 @@ func asSendError(err error) *SendError {
 		return failure
 	}
 
-	return &SendError{Code: "connection_failed", Retry: true}
+	return &SendError{Code: connectionFailed, Retry: true}
 }
 
 func (d Dispatcher) logStoreError(ctx context.Context, err error) {

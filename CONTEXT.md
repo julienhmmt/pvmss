@@ -69,5 +69,5 @@ for the audience and [features and workflows](docs/FEATURES.md) for user actions
 ## Diagnostics
 
 - **Request ID (requestId)** identifies one HTTP request in `X-Request-Id` and [request logs](docs/observability.md#reading-the-logs). A trace ID identifies an OpenTelemetry trace.
-- **Outgoing notification** is one event queued in SQLite and sent to the administrator's [webhook](docs/configuration.md#outgoing-webhook). The header bell is separate: it shows notices inside PVMSS to pool users.
+- **Outgoing notification** is one event queued in SQLite and sent to the administrator's [webhook](docs/configuration.md#outgoing-webhook) or by [SMTP](docs/configuration.md#outgoing-email). The header bell is separate: it shows notices inside PVMSS to pool users.
 - **Audit mirror** is the single `event=audit` log record emitted per SQLite audit row. The table remains authoritative for activity and retention.

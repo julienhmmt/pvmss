@@ -27,6 +27,8 @@ Coming from 1.0, read every section below.
 
 PVMSS 1.2 refuses to open the database afterwards: the backup is the only way back.
 
+**Email.** SMTP starts disabled. Existing webhook deliveries stay in their queue.
+
 **Leases.** An expired VM is no longer deleted at once: PVMSS stops it, then
 deletes it after a grace period of 7 days. This also applies to clusters that
 already use leases, and to leases that expired before the upgrade: the first

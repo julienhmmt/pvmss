@@ -41,6 +41,7 @@ func downgradeToV1(ctx context.Context, t *testing.T, db *sql.DB) {
 		"DROP TABLE cluster_incidents",
 		"DROP TABLE notification_outbox",
 		"DROP TABLE notification_webhook",
+		"DROP TABLE notification_smtp",
 		"ALTER TABLE vm_leases DROP COLUMN grace_started_at",
 		"ALTER TABLE vm_limits DROP COLUMN lease_warning_days",
 		"ALTER TABLE vm_limits DROP COLUMN lease_grace_days",
@@ -123,8 +124,8 @@ func TestInitializeSchema_UpgradesV1(t *testing.T) {
 		}
 	}
 
-	if got := schemaVersion(ctx, t, db); got != 9 {
-		t.Fatalf("user_version = %d, want 9", got)
+	if got := schemaVersion(ctx, t, db); got != 10 {
+		t.Fatalf("user_version = %d, want 10", got)
 	}
 
 	assertRealmPending(ctx, t, db)
@@ -159,7 +160,7 @@ func TestInitializeSchema_UpgradesV1(t *testing.T) {
 func TestInitializeSchema_RejectsNewerDatabase(t *testing.T) {
 	t.Parallel()
 
-	for _, version := range []int{10, 11} {
+	for _, version := range []int{11, 12} {
 		t.Run(strconv.Itoa(version), func(t *testing.T) {
 			t.Parallel()
 

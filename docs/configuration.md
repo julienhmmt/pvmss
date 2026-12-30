@@ -174,6 +174,27 @@ No longer read (startup warns for the SSH ones): `PVMSS_OFFLINE`, `PVMSS_ENV`,
 `JWT_SECRET`, `PROXMOX_VERIFY_SSL`, `LOG_FILE_PATH`, `PVMSS_SSH_KEY_FILE`,
 `PVMSS_SSH_USER`, `PVMSS_SSH_PORT`.
 
+## Outgoing email
+
+In **Admin > Settings > Notifications**, enter the SMTP host, port, sender and
+an administrator mailbox or distribution list. Save and send a test before
+enabling delivery. The test only goes to the saved administrator address.
+
+- Port 465 uses implicit TLS. Other ports require STARTTLS. Use a certificate
+  trusted by the server and valid for the configured host. TLS 1.2 or newer is required.
+- Leave both credentials blank for a trusted relay or use SMTP AUTH PLAIN over TLS.
+  PVMSS encrypts the password. Re-enter it when changing the host, port or login.
+  Clear the username and password to remove authentication.
+- Allow private addresses only for an internal relay. The same address restrictions
+  as for webhooks apply when connecting.
+- Administrators receive new quota requests and cluster outages. Decisions go to
+  the requester. Lease warnings, expirations and automatic snapshot failures go
+  to the managed pool account (SSO owner or `<pool>@pve`). PVMSS reads the email
+  from Proxmox at delivery time. Missing addresses fail without forwarding to anyone else.
+- Messages are in English. Use a restricted mailbox because quota messages can
+  include user comments. Email is off by default. Each channel has its own queue
+  entries and up to five attempts. Turning off email drops pending emails only.
+
 ## Outgoing webhook
 
 PVMSS can send events to one webhook. It is off by default, and an upgrade
@@ -199,7 +220,7 @@ wait during a maintenance and for 24 hours after it. Extending a lease sets a ne
 date, which is reported again. Selecting an event also reports, at the next check,
 the leases already in that state.
 
-All events go to the same receiver: PVMSS does not send email or contact users.
+All selected webhook events go to the same receiver. Email is configured separately.
 Messages contain user names, pool and VM names, and the reasons and comments
 people typed. Choose a channel only administrators can read.
 

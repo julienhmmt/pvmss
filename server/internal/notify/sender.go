@@ -17,6 +17,11 @@ import (
 	"time"
 )
 
+const (
+	invalidConfig    = "invalid_config"
+	connectionFailed = "connection_failed"
+)
+
 // sendTimeout bounds one attempt, below the HTTP server's 10 s write timeout
 // so the test button can always answer.
 const sendTimeout = 8 * time.Second
@@ -51,7 +56,7 @@ func NewSender() *Sender { return &Sender{check: checkAddress, now: time.Now} }
 func (s *Sender) Send(ctx context.Context, target store.WebhookTarget, d store.Delivery) error {
 	body, err := render(target.Format, d)
 	if err != nil {
-		return &SendError{Code: "invalid_config"}
+		return &SendError{Code: invalidConfig}
 	}
 
 	ctx, cancel := context.WithTimeout(ctx, sendTimeout)
@@ -59,7 +64,7 @@ func (s *Sender) Send(ctx context.Context, target store.WebhookTarget, d store.D
 
 	req, err := http.NewRequestWithContext(ctx, http.MethodPost, target.URL, bytes.NewReader(body))
 	if err != nil {
-		return &SendError{Code: "invalid_config"}
+		return &SendError{Code: invalidConfig}
 	}
 
 	req.Header.Set("Content-Type", "application/json")
@@ -132,6 +137,6 @@ func classify(err error) *SendError {
 	case errors.As(err, &dns):
 		return &SendError{Code: "dns_failed", Retry: true}
 	default:
-		return &SendError{Code: "connection_failed", Retry: true}
+		return &SendError{Code: connectionFailed, Retry: true}
 	}
 }

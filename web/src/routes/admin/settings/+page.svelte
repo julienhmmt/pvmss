@@ -6,6 +6,7 @@
 	import { setLogLevelContext } from '#lib/features/admin-logging/logLevel.svelte.js';
 	import LogLevelPanel from '#lib/features/admin-logging/LogLevelPanel.svelte';
 	import { setWebhookContext } from '#lib/features/admin-notifications/webhook.svelte.js';
+	import SMTPPanel from '#lib/features/admin-notifications/SMTPPanel.svelte';
 	import WebhookPanel from '#lib/features/admin-notifications/WebhookPanel.svelte';
 	import { setDbOpsContext } from '#lib/features/admin-db/dbOps.svelte.js';
 	import { setAdminAccountsContext } from '#lib/features/admin-accounts/accounts.svelte.js';
@@ -93,6 +94,7 @@
 {:else if activeTab === 'notifications'}
 	<div id="panel-notifications" role="tabpanel" aria-labelledby="tab-notifications" class="pv-tabpanel space-y-6">
 		<WebhookPanel />
+		<SMTPPanel />
 	</div>
 {:else if activeTab === 'accounts'}
 	<div id="panel-accounts" role="tabpanel" aria-labelledby="tab-accounts" class="pv-tabpanel">
