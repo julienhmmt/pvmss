@@ -43,6 +43,19 @@ func runNotifications(ctx context.Context, st *store.Store, clusters *cluster.Re
 	dispatcher := notify.Dispatcher{
 		Store: st, Sender: notify.NewSender(), Log: log, Now: time.Now,
 		Clusters: clusters.List, Fresh: indexes.IsIndexFresh,
+		UserEmail: func(ctx context.Context, name, user string) (string, error) {
+			client, err := clusters.Client(name)
+			if err != nil {
+				return "", err
+			}
+			directory, ok := client.(interface {
+				UserEmail(context.Context, string) (string, error)
+			})
+			if !ok {
+				return "", nil
+			}
+			return directory.UserEmail(ctx, user)
+		},
 	}
 	dispatcher.Run(ctx)
 }

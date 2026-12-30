@@ -27,6 +27,8 @@ Coming from 1.0, read every section below.
 
 PVMSS 1.2 refuses to open the database afterwards: the backup is the only way back.
 
+**Email.** SMTP starts disabled. Existing webhook deliveries stay in their queue.
+
 **Prepared networks.** The upgrade adds zone reservations, pool ownership and per-VM IPv4 reservations, disabled by default. Configuration import leaves these live records alone. After restoring a database, check each assignment against the actual guest and snapshot configurations before allowing new claims.
 
 **Leases.** An expired VM is no longer deleted at once: PVMSS stops it, then

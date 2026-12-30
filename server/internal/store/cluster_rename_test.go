@@ -32,6 +32,7 @@ var clusterScopedSeeds = map[string]string{
 	"catalog_templates":     `INSERT INTO catalog_templates (cluster, node, vmid) VALUES (?, 'node-a', 9000)`,
 	"catalog_profiles":      `INSERT INTO catalog_profiles (cluster, id, label, cpu_cores, memory_mb, disk_gb, bus) VALUES (?, 'small', 'Small', 1, 512, 8, 'scsi')`,
 	"catalog_tags":          `INSERT INTO catalog_tags (cluster, name, color, created_at) VALUES (?, 'env', '#aabbcc', '2026-01-01T00:00:00Z')`,
+	"email_preferences":     `INSERT INTO email_preferences (cluster,pool,username,address,quota,snapshot) VALUES (?, 'team-a', 'alice@pve', '', 1, 0)`,
 	tableManagedPools:       `INSERT INTO managed_pools (cluster, name, created_at) VALUES (?, 'team-a', '2026-01-01T00:00:00Z')`,
 	"node_limits":           `INSERT INTO node_limits (cluster, node, max_vms, max_vcpus, max_ram_gb, max_disk_gb) VALUES (?, 'node-a', 10, 8, 64, 500)`,
 	"quota_requests":        `INSERT INTO quota_requests (requester, cluster, pool, current_quota, requested_quota, reason, status, created_at) VALUES ('alice@pve', ?, 'team-a', 1, 3, 'need more', 'pending', '2026-01-01T00:00:00Z')`,

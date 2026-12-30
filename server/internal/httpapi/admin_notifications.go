@@ -35,6 +35,9 @@ func NewAdminNotifications(auth *Auth, st *store.Store, sender notify.WebhookSen
 }
 
 func registerAdminNotificationRoutes(mux routeRegistrar, adminProtect adminRouteProtect, h *AdminNotifications) {
+	mux.Handle("GET /api/v1/admin/notifications/smtp", adminProtect(http.HandlerFunc(h.ServeSMTP)))
+	mux.Handle("PUT /api/v1/admin/notifications/smtp", adminProtect(http.HandlerFunc(h.ServeSMTPUpdate)))
+	mux.Handle("POST /api/v1/admin/notifications/smtp/test", adminProtect(http.HandlerFunc(h.ServeSMTPTest)))
 	mux.Handle("GET /api/v1/admin/notifications/webhook", adminProtect(http.HandlerFunc(h.ServeWebhook)))
 	mux.Handle("PUT /api/v1/admin/notifications/webhook", adminProtect(http.HandlerFunc(h.ServeWebhookUpdate)))
 	mux.Handle("POST /api/v1/admin/notifications/webhook/test", adminProtect(http.HandlerFunc(h.ServeWebhookTest)))
@@ -249,5 +252,75 @@ func (h *AdminNotifications) ServeWebhookTest(w http.ResponseWriter, r *http.Req
 		store.AuditChange("delivered", false, result.Delivered),
 	})
 
+	writeJSON(w, http.StatusOK, result)
+}
+
+// ServeSMTP returns the relay settings without its password.
+func (h *AdminNotifications) ServeSMTP(w http.ResponseWriter, r *http.Request) {
+	c, _, err := h.store.SMTP(r.Context())
+	if err != nil {
+		writeInternalError(w, "read smtp settings failed", err)
+		return
+	}
+
+	writeJSON(w, http.StatusOK, c)
+}
+
+// ServeSMTPUpdate validates and saves the relay configuration.
+func (h *AdminNotifications) ServeSMTPUpdate(w http.ResponseWriter, r *http.Request) {
+	var req struct {
+		store.SMTP
+		Password string `json:"password"`
+	}
+	if err := decodeJSON(w, r, &req); err != nil || !notify.ValidSMTP(req.SMTP) || len(req.Password) > 1024 || strings.ContainsRune(req.Password, 0) {
+		writeAPIError(w, http.StatusBadRequest, "invalid_request", "invalid smtp settings")
+		return
+	}
+
+	before, _, err := h.store.SMTP(r.Context())
+	if err != nil {
+		writeInternalError(w, "read smtp settings failed", err)
+		return
+	}
+
+	keep := before.HasPassword && before.Host == req.Host && before.Port == req.Port && before.Username == req.Username
+	if (req.Username == "") != (req.Password == "" && !keep) {
+		writeAPIError(w, http.StatusBadRequest, "invalid_request", "provide both smtp username and password")
+		return
+	}
+
+	if err := h.store.SaveSMTP(r.Context(), req.SMTP, req.Password); err != nil {
+		writeInternalError(w, "save smtp settings failed", err)
+		return
+	}
+
+	h.auth.recordAdminAction(r, h.store, "admin.smtp.update", "smtp", "", "smtp settings updated", []any{
+		store.AuditChange("enabled", before.Enabled, req.Enabled),
+		store.AuditChange("passwordReplaced", false, req.Password != ""),
+	})
+	h.ServeSMTP(w, r)
+}
+
+// ServeSMTPTest sends a test to the saved administrator address.
+func (h *AdminNotifications) ServeSMTPTest(w http.ResponseWriter, r *http.Request) {
+	c, password, err := h.store.SMTP(r.Context())
+	if err != nil {
+		writeInternalError(w, "read smtp settings failed", err)
+		return
+	}
+
+	err = notify.SendSMTP(r.Context(), c, password, c.Admin, store.Delivery{Event: store.EventTest})
+
+	result := webhookTestDTO{Delivered: err == nil}
+	if err != nil {
+		result.Error = "connection_failed"
+		if failure, ok := errors.AsType[*notify.SendError](err); ok {
+			result.Error = failure.Code
+		}
+
+		logctx.FromOr(r.Context(), h.log).WarnContext(r.Context(), "smtp test failed", "component", "notify", "reason", result.Error)
+	}
+
+	h.auth.recordAdminAction(r, h.store, "admin.smtp.test", "smtp", "", "smtp tested", []any{store.AuditChange("delivered", false, result.Delivered)})
 	writeJSON(w, http.StatusOK, result)
 }

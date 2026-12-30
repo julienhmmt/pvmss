@@ -15,7 +15,7 @@ func TestOnDemandJournal(t *testing.T) {
 		t.Fatal(err)
 	}
 
-	claim := store.PrivateNetwork{Pool: "alice", Name: "lab", Subnet: store.DefaultPrivateSubnet}
+	claim := store.PrivateNetwork{Pool: testPool, Name: "lab", Subnet: store.DefaultPrivateSubnet}
 
 	op, err := s.BeginSDN(ctx, testStoreCluster, claim, false)
 	if err != nil {
@@ -27,7 +27,7 @@ func TestOnDemandJournal(t *testing.T) {
 	}
 
 	cfg, err = s.PreparedNetworks(ctx, testStoreCluster)
-	if err != nil || !cfg.Pending || cfg.PendingVNet != op.VNet || !cfg.Reserved(op.VNet) || cfg.ForPool("alice").VNet != "" {
+	if err != nil || !cfg.Pending || cfg.PendingVNet != op.VNet || !cfg.Reserved(op.VNet) || cfg.ForPool(testPool).VNet != "" {
 		t.Fatal("staged VNet exposed or unreserved")
 	}
 
@@ -57,11 +57,11 @@ func checkSDNRecovery(t *testing.T, s *store.Store, op store.SDNOperation) {
 	}
 
 	cfg, err = s.PreparedNetworks(ctx, testStoreCluster)
-	if err != nil || cfg.Pending || cfg.Markers[op.VNet] != op.Marker || cfg.ForPool("alice").VNet != op.VNet {
+	if err != nil || cfg.Pending || cfg.Markers[op.VNet] != op.Marker || cfg.ForPool(testPool).VNet != op.VNet {
 		t.Fatal("claim not published")
 	}
 
-	removal, err := s.BeginSDN(ctx, testStoreCluster, cfg.ForPool("alice"), true)
+	removal, err := s.BeginSDN(ctx, testStoreCluster, cfg.ForPool(testPool), true)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -71,7 +71,7 @@ func checkSDNRecovery(t *testing.T, s *store.Store, op store.SDNOperation) {
 	}
 
 	cfg, err = s.PreparedNetworks(ctx, testStoreCluster)
-	if err != nil || cfg.ForPool("alice").VNet != op.VNet {
+	if err != nil || cfg.ForPool(testPool).VNet != op.VNet {
 		t.Fatal("release rollback lost ownership")
 	}
 }

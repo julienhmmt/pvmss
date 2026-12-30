@@ -52,6 +52,7 @@ var clusterScopedTables = []string{
 	"catalog_profiles",
 	"catalog_tags",
 	"managed_pools",
+	"email_preferences",
 	"vm_limits",
 	"node_limits",
 	"quota_requests",

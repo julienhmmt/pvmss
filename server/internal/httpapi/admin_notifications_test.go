@@ -52,6 +52,8 @@ func newWebhookFixture(t *testing.T) webhookFixture {
 
 	f := webhookFixture{mux: http.NewServeMux(), auth: newAuthHandler(t), st: st, sender: &fakeWebhookSender{}}
 	h := httpapi.NewAdminNotifications(f.auth, st, f.sender, slog.New(slog.DiscardHandler))
+	f.mux.Handle("PUT /api/v1/admin/notifications/smtp", f.auth.RequireAdmin(http.HandlerFunc(h.ServeSMTPUpdate)))
+	f.mux.Handle("GET /api/v1/admin/notifications/smtp", f.auth.RequireAdmin(http.HandlerFunc(h.ServeSMTP)))
 	f.mux.Handle("GET "+webhookPath, f.auth.RequireAdmin(http.HandlerFunc(h.ServeWebhook)))
 	f.mux.Handle("PUT "+webhookPath, f.auth.RequireAdmin(http.HandlerFunc(h.ServeWebhookUpdate)))
 	f.mux.Handle("POST "+webhookTestPath, f.auth.RequireAdmin(http.HandlerFunc(h.ServeWebhookTest)))
@@ -187,5 +189,50 @@ func TestWebhookSettings_AdminOnly(t *testing.T) {
 
 	if rec.Code != http.StatusForbidden {
 		t.Fatalf("user = %d, want 403", rec.Code)
+	}
+}
+
+func TestSMTPSettings(t *testing.T) {
+	t.Parallel()
+	f := newWebhookFixture(t)
+
+	const (
+		path = "/api/v1/admin/notifications/smtp"
+		body = `{"host":"smtp.example.org","port":587,"from":"sender@example.org","admin":"ops@example.org","username":"mailer","password":"fixture-password","enabled":true}`
+	)
+	for _, bad := range []string{strings.Replace(body, "smtp.example.org", "127.0.0.1", 1), strings.Replace(body, "ops@", `ops\r\nBcc: other@`, 1)} {
+		if f.do(t, http.MethodPut, path, bad).Code != http.StatusBadRequest {
+			t.Fatal("accepted unsafe SMTP settings")
+		}
+	}
+
+	for _, r := range []*httptest.ResponseRecorder{f.do(t, http.MethodPut, path, body), f.do(t, http.MethodGet, path, "")} {
+		if r.Code != http.StatusOK || strings.Contains(r.Body.String(), "fixture-password") || !strings.Contains(r.Body.String(), `"hasPassword":true`) {
+			t.Fatal("unexpected SMTP response", r.Code)
+		}
+	}
+
+	var encrypted []byte
+	if err := f.st.DB().QueryRowContext(t.Context(), "SELECT password_ciphertext FROM notification_smtp").Scan(&encrypted); err != nil || len(encrypted) == 0 || strings.Contains(string(encrypted), "fixture-password") {
+		t.Fatal("missing encrypted password", err)
+	}
+
+	keep := strings.Replace(body, "fixture-password", "", 1)
+	if f.do(t, http.MethodPut, path, keep).Code != http.StatusOK {
+		t.Fatal("password was not retained")
+	}
+
+	if f.do(t, http.MethodPut, path, strings.Replace(keep, "smtp.example.org", "other.example.org", 1)).Code != http.StatusBadRequest {
+		t.Fatal("credential reused for different host")
+	}
+
+	req := httptest.NewRequest(http.MethodGet, path, http.NoBody)
+	req.AddCookie(aliceCookie(t, f.auth))
+
+	rec := httptest.NewRecorder()
+	f.mux.ServeHTTP(rec, req)
+
+	if rec.Code != http.StatusForbidden {
+		t.Fatal("user could read smtp settings")
 	}
 }

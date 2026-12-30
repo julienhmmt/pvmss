@@ -70,6 +70,14 @@ at the current size in the last 30 days. Brief CPU peaks can still occur.
 Check scheduled jobs and workloads outside this period before deciding.
 Opening Hardware changes nothing. Applying a new size restarts the VM.
 
+## Email notifications
+
+Open [your profile](/profile) and go to **Email notifications**. Enter an address
+you control or leave it blank to use your Proxmox address. Choose whether to
+receive quota decisions and automatic snapshot failures, then save. Settings
+apply to your account on this cluster. When administrators enable email, lease
+warnings and expiration notices always go to your selected address.
+
 ## Private networks
 
 If enabled, reserve one named network for your pool under **My VMs**. There is no DHCP or internet access on it. Release it here when no VM, container or snapshot uses it.

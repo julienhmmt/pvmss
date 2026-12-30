@@ -583,6 +583,7 @@ func newAuthzContractRouter(t *testing.T) (http.Handler, *httpapi.Auth) {
 		AdminAccounts:    adminAccounts,
 		AdminRecovery:    adminRecovery,
 		QuotaRequests:    quotaRequests,
+		Notifications:    httpapi.NewAdminNotifications(authHandler, st, nil, logger),
 		Log:              logger,
 		Store:            st,
 		TrustedProxyHops: 0,

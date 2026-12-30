@@ -48,7 +48,7 @@ func checkPoolClaims(t *testing.T, st *store.Store, name, privateLabel string) {
 	t.Helper()
 	ctx := t.Context()
 
-	claim := store.PrivateNetwork{Pool: "alice", Name: privateLabel, VNet: name}
+	claim := store.PrivateNetwork{Pool: testPool, Name: privateLabel, VNet: name}
 	if err := st.ClaimNetwork(ctx, testStoreCluster, claim); err != nil {
 		t.Fatal(err)
 	}
@@ -69,7 +69,7 @@ func checkPoolClaims(t *testing.T, st *store.Store, name, privateLabel string) {
 		t.Fatal("claimed while disabled")
 	}
 
-	if err := st.ReleaseNetwork(ctx, testStoreCluster, "alice", name); err != nil {
+	if err := st.ReleaseNetwork(ctx, testStoreCluster, testPool, name); err != nil {
 		t.Fatal(err)
 	}
 }
@@ -79,7 +79,7 @@ func TestPrivateAddresses(t *testing.T) {
 	ctx := t.Context()
 	st := openClusterStore(t)
 
-	claim := store.PrivateNetwork{Pool: "alice", Name: "backend", VNet: "priv1", Subnet: "10.42.0.0/24"}
+	claim := store.PrivateNetwork{Pool: testPool, Name: "backend", VNet: "priv1", Subnet: "10.42.0.0/24"}
 	if err := st.SavePreparedNetworks(ctx, testStoreCluster, store.PreparedNetworks{Enabled: true, Zone: "private", Node: "node1", VNets: []string{claim.VNet}}); err != nil {
 		t.Fatal(err)
 	}

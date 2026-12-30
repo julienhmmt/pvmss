@@ -9,11 +9,6 @@ history and the [upgrade guide](docs/upgrade.md) for database compatibility.
   Proxmox node that issued the OIDC state. Document any routing requirements
   in the [SSO guide](docs/oidc.md).
 
-- **Email notifications.** Events go to one webhook only. Email comes next,
-  over SMTP. A user's address will be the one on the Proxmox account, replaceable
-  in the PVMSS profile. Users will be able to turn off every email except lease
-  warnings.
-
 ## Before running multiple replicas
 
 - Coordinate first-login pool creation and ACL grants across processes.

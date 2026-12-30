@@ -53,6 +53,8 @@ var baselineTables = []string{
 	"recovery_dismissals",
 	"cluster_test_results",
 	"notification_webhook",
+	"notification_smtp",
+	"email_preferences",
 	"notification_outbox",
 	"cluster_incidents",
 }
@@ -75,8 +77,8 @@ func TestInitializeSchema_CreatesFinalSchema(t *testing.T) {
 		t.Fatal("fresh database contains a migration ledger")
 	}
 
-	if got := schemaVersion(ctx, t, db); got != 12 {
-		t.Fatalf("fresh user_version = %d, want 12", got)
+	if got := schemaVersion(ctx, t, db); got != 14 {
+		t.Fatalf("fresh user_version = %d, want 14", got)
 	}
 
 	for _, table := range baselineTables {

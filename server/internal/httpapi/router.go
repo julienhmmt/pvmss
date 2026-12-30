@@ -208,6 +208,12 @@ func registerRoutes(mux routeRegistrar, cfg RouterConfig) {
 
 	registerVMRoutes(mux, cfg, protect, vmWriteLimiter, vmStatusLimiter)
 
+	if cfg.Notifications != nil {
+		prefs := cfg.Auth.Require(http.HandlerFunc(cfg.Notifications.emailPreferences))
+		mux.Handle("GET /api/v1/profile/email", prefs)
+		mux.Handle("PUT /api/v1/profile/email", protect(prefs, authWriteLimiter))
+	}
+
 	if cfg.QuotaRequests != nil {
 		registerQuotaRequestRoutes(mux, protect, vmWriteLimiter, cfg.QuotaRequests)
 	}
