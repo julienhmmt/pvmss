@@ -59,6 +59,33 @@ describe('WebhookPanel', () => {
 		await unmount(app);
 	});
 
+	it('summarizes the stored configuration and ignores unsaved edits', async () => {
+		vi.stubGlobal('fetch', vi.fn().mockResolvedValue(json(200, SETTINGS)));
+		const app = mount(WebhookHarness, { target: document.body });
+		await settle();
+
+		const summary = () => document.body.querySelector('[data-testid="webhook-summary"]')?.textContent ?? '';
+		expect(summary()).toContain(m['admin.webhook.current.on']());
+		expect(summary()).toContain('hooks.example.test');
+		expect(summary()).toContain(m['admin.webhook.current.secretSet']());
+		expect(summary()).toContain(m['admin.webhook.event.snapshotFailed']());
+		expect(summary()).not.toContain(m['admin.webhook.event.clusterUnreachable']());
+
+		checkbox(m['admin.webhook.event.clusterUnreachable']()).click();
+		await settle();
+		expect(summary()).not.toContain(m['admin.webhook.event.clusterUnreachable']());
+		await unmount(app);
+	});
+
+	it('says when no webhook is configured', async () => {
+		vi.stubGlobal('fetch', vi.fn().mockResolvedValue(json(200, { ...SETTINGS, enabled: false, host: '', hasSecret: false, events: [] })));
+		const app = mount(WebhookHarness, { target: document.body });
+		await settle();
+
+		expect(document.body.textContent).toContain(m['admin.webhook.current.none']());
+		await unmount(app);
+	});
+
 	it('saves edits, sends an empty url to keep the stored one, and blocks the test meanwhile', async () => {
 		const fetchMock = vi
 			.fn()
