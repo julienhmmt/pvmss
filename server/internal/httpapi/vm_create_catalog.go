@@ -381,7 +381,7 @@ func (h *VMCreate) attachLimits(ctx context.Context, dto *catalogDTO, clusterNam
 		return fmt.Errorf("read quota: %w", err)
 	}
 
-	dto.Quota = &catalogQuotaDTO{Used: quota.Used, Allowed: quota.Allowed}
+	dto.Quota = &catalogQuotaDTO{ResourceUsage: quota.ResourceUsage, Used: quota.Used, Allowed: quota.Allowed}
 
 	dto.NodeCapacities = make([]catalogNodeCapacityDTO, 0, len(dto.Nodes))
 

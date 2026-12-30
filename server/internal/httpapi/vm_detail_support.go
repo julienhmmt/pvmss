@@ -4,6 +4,7 @@ import (
 	"context"
 	"fmt"
 	"net/http"
+	"pvmss/server/internal/auth"
 	"pvmss/server/internal/cluster"
 	"pvmss/server/internal/store"
 	"pvmss/server/internal/vm"
@@ -95,6 +96,13 @@ func (h *VMDetail) writeEntity(w http.ResponseWriter, r *http.Request, entity vm
 	if err := h.fillPrivateNetwork(r, entity, &dto); err != nil {
 		writeInternalError(w, "private network lookup failed", err)
 		return
+	}
+
+	if h.policy != nil && entity.Pool != "" {
+		q, err := h.policy.Quota(r.Context(), entity.Cluster, auth.Identity{Pool: entity.Pool})
+		if err == nil {
+			dto.Resources = &q.ResourceUsage
+		}
 	}
 
 	writeJSON(w, http.StatusOK, dto)

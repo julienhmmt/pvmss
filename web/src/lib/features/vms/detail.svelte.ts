@@ -11,6 +11,7 @@ export type VmAction = 'start' | 'stop' | 'shutdown' | 'reboot' | 'reset' | 'pau
 
 export interface VmDetailEntity {
 	privateNetwork?: { name: string; subnet: string; bridge?: string; address?: string; readOnly?: boolean };
+	resources?: Partial<import('./list.svelte').VmQuota>;
 	cluster: string;
 	vmid: number;
 	name: string;

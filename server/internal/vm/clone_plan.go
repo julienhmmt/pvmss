@@ -20,7 +20,10 @@ type ClonePlan struct {
 	Pool    string                `json:"pool"`
 	// SourceVMID is the duplicated VM, 0 for a template clone.
 	SourceVMID int `json:"sourceVmid,omitempty"`
-	LeaseDays  int `json:"leaseDays,omitempty"`
+	// VCPUs and MemoryMB are the final size, held against the pool quota.
+	VCPUs     int `json:"vcpus,omitempty"`
+	MemoryMB  int `json:"memoryMb,omitempty"`
+	LeaseDays int `json:"leaseDays,omitempty"`
 	// Hardware is nil when the clone keeps the hardware of its source.
 	Hardware *HardwarePlan `json:"hardware,omitempty"`
 	// Tags is empty when the clone keeps the tags of its source.

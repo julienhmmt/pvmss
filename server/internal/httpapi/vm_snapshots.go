@@ -267,6 +267,7 @@ var snapshotErrors = errorTable{
 	{err: vm.ErrVMStateRequiresRunning, status: http.StatusBadRequest, code: "vmstate_requires_running", message: "RAM state can only be captured while the VM is running"},
 	{err: vm.ErrVMStateUnsupportedStorage, status: http.StatusBadRequest, code: "vmstate_unsupported_storage"},
 	{err: vm.ErrSnapshotUnsupportedStorage, status: http.StatusBadRequest, code: "snapshot_storage_unsupported"},
+	{err: policy.ErrResourceQuota, status: http.StatusBadRequest, code: "resource_quota_exceeded"},
 	{err: vm.ErrSnapshotNotFound, status: http.StatusNotFound, code: "snapshot_not_found"},
 	policyUnavailable,
 	clusterVMMissing,

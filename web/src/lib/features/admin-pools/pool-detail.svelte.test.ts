@@ -77,7 +77,7 @@ describe('PoolDetailStore quota override', () => {
 
 		await store.saveOverride(12);
 
-		expect(quota.setQuotaOverride).toHaveBeenCalledWith('pve', 'lab', 12);
+		expect(quota.setQuotaOverride).toHaveBeenCalledWith('pve', 'lab', 12, undefined, undefined);
 		expect(api.get).toHaveBeenCalledTimes(2);
 	});
 

@@ -37,7 +37,9 @@ type policyResponse struct {
 }
 
 type policyQuotaDTO struct {
-	MaxVMPerUser int `json:"maxVmPerUser"`
+	MaxPoolVCPUs    int `json:"maxPoolVcpus"`
+	MaxPoolMemoryMB int `json:"maxPoolMemoryMB"`
+	MaxVMPerUser    int `json:"maxVmPerUser"`
 }
 
 type policyUpdateRequest struct {
@@ -47,7 +49,9 @@ type policyUpdateRequest struct {
 }
 
 type policyQuotaPatch struct {
-	MaxVMPerUser *int `json:"maxVmPerUser"`
+	MaxPoolVCPUs    *int `json:"maxPoolVcpus"`
+	MaxPoolMemoryMB *int `json:"maxPoolMemoryMB"`
+	MaxVMPerUser    *int `json:"maxVmPerUser"`
 }
 
 // ServePolicy handles GET /api/v1/admin/policy.
@@ -87,7 +91,7 @@ func (handler *AdminPolicy) ServePolicyUpdate(w http.ResponseWriter, r *http.Req
 	update, err := handler.service.UpdatePolicy(r.Context(), clusterName, func(current policy.Settings) policy.Settings {
 		next := current
 		applyGabaritPatch(&next.Gabarit, request.Gabarit)
-		applyQuotaPatch(&next.Allowed, request.Quota)
+		applyQuotaPatch(&next, request.Quota)
 
 		return next
 	})
@@ -105,7 +109,7 @@ func (handler *AdminPolicy) ServePolicyUpdate(w http.ResponseWriter, r *http.Req
 	writeJSON(w, http.StatusOK, policyResponse{
 		Cluster: clusterName,
 		Gabarit: gabaritFields[int](update.After.Gabarit),
-		Quota:   policyQuotaDTO{MaxVMPerUser: update.After.Allowed},
+		Quota:   policyQuotaDTO{MaxPoolVCPUs: update.After.MaxPoolVCPUs, MaxPoolMemoryMB: update.After.MaxPoolMemoryMB, MaxVMPerUser: update.After.Allowed},
 	})
 }
 
@@ -113,6 +117,12 @@ func (handler *AdminPolicy) ServePolicyUpdate(w http.ResponseWriter, r *http.Req
 // list of change entries for the audit detail payload.
 func policyChangeDiff(before, after policy.Settings) []any {
 	changes := []any{}
+	if before.MaxPoolVCPUs != after.MaxPoolVCPUs {
+		changes = append(changes, store.AuditChange("quota.maxPoolVcpus", before.MaxPoolVCPUs, after.MaxPoolVCPUs))
+	}
+	if before.MaxPoolMemoryMB != after.MaxPoolMemoryMB {
+		changes = append(changes, store.AuditChange("quota.maxPoolMemoryMB", before.MaxPoolMemoryMB, after.MaxPoolMemoryMB))
+	}
 	if before.Allowed != after.Allowed {
 		changes = append(changes, store.AuditChange("quota.maxVmPerUser", before.Allowed, after.Allowed))
 	}
@@ -132,12 +142,21 @@ func (handler *AdminPolicy) readPolicy(ctx context.Context, clusterName string) 
 		return policyResponse{}, err
 	}
 
-	return policyResponse{Cluster: clusterName, Gabarit: gabaritFields[int](settings.Gabarit), Quota: policyQuotaDTO{MaxVMPerUser: settings.Allowed}}, nil
+	return policyResponse{Cluster: clusterName, Gabarit: gabaritFields[int](settings.Gabarit), Quota: policyQuotaDTO{MaxPoolVCPUs: settings.MaxPoolVCPUs, MaxPoolMemoryMB: settings.MaxPoolMemoryMB, MaxVMPerUser: settings.Allowed}}, nil
 }
 
-func applyQuotaPatch(quota *int, patch *policyQuotaPatch) {
-	if patch != nil && patch.MaxVMPerUser != nil {
-		*quota = *patch.MaxVMPerUser
+func applyQuotaPatch(next *policy.Settings, patch *policyQuotaPatch) {
+	if patch == nil {
+		return
+	}
+	if patch.MaxVMPerUser != nil {
+		next.Allowed = *patch.MaxVMPerUser
+	}
+	if patch.MaxPoolVCPUs != nil {
+		next.MaxPoolVCPUs = *patch.MaxPoolVCPUs
+	}
+	if patch.MaxPoolMemoryMB != nil {
+		next.MaxPoolMemoryMB = *patch.MaxPoolMemoryMB
 	}
 }
 

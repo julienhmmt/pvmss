@@ -27,6 +27,14 @@ describe('QuotaHint', () => {
 		expect(hint()).toBeNull();
 	});
 
+	it('shows remaining resources even when VM count is unlimited', () => {
+		const quota = { used: 2, allowed: -1, maxPoolVcpus: 6, usedVcpus: 8, maxPoolMemoryMB: 2048, usedMemoryMB: 1536 };
+		mount(QuotaHint, { target: document.body, props: { quota } });
+		flushSync();
+		expect(document.body.textContent).toContain(m['quota.resources']({ unit: 'vCPU', used: 8, left: 0 }));
+		expect(document.body.textContent).toContain(m['quota.resources']({ unit: 'RAM (GiB)', used: 1.5, left: 0.5 }));
+	});
+
 	it('drops the segmented meter for large allowances', () => {
 		mount(QuotaHint, { target: document.body, props: { quota: { used: 1, allowed: 100 } } });
 		flushSync();

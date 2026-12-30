@@ -35,7 +35,10 @@ func HoldClone(ctx context.Context, deps CreateDeps, clone UnfinishedClone) (rel
 		}
 	}
 
-	return deps.Policy.HoldCreate(clone.Cluster, clone.Plan.Pool, clone.Name)
+	slot := deps.Policy.HoldCreate(clone.Cluster, clone.Plan.Pool, clone.Name)
+	size := deps.Policy.HoldResources(clone.Cluster, clone.Plan.Pool, clone.Name, clone.VMID, clone.Plan.VCPUs, clone.Plan.MemoryMB)
+
+	return func() { slot(); size() }
 }
 
 // ResumeClone finishes a clone after a restart: it waits for the Proxmox task,

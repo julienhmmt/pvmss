@@ -37,7 +37,7 @@ for the audience and [features and workflows](docs/FEATURES.md) for user actions
 ## Policy and provisioning
 
 - **Gabarit** caps CPU, memory and disk size per VM.
-- **Quota** caps VM count per pool. A pool override replaces the cluster default.
+- **Quota** caps VM count, total vCPUs and configured RAM per pool within one cluster. Each dimension can inherit or override its cluster default. Unlimited is -1 for VM count and 0 for CPU and RAM.
 - **Node capacity** limits aggregate VM resources on one node. Use "limits" only when the distinction between these three policies is irrelevant.
 - **VMID range** bounds allocation within a cluster. Use the lowest free ID in range, or Proxmox's next free ID when both bounds are zero. Exhaustion returns 409 `vmid_range_exhausted`.
 - **Shared storage** is a datastore Proxmox marks shared. Approve it once per cluster for all nodes that see it.

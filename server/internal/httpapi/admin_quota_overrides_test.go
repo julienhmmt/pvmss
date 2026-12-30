@@ -136,3 +136,16 @@ func TestQuotaOverride_PutValidation(t *testing.T) {
 		})
 	}
 }
+
+func TestPoolResourcesInheritCount(t *testing.T) {
+	t.Parallel()
+	fixture := newQuotaFixture(t)
+	registerOverridePool(t, fixture)
+
+	recorder, body := fixture.do(t, http.MethodPut, overridePoolPath, `{"maxPoolVcpus":0,"maxPoolMemoryMB":4096}`, adminCookie(t, fixture.auth))
+	if recorder.Code != http.StatusOK || body["maxVms"] != nil || body["maxPoolVcpus"] != float64(0) || body["maxPoolMemoryMB"] != float64(4096) {
+		t.Fatalf("override returned %d %v", recorder.Code, body)
+	}
+
+	requirePoolAllowance(t, fixture, 2)
+}

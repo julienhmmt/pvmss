@@ -56,6 +56,8 @@ type vmDTO struct {
 }
 
 type quotaDTO struct {
+	policy.ResourceUsage
+
 	Used    int `json:"used"`
 	Allowed int `json:"allowed"`
 }
@@ -266,7 +268,7 @@ func (h *VMs) writeList(ctx context.Context, w http.ResponseWriter, result vm.Li
 	}
 
 	if result.Quota != nil {
-		response.Quota = &quotaDTO{Used: result.Quota.Used, Allowed: result.Quota.Allowed}
+		response.Quota = &quotaDTO{ResourceUsage: result.Quota.ResourceUsage, Used: result.Quota.Used, Allowed: result.Quota.Allowed}
 	}
 
 	writeJSON(w, http.StatusOK, response)

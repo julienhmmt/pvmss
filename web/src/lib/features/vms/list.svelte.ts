@@ -38,6 +38,10 @@ export interface VmListItem {
 }
 
 export interface VmQuota {
+	maxPoolVcpus?: number;
+	maxPoolMemoryMB?: number;
+	usedVcpus?: number;
+	usedMemoryMB?: number;
 	used: number;
 	allowed: number;
 }

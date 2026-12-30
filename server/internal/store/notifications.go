@@ -20,13 +20,17 @@ const (
 	EventQuotaDecided       = "quota_request.decided"
 	EventSnapshotFailed     = "snapshot.failed"
 	EventClusterUnreachable = "cluster.unreachable"
+	EventLeaseExpiring      = "lease.expiring"
+	EventLeaseExpired       = "lease.expired"
 	// EventTest is sent by the settings page only and is never queued.
 	EventTest = "test"
 )
 
 // notificationEvents are the events an administrator can select. Add an event
 // here once something queues it with EnqueueNotification.
-var notificationEvents = []string{EventQuotaRequested, EventQuotaDecided, EventSnapshotFailed, EventClusterUnreachable}
+var notificationEvents = []string{
+	EventQuotaRequested, EventQuotaDecided, EventSnapshotFailed, EventClusterUnreachable, EventLeaseExpiring, EventLeaseExpired,
+}
 
 // NotificationEvents returns a copy of the selectable events.
 func NotificationEvents() []string { return slices.Clone(notificationEvents) }
@@ -99,6 +103,9 @@ type NotificationData struct {
 	Comment        string `json:"comment,omitempty"`
 	Failure        string `json:"failure,omitempty"`
 	Since          string `json:"since,omitempty"`
+	ExpiresAt      string `json:"expiresAt,omitempty"`
+	Action         string `json:"action,omitempty"`
+	DeletesAt      string `json:"deletesAt,omitempty"`
 }
 
 // Notification is one event to send. Key identifies the occurrence: a key

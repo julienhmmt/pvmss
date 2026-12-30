@@ -293,6 +293,25 @@ cache can hide opportunities. Missing data or a failed request leaves no hint.
 - **States** None beyond the shell's own loading; both preferences apply immediately and survive a reload
 - **Safety nets** Nothing destructive. Sign-in is the user's Proxmox account; the page says so and there is no API-token screen: PVMSS has no personal API tokens.
 
+### Set pool CPU and memory limits
+
+Each pool shares a vCPU and RAM budget within one cluster. Set the defaults
+under **Limits**. In the pool details, leave a resource blank to inherit its
+default or enter 0 for unlimited. The form shows RAM in GiB.
+
+All managed VMs count, including stopped VMs and pending configuration changes.
+Lowering a limit leaves existing VMs intact. PVMSS rejects only growth beyond
+the affected limit, including snapshot rollback. Administrator changes count
+even when they exceed a limit. Direct Proxmox changes bypass these checks and
+appear after inventory refresh. Quota requests change only the VM count.
+
+The policy and override APIs use `maxPoolVcpus` and `maxPoolMemoryMB`.
+An older policy import preserves omitted limits on each target cluster.
+The list and creation catalog expose `usedVcpus` and `usedMemoryMB` in
+`quota`. VM details expose the same fields in `resources`. ISO creation,
+template clones, duplicates, hardware edits and rollbacks return
+`resource_quota_exceeded` when growth exceeds either budget.
+
 ### Request a quota increase
 
 - **Audience** end user
@@ -374,7 +393,7 @@ While a maintenance runs:
 | Administrators, operators and auditors | Keep working and can sign in. A banner reminds them that the mode is on. This includes Proxmox administrators. |
 | VMs, and Proxmox tasks already accepted | Continue. |
 | Automatic snapshots | Paused. Due ones run after the end. |
-| Expired leases (stop and deletion) | Paused, then held for 24 hours after the end, so users can renew a lease that expired meanwhile. |
+| Expired leases (stop and deletion) | Paused, then held for 24 hours after the end, so users can renew a lease that expired meanwhile. Their webhook events wait too. |
 | `/health` | Unchanged. |
 
 The mode is stored in the database, so it survives a restart. A database
@@ -397,7 +416,7 @@ last until restart. Only the owner can reveal masked configuration on
 - **Route** `/admin/settings?tab=notifications`
 - **API** `GET /api/v1/admin/notifications/webhook` → `PUT /api/v1/admin/notifications/webhook` → `POST /api/v1/admin/notifications/webhook/test`
 - **Steps** 1. Choose the format (JSON, Slack, Teams or Discord), enter the URL and, for JSON, a signing secret. 2. Select the events. 3. Save, then send a test. 4. Turn on **Send notifications** and save.
-- **States** Off by default. The test uses the saved settings and works while sending is off. The page lists the latest 10 notifications with their status and the reason of a failure.
+- **States** Off by default. The test uses the saved settings and works while sending is off. The page lists the latest 10 notifications with their status and the reason of a failure. Lease events follow the daily lease check, once per lease date, and wait during a maintenance and its 24-hour hold.
 - **Safety nets** The URL and the secret are encrypted and never returned. Internal addresses are refused. Delivery runs in the background with limited retries. Changes and tests are audited (`admin.webhook.update`, `admin.webhook.test`).
 
 See the [event list, message format and signature](configuration.md#outgoing-webhook).

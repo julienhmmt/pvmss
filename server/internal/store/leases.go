@@ -30,19 +30,23 @@ type VMLease struct {
 	// GraceStartedAt is when PVMSS stopped the VM for its expired lease. Zero
 	// until then; the grace period before the deletion counts from it.
 	GraceStartedAt time.Time
+	// NotifiedAt is when the last lease event was queued for the webhook, zero
+	// if none was since the lease got this expiry.
+	NotifiedAt time.Time
 }
 
-const leaseSelect = `SELECT cluster, vmid, expires_at, pool, identity, grace_started_at FROM vm_leases WHERE cluster = ?`
+const leaseSelect = `SELECT cluster, vmid, expires_at, pool, identity, grace_started_at, notified_at FROM vm_leases WHERE cluster = ?`
 
 // scanLease reads one leaseSelect row.
 func scanLease(scan func(dest ...any) error) (VMLease, error) {
 	var (
-		lease   VMLease
-		expires string
-		grace   sql.NullString
+		lease    VMLease
+		expires  string
+		grace    sql.NullString
+		notified sql.NullString
 	)
 
-	if err := scan(&lease.Cluster, &lease.VMID, &expires, &lease.Pool, &lease.Identity, &grace); err != nil {
+	if err := scan(&lease.Cluster, &lease.VMID, &expires, &lease.Pool, &lease.Identity, &grace, &notified); err != nil {
 		return VMLease{}, err
 	}
 
@@ -54,6 +58,12 @@ func scanLease(scan func(dest ...any) error) (VMLease, error) {
 	if grace.Valid {
 		if lease.GraceStartedAt, err = time.Parse(leaseTimeFormat, grace.String); err != nil {
 			return VMLease{}, fmt.Errorf("parse vm lease grace start: %w", err)
+		}
+	}
+
+	if notified.Valid {
+		if lease.NotifiedAt, err = time.Parse(leaseTimeFormat, notified.String); err != nil {
+			return VMLease{}, fmt.Errorf("parse vm lease notification time: %w", err)
 		}
 	}
 

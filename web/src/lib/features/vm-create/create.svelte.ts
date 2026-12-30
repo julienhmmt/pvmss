@@ -99,6 +99,10 @@ export function gabaritCeiling(value: number | undefined, fallback: number): num
 /** The caller's pool VM count against the cluster's pool allowance.
  *  allowed is -1 for unlimited. */
 export interface CatalogQuota {
+	maxPoolVcpus?: number;
+	maxPoolMemoryMB?: number;
+	usedVcpus?: number;
+	usedMemoryMB?: number;
 	used: number;
 	allowed: number;
 }
@@ -338,6 +342,7 @@ function translateOutOfRange(message: string): string {
  *  localized string (the server sends free text, not structured fields). */
 const DYNAMIC_SUBMIT_ERRORS: Record<string, (message: string) => string> = {
 	capacity_exceeded: translateCapacityExceeded,
+	resource_quota_exceeded: () => m['quota.exceeded'](),
 	quota_exceeded: translateQuotaExceeded,
 	gabarit_exceeded: translateGabaritExceeded,
 	out_of_range: translateOutOfRange

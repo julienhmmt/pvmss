@@ -64,15 +64,23 @@ func createFromTemplate(ctx context.Context, policyService *policy.Policy, deps 
 		return CreateResult{}, err
 	}
 
+	cpu, ram := templateResources(plan, live, hardwareOverride)
+
+	free, err := policyService.ReserveResources(ctx, clusterName, actor.Pool, req.Name, 0, cpu, ram, false)
+	if err != nil {
+		return CreateResult{}, err
+	}
+
 	lease, err := leaseTemplateAddress(ctx, deps, clusterName, live)
 	if err != nil {
+		free()
 		return CreateResult{}, err
 	}
 
 	remaining := ClonePlan{
 		Private: private,
 		Node:    tmpl.Node, Pool: actor.Pool, LeaseDays: leaseDays, Tags: buildTags(req), Address: lease.plan(),
-		InheritedDisks: tmpl.DiskCount, Start: req.StartAfterCreate,
+		InheritedDisks: tmpl.DiskCount, Start: req.StartAfterCreate, VCPUs: cpu, MemoryMB: ram,
 	}
 
 	if hardwareOverride {
@@ -92,10 +100,12 @@ func createFromTemplate(ctx context.Context, policyService *policy.Policy, deps 
 
 	remaining.Login, password = loginPlan(login)
 
-	return runClone(ctx, deps, cloneOrder{
+	result, err := runClone(ctx, deps, cloneOrder{
 		cluster: clusterName, actor: actor, action: auditVMCreate, plan: remaining, password: password,
 		spec: buildCloneSpec(tmpl, live, plan, req, 0, actor.Pool),
 	})
+
+	return settleResources(policyService, actor.Pool, free, result, err)
 }
 
 // checkTemplateClone runs the last gates before a VMID is spent and returns
@@ -269,4 +279,12 @@ func checkInheritedTemplate(ctx context.Context, policyService *policy.Policy, c
 // refusing the clone when the live config cannot be read.
 func templateLiveKnown(live cluster.TemplateVM) bool {
 	return live.VMID != 0 && !live.DiskUnreadable
+}
+
+func templateResources(plan createPlan, live cluster.TemplateVM, hardwareOverride bool) (int, int) {
+	if hardwareOverride {
+		return plan.sockets * plan.cpuCores, plan.memoryMB
+	}
+
+	return live.Sockets * live.Cores, int(live.MemoryTotal / cluster.MiB)
 }

@@ -46,23 +46,7 @@ func CloneOwn(ctx context.Context, actor auth.Identity, index inventory.LookupSo
 		return CreateResult{}, err
 	}
 
-	if err := checkCloneCatalog(ctx, deps.Store, clusterName, source); err != nil {
-		return CreateResult{}, err
-	}
-
-	if err := checkCloneVLAN(gabarit.IsolationVLANTag, source); err != nil {
-		return CreateResult{}, err
-	}
-
-	if err := checkCloneGabarit(ctx, policyService, clusterName, source, len(source.Disks)); err != nil {
-		return CreateResult{}, err
-	}
-
-	if err := checkCloneCapacity(ctx, policyService, clusterName, source); err != nil {
-		return CreateResult{}, err
-	}
-
-	if err := checkCloneDiskSpace(ctx, deps.FreeSpace, source.Node, source.Disks); err != nil {
+	if err := checkCloneSource(ctx, deps, clusterName, source, gabarit.IsolationVLANTag); err != nil {
 		return CreateResult{}, err
 	}
 
@@ -73,8 +57,18 @@ func CloneOwn(ctx context.Context, actor auth.Identity, index inventory.LookupSo
 		return CreateResult{}, err
 	}
 
+	vcpus, memoryMB := source.Sockets*source.Cores, int(source.MemoryTotal/cluster.MiB)
+
+	free, err := policyService.ReserveResources(ctx, clusterName, actor.Pool, name, 0, vcpus, memoryMB, false)
+	if err != nil {
+		release()
+
+		return CreateResult{}, err
+	}
+
 	ctx, done, err := detachCreate(ctx, deps.Hold)
 	if err != nil {
+		free()
 		release()
 
 		return CreateResult{}, err
@@ -87,7 +81,7 @@ func CloneOwn(ctx context.Context, actor auth.Identity, index inventory.LookupSo
 		releaseSettled(release, err)
 	}
 
-	return result, err
+	return settleResources(policyService, actor.Pool, free, result, err)
 }
 
 // checkCloneCatalog applies planCreate's catalog rules to the source: its node,
@@ -209,6 +203,33 @@ func dispatchClone(ctx context.Context, deps CreateDeps, clusterName string, act
 			SourceVMID: source.VMID, SourceNode: source.Node, Name: name, Full: true, Pool: actor.Pool,
 			DiskStorages: diskStorages(source.Disks),
 		},
-		plan: ClonePlan{Private: private, Node: source.Node, Pool: actor.Pool, SourceVMID: source.VMID, LeaseDays: leaseDays, Address: lease.plan()},
+		plan: ClonePlan{
+			Private: private, Node: source.Node, Pool: actor.Pool, SourceVMID: source.VMID, LeaseDays: leaseDays, Address: lease.plan(),
+			VCPUs: source.Sockets * source.Cores, MemoryMB: int(source.MemoryTotal / cluster.MiB),
+		},
 	})
+}
+
+func checkCloneSource(ctx context.Context, deps CreateDeps, clusterName string, source Entity, isolationTag int) error {
+	if err := checkCloneCatalog(ctx, deps.Store, clusterName, source); err != nil {
+		return err
+	}
+
+	if err := checkCloneVLAN(isolationTag, source); err != nil {
+		return err
+	}
+
+	if err := checkCloneGabarit(ctx, deps.Policy, clusterName, source, len(source.Disks)); err != nil {
+		return err
+	}
+
+	if err := checkCloneCapacity(ctx, deps.Policy, clusterName, source); err != nil {
+		return err
+	}
+
+	if err := checkCloneDiskSpace(ctx, deps.FreeSpace, source.Node, source.Disks); err != nil {
+		return err
+	}
+
+	return nil
 }

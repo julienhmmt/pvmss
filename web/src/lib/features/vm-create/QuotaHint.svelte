@@ -1,4 +1,5 @@
 <script lang="ts">
+	import ResourceQuota from '#lib/shared/ui/ResourceQuota.svelte';
 	/**
 	 * QuotaHint - the pool allowance up front ("this will be machine 4 of 6"),
 	 * so a user sees what the creation costs before the summary step.
@@ -15,6 +16,7 @@
 	const visible = $derived(quota != null && quota.allowed > 0 && next <= quota.allowed);
 </script>
 
+<ResourceQuota quota={quota} />
 {#if visible && quota}
 	<div class="grid gap-2 rounded-lg border border-border bg-muted/40 p-3" data-testid="quota-hint">
 		<p class="text-sm text-muted-foreground tabular-nums">

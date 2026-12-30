@@ -24,8 +24,9 @@
   dates. Administrators, operators and auditors keep access. Lease deletions and
   automatic snapshots pause. `PVMSS_MAINTENANCE_DISABLED=true` is the way out
   when no administrator can sign in.
-- Send quota requests and decisions, failed automatic snapshots and cluster
-  outages to a webhook, as signed JSON or as a Slack, Teams or Discord message.
+- Send quota requests and decisions, failed automatic snapshots, cluster outages,
+  and leases about to expire or expired to a webhook, as signed JSON or as a
+  Slack, Teams or Discord message.
   Off by default, under **Admin > Settings > Notifications**. See
   [outgoing webhook](docs/configuration.md#outgoing-webhook) (#345).
 - The database moves to schema version 8. Back it up before upgrading: 1.2

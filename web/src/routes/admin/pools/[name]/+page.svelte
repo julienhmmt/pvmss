@@ -33,7 +33,7 @@
 	override={store.override}
 	overrideSaving={store.overrideSaving}
 	overrideError={store.overrideError}
-	onSaveOverride={(maxVms) => store.saveOverride(maxVms)}
+	onSaveOverride={(maxVms,cpu,ram) => store.saveOverride(maxVms,cpu,ram)}
 	onRemoveOverride={() => store.removeOverride()}
 	onUpdateComment={(comment) => store.updateComment(comment)}
 	onDelete={() => store.remove()}

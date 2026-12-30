@@ -312,6 +312,45 @@ func TestRender_ChatFormatsEscapeUserText(t *testing.T) {
 	}
 }
 
+func TestRender_LeaseEvents(t *testing.T) {
+	t.Parallel()
+
+	stopped := store.Delivery{Event: store.EventLeaseExpired, Data: store.NotificationData{
+		VMID: 100, VMName: "<web>", ExpiresAt: "2030-01-10T12:00:00Z", Action: "stopped", DeletesAt: "2030-01-17T12:00:00Z",
+	}}
+	deleted := store.Delivery{Event: store.EventLeaseExpired, Data: store.NotificationData{VMID: 100, Action: "deleted"}}
+	expiring := store.Delivery{Event: store.EventLeaseExpiring, Data: store.NotificationData{VMID: 100, ExpiresAt: "2030-01-10T12:00:00Z"}}
+
+	tests := map[string]struct {
+		delivery store.Delivery
+		want     string
+	}{
+		"stopped":  {stopped, "*VM lease expired*\nVM: &lt;web&gt; (100)\nLease expiry: 2030-01-10T12:00:00Z\nAction: VM stopped\nDeleted after: 2030-01-17T12:00:00Z"},
+		"deleted":  {deleted, "*VM lease expired*\nVM: (100)\nAction: VM deleted"},
+		"expiring": {expiring, "*VM lease expiring soon*\nVM: (100)\nLease expiry: 2030-01-10T12:00:00Z"},
+	}
+
+	for name, tt := range tests {
+		t.Run(name, func(t *testing.T) {
+			t.Parallel()
+
+			body, err := render(FormatSlack, tt.delivery)
+			if err != nil {
+				t.Fatal(err)
+			}
+
+			var decoded struct{ Text string }
+			if err := json.Unmarshal(body, &decoded); err != nil {
+				t.Fatal(err)
+			}
+
+			if decoded.Text != tt.want {
+				t.Errorf("text = %q, want %q", decoded.Text, tt.want)
+			}
+		})
+	}
+}
+
 func texts(node any) []string {
 	var out []string
 
