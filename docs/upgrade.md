@@ -31,6 +31,20 @@ PVMSS 1.2 refuses to open the database afterwards: the backup is the only way ba
 after 1.2 (schema 4 to 15) is refused. Restore a 1.0 to 1.2 backup, or start with
 an empty database.
 
+**Fewer variables.** Only `SESSION_SECRET` is still required (and `PVMSS_DB_PATH`
+outside the Docker image). `PVMSS_PORT`, `LOG_LEVEL`, `LOG_FORMAT` and
+`LOG_OUTPUT` now default to `50000`, `info`, `json` and `stdout`. Your current
+settings keep working: nothing to change. Do not change `SESSION_SECRET`, which
+encrypts the Proxmox tokens. If you remove these variables:
+
+- set them again before going back to 1.2, which refuses to start without them;
+- in your own Kubernetes manifest, add `enableServiceLinks: false`
+  ([why](configuration.md#kubernetes-without-the-helm-chart)).
+
+The Helm chart no longer sets `TZ`: the container uses UTC unless you add
+`deployment.env.TZ`. With the new chart and an older image tag, set the four
+variables above in `deployment.env`.
+
 **Notifications.** Email and webhooks start disabled.
 
 **Prepared networks.** The upgrade adds zone reservations, pool ownership and per-VM IPv4 reservations, disabled by default. Configuration import leaves these live records alone. After restoring a database, check each assignment against the actual guest and snapshot configurations before allowing new claims.

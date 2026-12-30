@@ -50,12 +50,8 @@ PVMSS se configure entièrement par variables d'environnement, validées au dém
 
 Requises :
 
-- `PVMSS_PORT` - port TCP d'écoute (l'image officielle utilise `50000`).
-- `PVMSS_DB_PATH` - chemin du fichier SQLite.
-- `SESSION_SECRET` - 32 octets minimum, chiffre les sessions.
-- `LOG_LEVEL` - `debug`, `info`, `warn` ou `error` (minuscules uniquement).
-- `LOG_FORMAT` - `json` ou `console`.
-- `LOG_OUTPUT` - `stdout`, `stderr` ou un chemin de fichier.
+- `SESSION_SECRET` - 32 octets minimum, sert aux sessions et chiffre les jetons Proxmox enregistrés. Gardez-en une copie.
+- `PVMSS_DB_PATH` - chemin du fichier SQLite. L'image officielle le définit déjà à `/data/pvmss.db`.
 
 Optionnelles (toutes ou aucune) :
 
@@ -71,6 +67,10 @@ Les clusters supplémentaires s'ajoutent depuis `/admin/clusters`.
 
 Optionnelles :
 
+- `PVMSS_PORT` - port TCP d'écoute (défaut `50000`).
+- `LOG_LEVEL` - `debug`, `info`, `warn` ou `error`, en minuscules uniquement (défaut `info`).
+- `LOG_FORMAT` - `json` ou `console` (défaut `json`).
+- `LOG_OUTPUT` - `stdout`, `stderr` ou un chemin de fichier (défaut `stdout`).
 - `PVMSS_HOST` - adresse d'écoute (l'image met `0.0.0.0`).
 - `PVMSS_WEB_DIR` - emplacement de la SPA compilée (par défaut relatif à l'exécutable).
 - `ADMIN_PASSWORD_HASH` - si défini, doit être un hash bcrypt (`$2…`) ; initialise l'administrateur bootstrap de PVMSS, le seul compte autorisé à gérer les autres administrateurs locaux. Son mot de passe se change en modifiant cette valeur puis en redémarrant.

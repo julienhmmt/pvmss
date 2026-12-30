@@ -126,7 +126,13 @@ The complete, route-by-route inventory lives in [docs/FEATURES.md](docs/FEATURES
 
 Requirements: Docker, a Proxmox VE 9.x cluster and an API token (see [Proxmox setup](#proxmox-setup)).
 
-1. Create `docker-compose.yml`:
+1. Generate a secret, and keep a copy of it: PVMSS encrypts the Proxmox tokens with it.
+
+   ```bash
+   openssl rand -hex 32
+   ```
+
+2. Create `docker-compose.yml` and paste the secret:
 
    ```yaml
    services:
@@ -135,23 +141,10 @@ Requirements: Docker, a Proxmox VE 9.x cluster and an API token (see [Proxmox se
        container_name: pvmss
        restart: unless-stopped
        ports:
-         - "50000:50000/tcp"
+         - "50000:50000"
        environment:
-         PVMSS_CLUSTER_SOURCE: "proxmox"
-         PROXMOX_URL: "https://ip-or-name:8006/api2/json"
-         PROXMOX_API_TOKEN_NAME: "pvmss-svc@pve!pvmss-service-token"
-         PROXMOX_API_TOKEN_VALUE: "aaaaaaaa-0000-44aa-1111-aaaaaaaaaaa"
-         # Generate with: openssl rand -hex 32
-         SESSION_SECRET: "replace-with-output-of-openssl-rand-hex-32"
-         # Bcrypt hash of the bootstrap "admin" password; every "$" doubled for Compose
-         ADMIN_PASSWORD_HASH: "<bcrypt hash - generate your own>"
-         # Plain HTTP with no TLS in front: drop the Secure cookie flag (keep it on behind HTTPS)
-         PVMSS_COOKIE_SECURE: "false"
-         PVMSS_PORT: "50000"
-         LOG_LEVEL: "info"
-         LOG_FORMAT: "console"
-         LOG_OUTPUT: "stdout"
-         TZ: "Europe/Paris"
+         SESSION_SECRET: "" # paste the generated secret
+         PVMSS_COOKIE_SECURE: "false" # plain HTTP only: remove this line behind HTTPS
        volumes:
          - pvmss_data:/data
 
@@ -159,17 +152,15 @@ Requirements: Docker, a Proxmox VE 9.x cluster and an API token (see [Proxmox se
      pvmss_data: {}
    ```
 
-2. Generate your own admin hash and replace the example one:
-
-   ```bash
-   htpasswd -bnBC 10 "" "StrongPassword" | tr -d ':\n'
-   ```
-
 3. Start it and browse to <http://localhost:50000>:
 
    ```bash
    docker compose up -d
    ```
+
+4. Follow the setup page: create the administrator, then connect Proxmox with the API token. Do it before other people can reach PVMSS: until then, the first visitor can create the administrator.
+
+To skip the setup page, set `ADMIN_PASSWORD_HASH` and the `PROXMOX_*` variables: see [docs/configuration.md](docs/configuration.md#skip-the-setup-page).
 
 Prefer `docker run`? Pass the same variables with `-e` and mount `-v pvmss_data:/data`. On Kubernetes, use the Helm chart in [`helm/`](helm/) (`helm install pvmss oci://ghcr.io/julienhmmt/charts/pvmss -n pvmss --create-namespace -f my-values.yaml`); [`helm/values.yaml`](helm/values.yaml) documents every value.
 
@@ -202,13 +193,13 @@ pveum useradd pvmss-admin1@pve -comment "PVMSS administrator <name>" -password "
 pveum aclmod / -user pvmss-admin1@pve -role PVMSS_Admin -propagate 1
 ```
 
-Put the token name (`pvmss-svc@pve!pvmss-service-token`) and its secret in `PROXMOX_API_TOKEN_NAME` / `PROXMOX_API_TOKEN_VALUE`. The same commands, with explanations, are in the in-app page `/docs/proxmox-permissions`.
+Enter the token name (`pvmss-svc@pve!pvmss-service-token`) and its secret in the setup page. The same commands, with explanations, are in the in-app page `/docs/proxmox-permissions`.
 
 ## First sign-in
 
 On `/login`, either:
 
-- turn on the **Local administrator** toggle and sign in as `admin` with the password behind `ADMIN_PASSWORD_HASH`. This account works even when no cluster is reachable, and can delegate [local roles](docs/configuration.md#local-administrator-roles);
+- turn on the **Local administrator** toggle and sign in with the administrator created during setup (or as `admin` if you set `ADMIN_PASSWORD_HASH`). This account works even when no cluster is reachable, and can delegate [local roles](docs/configuration.md#local-administrator-roles);
 - or sign in with a Proxmox account holding `Permissions.Modify` on `/` (the `Administrator` or `PVMSS_Admin` role; the built-in `PVEAdmin` role lacks it), realm `pve` or `pam`.
 
 Then, from the Admin area: approve nodes, storages, ISOs, templates and bridges, create hardware profiles, and create your first self-service user. Password recovery and account rules: [docs/configuration.md](docs/configuration.md).

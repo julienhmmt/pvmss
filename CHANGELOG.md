@@ -17,6 +17,19 @@
   Proxmox accepts the clone. Follow it with `GET /api/v1/vm-creations`; the
   `warnings` moved there.
 
+### Installation
+
+- Only `SESSION_SECRET` is required with the Docker image. `PVMSS_PORT`,
+  `LOG_LEVEL`, `LOG_FORMAT` and `LOG_OUTPUT` now default to `50000`, `info`, `json`
+  and `stdout`. Existing settings keep working; set these variables again before
+  going back to 1.2.
+- The Compose, Kubernetes, Helm and systemd examples contain only what you need to
+  set. The setup page creates the administrator and connects Proxmox.
+- The examples ship an empty `SESSION_SECRET`, so PVMSS refuses to start until you
+  generate one.
+- The Helm chart no longer sets `TZ`: logs use UTC unless you set
+  `deployment.env.TZ`.
+
 ### Creating and using machines
 
 - A machine made from a template, or duplicated, is finished even if you close the

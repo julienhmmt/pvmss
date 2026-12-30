@@ -30,13 +30,13 @@ sudo install -m 0644 /opt/pvmss/pvmss.service /etc/systemd/system/pvmss.service
 sudoedit /etc/pvmss/pvmss.env
 ```
 
-- Set `PROXMOX_URL`, `PROXMOX_API_TOKEN_NAME` and `PROXMOX_API_TOKEN_VALUE`.
-- Replace `SESSION_SECRET` with `openssl rand -base64 48`. The server only
-  checks the length, so it accepts the template text as a secret.
-- Optional: `ADMIN_PASSWORD_HASH`. It is a bcrypt hash. Keep it in single
-  quotes. systemd does not expand `$`, so do not double it.
+- Set `SESSION_SECRET` to the output of `openssl rand -base64 48`. It is the only
+  required setting. Keep a copy: it also encrypts the Proxmox tokens.
+- Optional: `ADMIN_PASSWORD_HASH` and the three `PROXMOX_*` variables replace the
+  setup page. Keep the bcrypt hash in single quotes. systemd does not expand `$`,
+  so do not double it.
 
-Keep the file mode at 0640. It holds the API token and the session secret.
+Keep the file mode at 0640. It holds the session secret.
 
 ## 4. Start the service
 
@@ -56,8 +56,10 @@ host, put a TLS reverse proxy in front (see `docs/tls.md`) or set
 Sessions use Secure cookies, so sign-in needs HTTPS. Terminate TLS in a
 reverse proxy, or enable the native listener with `PVMSS_TLS_*` (see
 `docs/tls.md`). For a local plain-HTTP test only, set
-`PVMSS_COOKIE_SECURE=false` and restart. Then sign in with a Proxmox
-administrator account.
+`PVMSS_COOKIE_SECURE=false` and restart. Then open PVMSS and
+follow the setup page: create the administrator and connect Proxmox. Do it before
+other people can reach PVMSS: until then, the first visitor can create the
+administrator.
 
 ## 6. Upgrade
 

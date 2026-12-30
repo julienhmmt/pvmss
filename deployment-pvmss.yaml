@@ -7,8 +7,13 @@
 #     and its GatewayClass. Set gatewayClassName below to match.
 #   - A TLS Secret "pvmss-tls" in namespace pvmss (cert-manager or manual).
 #
-# Before applying, edit every "changeme" value, then:
-#   kubectl apply -f pvmss.yaml
+# Before applying, set session-secret, gatewayClassName ("changeme") and the
+# pvmss.example.com hostnames, then:
+#   kubectl apply -f deployment-pvmss.yaml
+# Open the portal and finish the setup page before other people can reach it:
+# until then, the first visitor can create the administrator. To avoid this, set
+# admin-password-hash.
+# Every other setting is optional: see docs/configuration.md.
 ---
 apiVersion: v1
 kind: Namespace
@@ -26,8 +31,9 @@ metadata:
 automountServiceAccountToken: false
 ---
 # Prefer creating this Secret out of band (SealedSecrets, External Secrets, SOPS).
-#   session-secret: openssl rand -hex 32  (32+ bytes, required)
-#   admin-password-hash: optional bcrypt ("<bcrypt hash - generate your own>"), enables the bootstrap "admin" account
+#   session-secret: required, 32+ bytes: openssl rand -hex 32
+#     Keep a copy: it also encrypts the Proxmox tokens in the database.
+#   admin-password-hash: optional bcrypt hash, creates the local "admin" account
 apiVersion: v1
 kind: Secret
 metadata:
@@ -38,36 +44,8 @@ metadata:
     app.kubernetes.io/instance: pvmss
 type: Opaque
 stringData:
-  session-secret: "changeme-generate-with-openssl-rand-hex-32"
-  pve-api-token: "changeme"
+  session-secret: ""
   admin-password-hash: ""
----
-apiVersion: v1
-kind: ConfigMap
-metadata:
-  name: pvmss-config
-  namespace: pvmss
-  labels:
-    app.kubernetes.io/name: pvmss
-    app.kubernetes.io/instance: pvmss
-data:
-  # Read by PVMSS 1.1.0 and older. Later versions ignore it.
-  PVMSS_CLUSTER_SOURCE: "proxmox"
-  # Seeds the "default" cluster on first boot only; the admin UI owns clusters afterwards.
-  PROXMOX_URL: "https://changeme:8006/api2/json"
-  PROXMOX_API_TOKEN_NAME: "user@pve!token"
-  PVMSS_PORT: "50000"
-  PVMSS_HOST: "0.0.0.0"
-  PVMSS_DB_PATH: "/data/pvmss.db"
-  PVMSS_WEB_DIR: "/app/web/build"
-  LOG_LEVEL: "info"
-  LOG_FORMAT: "json"
-  LOG_OUTPUT: "stdout"
-  # The Gateway terminates TLS, so cookies must stay Secure.
-  PVMSS_COOKIE_SECURE: "true"
-  # One proxy (the Gateway) appends to X-Forwarded-For.
-  PVMSS_TRUSTED_PROXY_HOPS: "1"
-  TZ: "Europe/Paris"
 ---
 apiVersion: v1
 kind: PersistentVolumeClaim
@@ -111,6 +89,8 @@ spec:
     spec:
       serviceAccountName: pvmss
       automountServiceAccountToken: false
+      # Kubernetes would otherwise set PVMSS_PORT=tcp://... from the "pvmss" Service.
+      enableServiceLinks: false
       securityContext:
         runAsUser: 65532
         runAsGroup: 65532
@@ -125,20 +105,15 @@ spec:
             - name: http
               containerPort: 50000
               protocol: TCP
-          envFrom:
-            - configMapRef:
-                name: pvmss-config
           env:
+            # One proxy (the Gateway) appends to X-Forwarded-For.
+            - name: PVMSS_TRUSTED_PROXY_HOPS
+              value: "1"
             - name: SESSION_SECRET
               valueFrom:
                 secretKeyRef:
                   name: pvmss-secrets
                   key: session-secret
-            - name: PROXMOX_API_TOKEN_VALUE
-              valueFrom:
-                secretKeyRef:
-                  name: pvmss-secrets
-                  key: pve-api-token
             - name: ADMIN_PASSWORD_HASH
               valueFrom:
                 secretKeyRef:

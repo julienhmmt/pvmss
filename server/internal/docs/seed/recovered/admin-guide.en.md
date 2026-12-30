@@ -48,12 +48,8 @@ PVMSS is configured entirely through environment variables, validated at startup
 
 Required:
 
-- `PVMSS_PORT` - TCP port the server listens on (the official image uses `50000`).
-- `PVMSS_DB_PATH` - path to the SQLite database file.
-- `SESSION_SECRET` - 32+ bytes used to encrypt user sessions.
-- `LOG_LEVEL` - `debug`, `info`, `warn`, or `error` (lowercase only).
-- `LOG_FORMAT` - `json` or `console`.
-- `LOG_OUTPUT` - `stdout`, `stderr`, or a file path.
+- `SESSION_SECRET` - 32+ bytes used for user sessions and to encrypt the stored Proxmox tokens. Keep a copy.
+- `PVMSS_DB_PATH` - path to the SQLite database file. The official image already sets it to `/data/pvmss.db`.
 
 Optional (all-or-nothing):
 
@@ -68,6 +64,10 @@ Additional clusters are added from `/admin/clusters`.
 
 Optional:
 
+- `PVMSS_PORT` - TCP port the server listens on (default `50000`).
+- `LOG_LEVEL` - `debug`, `info`, `warn`, or `error`, lowercase only (default `info`).
+- `LOG_FORMAT` - `json` or `console` (default `json`).
+- `LOG_OUTPUT` - `stdout`, `stderr`, or a file path (default `stdout`).
 - `PVMSS_HOST` - bind address (the image sets `0.0.0.0`).
 - `PVMSS_WEB_DIR` - location of the built SPA (defaults to a path relative to the executable).
 - `ADMIN_PASSWORD_HASH` - if set, must be a bcrypt hash (`$2…`); seeds the bootstrap PVMSS administrator, the only account allowed to manage other local administrators. Its password is rotated by changing this value and restarting.

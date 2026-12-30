@@ -10,9 +10,9 @@ can be enabled independently.
 
 | Variable                      | Effect                                                                                                                                                  |
 | ----------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `LOG_LEVEL`                   | Startup level: `debug`, `info`, `warn`, `error` (lowercase). Required.                                                                                  |
-| `LOG_FORMAT`                  | `json` for production (Loki, ELK, `jq`), `console` for a terminal. Required.                                                                            |
-| `LOG_OUTPUT`                  | `stdout`, `stderr` or a file path. Required.                                                                                                            |
+| `LOG_LEVEL`                   | Startup level: `debug`, `info`, `warn`, `error` (lowercase). Default `info`.                                                                                  |
+| `LOG_FORMAT`                  | `json` (default) for Loki, ELK or `jq`, `console` for a terminal.                                                                            |
+| `LOG_OUTPUT`                  | `stdout`, `stderr` or a file path. Default `stdout`.                                                                                                            |
 | `PVMSS_METRICS_PORT`          | Empty (default): no metrics listener. A port (1-65535, not `PVMSS_PORT`): serve `GET /metrics` on `PVMSS_HOST:<port>`.                                  |
 | `PVMSS_PPROF`                 | `true` adds Go `net/http/pprof` under `/debug/pprof/` on the metrics listener. Needs `PVMSS_METRICS_PORT`. No auth: diagnosis only.                     |
 | `OTEL_EXPORTER_OTLP_ENDPOINT` | Turns on OTLP/HTTP export of traces and metrics (for example `http://otel-collector:4318`). `OTEL_EXPORTER_OTLP_TRACES_ENDPOINT` also works for traces. |

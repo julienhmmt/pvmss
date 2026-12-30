@@ -40,7 +40,10 @@ helm install pvmss oci://ghcr.io/julienhmmt/charts/pvmss --version 1.3.0 \
   -n pvmss --create-namespace -f my-values.yaml
 ```
 
-Open the portal and connect the first Proxmox cluster in the `/setup` wizard.
+Open the portal and finish the setup page: create the administrator, then connect
+the first Proxmox cluster. Do it before other people can reach the portal: until
+then, the first visitor can create the administrator. To avoid this, set
+`secrets.adminPasswordHashBase64`.
 
 ## Install without internet access
 
@@ -59,7 +62,7 @@ file to `helm install` instead of the `oci://` address.
 
 | Value                                                            | Default       | Purpose                                                                   |
 | ---------------------------------------------------------------- | ------------- | ------------------------------------------------------------------------- |
-| `secrets.sessionSecret`                                          | `""`          | Signs sessions. Required unless `secrets.existingSecret` is set.          |
+| `secrets.sessionSecret`                                          | `""`          | Signs sessions, encrypts tokens. Required without `secrets.existingSecret`. |
 | `secrets.existingSecret`                                         | `""`          | Existing Secret with `session-secret` and the optional keys.              |
 | `secrets.adminPasswordHashBase64`                                | `""`          | Base64 bcrypt hash that creates the local `admin` account.                |
 | `proxmox.url`, `proxmox.tokenName`, `secrets.pveApiToken`        | `""`          | Seed the first cluster. Set all three, or none to use the wizard.         |

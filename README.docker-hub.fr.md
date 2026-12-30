@@ -61,7 +61,7 @@ pveum useradd pvmss-admin1@pve -comment "PVMSS administrator" -password "mot_de_
 pveum aclmod / -user pvmss-admin1@pve -role PVMSS_Admin -propagate 1
 ```
 
-Conservez le nom du jeton (`pvmss-svc@pve!pvmss-service-token`) et sa valeur secrète affichés par `pveum user token add` pour `PROXMOX_API_TOKEN_NAME` et `PROXMOX_API_TOKEN_VALUE`.
+Conservez le nom du jeton (`pvmss-svc@pve!pvmss-service-token`) et sa valeur secrète affichés par `pveum user token add` pour l'assistant de premier lancement.
 
 ### 2. Base de données et stockage de la configuration
 
@@ -71,24 +71,22 @@ Montez toujours un volume persistant sur `/data` (pas sur un seul fichier) : SQL
 
 ### 3. Variables d'environnement
 
-Le serveur valide toutes les variables au démarrage et refuse de démarrer si une variable obligatoire manque ou est invalide.
+Seule `SESSION_SECRET` est obligatoire. Le serveur vérifie toutes les variables au démarrage et refuse de démarrer si l'une est invalide.
 
-| Variable                   | Description                                                                                | Obligatoire   | Défaut           |
-| -------------------------- | ------------------------------------------------------------------------------------------ | ------------- | ---------------- |
-| `PVMSS_PORT`               | Port TCP d'écoute du serveur HTTP (`1`–`65535`)                                          | ✅            | -                |
-| `PVMSS_DB_PATH`            | Chemin du fichier SQLite (préréglé à `/data/pvmss.db` dans l'image)          | ✅            | `/data/pvmss.db` |
-| `SESSION_SECRET`           | Secret de 32+ octets pour signer/chiffrer les sessions (`openssl rand -hex 32`)                          | ✅            | -                |
-| `PVMSS_CLUSTER_SOURCE`     | Toujours `proxmox`. Requis uniquement par les versions 1.1.0 et antérieures                 | ❌            | -                |
-| `LOG_LEVEL`                | `debug`, `info`, `warn` ou `error` (**minuscules uniquement**)                                   | ✅            | -                |
-| `LOG_FORMAT`               | `console` (lisible) ou `json` (agrégateurs de logs)                                     | ✅            | -                |
-| `LOG_OUTPUT`               | `stdout`, `stderr` ou un chemin de fichier inscriptible                                                | ✅            | -                |
-| `PROXMOX_URL`              | URL complète de l'API Proxmox (`https://host:8006/api2/json`) pour créer le cluster `default` | ❌ (voir note) | -                |
-| `PROXMOX_API_TOKEN_NAME`   | Nom du jeton d'API Proxmox (`user@pve!token`)                                                  | ❌ (voir note) | -                |
-| `PROXMOX_API_TOKEN_VALUE`  | Secret du jeton d'API Proxmox                                                                   | ❌ (voir note) | -                |
-| `ADMIN_PASSWORD_HASH`      | Hash bcrypt de l'admin local d'amorçage (`admin`) ; désactivé si vide                   | ❌            | vide             |
-| `PVMSS_COOKIE_SECURE`      | Attribut `Secure` des cookies de session (`true` derrière HTTPS, `false` en HTTP simple)    | ❌            | `true`           |
-| `PVMSS_TRUSTED_PROXY_HOPS` | Nombre de reverse proxies devant PVMSS (à définir derrière un proxy ; Helm met `1`)        | ❌            | `0`              |
-| `TZ`                       | Fuseau horaire du conteneur                                                                         | ❌            | `UTC`            |
+| Variable                   | Description                                                                                     | Défaut   |
+| -------------------------- | ----------------------------------------------------------------------------------------------- | -------- |
+| `SESSION_SECRET`           | **Obligatoire.** Secret de 32+ octets pour les sessions et les jetons (`openssl rand -hex 32`)  | -        |
+| `PVMSS_COOKIE_SECURE`      | Attribut `Secure` des cookies de session. `false` uniquement en HTTP simple                     | `true`   |
+| `PVMSS_TRUSTED_PROXY_HOPS` | Nombre de reverse proxies devant PVMSS (le chart Helm met `1`)                                  | `0`      |
+| `ADMIN_PASSWORD_HASH`      | Hash bcrypt qui crée le compte local `admin` sans passer par l'assistant                        | vide     |
+| `PROXMOX_URL`              | URL de l'API Proxmox (`https://host:8006/api2/json`) du premier cluster (voir note)             | vide     |
+| `PROXMOX_API_TOKEN_NAME`   | Nom du jeton d'API Proxmox (`user@pve!token`) (voir note)                                       | vide     |
+| `PROXMOX_API_TOKEN_VALUE`  | Secret du jeton d'API Proxmox (voir note)                                                       | vide     |
+| `PVMSS_PORT`               | Port TCP d'écoute du serveur                                                                    | `50000`  |
+| `LOG_LEVEL`                | `debug`, `info`, `warn` ou `error` (**minuscules uniquement**)                                  | `info`   |
+| `LOG_FORMAT`               | `json` (agrégateurs de logs) ou `console` (lisible)                                             | `json`   |
+| `LOG_OUTPUT`               | `stdout`, `stderr` ou un chemin de fichier inscriptible                                         | `stdout` |
+| `TZ`                       | Fuseau horaire du conteneur                                                                     | `UTC`    |
 
 Les variables les plus courantes sont listées ci-dessus. Syslog/SIEM, TLS et TLS mutuel, métriques Prometheus, réglages d'inventaire et limites de débit sont décrits dans [docs/configuration.md](https://github.com/julienhmmt/pvmss/blob/main/docs/configuration.md) (en anglais).
 
@@ -111,23 +109,10 @@ services:
     container_name: pvmss
     restart: unless-stopped
     ports:
-      - "50000:50000/tcp"
+      - "50000:50000"
     environment:
-      PVMSS_CLUSTER_SOURCE: "proxmox"
-      PROXMOX_URL: "https://ip-or-name:8006/api2/json"
-      PROXMOX_API_TOKEN_NAME: "tokenName@changeMe!value"
-      PROXMOX_API_TOKEN_VALUE: "aaaaaaaa-0000-44aa-1111-aaaaaaaaaaa"
-      # Every "$" of the bcrypt hash is doubled for Compose interpolation
-      ADMIN_PASSWORD_HASH: "<bcrypt hash - generate your own>"
-      # Plain HTTP without a TLS reverse proxy: disable Secure cookie flag (set "true" behind HTTPS)
-      PVMSS_COOKIE_SECURE: "false"
-      LOG_LEVEL: "info"
-      LOG_OUTPUT: "stdout"
-      LOG_FORMAT: "console"
-      SESSION_SECRET: "replace-with-output-of-openssl-rand-hex-32" # generate: openssl rand -hex 32
-      PVMSS_PORT: "50000"
-      PVMSS_DB_PATH: "/data/pvmss.db"
-      TZ: "Europe/Paris"
+      SESSION_SECRET: "" # coller la sortie de : openssl rand -hex 32
+      PVMSS_COOKIE_SECURE: "false" # HTTP simple uniquement : retirer cette ligne derrière HTTPS
     volumes:
       - pvmss_data:/data
     deploy:
@@ -149,28 +134,19 @@ docker compose up -d
 ### 5. Lancer avec `docker run`
 
 ```bash
+openssl rand -hex 32 > pvmss-session-secret # fichier à garder privé et à sauvegarder
+
 docker run -d \
   --name pvmss \
   --restart unless-stopped \
   -p 50000:50000 \
   -v pvmss_data:/data \
-  -e ADMIN_PASSWORD_HASH='<bcrypt hash - generate your own>' \
-  -e LOG_LEVEL=info \
-  -e LOG_OUTPUT=stdout \
-  -e LOG_FORMAT=console \
-  -e PROXMOX_API_TOKEN_NAME='tokenName@changeMe!value' \
-  -e PROXMOX_API_TOKEN_VALUE="aaaaaaaa-0000-44aa-1111-aaaaaaaaaaa" \
-  -e PROXMOX_URL=https://ip-or-name:8006/api2/json \
-  -e PVMSS_CLUSTER_SOURCE=proxmox \
+  -e SESSION_SECRET="$(cat pvmss-session-secret)" \
   -e PVMSS_COOKIE_SECURE=false \
-  -e PVMSS_PORT=50000 \
-  -e PVMSS_DB_PATH="/data/pvmss.db" \
-  -e SESSION_SECRET="$(openssl rand -hex 32)" \
-  -e TZ=Europe/Paris \
   jhmmt/pvmss:1.3.0
 ```
 
-L'application est disponible sur [http://localhost:50000](http://localhost:50000). Connectez-vous avec votre compte Proxmox, ou cliquez sur **Administrateur local** sur la page de connexion pour vous connecter en `admin` avec le mot de passe correspondant à `ADMIN_PASSWORD_HASH`.
+Ouvrez [http://localhost:50000](http://localhost:50000) et suivez l'assistant : créez l'administrateur, puis connectez Proxmox avec le jeton d'API. Faites-le avant que d'autres puissent joindre PVMSS : d'ici là, le premier visiteur peut créer l'administrateur.
 
 Mot de passe d'administrateur local perdu ? Le propriétaire réinitialise les comptes en base sous **Admin > Paramètres > Comptes** ; l'`admin` d'amorçage se change en définissant un nouveau `ADMIN_PASSWORD_HASH` puis en redémarrant - ce qui sert aussi de secours si le propriétaire créé par l'assistant s'est verrouillé.
 

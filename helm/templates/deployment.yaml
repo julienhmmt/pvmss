@@ -49,6 +49,9 @@ spec:
       serviceAccountName: {{ .Values.serviceAccount.name }}
       {{- end }}
       automountServiceAccountToken: {{ .Values.serviceAccount.automountToken }}
+      # A Service named "pvmss" in the namespace would otherwise set
+      # PVMSS_PORT=tcp://... in the pod.
+      enableServiceLinks: false
       {{- with .Values.nodeSelector }}
       nodeSelector:
         {{- toYaml . | nindent 8 }}

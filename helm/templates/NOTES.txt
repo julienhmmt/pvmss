@@ -9,7 +9,7 @@ No Ingress or HTTPRoute is enabled. Try it locally:
   kubectl -n {{ .Release.Namespace }} port-forward svc/{{ include "pvmss.fullname" . }} {{ .Values.service.port }}
   then open {{ ternary "https" "http" .Values.tls.enabled }}://localhost:{{ .Values.service.port }}
 {{- if ne (toString .Values.deployment.env.PVMSS_COOKIE_SECURE) "false" }}
-  (PVMSS_COOKIE_SECURE is "true": sign-in needs HTTPS in front, or set it to "false" for this test.)
+  (Sign-in needs HTTPS in front. For this test only, set deployment.env.PVMSS_COOKIE_SECURE to "false".)
 {{- end }}
 {{- end }}
 
