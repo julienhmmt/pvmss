@@ -160,7 +160,7 @@ See [service token permissions](configuration.md).
 | Disks | Simple mode uses one boot disk. Detailed mode adds disks with individual bus, storage and size. Count inherited disks toward `maxDisksPerVM` (0 means unlimited) and all sizes toward `maxDiskPerVMGB`. Bus limits are VirtIO 16, SCSI 31, SATA 6 and IDE 2. |
 | ISO | Boot disk first, installer second. Linux is the default. Windows uses SATA and defaults to E1000. Windows 11 enables UEFI and TPM 2.0. UEFI starts with an empty key store. Simple mode always uses UEFI; only Detailed mode offers SeaBIOS. |
 | CPU | ISO installs prefer the highest common model across online nodes, in order `x86-64-v3`, `x86-64-v2-AES`, `host`. Unreadable flags default to `x86-64-v2-AES`. Clones retain the source model. |
-| Network | Choose bridges and VirtIO, E1000 or RTL8139 per NIC. VMXNet3 is also available when editing. The Proxmox firewall stays enabled and policy may impose an isolation VLAN. A clone keeps its template's cards; if an [address range](#ip-address-ranges) covers the first one, a Linux cloud-init clone gets a free fixed address there. A full range refuses the creation (`no_free_address`). |
+| Network | Choose approved Linux bridges, Open vSwitch bridges or SDN VNets and VirtIO, E1000 or RTL8139 per NIC. VMXNet3 is also available when editing. Infrastructure > Bridges warns when a VNet cannot accept an isolation VLAN or NIC tag. The Proxmox firewall stays enabled and policy may impose an isolation VLAN. A clone keeps its template's cards; if an [address range](#ip-address-ranges) covers the first one, a Linux cloud-init clone gets a free fixed address there. A full range refuses the creation (`no_free_address`). |
 
 ### Operate a single VM
 
@@ -703,3 +703,15 @@ The SPA reports uncaught errors to `POST /api/v1/client-errors`.
 
 Manage LXC, backups, HA, cross-cluster migration, SDN, firewall rules and
 accounts outside managed pools directly in Proxmox.
+
+## Prepared private networks
+
+Under **Infrastructure > Bridges**, use a dedicated simple zone on a single-node cluster. The feature starts disabled. The preparation command creates four empty VNets. Review all pending changes before running it. Applying SDN reloads the node network, publishes every pending SDN and host network change and duplicates NAT rules in existing zones. Enabling reservations in PVMSS only reads Proxmox.
+
+Use a service account with visibility into every guest and snapshot, including containers and templates, and audit access to the whole zone and both firewall configurations. Enable the datacenter firewall with input policy DROP or REJECT and keep the host firewall enabled. Do not approve the VNets as shared bridges. Each must be active, untagged, without a subnet and unused when first reserved. Do not grant users direct VNet access.
+
+One network per pool can be reserved. There is no DHCP or internet access. Disabling new claims preserves ownership and keeps the VNets out of the shared catalog. A reference in a guest or snapshot prevents release.
+
+Choose a private IPv4 /24 that does not overlap your other networks (default `10.77.0.0/24`). Select the network during creation or attach it later from the VM's **Network** tab. The extra card counts toward the VM limit. Each VM receives a separate address reservation.
+
+For supported Linux cloud-init clones, PVMSS sets the private address before first boot. For ISO installations, other guests and later attachments, copy the address from **Network** and configure it in the guest without a gateway. Keep the default route on the main card. Detach the private card from **Network** before releasing the network. A pending configuration or snapshot can keep an address reserved.

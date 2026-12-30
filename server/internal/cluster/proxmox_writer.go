@@ -6,6 +6,7 @@ import (
 	"fmt"
 	"net/http"
 	"net/url"
+	"slices"
 	"strconv"
 	"strings"
 	"time"
@@ -313,6 +314,11 @@ func (p Proxmox) SetBootOrder(ctx context.Context, node string, vmid int, order 
 
 // UpdateNetwork replaces the NIC set and deletes live netN entries absent from the desired set.
 func (p Proxmox) UpdateNetwork(ctx context.Context, node string, vmid int, interfaces []NetworkInterface) error {
+	return p.UpdateSharedNetwork(ctx, node, vmid, interfaces, nil)
+}
+
+// UpdateSharedNetwork preserves private slots even when the caller's inventory is stale.
+func (p Proxmox) UpdateSharedNetwork(ctx context.Context, node string, vmid int, interfaces []NetworkInterface, reserved []string) error {
 	rest := p.rest()
 
 	cfg, err := fetchVMConfig(ctx, rest, node, vmid)
@@ -323,7 +329,15 @@ func (p Proxmox) UpdateNetwork(ctx context.Context, node string, vmid int, inter
 	keep := make(map[int]bool, len(interfaces))
 	form := url.Values{}
 
+	if err := preservePrivate(cfg, reserved, form, keep); err != nil {
+		return err
+	}
+
 	for _, iface := range interfaces {
+		if keep[iface.Index] || slices.Contains(reserved, iface.Bridge) {
+			return ErrUnsafeZone
+		}
+
 		keep[iface.Index] = true
 
 		key := fmt.Sprintf("net%d", iface.Index)
@@ -426,4 +440,22 @@ func (p Proxmox) RetrofitToSeaBIOS(ctx context.Context, node string, vmid int) e
 	})
 
 	return err
+}
+
+func preservePrivate(cfg proxmoxVMConfig, reserved []string, form url.Values, keep map[int]bool) error {
+	if len(reserved) > 0 {
+		if cfg.str("digest") == "" {
+			return ErrUnsafeZone
+		}
+
+		form.Set("digest", cfg.str("digest"))
+
+		for _, nic := range parseNetworkInterfaces(cfg) {
+			if slices.Contains(reserved, nic.Bridge) {
+				keep[nic.Index] = true
+			}
+		}
+	}
+
+	return nil
 }

@@ -8,6 +8,7 @@ import (
 	"pvmss/server/internal/catalog"
 	"pvmss/server/internal/cluster"
 	"pvmss/server/internal/policy"
+	"pvmss/server/internal/store"
 	"slices"
 )
 
@@ -30,6 +31,7 @@ var (
 type NetworkDependencies struct {
 	WriteTarget
 
+	Store     *store.Store
 	Resources catalog.Resources
 	Policy    *policy.Policy
 	Gabarit   policy.Gabarit
@@ -53,13 +55,9 @@ func UpdateNetwork(ctx context.Context, deps NetworkDependencies, requested []cl
 		return nil, ErrNetworkCardsExceedLimit
 	}
 
-	updated, err := mergeNetworkRequest(deps, requested, entity, gabarit)
+	updated, err := writeNetwork(ctx, deps, entity, requested, gabarit)
 	if err != nil {
 		return nil, err
-	}
-
-	if err := deps.Writer.UpdateNetwork(ctx, entity.Node, entity.VMID, updated); err != nil {
-		return nil, fmt.Errorf("update network: %w", err)
 	}
 
 	deps.record(ctx, "network_update")
@@ -147,4 +145,92 @@ func networkByIndex(interfaces []cluster.NetworkInterface) map[int]cluster.Netwo
 	}
 
 	return result
+}
+
+type sharedWriter interface {
+	UpdateSharedNetwork(context.Context, string, int, []cluster.NetworkInterface, []string) error
+}
+
+func writeNetwork(ctx context.Context, deps NetworkDependencies, entity Entity, requested []cluster.NetworkInterface, gabarit policy.Gabarit) ([]cluster.NetworkInterface, error) {
+	var cfg store.PreparedNetworks
+
+	if deps.Store != nil {
+		var err error
+
+		cfg, err = deps.Store.PreparedNetworks(ctx, deps.ClusterName)
+		if err != nil {
+			return nil, err
+		}
+	}
+
+	private := func(n cluster.NetworkInterface) bool { return cfg.Reserved(n.Bridge) }
+	retained := slices.DeleteFunc(slices.Clone(entity.NetworkInterfaces), func(n cluster.NetworkInterface) bool { return !private(n) })
+	entity.NetworkInterfaces = slices.DeleteFunc(slices.Clone(entity.NetworkInterfaces), private)
+
+	shared, err := sharedCards(requested, retained, cfg)
+	if err != nil {
+		return nil, err
+	}
+
+	if gabarit.MaxNetworkCards > 0 && len(shared)+len(retained) > gabarit.MaxNetworkCards {
+		return nil, ErrNetworkCardsExceedLimit
+	}
+
+	updated, err := mergeNetworkRequest(deps, shared, entity, gabarit)
+	if err != nil {
+		return nil, err
+	}
+
+	if len(cfg.VNets) > 0 {
+		writer, ok := deps.Writer.(sharedWriter)
+		if !ok {
+			return nil, ErrBridgeNotApproved
+		}
+
+		err = writer.UpdateSharedNetwork(ctx, entity.Node, entity.VMID, updated, cfg.VNets)
+	} else {
+		err = deps.Writer.UpdateNetwork(ctx, entity.Node, entity.VMID, updated)
+	}
+
+	if err != nil {
+		return nil, fmt.Errorf("update network: %w", err)
+	}
+
+	return append(updated, retained...), nil
+}
+
+// Strip unchanged private cards before choosing the shared NIC whose limits
+// apply to new slots. Moving a slot between the two kinds is forbidden.
+func sharedCards(requested, retained []cluster.NetworkInterface, cfg store.PreparedNetworks) ([]cluster.NetworkInterface, error) {
+	if len(cfg.VNets) == 0 {
+		return requested, nil
+	}
+
+	existing := networkByIndex(retained)
+
+	var shared []cluster.NetworkInterface
+
+	for _, nic := range requested {
+		if old, ok := existing[nic.Index]; ok {
+			if old.Bridge != nic.Bridge || old.Model != nic.Model || nic.VLAN != nil || nic.RateMbps != nil {
+				return nil, ErrBridgeNotApproved
+			}
+
+			delete(existing, nic.Index)
+
+			continue
+		}
+
+		if cfg.Reserved(nic.Bridge) {
+			return nil, ErrBridgeNotApproved
+		}
+
+		shared = append(shared, nic)
+	}
+
+	if len(retained) > 0 && len(shared) == 0 {
+		return nil, ErrLastNetworkCard
+	}
+
+	return shared, nil
 }

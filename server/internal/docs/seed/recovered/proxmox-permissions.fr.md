@@ -139,3 +139,11 @@ Les privilèges listés par rôle ci-dessus sont les minimaux nécessaires à ce
 appels.
 
 **Réinitialiser le TOTP** depuis PVMSS agit avec le compte Proxmox saisi, pas avec le token de service : ce compte doit avoir `User.Modify` sur `/access/groups` (ou sur un groupe contenant l'utilisateur visé). `root@pam` convient.
+
+## Accès aux ponts
+
+Infrastructure > Ponts affiche les ponts Linux, les ponts Open vSwitch et les VNets SDN visibles par le service sur chaque nœud. Approuvez chaque réseau par nœud. L’alias du VNet apparaît en commentaire.
+
+Accordez `SDN.Use` sur `/sdn/zones/<zone>/<vnet>` pour chaque VNet autorisé ou sur `/sdn` pour tous les réseaux. Conservez l’accès aux ponts locaux sur `/sdn/zones/localnetwork`. La lecture des métadonnées SDN nécessite aussi `SDN.Audit`. L’approbation ne crée aucun réseau et ne modifie pas les droits Proxmox.
+
+Si un VLAN d’isolation est imposé, approuvez uniquement les VNets compatibles avec le marquage VLAN. Sur les autres VNets, laissez la carte sans marquage et indiquez le VLAN 0 pour les plages IP. Proxmox refuse les tags sur ces VNets. Les clones conservent les cartes et les tags de la source.

@@ -1,4 +1,5 @@
 <script lang="ts">
+	import PrivateNetworkChoice from './PrivateNetworkChoice.svelte';
 	import { formatGB } from '#lib/shared/format-bytes.js';
 	import { tick } from 'svelte';
 	import { getVmCreateContext, memoryLabel, type OSType, type SimpleSource } from './create.svelte';
@@ -318,6 +319,7 @@
 			<CloudInitLoginFields step={3} showErrors={submitted} />
 
 			<FormSection legend={m['vms.create.section.options']()} variant="panel">
+				<PrivateNetworkChoice />
 				<Checkbox label={m['vms.create.startAfterCreate']()} checked={form.startAfterCreate} onToggle={(checked) => (form.startAfterCreate = checked)} />
 			</FormSection>
 

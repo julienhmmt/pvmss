@@ -7,6 +7,7 @@ import (
 	"pvmss/server/internal/auth"
 	"pvmss/server/internal/cluster"
 	"pvmss/server/internal/policy"
+	"pvmss/server/internal/store"
 	"regexp"
 	"slices"
 	"strconv"
@@ -63,6 +64,7 @@ var snapshotNamePattern = regexp.MustCompile(`^[A-Za-z][A-Za-z0-9_-]+$`)
 
 // SnapshotDependencies contains the resolved read, write, policy, and audit dependencies.
 type SnapshotDependencies struct {
+	Store *store.Store
 	Target
 
 	Reader  cluster.SnapshotReader
@@ -160,6 +162,14 @@ func changeSnapshot(ctx context.Context, deps SnapshotDependencies, name, action
 	entity, err := findSnapshotTarget(ctx, deps, name)
 	if err != nil {
 		return "", err
+	}
+
+	if action == "vm_snapshot_rollback" && deps.Store != nil {
+		defer deps.Store.LockPrivateNetworks()()
+
+		if err := deps.authorizeRollback(ctx, entity, name); err != nil {
+			return "", err
+		}
 	}
 
 	var free func()
@@ -296,6 +306,19 @@ func snapshotNameExists(snapshots []Snapshot, name string) bool {
 
 func recordSnapshotAction(ctx context.Context, deps SnapshotDependencies, action string) {
 	deps.Audit.RecordAction(ctx, deps.Actor.Username, deps.ClusterName, deps.VMID, action)
+}
+
+func (deps SnapshotDependencies) authorizeRollback(ctx context.Context, entity Entity, name string) error {
+	cfg, err := deps.Store.PreparedNetworks(ctx, deps.ClusterName)
+	if err != nil || len(cfg.VNets) == 0 {
+		return err
+	}
+
+	if err := checkLivePrivateNICs(ctx, deps.Reader, entity, cfg, "current"); err != nil {
+		return err
+	}
+
+	return checkLivePrivateNICs(ctx, deps.Reader, entity, cfg, name)
 }
 
 func reserveRollback(ctx context.Context, deps SnapshotDependencies, e Entity, name string) (func(), error) {

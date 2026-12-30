@@ -199,6 +199,13 @@ func registerRoutes(mux routeRegistrar, cfg RouterConfig) {
 		mux.Handle("POST /api/v1/cluster/refresh", protect(cfg.Auth.Require(cfg.ClusterRefresh), clusterTestLimiter))
 	}
 
+	if cfg.AdminCatalog != nil {
+		networks := cfg.Auth.Require(http.HandlerFunc(cfg.AdminCatalog.ServePrivateNetworks))
+		mux.Handle("GET /api/v1/private-networks", networks)
+		mux.Handle("POST /api/v1/private-networks", protect(networks, vmWriteLimiter))
+		mux.Handle("DELETE /api/v1/private-networks", protect(networks, vmWriteLimiter))
+	}
+
 	registerVMRoutes(mux, cfg, protect, vmWriteLimiter, vmStatusLimiter)
 
 	if cfg.QuotaRequests != nil {
@@ -288,6 +295,7 @@ func registerVMRoutes(mux routeRegistrar, cfg RouterConfig, protect protectFunc,
 		mux.Handle("DELETE /api/v1/vms/{cluster}/{vmid}/disks/{diskKey}", protect(cfg.VMDetail, vmWriteLimiter))
 		mux.Handle("PATCH /api/v1/vms/{cluster}/{vmid}/cdrom", protect(cfg.VMDetail, vmWriteLimiter))
 		mux.Handle("POST /api/v1/vms/{cluster}/{vmid}/boot-cdrom", protect(cfg.VMDetail, vmWriteLimiter))
+		mux.Handle("PUT /api/v1/vms/{cluster}/{vmid}/private-network", protect(cfg.VMDetail, vmWriteLimiter))
 		mux.Handle("PUT /api/v1/vms/{cluster}/{vmid}/network", protect(cfg.VMDetail, vmWriteLimiter))
 		mux.Handle("PUT /api/v1/vms/{cluster}/{vmid}/hardware", protect(cfg.VMDetail, vmWriteLimiter))
 		mux.Handle("POST /api/v1/vms/{cluster}/{vmid}/serial", protect(cfg.VMDetail, vmWriteLimiter))

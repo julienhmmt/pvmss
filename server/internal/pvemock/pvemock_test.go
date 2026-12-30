@@ -142,7 +142,7 @@ func TestCatalogAndNodes(t *testing.T) {
 	flags, err := client.HostCPUFlags(ctx)
 	must(t, err)
 
-	if name != "pve-alpha" || len(bridges) != 4 || len(isos) != 3 || !template.CloudInitCapable || free <= 0 || len(flags) != 2 {
+	if name != "pve-alpha" || len(bridges) != 6 || len(isos) != 3 || !template.CloudInitCapable || free <= 0 || len(flags) != 2 {
 		t.Errorf("name %q, bridges %d, isos %d, template %+v, free %d, flags %d", name, len(bridges), len(isos), template, free, len(flags))
 	}
 
@@ -155,7 +155,7 @@ func TestCatalogAndNodes(t *testing.T) {
 	devices, err := client.ReadNodePCI(ctx, node)
 	must(t, err)
 
-	if health.CPUTotalThreads != 32 || len(networks) != 3 || len(devices) != 1 {
+	if health.CPUTotalThreads != 32 || len(networks) != 5 || len(devices) != 1 {
 		t.Errorf("health %+v, networks %d, devices %d", health, len(networks), len(devices))
 	}
 

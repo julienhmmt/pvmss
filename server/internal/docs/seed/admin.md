@@ -188,3 +188,15 @@ only administrators can read. If the receiver is on your own network, turn on
 says why one failed. The URL and the secret are never shown again.
 
 On LXC installations made with the password prompt, sign in at `/admin/login` as `admin` with the password chosen during installation.
+
+## Prepared private networks
+
+Under **Infrastructure > Bridges**, use a dedicated simple zone on a single-node cluster. The feature starts disabled. The preparation command creates four empty VNets. Review all pending changes before running it. Applying SDN reloads the node network, publishes every pending SDN and host network change and duplicates NAT rules in existing zones. Enabling reservations in PVMSS only reads Proxmox.
+
+Use a service account with visibility into every guest and snapshot, including containers and templates, and audit access to the whole zone and both firewall configurations. Enable the datacenter firewall with input policy DROP or REJECT and keep the host firewall enabled. Do not approve the VNets as shared bridges. Each must be active, untagged, without a subnet and unused when first reserved. Do not grant users direct VNet access.
+
+One network per pool can be reserved. There is no DHCP or internet access. Disabling new claims preserves ownership and keeps the VNets out of the shared catalog. A reference in a guest or snapshot prevents release.
+
+Choose a private IPv4 /24 that does not overlap your other networks (default `10.77.0.0/24`). Select the network during creation or attach it later from the VM's **Network** tab. The extra card counts toward the VM limit. Each VM receives a separate address reservation.
+
+For supported Linux cloud-init clones, PVMSS sets the private address before first boot. For ISO installations, other guests and later attachments, copy the address from **Network** and configure it in the guest without a gateway. Keep the default route on the main card. Detach the private card from **Network** before releasing the network. A pending configuration or snapshot can keep an address reserved.

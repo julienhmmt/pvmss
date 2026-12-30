@@ -126,3 +126,11 @@ PVMSS calls the standard Proxmox API families:
 The privileges listed per role above are the minimum needed for these calls.
 
 **Reset TOTP** in PVMSS acts with the Proxmox account you type, not the service token: that account needs `User.Modify` on `/access/groups` (or on a group containing the target user). `root@pam` works.
+
+## Bridge access
+
+Infrastructure > Bridges lists Linux bridges, Open vSwitch bridges and SDN VNets visible to the service on each node. Approve each network separately per node. A VNet alias appears as its comment.
+
+Grant `SDN.Use` on `/sdn/zones/<zone>/<vnet>` for each permitted VNet, or on `/sdn` for all networks. Keep local bridge access on `/sdn/zones/localnetwork`. Reading SDN metadata also requires `SDN.Audit`. Discovery and approval do not create networks or grant Proxmox privileges.
+
+Only approve a VNet for an imposed isolation VLAN if it is VLAN-aware. Otherwise leave the NIC untagged and use VLAN 0 for IP ranges. Proxmox rejects tags on such VNets. Clones retain the source NICs and their tags.

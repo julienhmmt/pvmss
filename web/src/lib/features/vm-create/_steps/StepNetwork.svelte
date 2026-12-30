@@ -1,4 +1,5 @@
 <script lang="ts">
+	import PrivateNetworkChoice from '../PrivateNetworkChoice.svelte';
 	import { getVmCreateContext } from '../create.svelte';
 	import { m } from '#lib/paraglide/messages.js';
 	import FormField from '#lib/shared/ui/FormField.svelte';
@@ -20,7 +21,7 @@
 	const bridgesOnNode = $derived((form.catalog?.bridges ?? []).filter((bridge) => bridge.node === form.node));
 	const maxNetworkCards = $derived(form.catalog?.gabarit?.maxNetworkCards ?? 4);
 	const canAddNIC = $derived(
-		form.mode === 'detailed' && (maxNetworkCards === 0 || form.nics.length < maxNetworkCards)
+		form.mode === 'detailed' && (maxNetworkCards === 0 || form.nics.length + Number(form.privateNetwork) < maxNetworkCards)
 	);
 	const canRemoveNIC = $derived(form.nics.length > 1);
 
@@ -36,6 +37,7 @@
 </script>
 
 <div class="grid gap-4">
+	<PrivateNetworkChoice />
 	{#if form.node !== '' && form.catalog}
 		<p class="text-sm text-muted-foreground">
 			{m['vms.create.selectedContext']({ node: form.node, cluster: form.clusterDisplayName() })}

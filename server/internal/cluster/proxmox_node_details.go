@@ -149,6 +149,11 @@ func (proxmox Proxmox) ReadNodePCI(ctx context.Context, node string) ([]PCIDevic
 }
 
 func (value *proxmoxBool) UnmarshalJSON(data []byte) error {
+	// SDN VNets report active as "1", local bridges as 1.
+	if string(data) == `"1"` || string(data) == `"0"` {
+		*value = data[1] == '1'
+		return nil
+	}
 	var parsed bool
 	if err := json.Unmarshal(data, &parsed); err == nil {
 		*value = proxmoxBool(parsed)

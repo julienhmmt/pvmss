@@ -113,9 +113,10 @@ var allowedOSTypes = map[string]bool{
 // CreateRequest cannot combine an ISO with a template. Both wizard modes use
 // the actor's pool so the client cannot choose a different owner.
 type CreateRequest struct {
-	Cluster   string `json:"cluster"`
-	Name      string `json:"name"`
-	ProfileID string `json:"profileId,omitempty"`
+	PrivateNetwork bool   `json:"privateNetwork,omitempty"`
+	Cluster        string `json:"cluster"`
+	Name           string `json:"name"`
+	ProfileID      string `json:"profileId,omitempty"`
 
 	Node     string      `json:"node,omitempty"`
 	Tags     []string    `json:"tags,omitempty"`

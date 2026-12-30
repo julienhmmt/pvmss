@@ -1,6 +1,7 @@
 package pvemock
 
 import (
+	"cmp"
 	"maps"
 	"path"
 	"slices"
@@ -180,8 +181,18 @@ func (s *Server) nodeNetwork(c call) (any, error) {
 	index := slices.IndexFunc(s.data.Nodes, func(n Node) bool { return n.Name == node.Name })
 	rows := []map[string]any{{"iface": "enp1s0", "type": "eth", "active": 1, "exists": 1, "method": "manual"}}
 
+	filter := c.Form.Get("type")
+	if filter != "" && filter != "eth" {
+		rows = nil
+	}
+
 	for i, bridge := range node.Bridges {
-		row := map[string]any{"iface": bridge.Name, "type": "bridge", "active": 1, "autostart": 1, "method": "manual", "comments": bridge.Comment}
+		kind := cmp.Or(bridge.Type, "bridge")
+		if filter != "" && filter != "any_bridge" && filter != kind {
+			continue
+		}
+
+		row := map[string]any{"iface": bridge.Name, "type": kind, "active": 1, "autostart": 1, "method": "manual", "comments": bridge.Comment}
 		if i == 0 {
 			row["method"], row["bridge_ports"] = "static", "enp1s0"
 			row["address"], row["cidr"], row["gateway"] = nodeIP(index), nodeIP(index)+"/24", "192.0.2.1"

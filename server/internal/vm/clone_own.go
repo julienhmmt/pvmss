@@ -41,23 +41,12 @@ func CloneOwn(ctx context.Context, actor auth.Identity, index inventory.LookupSo
 
 	deps.VMIDMin, deps.VMIDMax = gabarit.VMIDMin, gabarit.VMIDMax
 
-	if err := checkCloneCatalog(ctx, deps.Store, clusterName, source); err != nil {
+	private, err := copyPrivateNetwork(ctx, deps, clusterName, &source)
+	if err != nil {
 		return CreateResult{}, err
 	}
 
-	if err := checkCloneVLAN(gabarit.IsolationVLANTag, source); err != nil {
-		return CreateResult{}, err
-	}
-
-	if err := checkCloneGabarit(ctx, policyService, clusterName, source, len(source.Disks)); err != nil {
-		return CreateResult{}, err
-	}
-
-	if err := checkCloneCapacity(ctx, policyService, clusterName, source); err != nil {
-		return CreateResult{}, err
-	}
-
-	if err := checkCloneDiskSpace(ctx, deps.FreeSpace, source.Node, source.Disks); err != nil {
+	if err := checkCloneSource(ctx, deps, clusterName, source, gabarit.IsolationVLANTag); err != nil {
 		return CreateResult{}, err
 	}
 
@@ -87,7 +76,7 @@ func CloneOwn(ctx context.Context, actor auth.Identity, index inventory.LookupSo
 	defer done()
 
 	// A clone is a new VM: it gets its own lease clock, not the source's.
-	result, err := dispatchClone(ctx, deps, clusterName, actor, source, name, gabarit.LeaseDays)
+	result, err := dispatchClone(ctx, deps, clusterName, actor, source, name, gabarit.LeaseDays, private)
 	if err != nil {
 		releaseSettled(release, err)
 	}
@@ -202,7 +191,7 @@ func checkCloneCapacity(ctx context.Context, policyService *policy.Policy, clust
 
 // dispatchClone reserves an address if the copy needs one, then runs the full
 // clone. The caller releases the name and quota reservation (releaseSettled).
-func dispatchClone(ctx context.Context, deps CreateDeps, clusterName string, actor auth.Identity, source Entity, name string, leaseDays int) (CreateResult, error) {
+func dispatchClone(ctx context.Context, deps CreateDeps, clusterName string, actor auth.Identity, source Entity, name string, leaseDays int, private *store.PrivateNetwork) (CreateResult, error) {
 	lease, err := leaseCopyAddress(ctx, deps, clusterName, source.NetworkInterfaces)
 	if err != nil {
 		return CreateResult{}, err
@@ -215,8 +204,32 @@ func dispatchClone(ctx context.Context, deps CreateDeps, clusterName string, act
 			DiskStorages: diskStorages(source.Disks),
 		},
 		plan: ClonePlan{
-			Node: source.Node, Pool: actor.Pool, SourceVMID: source.VMID, LeaseDays: leaseDays, Address: lease.plan(),
+			Private: private, Node: source.Node, Pool: actor.Pool, SourceVMID: source.VMID, LeaseDays: leaseDays, Address: lease.plan(),
 			VCPUs: source.Sockets * source.Cores, MemoryMB: int(source.MemoryTotal / cluster.MiB),
 		},
 	})
+}
+
+func checkCloneSource(ctx context.Context, deps CreateDeps, clusterName string, source Entity, isolationTag int) error {
+	if err := checkCloneCatalog(ctx, deps.Store, clusterName, source); err != nil {
+		return err
+	}
+
+	if err := checkCloneVLAN(isolationTag, source); err != nil {
+		return err
+	}
+
+	if err := checkCloneGabarit(ctx, deps.Policy, clusterName, source, len(source.Disks)); err != nil {
+		return err
+	}
+
+	if err := checkCloneCapacity(ctx, deps.Policy, clusterName, source); err != nil {
+		return err
+	}
+
+	if err := checkCloneDiskSpace(ctx, deps.FreeSpace, source.Node, source.Disks); err != nil {
+		return err
+	}
+
+	return nil
 }

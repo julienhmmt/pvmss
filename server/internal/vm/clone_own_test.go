@@ -482,3 +482,49 @@ func TestLocalAccountsCannotUsePool(t *testing.T) {
 		}
 	}
 }
+
+//nolint:paralleltest // serial: shared fake VM and database fixtures
+func TestCreateAndCloneMixedBridges(t *testing.T) {
+	f := newCloneFixture(t)
+	ctx := t.Context()
+	req := detailedRequest()
+	req.Network = nil
+
+	for _, name := range []string{testOVS, testVNet} {
+		if err := f.store.SetBridgeEnabled(ctx, testClusterName, discoveryNode01, name, true); err != nil {
+			t.Fatal(err)
+		}
+
+		req.Network = append(req.Network, vm.NICRequest{Bridge: name, Model: testModelVirtio})
+	}
+
+	created, err := f.create(t, aliceIdentity(), req)
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	snapshot, err := f.fake.Snapshot(ctx)
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	index := inventory.BuildIndex(snapshot)
+
+	clone, err := vm.CloneOwn(ctx, aliceIdentity(), &index, testClusterName, created.VMID, "mixed-copy", f.deps())
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	snapshot, err = f.fake.Snapshot(ctx)
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	index = inventory.BuildIndex(snapshot)
+	for _, id := range []int{created.VMID, clone.VMID} {
+		nics := index.ByVMID[id].NetworkInterfaces
+		if len(nics) != 2 || nics[0].Bridge != testOVS || nics[1].Bridge != testVNet {
+			t.Fatalf("VM %d NICs = %+v", id, nics)
+		}
+	}
+}
