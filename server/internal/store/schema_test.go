@@ -77,8 +77,8 @@ func TestInitializeSchema_CreatesFinalSchema(t *testing.T) {
 		t.Fatal("fresh database contains a migration ledger")
 	}
 
-	if got := schemaVersion(ctx, t, db); got != 14 {
-		t.Fatalf("fresh user_version = %d, want 14", got)
+	if got := schemaVersion(ctx, t, db); got != 15 {
+		t.Fatalf("fresh user_version = %d, want 15", got)
 	}
 
 	for _, table := range baselineTables {

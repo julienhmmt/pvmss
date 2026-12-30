@@ -41,17 +41,13 @@ CREATE TABLE vm_creations (
 	warnings    TEXT NOT NULL DEFAULT '[]',
 	error       TEXT NOT NULL DEFAULT '',
 	created_at  TEXT NOT NULL,
-	finished_at TEXT NOT NULL DEFAULT ''
+	finished_at TEXT NOT NULL DEFAULT '',
+	-- What a restart needs to finish a running creation, as JSON (vm.ClonePlan
+	-- and vm.CloneProgress). Never a password; emptied when the creation ends.
+	plan        TEXT NOT NULL DEFAULT '',
+	progress    TEXT NOT NULL DEFAULT ''
 );
 CREATE INDEX vm_creations_actor ON vm_creations (actor, cluster, id);
-`
-
-// creationResumeColumns hold what a restart needs to finish a running creation,
-// as JSON (vm.ClonePlan and vm.CloneProgress). They never hold a password, and
-// are emptied when the creation ends.
-const creationResumeColumns = `
-ALTER TABLE vm_creations ADD COLUMN plan TEXT NOT NULL DEFAULT '';
-ALTER TABLE vm_creations ADD COLUMN progress TEXT NOT NULL DEFAULT '';
 `
 
 const creationColumns = `id, actor, cluster, vmid, name, upid, kind, status, warnings, error, created_at, finished_at, plan, progress`

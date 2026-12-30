@@ -6,7 +6,6 @@ import (
 )
 
 const smtpTables = `
-ALTER TABLE notification_outbox ADD COLUMN channel TEXT NOT NULL DEFAULT 'webhook';
 CREATE TABLE notification_smtp (
  id INTEGER PRIMARY KEY CHECK(id=1),
  enabled INTEGER NOT NULL DEFAULT 0,
