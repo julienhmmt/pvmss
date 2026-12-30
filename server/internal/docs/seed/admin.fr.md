@@ -203,6 +203,10 @@ clusters injoignables, baux bientôt expirés ou expirés. L'envoi est désactiv
 défaut. Les événements de bail viennent d'une vérification quotidienne, une fois
 par date de bail.
 
+Le bloc **Configuration enregistrée** montre ce qui est en place : envoi, format,
+hôte de destination, secret, adresses privées et événements. L'URL n'est jamais
+réaffichée.
+
 1. Choisissez le format : JSON pour votre propre service, ou Slack, Teams ou Discord.
 2. Collez l'URL. Pour JSON, définissez aussi un secret de signature et copiez-le dans votre service.
 3. Choisissez les événements, enregistrez, puis cliquez sur **Envoyer un test**.

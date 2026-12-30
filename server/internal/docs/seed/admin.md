@@ -185,6 +185,10 @@ quota decisions, failed automatic snapshots, unreachable clusters, and leases
 about to expire or expired. It is off by default. Lease events come from a daily
 check, once per lease date.
 
+The **Saved configuration** block shows what is stored: sending state, format,
+destination host, secret, private addresses and events. The URL itself is never
+shown again.
+
 1. Choose the format: JSON for your own service, or Slack, Teams or Discord.
 2. Paste the URL. For JSON, also set a signing secret and copy it to your service.
 3. Select the events, save, then choose **Send a test**.
