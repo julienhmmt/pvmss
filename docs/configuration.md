@@ -331,3 +331,18 @@ In a test with three subnets, one reload raised each of three distinct SNAT rule
 - Prefer preparing the whole batch in one maintenance window. Check pending changes, take a protected backup of the rules and compare counts before and after the reload.
 - If there is a surplus, review exact matches, counters, ownership and ordering. During a maintenance window, remove only confirmed surplus entries by position from the end of each chain, checking positions again after every change. Preserve the first effective SNAT rule and the expected conntrack count. Check outbound connectivity and rerun the audit. Do not flush tables or edit the generated file.
 - A durable fix belongs in the SDN generator or reload lifecycle. An existence check (`iptables -C`) before appending can prevent repeated per-subnet SNAT rules. Shared conntrack rules need coordinated creation and removal across subnets. Test repeated reloads and removal of one subnet while the others remain active before enabling on-demand provisioning.
+
+## On-demand private networks
+
+Prepared mode is the default. Keep it on production clusters until a supported fix has been validated for every affected node, including upgrades, IPv6, reboot and partial failures. On demand is an opt-in for tested single-node installations. Each reservation and release applies SDN across the cluster. An apply can interrupt running guests.
+
+1. Meet the prepared mode requirements above. The dedicated Simple zone can start empty. Leave existing VNets and their aliases alone. Keep direct access restricted to administrators and the service account.
+2. Verify repeated applies during maintenance. Compare SNAT and conntrack counts, ordering and outbound connectivity before and after each apply. PVMSS cannot inspect or install a host fix. The confirmation records an operator decision. The IPv4 audit alone cannot certify a fix.
+3. In addition to audit and use permissions, the service token needs `SDN.Allocate` on `/sdn` including the target zone, host network and task visibility (`Sys.Audit`) and access to all guests and snapshots. This grants broad write access. Protect the token, database and encryption key.
+4. Release existing claims, disable reservations and choose **On demand** in **Infrastructure > Bridges**. Confirm the host checks. Avoid simultaneous host network maintenance. The SDN lock cannot prevent concurrent edits to the node interfaces.
+
+PVMSS journals one operation per cluster, checks host changes before locking and again before apply, and requests a lock that rejects pending SDN changes. It checks guest references and the VNet ownership alias before deletion. It checks the global task, node networking reload and live state before publishing. Previously generated identifiers stay retired.
+
+### Interrupted operations
+
+A staging failure can trigger SDN rollback under the original clean lock. An uncertain result blocks further reservations and attachments. Inspect the displayed VNet, host diff, SDN changes and both tasks in Proxmox. Wait for running tasks to finish. Verify guest connectivity and rules. Use the recovery control in **Infrastructure > Bridges** to reconcile the live state without another apply. If staging survived a crash, resolve only the identified PVMSS change in Proxmox before checking again. Never force a lock or discard unrelated work. If ownership or task results remain uncertain, keep the operation blocked and investigate before restoring a database.

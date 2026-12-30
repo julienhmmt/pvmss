@@ -715,3 +715,9 @@ One network per pool can be reserved. There is no DHCP or internet access. Disab
 Choose a private IPv4 /24 that does not overlap your other networks (default `10.77.0.0/24`). Select the network during creation or attach it later from the VM's **Network** tab. The extra card counts toward the VM limit. Each VM receives a separate address reservation.
 
 For supported Linux cloud-init clones, PVMSS sets the private address before first boot. For ISO installations, other guests and later attachments, copy the address from **Network** and configure it in the guest without a gateway. Keep the default route on the main card. Detach the private card from **Network** before releasing the network. A pending configuration or snapshot can keep an address reserved.
+
+### On-demand provisioning
+
+Prepared mode is the default and uses existing VNets. On tested single-node clusters, administrators can enable on-demand provisioning for a dedicated Simple zone, even when empty. Release all claims and disable reservations before changing modes. Each new claim creates a separate VNet. Release deletes only the matching PVMSS-managed VNet after checking guest references.
+
+Allow the service account SDN allocation and node audit access only after verifying that repeated applies preserve SNAT and conntrack rules and guest connectivity. PVMSS cannot verify this host protection. Avoid concurrent network maintenance. If a change is interrupted, inspect the VNet, pending changes and reload tasks in Proxmox before using the admin recovery control. Recovery never repeats the apply. See [configuration and recovery](configuration.md#on-demand-private-networks).
