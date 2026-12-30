@@ -11,7 +11,6 @@ import (
 const DefaultPrivateSubnet = "10.77.0.0/24"
 
 const privateAddresses = `
-ALTER TABLE private_networks ADD COLUMN subnet TEXT NOT NULL DEFAULT '` + DefaultPrivateSubnet + `';
 CREATE TABLE private_addresses (
  cluster TEXT NOT NULL, vnet TEXT NOT NULL, vmid INTEGER NOT NULL,
  host INTEGER NOT NULL CHECK(host BETWEEN 1 AND 254),

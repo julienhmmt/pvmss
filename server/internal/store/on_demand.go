@@ -8,7 +8,6 @@ import (
 )
 
 const demandTables = `
-ALTER TABLE private_zones ADD COLUMN on_demand INTEGER NOT NULL DEFAULT 0;
 CREATE TABLE sdn_ids(cluster TEXT NOT NULL, vnet TEXT NOT NULL, marker TEXT NOT NULL, active INTEGER NOT NULL DEFAULT 0, PRIMARY KEY(cluster,vnet));
 CREATE TABLE sdn_pending(cluster TEXT PRIMARY KEY, vnet TEXT NOT NULL, pool TEXT NOT NULL, name TEXT NOT NULL, subnet TEXT NOT NULL, removing INTEGER NOT NULL, phase TEXT NOT NULL DEFAULT '', token BLOB, task TEXT NOT NULL DEFAULT '');
 `
