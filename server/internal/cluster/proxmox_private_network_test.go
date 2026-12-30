@@ -60,11 +60,18 @@ func TestPreparedZone(t *testing.T) {
 		t.Run(tc.name, func(t *testing.T) {
 			t.Parallel()
 			srv := newProxmoxTestServer(t, func(mux *http.ServeMux) {
+				mux.HandleFunc("GET /api2/json/cluster/sdn/zones", func(w http.ResponseWriter, r *http.Request) {
+					if r.URL.Query().Get("running") != "1" {
+						t.Error("expected running SDN configuration")
+					}
+
+					writeJSONFixture(t, w, `{"data":[{"zone":"other","type":"simple"},{"zone":"private","type":"simple","nodes":"`+tc.nodes+`"}]}`)
+				})
+
 				for path, data := range map[string]string{
 					"/nodes":                                   `[{"node":"pve1","status":"online"}]`,
 					"/cluster/firewall/options":                `{"enable":1,"policy_in":"REJECT"}`,
 					"/nodes/pve1/firewall/options":             "{}",
-					"/cluster/sdn/zones/private":               `{"zone":"private","type":"simple","nodes":"` + tc.nodes + `"}`,
 					"/cluster/sdn/vnets":                       `[{"zone":"private","vnet":"pv0001"},{"zone":"other","vnet":"public"}]`,
 					"/nodes/pve1/network":                      `[{"iface":"pv0001","type":"vnet","active":"1"}]`,
 					"/cluster/sdn/vnets/pv0001/subnets":        tc.subnets,

@@ -295,3 +295,5 @@ Only approve a VNet for an imposed isolation VLAN if it is VLAN-aware. Otherwise
 ## Prepared private networks
 
 Enable a dedicated single-node Simple zone in **Infrastructure > Bridges** after checking the [preparation requirements](FEATURES.md#prepared-private-networks). PVMSS stores the zone, pool claims and VM addresses in SQLite. The pool's RFC 1918 /24 is used for guest addressing only. Leave the Proxmox VNet without a subnet, DHCP or a gateway.
+
+Grant the service account `SDN.Audit` for the whole dedicated zone and `SDN.Use` for its VNets. PVMSS reads the running zone list and matches the exact name. On PVE 9.3.1 the individual zone endpoint requires `SDN.Allocate` even for GET. Prepared mode does not need this privilege.

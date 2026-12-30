@@ -63,16 +63,19 @@ func (p Proxmox) PreparedZone(ctx context.Context, name string) (PreparedZone, e
 }
 
 func checkSimpleZone(ctx context.Context, rest proxmoxRESTClient, name, node string, running url.Values) error {
-	var zone struct{ Zone, Type, Nodes string }
-	if err := rest.read(ctx, http.MethodGet, "/cluster/sdn/zones/"+name, running, "SDN zone", &zone); err != nil {
+	// Reading an individual zone requires SDN.Allocate even for GET on PVE 9.
+	var zones []struct{ Zone, Type, Nodes string }
+	if err := rest.read(ctx, http.MethodGet, "/cluster/sdn/zones", running, "SDN zones", &zones); err != nil {
 		return err
 	}
 
-	if zone.Zone != name || zone.Type != "simple" || (zone.Nodes != "" && zone.Nodes != node) {
-		return ErrUnsafeZone
+	for _, zone := range zones {
+		if zone.Zone == name && zone.Type == "simple" && (zone.Nodes == "" || zone.Nodes == node) {
+			return nil
+		}
 	}
 
-	return nil
+	return ErrUnsafeZone
 }
 
 func preparedVNets(ctx context.Context, rest proxmoxRESTClient, name, node string) ([]string, error) {
