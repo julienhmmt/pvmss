@@ -1,40 +1,88 @@
 # Changelog
 
-## Unreleased
+## 1.3.0 (2026-12-30)
 
-- **Settings > Notifications** takes up to 10 webhooks, each with its own name
-  and events, and shows what is saved for each.
-- Leases no longer end by surprise. Owners are warned in the notifications, on
-  the dashboard, in the machine list and on the machine's page, and can extend
-  from there. The creation and Duplicate forms say when the machine expires.
-- An expired machine is stopped first and deleted after a grace period, 7 days by
-  default, also for existing leases. The first warning and the grace period are
-  set per cluster under **Policy**. Administrators can filter the machines about
-  to expire (#342).
+### Upgrading from 1.2
+
+- Back up SQLite before upgrading. PVMSS migrates the database to schema
+  version 16 at startup, and 1.2 refuses to open it afterwards: the backup is
+  the only way back. Read the [upgrade guide](docs/upgrade.md#from-12-to-13).
+- A database opened by a development image after 1.2 is refused.
+- Leases now stop an expired machine and delete it after a grace period, 7 days
+  by default, also for existing leases. Set it to 0 under **Policy** before a
+  lease expires to keep the old behaviour.
+- Email, webhooks, private networks and pool vCPU and memory limits are off or
+  unlimited until an administrator sets them.
+- API: `POST /api/v1/vms` with a template, and `POST .../clone`, now answer once
+  Proxmox accepts the clone. Follow it with `GET /api/v1/vm-creations`; the
+  `warnings` moved there.
+
+### Installation
+
+- Only `SESSION_SECRET` is required with the Docker image. `PVMSS_PORT`,
+  `LOG_LEVEL`, `LOG_FORMAT` and `LOG_OUTPUT` now default to `50000`, `info`, `json`
+  and `stdout`. Existing settings keep working; set these variables again before
+  going back to 1.2.
+- The Compose, Kubernetes, Helm and systemd examples contain only what you need to
+  set. The setup page creates the administrator and connects Proxmox.
+- The setup page asks for a one-time code that PVMSS prints at startup (`docker
+  logs pvmss`). Before, the first visitor could create the administrator.
+- The examples ship an empty `SESSION_SECRET`, so PVMSS refuses to start until you
+  generate one.
+- The Helm chart no longer sets `TZ`: logs use UTC unless you set
+  `deployment.env.TZ`.
+
+### Creating and using machines
+
 - A machine made from a template, or duplicated, is finished even if you close the
   page: settings, disks, address, sign-in, start, expiry date and audit entry.
   When you come back, the bell shows the result and any warning. A restart of
   PVMSS no longer leaves it half done: the next start runs the missing steps. Only
   a sign-in with a password cannot be set after a restart, because PVMSS never
   stores it: the machine then stays stopped with a warning.
-- API: `POST /api/v1/vms` with a template, and `POST .../clone`, now answer once
-  Proxmox accepts the clone. Follow it with `GET /api/v1/vm-creations`; the
-  `warnings` moved there.
+- Leases no longer end by surprise. Owners are warned in the notifications, on
+  the dashboard, in the machine list and on the machine's page, and can extend
+  from there. The creation and Duplicate forms say when the machine expires. The
+  first warning and the grace period are set per cluster under **Policy**, and
+  administrators can filter the machines about to expire (#342).
+- A running machine that has used little CPU or memory for two weeks gets a
+  suggestion for a smaller size under its graphs. Nothing changes on its own
+  (#344).
+
+### Quotas and networks
+
+- Pool limits for vCPUs and memory: defaults per cluster and overrides per pool,
+  checked when a machine is created, cloned, duplicated, edited or rolled back
+  (#341).
+- The bridge catalog also lists Open vSwitch bridges and SDN VNets. VNets need
+  `SDN.Use` and `SDN.Audit`: see
+  [bridge access](docs/configuration.md#bridge-access) (#357).
+- Private networks: on a single-node cluster, each pool can reserve one isolated
+  network with fixed IPv4 addresses. Administrators can use VNets prepared in
+  advance, or let PVMSS create them on demand, which needs `SDN.Allocate`. See
+  [prepared private networks](docs/configuration.md#prepared-private-networks)
+  (#346).
+
+### Notifications
+
+- Send notifications by email through a TLS SMTP relay. Users set their address
+  and can mute quota decisions and snapshot failures in their profile. See
+  [outgoing email](docs/configuration.md#outgoing-email) (#345).
+- Send quota requests and decisions, failed automatic snapshots, cluster outages,
+  and leases about to expire or expired to webhooks, as signed JSON or as a
+  Slack, Teams or Discord message. Up to 10 webhooks, each with its own name and
+  events, under **Admin > Settings > Notifications**. See
+  [outgoing webhook](docs/configuration.md#outgoing-webhook) (#345).
+- New metric `pvmss_notifications_total`.
+
+### Administration
+
 - Announcements: administrators publish a banner with a severity and optional
   dates, on public pages too if they choose.
 - Maintenance mode: an announcement can block PVMSS for users, by hand or on its
   dates. Administrators, operators and auditors keep access. Lease deletions and
   automatic snapshots pause. `PVMSS_MAINTENANCE_DISABLED=true` is the way out
   when no administrator can sign in.
-- Send quota requests and decisions, failed automatic snapshots, cluster outages,
-  and leases about to expire or expired to a webhook, as signed JSON or as a
-  Slack, Teams or Discord message.
-  Off by default, under **Admin > Settings > Notifications**. See
-  [outgoing webhook](docs/configuration.md#outgoing-webhook) (#345).
-- The database moves to schema version 16. Back it up before upgrading: 1.2
-  refuses to open it afterwards. See the
-  [upgrade guide](docs/upgrade.md#from-12-to-the-next-release). A database opened
-  by a development image after 1.2 is refused.
 
 ## 1.2.1 (2026-12-28)
 

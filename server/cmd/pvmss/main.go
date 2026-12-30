@@ -49,7 +49,7 @@ const (
 	// appVersion is the version string surfaced in the dashboard, the admin
 	// app info page, and the public /api/v1/public/version endpoint.
 	// It is a compile-time literal; no runtime discovery is performed.
-	appVersion = "1.2.1"
+	appVersion = "1.3.0"
 )
 
 func main() {

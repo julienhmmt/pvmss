@@ -14,10 +14,7 @@ services:
     ports:
       - "127.0.0.1:50101:50000"
     environment:
-      PVMSS_PORT: "50000"
-      LOG_LEVEL: "info"
       LOG_FORMAT: "console"
-      LOG_OUTPUT: "stdout"
       PVMSS_COOKIE_SECURE: "false"
       SESSION_SECRET: "demo-session-secret-with-at-least-thirty-two-bytes"
       # bcrypt hash of "pvmss-e2e-admin", escaped for Compose.

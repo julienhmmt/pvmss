@@ -3,40 +3,49 @@
 Environment variables only, validated at startup by
 `server/internal/config/load.go` (fails fast).
 
-For 1.2.1, use one replica. The server creates the SQLite database on first
+For 1.3.0, use one replica. The server creates the SQLite database on first
 start and upgrades that of an earlier 1.x release. Before an upgrade, back it up
 and read the [upgrade guide](upgrade.md).
 
-**Required:**
+**Required:** `SESSION_SECRET`, 32+ bytes, for example from
+`openssl rand -hex 32`. Keep a copy: it also encrypts the Proxmox tokens in the
+database. Outside the Docker image, `PVMSS_DB_PATH` is required too.
 
-| Variable               | Notes                                                       |
-| ---------------------- | ----------------------------------------------------------- |
-| `PVMSS_PORT`           | Integer 1-65535                                             |
-| `PVMSS_DB_PATH`        | SQLite file path (image default `/data/pvmss.db`)           |
-| `SESSION_SECRET`       | 32+ bytes                                                   |
-| `LOG_LEVEL`            | `debug` \| `info` \| `warn` \| `error` - **lowercase only** |
-| `LOG_FORMAT`           | `json` \| `console`                                         |
-| `LOG_OUTPUT`           | `stdout` \| `stderr` \| a file path                         |
+Everything else has a default. The first visit opens the setup page (`/setup`),
+which creates the administrator and connects the first cluster. It asks for the
+setup code that PVMSS prints at startup, so that only someone who can read the
+server output can create the administrator:
 
-**Optional:** `PROXMOX_URL`,
-`PROXMOX_API_TOKEN_NAME`, `PROXMOX_API_TOKEN_VALUE` are all-or-nothing. All
-three set: they seed the `default` cluster on first boot only; afterwards the
-admin UI owns clusters (add, edit, remove, and rename the id - the rename
-rewrites every cluster-keyed row, audit history included, and old
-`?cluster=` links stop working). Without them, the server starts in setup
-mode and `/setup` registers the first cluster.
+```bash
+docker logs pvmss
+```
+
+The code changes at each restart. PVMSS prints it to stderr whatever `LOG_LEVEL`
+and `LOG_OUTPUT` are, and never sends it to the syslog sink. There is no code once
+an administrator or a cluster exists.
+
+### Skip the setup page
+
+- `ADMIN_PASSWORD_HASH` creates the local `admin` account.
+- `PROXMOX_URL`, `PROXMOX_API_TOKEN_NAME` and `PROXMOX_API_TOKEN_VALUE` create the
+  `default` cluster, on first boot only. Set all three or none: a partial set
+  stops startup. Afterwards, manage clusters in the admin pages. Renaming a cluster
+  id rewrites every row keyed by it, audit history included, and old `?cluster=`
+  links stop working.
 
 `PVMSS_CLUSTER_SOURCE` is required by 1.1.0 and older only. Later versions
 accept `proxmox` and refuse any other value: the built-in demo cluster is gone.
 To try PVMSS without Proxmox, run `make demo` from a clone of the repository.
-All three empty: the server boots with zero clusters
-and serves the first-run setup (`/setup`) until an administrator registers the
-first cluster there. A partial set still fails startup.
 
-**Optional:**
+### Optional variables
 
 | Variable                                      | Default                                                                                          |
 | --------------------------------------------- | ------------------------------------------------------------------------------------------------ |
+| `PVMSS_PORT`                                  | `50000`                                                                                          |
+| `PVMSS_DB_PATH`                               | none (image sets `/data/pvmss.db`); SQLite file path                                             |
+| `LOG_LEVEL`                                   | `info`; or `debug`, `warn`, `error` - **lowercase only**                                         |
+| `LOG_FORMAT`                                  | `json`; or `console`, easier to read in a terminal                                               |
+| `LOG_OUTPUT`                                  | `stdout`; or `stderr`, or a file path                                                            |
 | `PVMSS_HOST`                                  | `127.0.0.1` (image sets `0.0.0.0`)                                                               |
 | `PVMSS_WEB_DIR`                               | relative to the executable                                                                       |
 | `ADMIN_PASSWORD_HASH`                         | empty; if set, must be `$2...`; the example hash from the shipped examples is refused at startup |
@@ -87,7 +96,7 @@ provider `bootstrap`); DB-backed accounts (`local_accounts`, capped by
 `PVMSS_MAX_LOCAL_ADMINS`) are created and managed by that owner under Admin >
 Settings > Accounts. When no `ADMIN_PASSWORD_HASH` exists, the account created
 through `/setup` (`created_by = 'setup'`) is the owner instead. `/setup` creates
-it anonymously only while no cluster is registered. With a cluster (including
+it with the setup code, and only while no cluster is registered. With a cluster (including
 one seeded from `PROXMOX_*`), sign in as a Proxmox administrator first, or set
 `ADMIN_PASSWORD_HASH` and restart. Only the owner can manage local accounts.
 See [local roles](#local-administrator-roles) for delegated access. Local passwords are 8+ characters and at most 72
@@ -322,6 +331,13 @@ Points that differ from the Docker image:
 
 To build the tarball from a checkout, run `make dist` (or
 `make dist ARCH=arm64`). Output goes to `dist/`.
+
+## Kubernetes without the Helm chart
+
+Set `enableServiceLinks: false` in the pod, as
+[`deployment-pvmss.yaml`](../deployment-pvmss.yaml) does, or set `PVMSS_PORT`.
+Otherwise, with a Service named `pvmss`, Kubernetes sets `PVMSS_PORT` to
+`tcp://<address>:50000` and PVMSS refuses to start.
 
 ## Bridge access
 

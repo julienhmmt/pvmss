@@ -36,6 +36,7 @@ type routerDeps struct {
 	webDir            string
 	logger            *slog.Logger
 	logLevel          *slog.LevelVar
+	setup             *httpapi.Setup
 }
 
 // runNotifications delivers queued notifications until ctx ends.
@@ -63,6 +64,12 @@ func runNotifications(ctx context.Context, st *store.Store, clusters *cluster.Re
 // initialHandler serves the setup router until a first cluster is registered,
 // then the full one.
 func initialHandler(deps routerDeps) http.Handler {
+	// One instance for both routers: they must share the setup code.
+	deps.setup = httpapi.NewSetup(deps.st, deps.cfg.AdminPasswordHash != "", os.Stderr, deps.logger)
+	if err := deps.setup.AnnounceCode(context.Background()); err != nil {
+		deps.logger.Warn("read setup status failed", "component", "main", "error", err)
+	}
+
 	build := func() http.Handler { return buildRouter(deps) }
 	if len(deps.clusterRegistry.List()) == 0 {
 		return newSetupRouterSwap(buildSetupRouter(deps), deps.clusterRegistry, build)
@@ -143,7 +150,6 @@ func buildRouter(deps routerDeps) http.Handler {
 	docsHandler := httpapi.NewDocsAPIHandler(authHandler, st, logger)
 	adminDocs := httpapi.NewAdminDocs(authHandler, st, docsHandler, logger)
 	adminAccounts := httpapi.NewAdminAccounts(authHandler, st, cfg.MaxLocalAdmins, logger)
-	setup := httpapi.NewSetup(st, cfg.AdminPasswordHash != "", logger)
 
 	authHandler.SetTrustedProxyHops(cfg.TrustedProxyHops)
 	authHandler.DisableMaintenanceBlock(cfg.MaintenanceDisabled)
@@ -180,7 +186,7 @@ func buildRouter(deps routerDeps) http.Handler {
 		AdminMigration:   adminMigration,
 		AdminAccounts:    adminAccounts,
 		Notifications:    httpapi.NewAdminNotifications(authHandler, st, notify.NewSender(), logger),
-		Setup:            setup,
+		Setup:            deps.setup,
 		TrustedProxyHops: cfg.TrustedProxyHops,
 		RateLimitMax:     cfg.RateLimitMax,
 		Traces:           traces,
@@ -216,7 +222,7 @@ func buildSetupRouter(deps routerDeps) http.Handler {
 		Auth:             authHandler,
 		AdminClusters:    adminClusters,
 		Announcements:    httpapi.NewAnnouncements(authHandler, st, logger),
-		Setup:            httpapi.NewSetup(st, cfg.AdminPasswordHash != "", logger),
+		Setup:            deps.setup,
 		WebBuildDir:      deps.webDir,
 		Log:              logger,
 		Store:            st,

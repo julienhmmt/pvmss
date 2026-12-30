@@ -19,11 +19,11 @@ exist. Keep the copy until the new version has run cleanly.
 | 1.0     | 0              |
 | 1.1     | 2              |
 | 1.2     | 3              |
-| Next    | 16             |
+| 1.3     | 16             |
 
 Coming from 1.0, read every section below.
 
-## From 1.2 to the next release
+## From 1.2 to 1.3
 
 PVMSS 1.2 refuses to open the database afterwards: the backup is the only way back.
 
@@ -31,9 +31,34 @@ PVMSS 1.2 refuses to open the database afterwards: the backup is the only way ba
 after 1.2 (schema 4 to 15) is refused. Restore a 1.0 to 1.2 backup, or start with
 an empty database.
 
-**Email.** SMTP starts disabled. Existing webhook deliveries stay in their queue.
+**Fewer variables.** Only `SESSION_SECRET` is still required (and `PVMSS_DB_PATH`
+outside the Docker image). `PVMSS_PORT`, `LOG_LEVEL`, `LOG_FORMAT` and
+`LOG_OUTPUT` now default to `50000`, `info`, `json` and `stdout`. Your current
+settings keep working: nothing to change. Do not change `SESSION_SECRET`, which
+encrypts the Proxmox tokens. If you remove these variables:
+
+- set them again before going back to 1.2, which refuses to start without them;
+- in your own Kubernetes manifest, add `enableServiceLinks: false`
+  ([why](configuration.md#kubernetes-without-the-helm-chart)).
+
+The Helm chart no longer sets `TZ`: the container uses UTC unless you add
+`deployment.env.TZ`. With the new chart and an older image tag, set the four
+variables above in `deployment.env`.
+
+**Setup code.** Only for an instance with no administrator and no cluster: the
+setup page now asks for the code printed at startup. Scripts that call
+`POST /api/v1/setup/admin` must send it as `code`, or set `ADMIN_PASSWORD_HASH`
+instead.
+
+**Notifications.** Email and webhooks start disabled.
 
 **Prepared networks.** The upgrade adds zone reservations, pool ownership and per-VM IPv4 reservations, disabled by default. Configuration import leaves these live records alone. After restoring a database, check each assignment against the actual guest and snapshot configurations before allowing new claims.
+
+**Private networks.** The upgrade applies no SDN change and requires no new
+privilege. Before a later downgrade or restore, reconcile pending operations,
+back up the database and encryption key together, and check live VNet ownership
+before enabling reservations again. See
+[on-demand configuration](configuration.md#on-demand-private-networks).
 
 **Leases.** An expired VM is no longer deleted at once: PVMSS stops it, then
 deletes it after a grace period of 7 days. This also applies to clusters that
@@ -148,7 +173,3 @@ change. It never removes an old account or a key already installed in the guest.
 
 Where an administrator defined an [IP address range](FEATURES.md#ip-address-ranges),
 a clone also gets a fixed address through `ipconfigN`. Every other card uses DHCP.
-
-## Private network journal
-
-Upgrading keeps private networks disabled until an administrator prepares them. It does not apply SDN or require new privileges. Before a downgrade or restore, reconcile pending operations and back up the database and encryption key together. Check live VNet ownership before enabling reservations again. See [on-demand configuration](configuration.md#on-demand-private-networks).

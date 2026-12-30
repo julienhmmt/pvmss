@@ -61,7 +61,7 @@ pveum useradd pvmss-admin1@pve -comment "PVMSS administrator" -password "strong_
 pveum aclmod / -user pvmss-admin1@pve -role PVMSS_Admin -propagate 1
 ```
 
-Save the token name (`pvmss-svc@pve!pvmss-service-token`) and secret value output by `pveum user token add` for `PROXMOX_API_TOKEN_NAME` and `PROXMOX_API_TOKEN_VALUE`.
+Save the token name (`pvmss-svc@pve!pvmss-service-token`) and secret value output by `pveum user token add` for the setup page.
 
 ### 2. Database & configuration storage
 
@@ -71,24 +71,22 @@ Always mount a persistent volume at `/data` (not a single file mount) because SQ
 
 ### 3. Environment variables
 
-The server validates all environment variables at startup and refuses to start if a required variable is missing or invalid.
+Only `SESSION_SECRET` is required. The server checks every variable at startup and refuses to start if one is invalid.
 
-| Variable                   | Description                                                                                | Required      | Default          |
-| -------------------------- | ------------------------------------------------------------------------------------------ | ------------- | ---------------- |
-| `PVMSS_PORT`               | TCP port the HTTP server listens on (`1`–`65535`)                                          | ✅            | -                |
-| `PVMSS_DB_PATH`            | Path to the SQLite database file (preset to `/data/pvmss.db` in the Docker image)          | ✅            | `/data/pvmss.db` |
-| `SESSION_SECRET`           | 32+ byte secret to sign/encrypt sessions (`openssl rand -hex 32`)                          | ✅            | -                |
-| `PVMSS_CLUSTER_SOURCE`     | Always `proxmox`. Required by 1.1.0 and older only                                         | ❌            | -                |
-| `LOG_LEVEL`                | `debug`, `info`, `warn`, or `error` (**lowercase only**)                                   | ✅            | -                |
-| `LOG_FORMAT`               | `console` (human-readable) or `json` (log aggregators)                                     | ✅            | -                |
-| `LOG_OUTPUT`               | `stdout`, `stderr`, or a writable file path                                                | ✅            | -                |
-| `PROXMOX_URL`              | Full Proxmox API URL (`https://host:8006/api2/json`) to seed the initial `default` cluster | ❌ (see note) | -                |
-| `PROXMOX_API_TOKEN_NAME`   | Proxmox API token name (`user@pve!token`)                                                  | ❌ (see note) | -                |
-| `PROXMOX_API_TOKEN_VALUE`  | Proxmox API token secret                                                                   | ❌ (see note) | -                |
-| `ADMIN_PASSWORD_HASH`      | Bcrypt hash for the bootstrap local admin (`admin`); disabled when empty                   | ❌            | empty            |
-| `PVMSS_COOKIE_SECURE`      | `Secure` attribute on session cookies (`true` behind HTTPS, set `false` for plain HTTP)    | ❌            | `true`           |
-| `PVMSS_TRUSTED_PROXY_HOPS` | Number of reverse proxies in front of PVMSS (set it when behind one; Helm sets `1`)        | ❌            | `0`              |
-| `TZ`                       | Container timezone                                                                         | ❌            | `UTC`            |
+| Variable                   | Description                                                                             | Default  |
+| -------------------------- | --------------------------------------------------------------------------------------- | -------- |
+| `SESSION_SECRET`           | **Required.** 32+ byte secret for sessions and stored tokens (`openssl rand -hex 32`)   | -        |
+| `PVMSS_COOKIE_SECURE`      | `Secure` attribute on session cookies. Set `false` only for plain HTTP                  | `true`   |
+| `PVMSS_TRUSTED_PROXY_HOPS` | Number of reverse proxies in front of PVMSS (the Helm chart sets `1`)                   | `0`      |
+| `ADMIN_PASSWORD_HASH`      | Bcrypt hash that creates the local `admin` account without the setup page               | empty    |
+| `PROXMOX_URL`              | Proxmox API URL (`https://host:8006/api2/json`) of the first cluster (see note)         | empty    |
+| `PROXMOX_API_TOKEN_NAME`   | Proxmox API token name (`user@pve!token`) (see note)                                    | empty    |
+| `PROXMOX_API_TOKEN_VALUE`  | Proxmox API token secret (see note)                                                     | empty    |
+| `PVMSS_PORT`               | TCP port the server listens on                                                          | `50000`  |
+| `LOG_LEVEL`                | `debug`, `info`, `warn` or `error` (**lowercase only**)                                 | `info`   |
+| `LOG_FORMAT`               | `json` (log aggregators) or `console` (human-readable)                                  | `json`   |
+| `LOG_OUTPUT`               | `stdout`, `stderr` or a writable file path                                              | `stdout` |
+| `TZ`                       | Container timezone                                                                      | `UTC`    |
 
 The most common variables are listed above. Syslog/SIEM, TLS and mutual TLS, Prometheus metrics, inventory tuning and rate limits are described in [docs/configuration.md](https://github.com/julienhmmt/pvmss/blob/main/docs/configuration.md).
 
@@ -107,27 +105,14 @@ Create a `docker-compose.yml` file:
 ```yaml
 services:
   pvmss:
-    image: jhmmt/pvmss:1.2.1
+    image: jhmmt/pvmss:1.3.0
     container_name: pvmss
     restart: unless-stopped
     ports:
-      - "50000:50000/tcp"
+      - "50000:50000"
     environment:
-      PVMSS_CLUSTER_SOURCE: "proxmox"
-      PROXMOX_URL: "https://ip-or-name:8006/api2/json"
-      PROXMOX_API_TOKEN_NAME: "tokenName@changeMe!value"
-      PROXMOX_API_TOKEN_VALUE: "aaaaaaaa-0000-44aa-1111-aaaaaaaaaaa"
-      # Every "$" of the bcrypt hash is doubled for Compose interpolation
-      ADMIN_PASSWORD_HASH: "<bcrypt hash - generate your own>"
-      # Plain HTTP without a TLS reverse proxy: disable Secure cookie flag (set "true" behind HTTPS)
-      PVMSS_COOKIE_SECURE: "false"
-      LOG_LEVEL: "info"
-      LOG_OUTPUT: "stdout"
-      LOG_FORMAT: "console"
-      SESSION_SECRET: "replace-with-output-of-openssl-rand-hex-32" # generate: openssl rand -hex 32
-      PVMSS_PORT: "50000"
-      PVMSS_DB_PATH: "/data/pvmss.db"
-      TZ: "Europe/Paris"
+      SESSION_SECRET: "" # paste the output of: openssl rand -hex 32
+      PVMSS_COOKIE_SECURE: "false" # plain HTTP only: remove this line behind HTTPS
     volumes:
       - pvmss_data:/data
     deploy:
@@ -149,28 +134,19 @@ docker compose up -d
 ### 5. Run with `docker run`
 
 ```bash
+openssl rand -hex 32 > pvmss-session-secret # keep this file private and backed up
+
 docker run -d \
   --name pvmss \
   --restart unless-stopped \
   -p 50000:50000 \
   -v pvmss_data:/data \
-  -e ADMIN_PASSWORD_HASH='<bcrypt hash - generate your own>' \
-  -e LOG_LEVEL=info \
-  -e LOG_OUTPUT=stdout \
-  -e LOG_FORMAT=console \
-  -e PROXMOX_API_TOKEN_NAME='tokenName@changeMe!value' \
-  -e PROXMOX_API_TOKEN_VALUE="aaaaaaaa-0000-44aa-1111-aaaaaaaaaaa" \
-  -e PROXMOX_URL=https://ip-or-name:8006/api2/json \
-  -e PVMSS_CLUSTER_SOURCE=proxmox \
+  -e SESSION_SECRET="$(cat pvmss-session-secret)" \
   -e PVMSS_COOKIE_SECURE=false \
-  -e PVMSS_PORT=50000 \
-  -e PVMSS_DB_PATH="/data/pvmss.db" \
-  -e SESSION_SECRET="$(openssl rand -hex 32)" \
-  -e TZ=Europe/Paris \
-  jhmmt/pvmss:1.2.1
+  jhmmt/pvmss:1.3.0
 ```
 
-The application will be available at [http://localhost:50000](http://localhost:50000). Sign in with your Proxmox account, or click **Local administrator** on the login page to sign in with `admin` and the password matching `ADMIN_PASSWORD_HASH`.
+Open [http://localhost:50000](http://localhost:50000) and follow the setup page: enter the setup code printed by `docker logs pvmss`, create the administrator, then connect Proxmox with the API token.
 
 Lost a local administrator password? The owner resets DB accounts under **Admin > Settings > Accounts**; the bootstrap `admin` is rotated by setting a fresh `ADMIN_PASSWORD_HASH` and restarting - which is also the escape hatch when the setup-created owner locks itself out.
 

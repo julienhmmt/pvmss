@@ -85,16 +85,6 @@ func TestLoad(t *testing.T) {
 			},
 		},
 		{
-			name: "missing port",
-			env: map[string]string{
-				envDBPath:    testDBPath,
-				envLogLevel:  testLogLevel,
-				envLogFormat: testLogFormat,
-				envLogOutput: testLogOutput,
-			},
-			wantErr: "PVMSS_PORT is required",
-		},
-		{
 			name: "missing db path",
 			env: map[string]string{
 				envPort:      "50001",
@@ -103,36 +93,6 @@ func TestLoad(t *testing.T) {
 				envLogOutput: testLogOutput,
 			},
 			wantErr: "PVMSS_DB_PATH is required",
-		},
-		{
-			name: "missing log level",
-			env: map[string]string{
-				envPort:      "50001",
-				envDBPath:    testDBPath,
-				envLogFormat: testLogFormat,
-				envLogOutput: testLogOutput,
-			},
-			wantErr: "LOG_LEVEL is required",
-		},
-		{
-			name: "missing log format",
-			env: map[string]string{
-				envPort:      "50001",
-				envDBPath:    testDBPath,
-				envLogLevel:  testLogLevel,
-				envLogOutput: testLogOutput,
-			},
-			wantErr: "LOG_FORMAT is required",
-		},
-		{
-			name: "missing log output",
-			env: map[string]string{
-				envPort:      "50001",
-				envDBPath:    testDBPath,
-				envLogLevel:  testLogLevel,
-				envLogFormat: testLogFormat,
-			},
-			wantErr: "LOG_OUTPUT is required",
 		},
 		{
 			name: "port not a number",
@@ -677,5 +637,36 @@ func TestLoad_RejectsExampleSessionSecret(t *testing.T) {
 	_, err := config.Load()
 	if err == nil || !strings.Contains(err.Error(), "SESSION_SECRET is the example value") {
 		t.Fatalf("err = %v, want the example-secret rejection", err)
+	}
+}
+
+// SESSION_SECRET and the database path (preset in the image) are all a
+// deployment has to provide.
+func TestLoad_MinimalEnvironment(t *testing.T) {
+	for _, key := range []string{envPort, envLogLevel, envLogFormat, envLogOutput, envClusterSource} {
+		t.Setenv(key, "")
+	}
+
+	t.Setenv(envDBPath, testDBPath)
+	t.Setenv("SESSION_SECRET", strings.Repeat("s", 32))
+
+	cfg, err := config.Load()
+	if err != nil {
+		t.Fatalf("config.Load: %v", err)
+	}
+
+	if cfg.Port != 50000 || cfg.LogLevel != testLogLevel || cfg.LogFormat != testLogFormat || cfg.LogOutput != testLogOutput {
+		t.Fatalf("defaults = %d %q %q %q, want 50000 info json stdout", cfg.Port, cfg.LogLevel, cfg.LogFormat, cfg.LogOutput)
+	}
+}
+
+// The examples ship an empty SESSION_SECRET: the error must say what to do.
+func TestLoad_EmptySessionSecretExplainsHowToGenerateOne(t *testing.T) {
+	t.Setenv(envDBPath, testDBPath)
+	t.Setenv("SESSION_SECRET", "")
+
+	_, err := config.Load()
+	if err == nil || !strings.Contains(err.Error(), "openssl rand -hex 32") {
+		t.Fatalf("err = %v, want a hint to generate the secret", err)
 	}
 }

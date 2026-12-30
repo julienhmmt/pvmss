@@ -36,11 +36,18 @@ ingress:
 Then install the chart:
 
 ```bash
-helm install pvmss oci://ghcr.io/julienhmmt/charts/pvmss --version 1.2.1 \
+helm install pvmss oci://ghcr.io/julienhmmt/charts/pvmss --version 1.3.0 \
   -n pvmss --create-namespace -f my-values.yaml
 ```
 
-Open the portal and connect the first Proxmox cluster in the `/setup` wizard.
+Read the setup code, then open the portal to create the administrator and connect
+the first Proxmox cluster:
+
+```bash
+kubectl -n pvmss logs deploy/pvmss-pvmss | grep "setup code"
+```
+
+There is no code when `secrets.adminPasswordHashBase64` or a seeded cluster is set.
 
 ## Install without internet access
 
@@ -48,7 +55,7 @@ Each [GitHub release](https://github.com/julienhmmt/pvmss/releases) after 1.1.0
 has the packaged chart attached. You can also download it from the registry:
 
 ```bash
-helm pull oci://ghcr.io/julienhmmt/charts/pvmss --version 1.2.1
+helm pull oci://ghcr.io/julienhmmt/charts/pvmss --version 1.3.0
 ```
 
 Copy the `.tgz` file and the `jhmmt/pvmss` image to the isolated network, set
@@ -59,7 +66,7 @@ file to `helm install` instead of the `oci://` address.
 
 | Value                                                            | Default       | Purpose                                                                   |
 | ---------------------------------------------------------------- | ------------- | ------------------------------------------------------------------------- |
-| `secrets.sessionSecret`                                          | `""`          | Signs sessions. Required unless `secrets.existingSecret` is set.          |
+| `secrets.sessionSecret`                                          | `""`          | Signs sessions, encrypts tokens. Required without `secrets.existingSecret`. |
 | `secrets.existingSecret`                                         | `""`          | Existing Secret with `session-secret` and the optional keys.              |
 | `secrets.adminPasswordHashBase64`                                | `""`          | Base64 bcrypt hash that creates the local `admin` account.                |
 | `proxmox.url`, `proxmox.tokenName`, `secrets.pveApiToken`        | `""`          | Seed the first cluster. Set all three, or none to use the wizard.         |
