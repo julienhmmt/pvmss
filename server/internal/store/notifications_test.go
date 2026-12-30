@@ -17,6 +17,8 @@ const (
 	hookCreate = "quota_request.created:1"
 )
 
+const testWebhookName = "ops"
+
 func notificationStore(t *testing.T) *store.Store {
 	t.Helper()
 
@@ -42,7 +44,13 @@ func enableWebhook(t *testing.T, st *store.Store, events ...string) {
 		events = store.NotificationEvents()
 	}
 
-	err := st.SaveWebhook(t.Context(), store.WebhookUpdate{Enabled: true, Format: testStoreLogFormat, URL: hookURL, Secret: hookSecret, Events: events})
+	// The first call creates webhook 1, later ones replace it.
+	var id int64
+	if _, err := st.Webhook(t.Context(), 1); err == nil {
+		id = 1
+	}
+
+	_, err := st.SaveWebhook(t.Context(), store.WebhookUpdate{ID: id, Name: testWebhookName, Enabled: true, Format: testStoreLogFormat, URL: hookURL, Secret: hookSecret, Events: events})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -84,8 +92,8 @@ func TestNotifications_OffByDefault(t *testing.T) {
 	st := notificationStore(t)
 	fileQuotaRequest(t, st)
 
-	webhook, err := st.Webhook(t.Context())
-	if err != nil || webhook.Enabled || webhook.HasURL {
+	webhook, err := st.Webhook(t.Context(), 1)
+	if !errors.Is(err, store.ErrNoWebhook) {
 		t.Fatalf("webhook = %+v, err = %v", webhook, err)
 	}
 
@@ -110,11 +118,11 @@ func TestWebhook_SecretsEncryptedAndKept(t *testing.T) {
 	}
 
 	// Empty URL and secret keep the stored ones.
-	if err := st.SaveWebhook(t.Context(), store.WebhookUpdate{Enabled: true, Format: "slack", Events: []string{store.EventClusterUnreachable}}); err != nil {
+	if _, err := st.SaveWebhook(t.Context(), store.WebhookUpdate{ID: 1, Name: testWebhookName, Enabled: true, Format: "slack", Events: []string{store.EventClusterUnreachable}}); err != nil {
 		t.Fatal(err)
 	}
 
-	target, err := st.WebhookTarget(t.Context())
+	target, err := st.WebhookTarget(t.Context(), 1)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -123,8 +131,8 @@ func TestWebhook_SecretsEncryptedAndKept(t *testing.T) {
 		t.Fatal("stored url or secret not kept")
 	}
 
-	webhook, err := st.Webhook(t.Context())
-	if err != nil || webhook.Host != "hooks.example.test" || !webhook.HasSecret || !webhook.HasURL {
+	webhook, err := st.Webhook(t.Context(), 1)
+	if err != nil || webhook.Host != "hooks.example.test" || !webhook.HasSecret {
 		t.Fatalf("webhook = %+v, err = %v", webhook, err)
 	}
 }
@@ -292,7 +300,7 @@ func TestOutbox_StaleAndDisabled(t *testing.T) {
 
 	st.EnqueueNotification(t.Context(), store.Notification{Key: "new", Event: store.EventQuotaRequested})
 
-	if err := st.SaveWebhook(t.Context(), store.WebhookUpdate{Format: testStoreLogFormat, Events: store.NotificationEvents()}); err != nil {
+	if _, err := st.SaveWebhook(t.Context(), store.WebhookUpdate{ID: 1, Name: testWebhookName, Format: testStoreLogFormat, Events: store.NotificationEvents()}); err != nil {
 		t.Fatal(err)
 	}
 
@@ -377,11 +385,11 @@ func TestWebhook_UnreadableSecret(t *testing.T) {
 		t.Fatal(err)
 	}
 
-	if _, err := other.WebhookTarget(t.Context()); err == nil {
+	if _, err := other.WebhookTarget(t.Context(), 1); err == nil {
 		t.Fatal("decrypted with another key")
 	}
 
-	if webhook, err := other.Webhook(t.Context()); err != nil || !webhook.HasURL {
+	if webhook, err := other.Webhook(t.Context(), 1); err != nil {
 		t.Fatalf("settings must stay readable: %+v %v", webhook, err)
 	}
 }
@@ -400,7 +408,7 @@ func TestNotificationEvents_IsACopy(t *testing.T) {
 func TestWebhookTarget_Unset(t *testing.T) {
 	t.Parallel()
 
-	if _, err := notificationStore(t).WebhookTarget(t.Context()); !errors.Is(err, store.ErrNoWebhook) {
+	if _, err := notificationStore(t).WebhookTarget(t.Context(), 1); !errors.Is(err, store.ErrNoWebhook) {
 		t.Fatalf("err = %v", err)
 	}
 }
@@ -423,7 +431,7 @@ func TestOutbox_DisabledDuringAttempt(t *testing.T) {
 		t.Fatalf("claim: %v %v", ok, err)
 	}
 
-	if err := st.SaveWebhook(t.Context(), store.WebhookUpdate{Format: testStoreLogFormat}); err != nil {
+	if _, err := st.SaveWebhook(t.Context(), store.WebhookUpdate{ID: 1, Name: testWebhookName, Format: testStoreLogFormat}); err != nil {
 		t.Fatal(err)
 	}
 
@@ -466,7 +474,7 @@ func TestSMTPQueue(t *testing.T) {
 	st.EnqueueNotification(ctx, n)
 	st.EnqueueNotification(ctx, n)
 
-	if err := st.SaveWebhook(ctx, store.WebhookUpdate{Format: "json"}); err != nil {
+	if _, err := st.SaveWebhook(ctx, store.WebhookUpdate{ID: 1, Name: "off", Format: "json"}); err != nil {
 		t.Fatal(err)
 	}
 
@@ -530,5 +538,49 @@ func checkEmailIsolation(t *testing.T, st *store.Store, data store.NotificationD
 		if err != nil || got.Address != "" || !got.Quota || !got.Snapshot {
 			t.Fatal("preferences leaked across identities", err)
 		}
+	}
+}
+
+func TestWebhooks_LimitFanOutAndDeletion(t *testing.T) {
+	t.Parallel()
+
+	st := notificationStore(t)
+	create := func(enabled bool, events ...string) (int64, error) {
+		return st.SaveWebhook(t.Context(), store.WebhookUpdate{Name: "hook", Enabled: enabled, Format: "slack", URL: hookURL, Events: events})
+	}
+
+	for i := range store.MaxWebhooks {
+		// Two subscribe to the event, one of the others is off.
+		event := store.EventLeaseExpired
+		if i < 3 {
+			event = store.EventSnapshotFailed
+		}
+
+		if _, err := create(i != 2, event); err != nil {
+			t.Fatal(err)
+		}
+	}
+
+	if _, err := create(true); !errors.Is(err, store.ErrWebhookLimit) {
+		t.Fatalf("eleventh webhook: %v", err)
+	}
+
+	st.EnqueueNotification(t.Context(), store.Notification{Key: "k", Event: store.EventSnapshotFailed})
+	st.EnqueueNotification(t.Context(), store.Notification{Key: "k", Event: store.EventSnapshotFailed})
+
+	if rows := recent(t, st); len(rows) != 2 || rows[0].WebhookID == rows[1].WebhookID || rows[0].WebhookName != "hook" {
+		t.Fatalf("rows = %+v", rows)
+	}
+
+	if err := st.DeleteWebhook(t.Context(), 1); err != nil {
+		t.Fatal(err)
+	}
+
+	if rows := recent(t, st); len(rows) != 1 || rows[0].WebhookID != 2 {
+		t.Fatalf("after deletion = %+v", rows)
+	}
+
+	if err := st.DeleteWebhook(t.Context(), 1); !errors.Is(err, store.ErrNoWebhook) {
+		t.Fatalf("second deletion: %v", err)
 	}
 }

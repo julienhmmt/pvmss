@@ -197,20 +197,19 @@ et les alertes de panne. Les utilisateurs peuvent choisir une autre adresse dans
 dans Proxmox pour les décisions, alertes de bail et échecs de snapshot.
 Désactiver les courriels vide leur file sans interrompre le webhook.
 
-**Paramètres > Notifications** envoie des événements vers un webhook : nouvelles
-demandes de quota, décisions de quota, échecs d'instantanés automatiques,
-clusters injoignables, baux bientôt expirés ou expirés. L'envoi est désactivé par
-défaut. Les événements de bail viennent d'une vérification quotidienne, une fois
-par date de bail.
+**Paramètres > Notifications** envoie des événements vers des webhooks, **10 au
+maximum** : nouvelles demandes de quota, décisions de quota, échecs
+d'instantanés automatiques, clusters injoignables, baux bientôt expirés ou
+expirés. Aucun n'est configuré par défaut. Les événements de bail viennent d'une
+vérification quotidienne, une fois par date de bail.
 
-Le bloc **Configuration enregistrée** montre ce qui est en place : envoi, format,
-hôte de destination, secret, adresses privées et événements. L'URL n'est jamais
-réaffichée.
+La liste montre ce qui est en place pour chaque webhook : envoi, format, hôte de
+destination, secret, adresses privées et événements.
 
-1. Choisissez le format : JSON pour votre propre service, ou Slack, Teams ou Discord.
-2. Collez l'URL. Pour JSON, définissez aussi un secret de signature et copiez-le dans votre service.
-3. Choisissez les événements, enregistrez, puis cliquez sur **Envoyer un test**.
-4. Activez **Envoyer les notifications** et enregistrez.
+1. Choisissez **Ajouter un webhook** et nommez-le.
+2. Choisissez le format : JSON pour votre service, ou Slack, Teams ou Discord.
+3. Collez l'URL. Pour JSON, définissez aussi un secret de signature.
+4. Cochez les événements, enregistrez, puis **Envoyer un test** sur le webhook.
 
 Les messages contiennent des noms d'utilisateurs et les motifs saisis :
 choisissez un canal réservé aux administrateurs. Si le destinataire est sur votre

@@ -19,7 +19,13 @@ func leaseWebhook(t *testing.T, st *store.Store, events ...string) {
 		events = store.NotificationEvents()
 	}
 
-	if err := st.SaveWebhook(t.Context(), store.WebhookUpdate{Enabled: true, Format: "json", Events: events}); err != nil {
+	// The first call creates webhook 1, later ones replace it.
+	var id int64
+	if _, err := st.Webhook(t.Context(), 1); err == nil {
+		id = 1
+	}
+
+	if _, err := st.SaveWebhook(t.Context(), store.WebhookUpdate{ID: id, Enabled: true, Format: "json", Events: events}); err != nil {
 		t.Fatalf("SaveWebhook: %v", err)
 	}
 }

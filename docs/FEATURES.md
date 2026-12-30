@@ -418,15 +418,15 @@ snapshot notices. In **Profile > Email notifications**, users can override the
 Proxmox address and turn off decisions or snapshot failures. Clearing the address
 restores the Proxmox default. A webhook can run independently.
 
-### Send events to a webhook
+### Send events to webhooks
 
 - **Audience** full administrator
 - **Entry** Admin > Settings > Notifications
 - **Route** `/admin/settings?tab=notifications`
-- **API** `GET /api/v1/admin/notifications/webhook` → `PUT /api/v1/admin/notifications/webhook` → `POST /api/v1/admin/notifications/webhook/test`
-- **Steps** 1. Choose the format (JSON, Slack, Teams or Discord), enter the URL and, for JSON, a signing secret. 2. Select the events. 3. Save, then send a test. 4. Turn on **Send notifications** and save.
-- **States** A **Saved configuration** block lists the stored sending state, format, destination host, secret presence, private address rule and events. Off by default. The test uses the saved settings and works while sending is off. The page lists the latest 10 notifications with their status and the reason of a failure. Lease events follow the daily lease check, once per lease date, and wait during a maintenance and its 24-hour hold.
-- **Safety nets** The URL and the secret are encrypted and never returned. Internal addresses are refused. Delivery runs in the background with limited retries. Changes and tests are audited (`admin.webhook.update`, `admin.webhook.test`).
+- **API** `GET` and `POST /api/v1/admin/notifications/webhooks` → `PUT` and `DELETE .../webhooks/{id}` → `POST .../webhooks/{id}/test`
+- **Steps** 1. **Add a webhook** and name it. 2. Choose the format (JSON, Slack, Teams or Discord), enter the URL and, for JSON, a signing secret. 3. Select the events and save. 4. Send a test from the list.
+- **States** Up to 10 webhooks, each with its own events. The list shows for each one its stored sending state, format, destination host, secret presence, private address rule and events. A test uses the saved settings and works while sending is off. Deleting a webhook drops its waiting notifications and history. The page lists the latest 10 notifications with their webhook, status and reason of a failure. Lease events follow the daily lease check, once per lease date, and wait during a maintenance and its 24-hour hold.
+- **Safety nets** The URL and the secret are encrypted and never returned. Internal addresses are refused. Delivery runs in the background with limited retries. Changes and tests are audited (`admin.webhook.create`, `admin.webhook.update`, `admin.webhook.delete`, `admin.webhook.test`).
 
 See the [event list, message format and signature](configuration.md#outgoing-webhook).
 

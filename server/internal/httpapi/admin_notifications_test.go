@@ -17,9 +17,10 @@ import (
 )
 
 const (
-	webhookPath     = "/api/v1/admin/notifications/webhook"
+	webhooksPath    = "/api/v1/admin/notifications/webhooks"
+	webhookPath     = webhooksPath + "/1"
 	webhookTestPath = webhookPath + "/test"
-	validWebhook    = `{"enabled":true,"format":"json","url":"https://hooks.example.test/T0KEN","secret":"0123456789abcdef-signing","events":["quota_request.created"]}`
+	validWebhook    = `{"name":"ops","enabled":true,"format":"json","url":"https://hooks.example.test/T0KEN","secret":"0123456789abcdef-signing","events":["quota_request.created"]}`
 )
 
 type fakeWebhookSender struct {
@@ -54,9 +55,13 @@ func newWebhookFixture(t *testing.T) webhookFixture {
 	h := httpapi.NewAdminNotifications(f.auth, st, f.sender, slog.New(slog.DiscardHandler))
 	f.mux.Handle("PUT /api/v1/admin/notifications/smtp", f.auth.RequireAdmin(http.HandlerFunc(h.ServeSMTPUpdate)))
 	f.mux.Handle("GET /api/v1/admin/notifications/smtp", f.auth.RequireAdmin(http.HandlerFunc(h.ServeSMTP)))
-	f.mux.Handle("GET "+webhookPath, f.auth.RequireAdmin(http.HandlerFunc(h.ServeWebhook)))
-	f.mux.Handle("PUT "+webhookPath, f.auth.RequireAdmin(http.HandlerFunc(h.ServeWebhookUpdate)))
-	f.mux.Handle("POST "+webhookTestPath, f.auth.RequireAdmin(http.HandlerFunc(h.ServeWebhookTest)))
+
+	admin := func(handler http.HandlerFunc) http.Handler { return f.auth.RequireAdmin(handler) }
+	f.mux.Handle("GET "+webhooksPath, admin(h.ServeWebhooks))
+	f.mux.Handle("POST "+webhooksPath, admin(h.ServeWebhookCreate))
+	f.mux.Handle("PUT "+webhooksPath+"/{id}", admin(h.ServeWebhookUpdate))
+	f.mux.Handle("DELETE "+webhooksPath+"/{id}", admin(h.ServeWebhookDelete))
+	f.mux.Handle("POST "+webhooksPath+"/{id}/test", admin(h.ServeWebhookTest))
 
 	return f
 }
@@ -78,9 +83,13 @@ func (f webhookFixture) do(t *testing.T, method, path, body string) *httptest.Re
 func TestWebhookSettings_OffByDefaultAndSecretsNeverReturned(t *testing.T) {
 	f := newWebhookFixture(t)
 
-	rec := f.do(t, http.MethodGet, webhookPath, "")
-	if rec.Code != http.StatusOK || !strings.Contains(rec.Body.String(), `"enabled":false`) || !strings.Contains(rec.Body.String(), `"events":[]`) {
+	rec := f.do(t, http.MethodGet, webhooksPath, "")
+	if rec.Code != http.StatusOK || !strings.Contains(rec.Body.String(), `"webhooks":[]`) || !strings.Contains(rec.Body.String(), `"max":10`) {
 		t.Fatalf("default: %d %s", rec.Code, rec.Body)
+	}
+
+	if post := f.do(t, http.MethodPost, webhooksPath, validWebhook); post.Code != http.StatusCreated {
+		t.Fatalf("post: %d %s", post.Code, post.Body)
 	}
 
 	put := f.do(t, http.MethodPut, webhookPath, validWebhook)
@@ -102,7 +111,7 @@ func TestWebhookSettings_OffByDefaultAndSecretsNeverReturned(t *testing.T) {
 		t.Error("update not audited")
 	}
 
-	for name, text := range map[string]string{"put": put.Body.String(), "get": f.do(t, http.MethodGet, webhookPath, "").Body.String(), "audit": string(audit)} {
+	for name, text := range map[string]string{"put": put.Body.String(), "get": f.do(t, http.MethodGet, webhooksPath, "").Body.String(), "audit": string(audit)} {
 		if strings.Contains(text, "T0KEN") || strings.Contains(text, "signing\"") || strings.Contains(text, "0123456789abcdef") {
 			t.Errorf("%s leaks a secret: %s", name, text)
 		}
@@ -114,20 +123,21 @@ func TestWebhookSettings_Validation(t *testing.T) {
 	f := newWebhookFixture(t)
 
 	for body, code := range map[string]string{
-		`{bad`:             apiCodeInvalidRequest,
-		`{"format":"fax"}`: apiCodeInvalidRequest,
-		`{"format":"json","events":["vm.exploded"]}`:                                                   apiCodeInvalidRequest,
-		`{"format":"json","events":["snapshot.failed","snapshot.failed"]}`:                             apiCodeInvalidRequest,
-		`{"format":"json","secret":"short"}`:                                                           "webhook_secret_length",
-		`{"format":"json","url":"http://example.test/x"}`:                                              "invalid_webhook_url",
-		`{"format":"json","url":"https://example.test/` + strings.Repeat("x", 2048) + `"}`:             "invalid_webhook_url",
-		`{"format":"json","url":"https://169.254.169.254/x","allowPrivate":true}`:                      "webhook_address_blocked",
-		`{"format":"json","url":"https://10.0.0.8/x"}`:                                                 "webhook_address_blocked",
-		`{"enabled":true,"format":"slack","events":["snapshot.failed"]}`:                               "webhook_url_required",
-		`{"enabled":true,"format":"slack","url":"https://example.test/x"}`:                             "webhook_events_required",
-		`{"enabled":true,"format":"json","url":"https://example.test/x","events":["snapshot.failed"]}`: "webhook_secret_required",
+		`{bad`:                          apiCodeInvalidRequest,
+		`{"format":"json"}`:             "webhook_name_required",
+		`{"name":"ops","format":"fax"}`: apiCodeInvalidRequest,
+		`{"name":"ops","format":"json","events":["vm.exploded"]}`:                                                   apiCodeInvalidRequest,
+		`{"name":"ops","format":"json","events":["snapshot.failed","snapshot.failed"]}`:                             apiCodeInvalidRequest,
+		`{"name":"ops","format":"json","secret":"short"}`:                                                           "webhook_secret_length",
+		`{"name":"ops","format":"json","url":"http://example.test/x"}`:                                              "invalid_webhook_url",
+		`{"name":"ops","format":"json","url":"https://example.test/` + strings.Repeat("x", 2048) + `"}`:             "invalid_webhook_url",
+		`{"name":"ops","format":"json","url":"https://169.254.169.254/x","allowPrivate":true}`:                      "webhook_address_blocked",
+		`{"name":"ops","format":"json","url":"https://10.0.0.8/x"}`:                                                 "webhook_address_blocked",
+		`{"name":"ops","enabled":true,"format":"slack","events":["snapshot.failed"]}`:                               "webhook_url_required",
+		`{"name":"ops","enabled":true,"format":"slack","url":"https://example.test/x"}`:                             "webhook_events_required",
+		`{"name":"ops","enabled":true,"format":"json","url":"https://example.test/x","events":["snapshot.failed"]}`: "webhook_secret_required",
 	} {
-		rec := f.do(t, http.MethodPut, webhookPath, body)
+		rec := f.do(t, http.MethodPost, webhooksPath, body)
 		if rec.Code != http.StatusBadRequest || !strings.Contains(rec.Body.String(), `"`+code+`"`) {
 			t.Errorf("%.80s -> %d %s, want %s", body, rec.Code, rec.Body, code)
 		}
@@ -140,11 +150,11 @@ func TestWebhookSettings_Validation(t *testing.T) {
 func TestWebhookSettings_PrivateOptionGuardsStoredURL(t *testing.T) {
 	f := newWebhookFixture(t)
 
-	if rec := f.do(t, http.MethodPut, webhookPath, `{"format":"slack","url":"http://10.0.0.8/x","allowPrivate":true}`); rec.Code != http.StatusOK {
+	if rec := f.do(t, http.MethodPost, webhooksPath, `{"name":"lan","format":"slack","url":"http://10.0.0.8/x","allowPrivate":true}`); rec.Code != http.StatusCreated {
 		t.Fatalf("lan url refused: %d %s", rec.Code, rec.Body)
 	}
 
-	if rec := f.do(t, http.MethodPut, webhookPath, `{"format":"slack"}`); rec.Code != http.StatusBadRequest {
+	if rec := f.do(t, http.MethodPut, webhookPath, `{"name":"lan","format":"slack"}`); rec.Code != http.StatusBadRequest {
 		t.Fatalf("stored private url kept: %d", rec.Code)
 	}
 }
@@ -153,12 +163,12 @@ func TestWebhookSettings_PrivateOptionGuardsStoredURL(t *testing.T) {
 func TestWebhookTest_ReportsOnlyACode(t *testing.T) {
 	f := newWebhookFixture(t)
 
-	if rec := f.do(t, http.MethodPost, webhookTestPath, ""); rec.Code != http.StatusBadRequest {
-		t.Fatalf("test without url: %d", rec.Code)
+	if rec := f.do(t, http.MethodPost, webhookTestPath, ""); rec.Code != http.StatusNotFound {
+		t.Fatalf("test of a missing webhook: %d", rec.Code)
 	}
 
 	// The test works before the webhook is turned on.
-	if rec := f.do(t, http.MethodPut, webhookPath, strings.Replace(validWebhook, "true", "false", 1)); rec.Code != http.StatusOK {
+	if rec := f.do(t, http.MethodPost, webhooksPath, strings.Replace(validWebhook, "true", "false", 1)); rec.Code != http.StatusCreated {
 		t.Fatalf("put: %d %s", rec.Code, rec.Body)
 	}
 
@@ -178,10 +188,35 @@ func TestWebhookTest_ReportsOnlyACode(t *testing.T) {
 }
 
 //nolint:paralleltest // serial: shared database fixture
+func TestWebhookSettings_LimitAndDeletion(t *testing.T) {
+	f := newWebhookFixture(t)
+
+	for i := range store.MaxWebhooks {
+		if rec := f.do(t, http.MethodPost, webhooksPath, validWebhook); rec.Code != http.StatusCreated {
+			t.Fatalf("create %d: %d %s", i, rec.Code, rec.Body)
+		}
+	}
+
+	if rec := f.do(t, http.MethodPost, webhooksPath, validWebhook); rec.Code != http.StatusConflict || !strings.Contains(rec.Body.String(), "webhook_limit") {
+		t.Fatalf("eleventh: %d %s", rec.Code, rec.Body)
+	}
+
+	if rec := f.do(t, http.MethodDelete, webhookPath, ""); rec.Code != http.StatusOK {
+		t.Fatalf("delete: %d %s", rec.Code, rec.Body)
+	}
+
+	for _, method := range []string{http.MethodDelete, http.MethodPut} {
+		if rec := f.do(t, method, webhookPath, validWebhook); rec.Code != http.StatusNotFound {
+			t.Fatalf("%s deleted webhook: %d", method, rec.Code)
+		}
+	}
+}
+
+//nolint:paralleltest // serial: shared database fixture
 func TestWebhookSettings_AdminOnly(t *testing.T) {
 	f := newWebhookFixture(t)
 
-	req := httptest.NewRequest(http.MethodGet, webhookPath, http.NoBody)
+	req := httptest.NewRequest(http.MethodGet, webhooksPath, http.NoBody)
 	req.AddCookie(aliceCookie(t, f.auth))
 
 	rec := httptest.NewRecorder()
