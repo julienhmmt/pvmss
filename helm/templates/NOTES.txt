@@ -16,6 +16,10 @@ No Ingress or HTTPRoute is enabled. Try it locally:
 {{- if not (include "pvmss.proxmoxSeed" .) }}
 
 No Proxmox cluster is seeded: finish the setup in the /setup wizard on first visit.
+{{- if not (include "pvmss.adminPasswordHash" .) }}
+Unless the Secret holds an admin-password-hash, the wizard asks for this setup code:
+  kubectl -n {{ .Release.Namespace }} logs deploy/{{ include "pvmss.fullname" . }} | grep "setup code"
+{{- end }}
 {{- end }}
 
 Check the pod: kubectl -n {{ .Release.Namespace }} logs deploy/{{ include "pvmss.fullname" . }}

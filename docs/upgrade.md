@@ -45,6 +45,11 @@ The Helm chart no longer sets `TZ`: the container uses UTC unless you add
 `deployment.env.TZ`. With the new chart and an older image tag, set the four
 variables above in `deployment.env`.
 
+**Setup code.** Only for an instance with no administrator and no cluster: the
+setup page now asks for the code printed at startup. Scripts that call
+`POST /api/v1/setup/admin` must send it as `code`, or set `ADMIN_PASSWORD_HASH`
+instead.
+
 **Notifications.** Email and webhooks start disabled.
 
 **Prepared networks.** The upgrade adds zone reservations, pool ownership and per-VM IPv4 reservations, disabled by default. Configuration import leaves these live records alone. After restoring a database, check each assignment against the actual guest and snapshot configurations before allowing new claims.

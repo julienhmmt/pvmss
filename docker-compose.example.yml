@@ -1,7 +1,7 @@
 ---
 # Copy to docker-compose.yml, set SESSION_SECRET, then: docker compose up -d
-# Open http://localhost:50000 and finish the setup page before other people can
-# reach PVMSS: until then, the first visitor can create the administrator.
+# Open http://localhost:50000 and enter the setup code printed by:
+#   docker logs pvmss
 # Every other setting is optional: see docs/configuration.md.
 services:
   pvmss:

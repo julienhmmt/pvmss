@@ -57,9 +57,12 @@ Sessions use Secure cookies, so sign-in needs HTTPS. Terminate TLS in a
 reverse proxy, or enable the native listener with `PVMSS_TLS_*` (see
 `docs/tls.md`). For a local plain-HTTP test only, set
 `PVMSS_COOKIE_SECURE=false` and restart. Then open PVMSS and
-follow the setup page: create the administrator and connect Proxmox. Do it before
-other people can reach PVMSS: until then, the first visitor can create the
-administrator.
+follow the setup page: enter the setup code, create the administrator and
+connect Proxmox. The code is in the service output:
+
+```bash
+sudo journalctl -u pvmss | grep "setup code" | tail -1
+```
 
 ## 6. Upgrade
 

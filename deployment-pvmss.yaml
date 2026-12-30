@@ -10,9 +10,8 @@
 # Before applying, set session-secret, gatewayClassName ("changeme") and the
 # pvmss.example.com hostnames, then:
 #   kubectl apply -f deployment-pvmss.yaml
-# Open the portal and finish the setup page before other people can reach it:
-# until then, the first visitor can create the administrator. To avoid this, set
-# admin-password-hash.
+# Open the portal and enter the setup code printed by:
+#   kubectl -n pvmss logs deploy/pvmss
 # Every other setting is optional: see docs/configuration.md.
 ---
 apiVersion: v1

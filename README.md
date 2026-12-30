@@ -158,7 +158,7 @@ Requirements: Docker, a Proxmox VE 9.x cluster and an API token (see [Proxmox se
    docker compose up -d
    ```
 
-4. Follow the setup page: create the administrator, then connect Proxmox with the API token. Do it before other people can reach PVMSS: until then, the first visitor can create the administrator.
+4. Follow the setup page: enter the setup code printed by `docker logs pvmss`, create the administrator, then connect Proxmox with the API token.
 
 To skip the setup page, set `ADMIN_PASSWORD_HASH` and the `PROXMOX_*` variables: see [docs/configuration.md](docs/configuration.md#skip-the-setup-page).
 

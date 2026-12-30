@@ -52,6 +52,9 @@
 	let busy = $state(false);
 	let error = $state<string | null>(null);
 
+	// With a cluster, the signed-in Proxmox administrator needs no code.
+	const codeRequired = $derived(setup.status?.needsCluster ?? false);
+	let code = $state('');
 	let username = $state('');
 	let password = $state('');
 	let confirm = $state('');
@@ -85,7 +88,7 @@
 		}
 		busy = true;
 		try {
-			await createSetupAdmin({ username: username.trim(), password });
+			await createSetupAdmin({ ...(codeRequired ? { code: code.trim() } : {}), username: username.trim(), password });
 			try {
 				await adminLogin(username.trim(), password);
 				await session.load();
@@ -191,6 +194,13 @@
 					<Alert tone="warning" role="status">{m['setup.error.adminRequired']()}</Alert>
 				{:else if step === 'admin'}
 					<form class="grid gap-4" onsubmit={(event) => { event.preventDefault(); void submitAdmin(); }}>
+						{#if codeRequired}
+							<FormField label={m['setup.admin.code']()} hint={m['setup.admin.codeHint']()} required>
+								{#snippet children({ id, describedBy })}
+									<TextField {id} describedBy={describedBy} bind:value={code} autocomplete="off" placeholder="XXXX-XXXX-XXXX" required />
+								{/snippet}
+							</FormField>
+						{/if}
 						<FormField label={m['setup.admin.username']()} hint={m['setup.admin.usernameHint']()} required>
 							{#snippet children({ id, describedBy })}
 								<TextField {id} describedBy={describedBy} bind:value={username} autocomplete="username" required>

@@ -12,6 +12,7 @@ const KNOWN_ERROR_CODES: Partial<Record<string, () => string>> = {
 	weak_password: m['setup.error.weakPassword'],
 	username_taken: m['setup.error.usernameTaken'],
 	setup_complete: m['setup.error.setupComplete'],
+	invalid_setup_code: m['setup.error.invalidCode'],
 	invalid_credentials: m['setup.error.invalidCredentials'],
 	invalid_cluster_name: m['setup.error.invalidClusterName'],
 	duplicate_cluster: m['setup.error.duplicateCluster'],
@@ -49,6 +50,8 @@ export interface ClusterProbe {
 }
 
 export interface SetupAdminInput {
+	/** Printed in the server output; asked while no cluster exists. */
+	code?: string;
 	username: string;
 	password: string;
 }

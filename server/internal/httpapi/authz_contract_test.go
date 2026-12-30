@@ -243,7 +243,7 @@ func csrfExemptRoutes() map[string]string {
 		"POST /api/v1/auth/login":       "public unauthenticated login endpoint",
 		"POST /api/v1/auth/totp/enroll": "public password check before a session, JSON only",
 		"POST /api/v1/auth/admin-login": "public unauthenticated admin-login endpoint",
-		"POST /api/v1/setup/admin":      "anonymous only while no cluster exists; once one does, the handler itself requires an admin session and CSRF token",
+		"POST /api/v1/setup/admin":      "anonymous only with the setup code and while no cluster exists; once one does, the handler itself requires an admin session and CSRF token",
 	}
 }
 

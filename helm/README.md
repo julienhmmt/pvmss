@@ -40,10 +40,14 @@ helm install pvmss oci://ghcr.io/julienhmmt/charts/pvmss --version 1.3.0 \
   -n pvmss --create-namespace -f my-values.yaml
 ```
 
-Open the portal and finish the setup page: create the administrator, then connect
-the first Proxmox cluster. Do it before other people can reach the portal: until
-then, the first visitor can create the administrator. To avoid this, set
-`secrets.adminPasswordHashBase64`.
+Read the setup code, then open the portal to create the administrator and connect
+the first Proxmox cluster:
+
+```bash
+kubectl -n pvmss logs deploy/pvmss-pvmss | grep "setup code"
+```
+
+There is no code when `secrets.adminPasswordHashBase64` or a seeded cluster is set.
 
 ## Install without internet access
 

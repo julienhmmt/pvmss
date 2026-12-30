@@ -59,7 +59,8 @@ Optional (all-or-nothing):
 
 All three set: they seed the `default` cluster on first boot only. All three
 empty: the server boots with no cluster and serves the first-run setup at
-`/setup` until an administrator registers one. A partial set refuses to boot.
+`/setup` until an administrator registers one. To create the first
+administrator, it asks for the setup code printed in the server output at startup. A partial set refuses to boot.
 Additional clusters are added from `/admin/clusters`.
 
 Optional:

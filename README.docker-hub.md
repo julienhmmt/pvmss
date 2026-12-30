@@ -146,7 +146,7 @@ docker run -d \
   jhmmt/pvmss:1.3.0
 ```
 
-Open [http://localhost:50000](http://localhost:50000) and follow the setup page: create the administrator, then connect Proxmox with the API token. Do it before other people can reach PVMSS: until then, the first visitor can create the administrator.
+Open [http://localhost:50000](http://localhost:50000) and follow the setup page: enter the setup code printed by `docker logs pvmss`, create the administrator, then connect Proxmox with the API token.
 
 Lost a local administrator password? The owner resets DB accounts under **Admin > Settings > Accounts**; the bootstrap `admin` is rotated by setting a fresh `ADMIN_PASSWORD_HASH` and restarting - which is also the escape hatch when the setup-created owner locks itself out.
 

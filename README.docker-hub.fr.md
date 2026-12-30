@@ -146,7 +146,7 @@ docker run -d \
   jhmmt/pvmss:1.3.0
 ```
 
-Ouvrez [http://localhost:50000](http://localhost:50000) et suivez l'assistant : créez l'administrateur, puis connectez Proxmox avec le jeton d'API. Faites-le avant que d'autres puissent joindre PVMSS : d'ici là, le premier visiteur peut créer l'administrateur.
+Ouvrez [http://localhost:50000](http://localhost:50000) et suivez l'assistant : saisissez le code affiché par `docker logs pvmss`, créez l'administrateur, puis connectez Proxmox avec le jeton d'API.
 
 Mot de passe d'administrateur local perdu ? Le propriétaire réinitialise les comptes en base sous **Admin > Paramètres > Comptes** ; l'`admin` d'amorçage se change en définissant un nouveau `ADMIN_PASSWORD_HASH` puis en redémarrant - ce qui sert aussi de secours si le propriétaire créé par l'assistant s'est verrouillé.
 

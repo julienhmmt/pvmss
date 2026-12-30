@@ -158,7 +158,7 @@ Prérequis : Docker, un cluster Proxmox VE 9.x et un jeton d'API (voir [Prépare
    docker compose up -d
    ```
 
-4. Suivez l'assistant : créez l'administrateur, puis connectez Proxmox avec le jeton d'API. Faites-le avant que d'autres puissent joindre PVMSS : d'ici là, le premier visiteur peut créer l'administrateur.
+4. Suivez l'assistant : saisissez le code affiché par `docker logs pvmss`, créez l'administrateur, puis connectez Proxmox avec le jeton d'API.
 
 Pour vous passer de l'assistant, définissez `ADMIN_PASSWORD_HASH` et les variables `PROXMOX_*` : voir [docs/configuration.md](docs/configuration.md#skip-the-setup-page) (en anglais).
 

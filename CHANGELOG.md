@@ -25,6 +25,8 @@
   going back to 1.2.
 - The Compose, Kubernetes, Helm and systemd examples contain only what you need to
   set. The setup page creates the administrator and connects Proxmox.
+- The setup page asks for a one-time code that PVMSS prints at startup (`docker
+  logs pvmss`). Before, the first visitor could create the administrator.
 - The examples ship an empty `SESSION_SECRET`, so PVMSS refuses to start until you
   generate one.
 - The Helm chart no longer sets `TZ`: logs use UTC unless you set

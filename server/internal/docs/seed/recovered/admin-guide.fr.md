@@ -62,7 +62,8 @@ Optionnelles (toutes ou aucune) :
 Les trois renseignées : elles créent le cluster `default` au premier démarrage
 uniquement. Les trois vides : le serveur démarre sans cluster et sert la
 configuration initiale sur `/setup` jusqu'à ce qu'un administrateur en
-enregistre un. Un renseignement partiel refuse le démarrage.
+enregistre un. Pour créer le premier administrateur, elle demande le code de
+configuration affiché dans la sortie du serveur au démarrage. Un renseignement partiel refuse le démarrage.
 Les clusters supplémentaires s'ajoutent depuis `/admin/clusters`.
 
 Optionnelles :

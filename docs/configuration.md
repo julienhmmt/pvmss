@@ -12,14 +12,21 @@ and read the [upgrade guide](upgrade.md).
 database. Outside the Docker image, `PVMSS_DB_PATH` is required too.
 
 Everything else has a default. The first visit opens the setup page (`/setup`),
-which creates the administrator and connects the first cluster. Finish it before
-other people can reach PVMSS: until then, the first visitor can create the
-administrator.
+which creates the administrator and connects the first cluster. It asks for the
+setup code that PVMSS prints at startup, so that only someone who can read the
+server output can create the administrator:
+
+```bash
+docker logs pvmss
+```
+
+The code changes at each restart. PVMSS prints it to stderr whatever `LOG_LEVEL`
+and `LOG_OUTPUT` are, and never sends it to the syslog sink. There is no code once
+an administrator or a cluster exists.
 
 ### Skip the setup page
 
-- `ADMIN_PASSWORD_HASH` creates the local `admin` account. Use it when PVMSS is
-  reachable by others as soon as it starts.
+- `ADMIN_PASSWORD_HASH` creates the local `admin` account.
 - `PROXMOX_URL`, `PROXMOX_API_TOKEN_NAME` and `PROXMOX_API_TOKEN_VALUE` create the
   `default` cluster, on first boot only. Set all three or none: a partial set
   stops startup. Afterwards, manage clusters in the admin pages. Renaming a cluster
@@ -89,7 +96,7 @@ provider `bootstrap`); DB-backed accounts (`local_accounts`, capped by
 `PVMSS_MAX_LOCAL_ADMINS`) are created and managed by that owner under Admin >
 Settings > Accounts. When no `ADMIN_PASSWORD_HASH` exists, the account created
 through `/setup` (`created_by = 'setup'`) is the owner instead. `/setup` creates
-it anonymously only while no cluster is registered. With a cluster (including
+it with the setup code, and only while no cluster is registered. With a cluster (including
 one seeded from `PROXMOX_*`), sign in as a Proxmox administrator first, or set
 `ADMIN_PASSWORD_HASH` and restart. Only the owner can manage local accounts.
 See [local roles](#local-administrator-roles) for delegated access. Local passwords are 8+ characters and at most 72
