@@ -60,36 +60,47 @@ func InitializeSchema(ctx context.Context, db *sql.DB) error {
 
 const applicationID = 0x50564D31 // PVM1
 
-// upgrades[n] takes a database from user_version n to n+1. Append only, and
-// make the same change in schema, which stamps the latest version.
-var upgrades = []string{
-	`ALTER TABLE quota_requests ADD COLUMN granted_quota INTEGER;
-	 ALTER TABLE quota_requests ADD COLUMN admin_comment TEXT NOT NULL DEFAULT '';`,
-	`ALTER TABLE local_accounts ADD COLUMN role TEXT NOT NULL DEFAULT 'admin' CHECK (role IN ('admin', 'operator', 'auditor'));
-	 ALTER TABLE clusters ADD COLUMN require_totp INTEGER NOT NULL DEFAULT 0;
-	 ALTER TABLE clusters ADD COLUMN realm_policy TEXT DEFAULT '{}';
-	 UPDATE clusters SET realm_policy = NULL WHERE removed_at IS NULL;
-	 ALTER TABLE managed_pools ADD COLUMN approved_generation INTEGER NOT NULL DEFAULT 0;`,
-	ipTables,
-	announcementTables,
-	creationsTable,
-	creationResumeColumns,
-	`ALTER TABLE vm_limits ADD COLUMN lease_warning_days INTEGER NOT NULL DEFAULT 7;
-	 ALTER TABLE vm_limits ADD COLUMN lease_grace_days INTEGER NOT NULL DEFAULT 7;
-	 ALTER TABLE vm_leases ADD COLUMN grace_started_at TEXT;`,
-	notificationTables,
-	`ALTER TABLE vm_limits ADD COLUMN max_pool_vcpus INTEGER NOT NULL DEFAULT 0;
+// schemaVersion is the user_version of a new database. Versions 4 to 14 were
+// only stamped by unreleased builds; never reuse them.
+const schemaVersion = 15
+
+// upgrades take a released database to the next release, in order. Versions
+// are 0 (PVMSS 1.0), 2 (1.1), 3 (1.2) and 15 (1.3). Append only, make the same
+// change in schema and raise schemaVersion. A release adds at most one entry.
+var upgrades = []struct {
+	from, to int
+	sql      string
+}{
+	{0, 2, upgrade11},
+	{2, 3, ipTables},
+	{3, schemaVersion, upgrade13},
+}
+
+const upgrade11 = `
+ALTER TABLE quota_requests ADD COLUMN granted_quota INTEGER;
+ALTER TABLE quota_requests ADD COLUMN admin_comment TEXT NOT NULL DEFAULT '';
+ALTER TABLE local_accounts ADD COLUMN role TEXT NOT NULL DEFAULT 'admin' CHECK (role IN ('admin', 'operator', 'auditor'));
+ALTER TABLE clusters ADD COLUMN require_totp INTEGER NOT NULL DEFAULT 0;
+ALTER TABLE clusters ADD COLUMN realm_policy TEXT DEFAULT '{}';
+UPDATE clusters SET realm_policy = NULL WHERE removed_at IS NULL;
+ALTER TABLE managed_pools ADD COLUMN approved_generation INTEGER NOT NULL DEFAULT 0;
+`
+
+// upgrade13 changes the 1.2 tables, then creates the new ones.
+const upgrade13 = `
+ALTER TABLE vm_limits ADD COLUMN lease_warning_days INTEGER NOT NULL DEFAULT 7;
+ALTER TABLE vm_limits ADD COLUMN lease_grace_days INTEGER NOT NULL DEFAULT 7;
+ALTER TABLE vm_limits ADD COLUMN max_pool_vcpus INTEGER NOT NULL DEFAULT 0;
 ALTER TABLE vm_limits ADD COLUMN max_pool_memory_mb INTEGER NOT NULL DEFAULT 0;
+ALTER TABLE vm_leases ADD COLUMN grace_started_at TEXT;
 ALTER TABLE pool_quota_overrides ADD COLUMN inherit_vms INTEGER NOT NULL DEFAULT 0;
 ALTER TABLE pool_quota_overrides ADD COLUMN max_pool_vcpus INTEGER;
 ALTER TABLE pool_quota_overrides ADD COLUMN max_pool_memory_mb INTEGER;
-`,
-	preparedTables,
-	privateAddresses,
-	demandTables,
-	smtpTables,
-	emailPreferencesTable,
-}
+` + tables13
+
+// tables13 are the tables added in 1.3.
+const tables13 = announcementTables + creationsTable + notificationTables + smtpTables +
+	emailPreferencesTable + preparedTables + privateAddresses + demandTables
 
 // announcementTables hold the admin banners and when one last blocked access.
 // Times are RFC 3339 UTC; an empty start or end leaves that side open.
@@ -145,24 +156,26 @@ func upgradeSchema(ctx context.Context, tx *sql.Tx) error {
 		return fmt.Errorf("read schema version: %w", err)
 	}
 
-	if version < 0 {
-		return fmt.Errorf("invalid schema version %d", version)
-	}
-
-	// A newer database is refused, not run against this build's older schema.
-	// This is a rollback from a later release.
-	if version > len(upgrades) {
-		return fmt.Errorf("%w: schema version %d is newer than this build supports (%d)", ErrIncompatibleSchema, version, len(upgrades))
-	}
-
-	for ; version < len(upgrades); version++ {
-		if _, err := tx.ExecContext(ctx, upgrades[version]); err != nil {
-			return fmt.Errorf("upgrade schema from version %d: %w", version, err)
+	for _, u := range upgrades {
+		if version != u.from {
+			continue
 		}
 
-		if _, err := tx.ExecContext(ctx, fmt.Sprintf("PRAGMA user_version = %d", version+1)); err != nil {
-			return fmt.Errorf("stamp schema version %d: %w", version+1, err)
+		if _, err := tx.ExecContext(ctx, u.sql); err != nil {
+			return fmt.Errorf("upgrade schema from version %d: %w", u.from, err)
 		}
+
+		if _, err := tx.ExecContext(ctx, fmt.Sprintf("PRAGMA user_version = %d", u.to)); err != nil {
+			return fmt.Errorf("stamp schema version %d: %w", u.to, err)
+		}
+
+		version = u.to
+	}
+
+	// A newer release or an unreleased build: refused, not run against a
+	// schema this build does not know.
+	if version != schemaVersion {
+		return fmt.Errorf("%w: unsupported schema version %d (this build uses %d)", ErrIncompatibleSchema, version, schemaVersion)
 	}
 
 	return nil
@@ -170,7 +183,7 @@ func upgradeSchema(ctx context.Context, tx *sql.Tx) error {
 
 const schema = `
 PRAGMA application_id = 0x50564D31;
-PRAGMA user_version = 14;
+PRAGMA user_version = 15;
 
 CREATE TABLE sessions (
 	token_hash BLOB PRIMARY KEY,
@@ -505,4 +518,4 @@ CREATE TABLE cluster_test_results (
 	duration_ms INTEGER
 );
 CREATE INDEX cluster_test_results_cluster ON cluster_test_results (cluster, tested_at DESC, id DESC);
-` + ipTables + announcementTables + creationsTable + creationResumeColumns + notificationTables + preparedTables + privateAddresses + demandTables + smtpTables + emailPreferencesTable
+` + ipTables + tables13

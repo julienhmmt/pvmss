@@ -76,7 +76,8 @@ CREATE TABLE notification_outbox (
 	attempts        INTEGER NOT NULL DEFAULT 0,
 	next_attempt_at INTEGER NOT NULL,
 	created_at      INTEGER NOT NULL,
-	last_error      TEXT NOT NULL DEFAULT ''
+	last_error      TEXT NOT NULL DEFAULT '',
+	channel         TEXT NOT NULL DEFAULT 'webhook'
 );
 CREATE INDEX notification_outbox_due ON notification_outbox (status, next_attempt_at);
 CREATE TABLE cluster_incidents (
