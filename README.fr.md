@@ -193,7 +193,7 @@ pveum useradd pvmss-admin1@pve -comment "PVMSS administrator <nom>" -password "m
 pveum aclmod / -user pvmss-admin1@pve -role PVMSS_Admin -propagate 1
 ```
 
-Saisissez le nom du jeton (`pvmss-svc@pve!pvmss-service-token`) et son secret dans l'assistant. Les mêmes commandes, expliquées, sont dans la page intégrée `/docs/proxmox-permissions`. Elle montre aussi comment limiter le compte de service à certains stockages, réseaux et VM quand le cluster héberge autre chose.
+Saisissez le nom du jeton (`pvmss-svc@pve!pvmss-service-token`) et son secret dans l'assistant. Les mêmes commandes, expliquées, sont dans la page intégrée `/docs/proxmox-permissions`. Si le cluster héberge autre chose, utilisez [tools/pve/permissions.py](tools/pve/permissions.py) pour limiter le compte de service à certains stockages, réseaux et VM.
 
 ## Première connexion
 

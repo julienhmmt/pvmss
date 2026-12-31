@@ -21,8 +21,8 @@
 
 - The Proxmox service account no longer needs `Permissions.Modify`. Existing
   installations can [remove it](docs/upgrade.md#any-version-remove-permissionsmodify-from-the-service-account).
-- `/docs/proxmox-permissions` explains how to limit the service account to some
-  storages, networks and VMs.
+- A script, `tools/pve/permissions.py`, limits the service account to some storages,
+  networks and VMs. `/docs/proxmox-permissions` explains it, and the same steps by hand.
 
 ### Installation
 
