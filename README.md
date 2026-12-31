@@ -174,7 +174,7 @@ Only Proxmox VE 9.x and newer are supported. PVMSS needs a service account with 
 
 ```bash
 # PVMSS_Service: role, user and API token used by PVMSS itself
-pveum roleadd PVMSS_Service -privs "Sys.Audit VM.Audit VM.Allocate VM.PowerMgmt VM.Console VM.Config.CDROM VM.Config.CPU VM.Config.HWType VM.Config.Memory VM.Config.Disk VM.Config.Network VM.Config.Options VM.Config.Cloudinit VM.Snapshot VM.Snapshot.Rollback VM.Clone VM.Migrate VM.GuestAgent.Audit Datastore.Audit Datastore.AllocateSpace Pool.Allocate Pool.Audit User.Modify Permissions.Modify Realm.AllocateUser SDN.Audit SDN.Use"
+pveum roleadd PVMSS_Service -privs "Sys.Audit VM.Audit VM.Allocate VM.PowerMgmt VM.Console VM.Config.CDROM VM.Config.CPU VM.Config.HWType VM.Config.Memory VM.Config.Disk VM.Config.Network VM.Config.Options VM.Config.Cloudinit VM.Snapshot VM.Snapshot.Rollback VM.Clone VM.Migrate VM.GuestAgent.Audit Datastore.Audit Datastore.AllocateSpace Pool.Allocate Pool.Audit User.Modify Realm.AllocateUser SDN.Audit SDN.Use"
 
 pveum useradd pvmss-svc@pve -comment "PVMSS service account" -enable 1
 
@@ -193,7 +193,7 @@ pveum useradd pvmss-admin1@pve -comment "PVMSS administrator <name>" -password "
 pveum aclmod / -user pvmss-admin1@pve -role PVMSS_Admin -propagate 1
 ```
 
-Enter the token name (`pvmss-svc@pve!pvmss-service-token`) and its secret in the setup page. The same commands, with explanations, are in the in-app page `/docs/proxmox-permissions`.
+Enter the token name (`pvmss-svc@pve!pvmss-service-token`) and its secret in the setup page. The same commands, with explanations, are in the in-app page `/docs/proxmox-permissions`. It also shows how to limit the service account to some storages, networks and VMs when the cluster runs other workloads.
 
 ## First sign-in
 

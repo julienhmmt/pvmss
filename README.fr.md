@@ -174,7 +174,7 @@ Seul Proxmox VE 9.x et plus récent est pris en charge. PVMSS a besoin d'un comp
 
 ```bash
 # PVMSS_Service : rôle, utilisateur et jeton d'API utilisés par PVMSS
-pveum roleadd PVMSS_Service -privs "Sys.Audit VM.Audit VM.Allocate VM.PowerMgmt VM.Console VM.Config.CDROM VM.Config.CPU VM.Config.HWType VM.Config.Memory VM.Config.Disk VM.Config.Network VM.Config.Options VM.Config.Cloudinit VM.Snapshot VM.Snapshot.Rollback VM.Clone VM.Migrate VM.GuestAgent.Audit Datastore.Audit Datastore.AllocateSpace Pool.Allocate Pool.Audit User.Modify Permissions.Modify Realm.AllocateUser SDN.Audit SDN.Use"
+pveum roleadd PVMSS_Service -privs "Sys.Audit VM.Audit VM.Allocate VM.PowerMgmt VM.Console VM.Config.CDROM VM.Config.CPU VM.Config.HWType VM.Config.Memory VM.Config.Disk VM.Config.Network VM.Config.Options VM.Config.Cloudinit VM.Snapshot VM.Snapshot.Rollback VM.Clone VM.Migrate VM.GuestAgent.Audit Datastore.Audit Datastore.AllocateSpace Pool.Allocate Pool.Audit User.Modify Realm.AllocateUser SDN.Audit SDN.Use"
 
 pveum useradd pvmss-svc@pve -comment "PVMSS service account" -enable 1
 
@@ -193,7 +193,7 @@ pveum useradd pvmss-admin1@pve -comment "PVMSS administrator <nom>" -password "m
 pveum aclmod / -user pvmss-admin1@pve -role PVMSS_Admin -propagate 1
 ```
 
-Saisissez le nom du jeton (`pvmss-svc@pve!pvmss-service-token`) et son secret dans l'assistant. Les mêmes commandes, expliquées, sont dans la page intégrée `/docs/proxmox-permissions`.
+Saisissez le nom du jeton (`pvmss-svc@pve!pvmss-service-token`) et son secret dans l'assistant. Les mêmes commandes, expliquées, sont dans la page intégrée `/docs/proxmox-permissions`. Elle montre aussi comment limiter le compte de service à certains stockages, réseaux et VM quand le cluster héberge autre chose.
 
 ## Première connexion
 

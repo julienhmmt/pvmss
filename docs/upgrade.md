@@ -23,6 +23,13 @@ exist. Keep the copy until the new version has run cleanly.
 
 Coming from 1.0, read every section below.
 
+## Any version: remove Permissions.Modify from the service account
+
+Optional but recommended. The documented `PVMSS_Service` role no longer includes
+`Permissions.Modify`, which PVMSS never needed on its service account. The upgrade
+does not change your Proxmox roles: run the command given in the in-app page
+`/docs/proxmox-permissions`. Leave the `PVMSS_Admin` role as it is.
+
 ## From 1.2 to 1.3
 
 PVMSS 1.2 refuses to open the database afterwards: the backup is the only way back.

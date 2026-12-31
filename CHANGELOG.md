@@ -17,6 +17,13 @@
   Proxmox accepts the clone. Follow it with `GET /api/v1/vm-creations`; the
   `warnings` moved there.
 
+### Proxmox permissions
+
+- The Proxmox service account no longer needs `Permissions.Modify`. Existing
+  installations can [remove it](docs/upgrade.md#any-version-remove-permissionsmodify-from-the-service-account).
+- `/docs/proxmox-permissions` explains how to limit the service account to some
+  storages, networks and VMs.
+
 ### Installation
 
 - Only `SESSION_SECRET` is required with the Docker image. `PVMSS_PORT`,

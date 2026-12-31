@@ -32,7 +32,7 @@ l'utilisateur et son jeton API. Le secret du jeton doit être stocké dans
 `PROXMOX_API_TOKEN_VALUE`.
 
 ```bash
-pveum roleadd PVMSS_Service -privs "Sys.Audit VM.Audit VM.Allocate VM.PowerMgmt VM.Console VM.Config.CDROM VM.Config.CPU VM.Config.HWType VM.Config.Memory VM.Config.Disk VM.Config.Network VM.Config.Options VM.Config.Cloudinit VM.Snapshot VM.Snapshot.Rollback VM.Clone VM.Migrate VM.GuestAgent.Audit Datastore.Audit Datastore.AllocateSpace Pool.Allocate Pool.Audit User.Modify Permissions.Modify Realm.AllocateUser SDN.Audit SDN.Use"
+pveum roleadd PVMSS_Service -privs "Sys.Audit VM.Audit VM.Allocate VM.PowerMgmt VM.Console VM.Config.CDROM VM.Config.CPU VM.Config.HWType VM.Config.Memory VM.Config.Disk VM.Config.Network VM.Config.Options VM.Config.Cloudinit VM.Snapshot VM.Snapshot.Rollback VM.Clone VM.Migrate VM.GuestAgent.Audit Datastore.Audit Datastore.AllocateSpace Pool.Allocate Pool.Audit User.Modify Realm.AllocateUser SDN.Audit SDN.Use"
 
 pveum useradd pvmss-svc@pve \
   -comment "PVMSS service account" \
@@ -63,6 +63,94 @@ aux nœuds. Les images déjà sur un stockage n'en ont pas besoin.
 ```bash
 pveum role modify PVMSS_Service --append 1 -privs "Datastore.AllocateTemplate Sys.AccessNetwork"
 ```
+
+### Retirer Permissions.Modify d'un compte de service existant
+
+Les versions précédentes de cette page donnaient `Permissions.Modify` au compte
+de service. PVMSS n'en a pas besoin : `Pool.Allocate` lui permet d'accorder
+`PVMSSUser` sur un pool, à condition que `PVMSS_Service` contienne tous les
+privilèges de `PVMSSUser`. Sans `Permissions.Modify`, un jeton volé ne peut pas
+s'accorder plus de droits, ni en accorder à d'autres.
+
+Cette commande remplace toute la liste des privilèges. Si vous en aviez ajouté,
+comme les deux des images cloud, ajoutez-les à nouveau ensuite.
+
+```bash
+pveum role modify PVMSS_Service -privs "Sys.Audit VM.Audit VM.Allocate VM.PowerMgmt VM.Console VM.Config.CDROM VM.Config.CPU VM.Config.HWType VM.Config.Memory VM.Config.Disk VM.Config.Network VM.Config.Options VM.Config.Cloudinit VM.Snapshot VM.Snapshot.Rollback VM.Clone VM.Migrate VM.GuestAgent.Audit Datastore.Audit Datastore.AllocateSpace Pool.Allocate Pool.Audit User.Modify Realm.AllocateUser SDN.Audit SDN.Use"
+```
+
+Les administrateurs humains ont toujours besoin de `Permissions.Modify` sur `/` :
+c'est ainsi que PVMSS les reconnaît.
+
+### Limiter le compte de service à certaines ressources (facultatif)
+
+`PVMSS_Service` sur `/` peut modifier toutes les VM du cluster. Si le cluster
+héberge aussi des VM que PVMSS ne doit pas toucher, utilisez plutôt ces rôles.
+PVMSS lit alors tout le cluster et n'écrit que là où vous l'autorisez.
+
+Dans Proxmox, un rôle posé sur un chemin **remplace** celui hérité du dessus.
+C'est pourquoi les rôles ci-dessous répètent certains privilèges de lecture.
+
+```bash
+# Rôles
+pveum roleadd PVMSS_Audit -privs "Sys.Audit VM.Audit VM.GuestAgent.Audit Datastore.Audit Pool.Audit SDN.Audit"
+pveum roleadd PVMSS_VM -privs "VM.Allocate VM.Audit VM.Clone VM.Config.CDROM VM.Config.CPU VM.Config.Cloudinit VM.Config.Disk VM.Config.HWType VM.Config.Memory VM.Config.Network VM.Config.Options VM.Console VM.GuestAgent.Audit VM.Migrate VM.PowerMgmt VM.Snapshot VM.Snapshot.Rollback"
+pveum roleadd PVMSS_Pool -privs "VM.Allocate VM.Audit VM.Clone VM.Config.CDROM VM.Config.CPU VM.Config.Cloudinit VM.Config.Disk VM.Config.HWType VM.Config.Memory VM.Config.Network VM.Config.Options VM.Console VM.GuestAgent.Audit VM.Migrate VM.PowerMgmt VM.Snapshot VM.Snapshot.Rollback Pool.Allocate Pool.Audit Datastore.Audit Datastore.AllocateSpace SDN.Audit SDN.Use"
+pveum roleadd PVMSS_Storage -privs "Datastore.Audit Datastore.AllocateSpace"
+pveum roleadd PVMSS_Network -privs "SDN.Audit SDN.Use"
+pveum roleadd PVMSS_Identity -privs "Sys.Audit User.Modify Realm.AllocateUser"
+
+# Écriture, seulement là où PVMSS agit
+pveum aclmod /vms -user pvmss-svc@pve -role PVMSS_VM -propagate 1
+pveum aclmod /pool -user pvmss-svc@pve -role PVMSS_Pool -propagate 1
+pveum aclmod /access/groups -user pvmss-svc@pve -role PVMSS_Identity -propagate 1
+pveum aclmod /access/realm/pve -user pvmss-svc@pve -role PVMSS_Identity -propagate 1
+pveum aclmod /sdn/zones/localnetwork -user pvmss-svc@pve -role PVMSS_Network -propagate 1
+pveum aclmod /storage/<storage> -user pvmss-svc@pve -role PVMSS_Storage -propagate 1
+
+# Lecture partout ailleurs, puis retrait du rôle large
+pveum aclmod / -user pvmss-svc@pve -role PVMSS_Audit -propagate 1
+pveum acldel / -user pvmss-svc@pve -role PVMSS_Service
+```
+
+- Répétez la ligne `/storage/<storage>` pour chaque stockage approuvé dans PVMSS.
+- Répétez la ligne `/access/realm/pve` pour chaque autre realm où PVMSS crée des
+  comptes.
+- Pour un réseau SDN, accordez `PVMSS_Network` sur `/sdn/zones/<zone>/<vnet>`. Pour
+  les réseaux privés à la demande, le compte a aussi besoin de `SDN.Allocate` sur
+  `/sdn` et sur la zone dédiée.
+- Avec un jeton créé avec `--privsep 1`, ajoutez les mêmes ACL pour le jeton
+  (`-token 'pvmss-svc@pve!<jeton>'`) : ses droits sont ceux que le compte et le
+  jeton ont tous les deux.
+
+Protégez ensuite les VM et conteneurs qui n'appartiennent pas à PVMSS :
+
+```bash
+pveum aclmod /vms/<vmid> -user pvmss-svc@pve -role PVMSS_Audit -propagate 1
+pveum aclmod /pool/<pool> -user pvmss-svc@pve -role PVMSS_Audit -propagate 1
+```
+
+Si un invité est dans un pool, protégez les deux chemins : Proxmox ajoute les
+droits du pool à ceux de l'invité. Un nouvel invité créé hors de PVMSS n'est pas
+protégé tant que vous n'avez pas ajouté sa ligne.
+
+Pour télécharger des images cloud, utilisez ces rôles sur le stockage cible et les
+nœuds au lieu d'étendre `PVMSS_Service` :
+
+```bash
+pveum roleadd PVMSS_Image -privs "Datastore.Audit Datastore.AllocateSpace Datastore.AllocateTemplate"
+pveum roleadd PVMSS_Node -privs "Sys.Audit Sys.AccessNetwork"
+pveum acldel /storage/<storage> -user pvmss-svc@pve -role PVMSS_Storage
+pveum aclmod /storage/<storage> -user pvmss-svc@pve -role PVMSS_Image -propagate 1
+pveum aclmod /nodes/<node> -user pvmss-svc@pve -role PVMSS_Node -propagate 1
+```
+
+Contrôlez le résultat avec `pveum user permissions pvmss-svc@pve`, puis créez une
+VM de test, démarrez-la, ouvrez sa console et supprimez-la. S'il manque un
+privilège, PVMSS l'indique avec son chemin.
+
+`User.Modify` reste large : le jeton peut toujours désactiver ou supprimer tout
+compte Proxmox, sauf `root@pam`.
 
 ## Administrateurs (PVMSS_Admin)
 
@@ -108,7 +196,8 @@ utilisateurs finaux. Chaque utilisateur ne voit que les VM de son propre pool.
 - Utilisez des comptes Proxmox dédiés pour PVMSS ; ne partagez jamais le mot de
   passe administrateur intégré.
 - Gardez le secret du jeton de service ; il porte des privilèges élevés sur tout
-  le cluster.
+  le cluster. Limitez-le à certaines ressources si le cluster héberge aussi
+  d'autres VM (voir plus haut).
 - Restreignez les comptes de service et d'administration à leurs opérations
   respectives ; ne les réutilisez pas pour d'autres tâches.
 - Préférez un jeton de service dédié aux jetons `root@pam` en production.
@@ -135,8 +224,7 @@ PVMSS appelle les familles d'API Proxmox standard :
 - **Réseau** : `/nodes/{node}/network`.
 - **Console / VNC** : `/nodes/{node}/qemu/{vmid}/vncproxy` et `vncwebsocket`.
 
-Les privilèges listés par rôle ci-dessus sont les minimaux nécessaires à ces
-appels.
+Les rôles ci-dessus couvrent ces appels.
 
 **Réinitialiser le TOTP** depuis PVMSS agit avec le compte Proxmox saisi, pas avec le token de service : ce compte doit avoir `User.Modify` sur `/access/groups` (ou sur un groupe contenant l'utilisateur visé). `root@pam` convient.
 
