@@ -80,6 +80,29 @@ recognizes them.
 runs VMs that PVMSS must not touch, use these roles instead. PVMSS then reads the
 whole cluster and writes only where you allow it.
 
+A script does it for you. Run it as `root` on a Proxmox node. It prints its plan and
+changes nothing until you add `--apply`:
+
+```bash
+curl -fsSLO https://raw.githubusercontent.com/julienhmmt/pvmss/main/tools/pve/permissions.py
+python3 permissions.py --storage local-lvm --protect-existing
+python3 permissions.py --storage local-lvm --protect-existing --apply
+```
+
+- Repeat `--storage` for each storage approved in PVMSS, including those with ISO images.
+- `--protect-existing` protects every current VM and container without the `pvmss`
+  tag, except templates. Use `--protect-pool` or `--protect-vm` to choose them instead.
+- `--image-storage` also allows cloud image downloads to that storage.
+- `--network` allows an SDN zone or VNet. It replaces the default, so add
+  `--network localnetwork` to keep the local bridges.
+
+It creates the account and token if they are missing. Otherwise it keeps the token
+and removes `PVMSS_Service` from the account. Run it again with the same options after
+adding a guest: earlier protections stay, but a storage or network you leave out loses
+its access. `python3 permissions.py --help` lists every option.
+
+The rest of this section gives the same steps by hand.
+
 In Proxmox, a role set on a path **replaces** the one inherited from above. This
 is why the roles below repeat some read privileges.
 

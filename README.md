@@ -193,7 +193,7 @@ pveum useradd pvmss-admin1@pve -comment "PVMSS administrator <name>" -password "
 pveum aclmod / -user pvmss-admin1@pve -role PVMSS_Admin -propagate 1
 ```
 
-Enter the token name (`pvmss-svc@pve!pvmss-service-token`) and its secret in the setup page. The same commands, with explanations, are in the in-app page `/docs/proxmox-permissions`. It also shows how to limit the service account to some storages, networks and VMs when the cluster runs other workloads.
+Enter the token name (`pvmss-svc@pve!pvmss-service-token`) and its secret in the setup page. The same commands, with explanations, are in the in-app page `/docs/proxmox-permissions`. If the cluster runs other workloads, use [tools/pve/permissions.py](tools/pve/permissions.py) to limit the service account to some storages, networks and VMs.
 
 ## First sign-in
 

@@ -88,6 +88,30 @@ c'est ainsi que PVMSS les reconnaît.
 héberge aussi des VM que PVMSS ne doit pas toucher, utilisez plutôt ces rôles.
 PVMSS lit alors tout le cluster et n'écrit que là où vous l'autorisez.
 
+Un script le fait pour vous. Lancez-le en `root` sur un nœud Proxmox. Il affiche ce
+qu'il va faire et ne change rien tant que vous n'ajoutez pas `--apply` :
+
+```bash
+curl -fsSLO https://raw.githubusercontent.com/julienhmmt/pvmss/main/tools/pve/permissions.py
+python3 permissions.py --storage local-lvm --protect-existing
+python3 permissions.py --storage local-lvm --protect-existing --apply
+```
+
+- Répétez `--storage` pour chaque stockage approuvé dans PVMSS, y compris ceux des ISO.
+- `--protect-existing` protège toutes les VM et tous les conteneurs actuels sans
+  l'étiquette `pvmss`, sauf les templates. Pour les choisir, utilisez plutôt
+  `--protect-pool` ou `--protect-vm`.
+- `--image-storage` autorise aussi le téléchargement d'images cloud sur ce stockage.
+- `--network` autorise une zone SDN ou un VNet. Il remplace le réseau par défaut :
+  ajoutez `--network localnetwork` pour garder les ponts locaux.
+
+Il crée le compte et le jeton s'ils manquent. Sinon, il garde le jeton et retire
+`PVMSS_Service` du compte. Relancez-le avec les mêmes options après l'ajout d'un
+invité : les protections précédentes restent, mais un stockage ou un réseau oublié
+perd son accès. `python3 permissions.py --help` liste toutes les options.
+
+La suite de cette section donne les mêmes étapes à la main.
+
 Dans Proxmox, un rôle posé sur un chemin **remplace** celui hérité du dessus.
 C'est pourquoi les rôles ci-dessous répètent certains privilèges de lecture.
 

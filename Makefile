@@ -68,6 +68,7 @@ test: ## Run the Go and web unit tests
 	tools/lxc/test-dry-run.sh
 	tools/version/test-sync.sh
 	python3 -B tools/sdn/test_audit_snat.py
+	python3 -B tools/pve/test_permissions.py
 
 lint: ## Lint Go and web, then type-check the web and check the version strings
 	tools/version/sync.sh --check
