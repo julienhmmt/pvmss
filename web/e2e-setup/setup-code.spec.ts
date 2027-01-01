@@ -35,12 +35,12 @@ test.afterAll(() => {
 	rmSync(data, { recursive: true, force: true });
 });
 
-test('the administrator can only be created with the printed code', async ({ page }) => {
-	const status: unknown = await (await page.request.get(`${base}/api/v1/setup`)).json();
+test('the administrator can only be created with the printed code', async ({ request }) => {
+	const status: unknown = await (await request.get(`${base}/api/v1/setup`)).json();
 	expect(status).toMatchObject({ required: true, needsAdmin: true });
 
 	const create = (code: string) =>
-		page.request.post(`${base}/api/v1/setup/admin`, { data: { code, username: 'owner', password: 'e2e-first-admin-password' } });
+		request.post(`${base}/api/v1/setup/admin`, { data: { code, username: 'owner', password: 'e2e-first-admin-password' } });
 
 	expect((await create('not-the-code')).status()).toBeGreaterThanOrEqual(400);
 
