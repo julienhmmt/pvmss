@@ -86,6 +86,7 @@
 
 - On wide screens, a button in the header hides the sidebar so pages use the full
   width. The choice is remembered per browser (#369).
+- Dark mode has clearer colors and better contrast (#266).
 
 ### Administration
 
