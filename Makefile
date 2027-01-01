@@ -20,7 +20,7 @@ PVMSS_TAG     ?= latest
 SONAR_HOME    ?= $(HOME)/sonarqube
 
 .PHONY: help mock demo up up-siem up-perf dev down logs reset test lint fmt \
-        e2e e2e-proxies e2e-pve image dist update sonar version version-check
+        e2e e2e-setup e2e-proxies e2e-pve image dist update sonar version version-check
 
 # The web check and builds regenerate shared files, so never run in parallel.
 .NOTPARALLEL:
@@ -95,6 +95,10 @@ e2e: ## Full e2e suite in Docker against the mock clusters
 	status=$$?; \
 	$(COMPOSE_E2E) down --volumes --remove-orphans >/dev/null; \
 	exit $$status
+
+e2e-setup: ## First start: the administrator needs the printed setup code
+	mkdir -p .dev/tmp/bin && go build -C server -o ../.dev/tmp/bin/ ./cmd/pvmss
+	cd web && bun install --frozen-lockfile && bun run build && bunx playwright test -c playwright.setup.config.ts
 
 e2e-proxies: ## VNC console through each dev reverse proxy (mock clusters, Playwright)
 	$(COMPOSE_DEV) -f .dev/proxies/docker-compose.mock.yml up -d --build --wait pvmss-dev pvemock $(PROXIES)

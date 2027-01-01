@@ -93,6 +93,8 @@ Dev stacks, scratch space and local artefacts live under [`.dev/`](.dev/README.m
   certificate. Details in [docs/tls.md](docs/tls.md).
 - `make e2e-proxies` checks the VNC console WebSocket through each proxy
   (Playwright, mock clusters, its own database).
+- `make e2e-setup` checks the first start, where creating the administrator needs
+  the setup code PVMSS prints.
 - `make e2e` runs the full Playwright suite in Docker against the mock
   clusters below. No browser is installed on the host; the first run downloads the
   pinned Playwright image and browser artifacts stay in Docker. The host-run
