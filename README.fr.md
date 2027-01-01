@@ -136,9 +136,26 @@ Ouvrez **Apparence** en bas de la barre latérale ou dans votre profil. Choisiss
 
 <!-- markdownlint-disable MD033 -->
 <picture>
-  <source media="(prefers-color-scheme: dark)" srcset="img/pvmss-v1.3.0-themes-fr-dark.webp">
-  <img src="img/pvmss-v1.3.0-themes-fr-light.webp" alt="Les cinq palettes dans le profil utilisateur" width="900">
+  <source media="(prefers-color-scheme: dark)" srcset="img/pvmss-v1.3.0-palettes-fr-dark.webp">
+  <img src="img/pvmss-v1.3.0-palettes-fr-light.webp" alt="Mes machines découpée en cinq bandes, une par palette : Braise, Ardoise, Encre, Boréal et Obsidienne" width="900">
 </picture>
+
+Chaque image montre le mode clair à gauche et le mode sombre à droite.
+
+<table>
+  <tr>
+    <td width="50%"><img src="img/pvmss-v1.3.0-palette-braise-fr.webp" alt="Page d’une machine avec la palette Braise"><br><b>Braise</b></td>
+    <td width="50%"><img src="img/pvmss-v1.3.0-palette-ardoise-fr.webp" alt="Liste des machines avec la palette Ardoise"><br><b>Ardoise</b></td>
+  </tr>
+  <tr>
+    <td width="50%"><img src="img/pvmss-v1.3.0-palette-encre-fr.webp" alt="Création d’une machine avec la palette Encre"><br><b>Encre</b></td>
+    <td width="50%"><img src="img/pvmss-v1.3.0-palette-boreal-fr.webp" alt="Tableau de bord avec la palette Boréal"><br><b>Boréal</b></td>
+  </tr>
+  <tr>
+    <td width="50%"><img src="img/pvmss-v1.3.0-palette-obsidienne-fr.webp" alt="Instantanés avec la palette Obsidienne"><br><b>Obsidienne</b></td>
+    <td width="50%"><img src="img/pvmss-v1.3.0-palette-menu-fr.webp" alt="Menu Apparence et choix de la palette dans le profil"><br><b>Où choisir</b></td>
+  </tr>
+</table>
 <!-- markdownlint-enable MD033 -->
 
 ## Démarrage rapide

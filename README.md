@@ -136,9 +136,26 @@ Open **Appearance** at the bottom of the sidebar or in your profile. Choose ligh
 
 <!-- markdownlint-disable MD033 -->
 <picture>
-  <source media="(prefers-color-scheme: dark)" srcset="img/pvmss-v1.3.0-themes-en-dark.webp">
-  <img src="img/pvmss-v1.3.0-themes-en-light.webp" alt="The five palette previews in the user profile" width="900">
+  <source media="(prefers-color-scheme: dark)" srcset="img/pvmss-v1.3.0-palettes-en-dark.webp">
+  <img src="img/pvmss-v1.3.0-palettes-en-light.webp" alt="My machines cut into five strips, one per palette: Braise, Ardoise, Encre, Boréal and Obsidienne" width="900">
 </picture>
+
+Each picture shows light mode on the left and dark mode on the right.
+
+<table>
+  <tr>
+    <td width="50%"><img src="img/pvmss-v1.3.0-palette-braise-en.webp" alt="A machine page with the Braise palette"><br><b>Braise</b></td>
+    <td width="50%"><img src="img/pvmss-v1.3.0-palette-ardoise-en.webp" alt="The machine list with the Ardoise palette"><br><b>Ardoise</b></td>
+  </tr>
+  <tr>
+    <td width="50%"><img src="img/pvmss-v1.3.0-palette-encre-en.webp" alt="Creating a machine with the Encre palette"><br><b>Encre</b></td>
+    <td width="50%"><img src="img/pvmss-v1.3.0-palette-boreal-en.webp" alt="The dashboard with the Boréal palette"><br><b>Boréal</b></td>
+  </tr>
+  <tr>
+    <td width="50%"><img src="img/pvmss-v1.3.0-palette-obsidienne-en.webp" alt="Snapshots with the Obsidienne palette"><br><b>Obsidienne</b></td>
+    <td width="50%"><img src="img/pvmss-v1.3.0-palette-menu-en.webp" alt="The Appearance menu and the palette choice in the profile"><br><b>Where to choose</b></td>
+  </tr>
+</table>
 <!-- markdownlint-enable MD033 -->
 
 ## Quick start
