@@ -11,7 +11,7 @@ ENV PLAYWRIGHT_BROWSERS_PATH=/ms-playwright
 # --ignore-scripts prevents npm from downloading a second browser copy.
 RUN npm install --no-save --ignore-scripts \
 	@playwright/test@${PLAYWRIGHT_VERSION} \
-	@axe-core/playwright@4.10.2
+	@axe-core/playwright@4.14.1
 
 COPY web/playwright.config.ts ./
 COPY web/e2e ./e2e
