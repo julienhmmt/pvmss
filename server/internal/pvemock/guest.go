@@ -41,6 +41,9 @@ type Guest struct {
 	Config    map[string]string
 	Snapshots []Snapshot
 
+	// Idle keeps the load low, so PVMSS suggests a smaller size.
+	Idle bool
+
 	base int // template whose disks this linked clone shares, or 0
 }
 
@@ -126,6 +129,10 @@ func sizeOf(value string) int64 {
 
 // load gives each running guest its own smooth, repeatable activity between 0 and 1.
 func (g *Guest) load(at time.Time) float64 {
+	if g.Idle {
+		return 0.1
+	}
+
 	return (math.Sin(float64(g.VMID%97)+float64(at.Unix())/360) + 1) / 2
 }
 

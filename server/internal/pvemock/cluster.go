@@ -41,6 +41,7 @@ func (s *Server) clusterRoutes() {
 	s.handle("POST /nodes/{node}/storage/{storage}/download-url", s.downloadURL, "content", "filename", "url", "checksum", "checksum-algorithm", "verify-certificates")
 	s.handle("GET /nodes/{node}/tasks/{upid}/status", s.taskStatus)
 	s.handle("GET /nodes/{node}/tasks/{upid}/log", s.taskLog, "start", "limit")
+	s.sdnRoutes()
 }
 
 func (s *Server) clusterStatus(call) (any, error) {
