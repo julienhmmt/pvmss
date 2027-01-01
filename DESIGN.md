@@ -168,6 +168,8 @@ Use `PageHeader` for the page title.
   for forms and articles.
 - The sidebar is 236px wide, 248px above 1500px and 204px below 1180px.
   Below 900px it becomes a drawer. Close it when returning to desktop.
+  Above 900px the header button hides it and the content uses the full width;
+  the choice is remembered per browser.
 - Below 700px reduce content padding. Below 640px stack responsive tables.
   Below 370px hide navigation counts and OS marks.
 - Give the active link `aria-current="page"` and the solid `--sidebar-accent`

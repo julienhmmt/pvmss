@@ -287,7 +287,8 @@
 		<AppHeader />
 		<div class="flex min-h-[calc(100dvh-3.5rem)]">
 			{#if desktop.current}
-				<div class="sticky top-14 flex h-[calc(100dvh-3.5rem)]">
+				<!-- Hidden, not removed: the sidebar keeps its loaded lists and open groups. -->
+				<div class="sticky top-14 flex h-[calc(100dvh-3.5rem)] {chrome.sidebarCollapsed ? 'hidden' : ''}">
 					<Sidebar />
 				</div>
 			{:else}
@@ -306,7 +307,7 @@
 				<StatusBanner />
 				<AnnouncementBanner />
 				<main id="main-content" class="flex-1 px-5 pb-5 pt-7 min-[700px]:px-11 min-[700px]:pt-11">
-					<div class="mx-auto max-w-collection">
+					<div class="mx-auto {desktop.current && chrome.sidebarCollapsed ? '' : 'max-w-collection'}">
 						{#if allowed}
 							{#if status.allClustersDown && !isClusterIndependent(page.url.pathname)}
 								<ClusterDownOverlay>

@@ -1,7 +1,7 @@
 <script lang="ts">
 	/**
 	 * AppHeader - the top bar on every viewport: brand, search, notifications
- * and the user menu; below 900px it also opens the sidebar drawer.
+ * and the user menu; below 900px it opens the sidebar drawer, above it hides or shows the sidebar.
  * The task-tray toast mirroring effect lives here because AppHeader is
 	 * mounted on every viewport.
 	 */
@@ -51,6 +51,8 @@
 				})
 			: ''
 	);
+
+	const sidebarToggleLabel = $derived(chrome.sidebarCollapsed ? m['chrome.sidebar.show']() : m['chrome.sidebar.hide']());
 
 	// Pool users only: admins see pending work through the sidebar chips.
 	// The palette shortcut as the user's keyboard writes it.
@@ -140,6 +142,17 @@
 		aria-controls="app-sidebar-drawer"
 		onclick={() => chrome.openSidebar()}
 		data-testid="sidebar-menu-button"
+	>
+		<MenuIcon />
+	</button>
+	<button
+		type="button"
+		class="hidden min-[900px]:inline-flex h-10 w-10 shrink-0 pointer-coarse:h-11 pointer-coarse:w-11 items-center justify-center rounded-control text-muted-foreground transition-colors hover:bg-accent hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+		aria-label={sidebarToggleLabel}
+		title={sidebarToggleLabel}
+		aria-expanded={!chrome.sidebarCollapsed}
+		onclick={() => chrome.toggleSidebarCollapsed()}
+		data-testid="sidebar-collapse-button"
 	>
 		<MenuIcon />
 	</button>

@@ -2017,6 +2017,8 @@
 	"chrome.sidebar.quotaExhausted": "Kontingent erreicht",
 	"chrome.sidebar.quotaUnavailable": "Kontingent nicht verfügbar",
 	"chrome.sidebar.drawerOpen": "Navigation öffnen",
+	"chrome.sidebar.hide": "Seitenleiste ausblenden",
+	"chrome.sidebar.show": "Seitenleiste einblenden",
 	"chrome.header.ariaLabel": "App-Kopfzeile",
 	"chrome.cluster.statusHealthy": "Gesund",
 	"chrome.cluster.statusDegraded": "Beeinträchtigt",
