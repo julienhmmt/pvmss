@@ -205,9 +205,6 @@
   --foreground: #e9f1fb;
   --muted-foreground: #bfccdc;
   --muted-foreground-subtle: #aabbd1;
-  --primary: #ffad76;
-  --primary-solid: #ffad76;
-  --primary-foreground: #301b0c;
 }
 
 .dark[data-palette="encre"] {

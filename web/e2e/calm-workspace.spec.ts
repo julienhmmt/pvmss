@@ -70,19 +70,22 @@ test.describe('Calm workspace', () => {
 		await page.setViewportSize({ width: 1280, height: 800 });
 		await page.goto('/profile');
 		const sidebar = page.getByTestId('app-sidebar');
-		const palette = sidebar.getByTestId('sidebar-palette');
+		const toggle = sidebar.getByTestId('sidebar-theme');
+		await toggle.click();
+		const encre = sidebar.locator('input[value="encre"]');
 		await sidebar.getByRole('button', { name: 'Dark', exact: true }).click();
-		await palette.selectOption('ardoise');
-		await expect(page.locator('input[value="ardoise"]')).toBeChecked();
-		await page.locator('input[value="encre"]').check();
-		await expect(palette).toHaveValue('encre');
+		await sidebar.locator('label').filter({ hasText: 'ardoise' }).click();
+		await expect(page.locator('input[name="palette"][value="ardoise"]')).toBeChecked();
+		await page.locator('input[name="palette"][value="encre"]').check();
+		await expect(encre).toBeChecked();
 		await page.setViewportSize({ width: 390, height: 800 });
 		await page.getByTestId('sidebar-menu-button').click();
-		await expect(palette).toHaveValue('encre');
-		await palette.selectOption('braise');
+		await toggle.click();
+		await expect(encre).toBeChecked();
+		await sidebar.locator('label').filter({ hasText: 'braise' }).click();
 		await page.reload();
 		await expect(page.locator('html')).toHaveClass(/dark/);
-		await expect(page.locator('input[value="braise"]')).toBeChecked();
+		await expect(page.locator('input[name="palette"][value="braise"]')).toBeChecked();
 	});
 
 	test('activity shows a power action in progress, then the recorded update', async ({ page }) => {
