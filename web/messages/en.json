@@ -2751,7 +2751,7 @@
 	"account.paletteTitle": "Dark mode palette",
 	"account.paletteBody": "This palette applies whenever dark mode is active.",
 	"account.appearanceTitle": "Appearance",
-	"account.appearanceBody": "Warm light, a quieter dark, or whatever your system uses.",
+	"account.appearanceBody": "Choose light, dark or your system setting.",
 	"account.languageTitle": "Language",
 	"account.languageBody": "The complete interface is available in English, French, German and Italian.",
 	"account.languageLabel": "Interface language",

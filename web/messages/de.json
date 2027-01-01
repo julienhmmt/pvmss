@@ -2751,7 +2751,7 @@
 	"account.paletteTitle": "Farbpalette für den Dunkelmodus",
 	"account.paletteBody": "Diese Farben gelten, sobald der Dunkelmodus aktiv ist.",
 	"account.appearanceTitle": "Darstellung",
-	"account.appearanceBody": "Warmes Hell, ein ruhigeres Dunkel oder was Ihr System verwendet.",
+	"account.appearanceBody": "Wählen Sie den hellen oder dunklen Modus oder die Systemeinstellung.",
 	"account.languageTitle": "Sprache",
 	"account.languageBody": "Die gesamte Oberfläche ist auf Englisch, Französisch, Deutsch und Italienisch verfügbar.",
 	"account.languageLabel": "Sprache der Oberfläche",

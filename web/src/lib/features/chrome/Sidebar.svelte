@@ -15,9 +15,9 @@
 	import { ADMIN_NAV_GROUPS, adminNavGroups, type SidebarIconName } from './admin-nav-items.svelte';
 	import { SidebarNavigationState } from './sidebar-navigation.svelte';
 	import ChevronDownIcon from '#lib/shared/ui/icons/ChevronDownIcon.svelte';
-	import PalettePreview from './PalettePreview.svelte';
+	import PalettePicker from './PalettePicker.svelte';
 	import ThemeToggle from './ThemeToggle.svelte';
-	import { getThemeContext, PALETTE_NAMES, PALETTES } from './theme.svelte';
+	import { getThemeContext, PALETTE_NAMES } from './theme.svelte';
 	import { getChromeContext } from './chrome.svelte';
 	import { bannerSeverity, getStatusContext } from './status.svelte';
 	import { STATUS_DOT, statusWord } from './cluster-status';
@@ -496,28 +496,14 @@
 			<span class="ml-auto text-xs font-normal capitalize text-muted-foreground">{theme.current === 'dark' ? PALETTE_NAMES[theme.palette] : m['nav.theme.light']()}</span>
 			<ChevronDownIcon class="size-4 {themeOpen ? '' : 'rotate-180'}" />
 		</button>
-		<div id="sidebar-theme-options" hidden={!themeOpen} class="mb-2 max-h-[50dvh] overflow-y-auto rounded-xl border border-sidebar-border bg-card p-2">
-			<div class="flex items-center justify-between gap-1">
+		<div id="sidebar-theme-options" hidden={!themeOpen} class="mb-2 max-h-[55dvh] overflow-y-auto rounded-xl border border-sidebar-border bg-card p-2">
+			<div class="flex items-center justify-between gap-1 border-b border-border pb-2">
 				<span class="text-xs font-medium">{m['nav.theme.mode']()}</span>
 				<ThemeToggle />
 			</div>
 			<fieldset class="mt-3">
 				<legend class="mb-1 text-xs text-muted-foreground">{m['account.paletteTitle']()}</legend>
-				<div class="grid gap-1">
-					{#each PALETTES as palette (palette)}
-						<label class="flex cursor-pointer items-center gap-2.5 rounded-lg p-2 text-sm capitalize hover:bg-muted has-checked:bg-muted has-focus-visible:ring-2 has-focus-visible:ring-ring">
-							<input class="sr-only peer" type="radio" name="sidebar-palette" value={palette}
-								checked={theme.palette === palette} onchange={() => theme.setPalette(palette)} />
-							<PalettePreview {palette} compact />
-							<span class="text-muted-foreground peer-checked:font-semibold peer-checked:text-foreground">{PALETTE_NAMES[palette]}</span>
-							{#if theme.palette === palette}
-								<svg class="ml-auto size-4 text-primary" aria-hidden="true" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
-									<path d="m3 8 3 3 7-7" />
-								</svg>
-							{/if}
-						</label>
-					{/each}
-				</div>
+				<PalettePicker compact />
 			</fieldset>
 		</div>
 	</div>

@@ -2,8 +2,7 @@
 	// Account preferences reuse the shell theme and locale stores, so changes
 	// here persist exactly like the sidebar controls (DESIGN.md §6.7).
 	import { getSessionContext } from '#lib/features/auth/session.svelte.js';
-	import { getThemeContext, PALETTE_NAMES, PALETTES } from '#lib/features/chrome/theme.svelte.js';
-	import PalettePreview from '#lib/features/chrome/PalettePreview.svelte';
+	import PalettePicker from '#lib/features/chrome/PalettePicker.svelte';
 	import ThemeToggle from '#lib/features/chrome/ThemeToggle.svelte';
 	import { getLocaleContext, LOCALE_NAMES, SUPPORTED_LOCALES } from '#lib/features/chrome/locale.svelte.js';
 	import type { Locale } from '#lib/paraglide/runtime.js';
@@ -16,7 +15,6 @@
 	import { accountInitials } from '#lib/shared/initials.js';
 	import { m } from '#lib/paraglide/messages.js';
 
-	const theme = getThemeContext();
 	const session = getSessionContext();
 	const locale = getLocaleContext();
 
@@ -80,16 +78,7 @@
 			<legend class="sr-only">{m['account.paletteTitle']()}</legend>
 			<p class="font-medium" aria-hidden="true">{m['account.paletteTitle']()}</p>
 			<p class="text-sm text-muted-foreground">{m['account.paletteBody']()}</p>
-			<div class="mt-3 grid grid-cols-1 gap-2 @[38rem]:grid-cols-5">
-				{#each PALETTES as palette (palette)}
-					<label class="relative flex cursor-pointer items-center gap-2 rounded-lg @[38rem]:flex-col border border-border p-3 hover:bg-muted has-checked:border-primary has-checked:bg-primary/5 has-focus-visible:ring-2 has-focus-visible:ring-ring">
-						<PalettePreview {palette} />
-						<span class="text-sm font-medium capitalize">{PALETTE_NAMES[palette]}</span>
-						<input type="radio" name="palette" value={palette} checked={theme.palette === palette}
-							onchange={() => theme.setPalette(palette)} class="ml-auto size-4 shrink-0 accent-primary @[38rem]:mx-auto" />
-					</label>
-				{/each}
-			</div>
+			<PalettePicker />
 		</fieldset>
 
 		<div class="flex flex-wrap items-center justify-between gap-4 border-t border-border px-6 py-5">
