@@ -5,7 +5,7 @@ This guide covers logging in, finding your VMs and creating a new one.
 
 ## Dark mode
 
-In [your profile](/profile), choose Braise, Ardoise or Encre. Your browser remembers the palette and applies it whenever dark mode is active, including when following the system.
+In the sidebar or [your profile](/profile), choose Braise, Ardoise or Encre. Your browser remembers the palette and applies it whenever dark mode is active, including when following the system.
 
 ## Logging in
 

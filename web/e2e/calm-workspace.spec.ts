@@ -64,6 +64,27 @@ test.describe('Calm workspace', () => {
 		await expect(html).toHaveClass(/\bdark\b/);
 	});
 
+	test('sidebar appearance and palette stay in sync with the profile and mobile drawer', async ({ page }) => {
+		await useLocale(page, 'en');
+		await signInAlice(page.request);
+		await page.setViewportSize({ width: 1280, height: 800 });
+		await page.goto('/profile');
+		const sidebar = page.getByTestId('app-sidebar');
+		const palette = sidebar.getByTestId('sidebar-palette');
+		await sidebar.getByRole('button', { name: 'Dark', exact: true }).click();
+		await palette.selectOption('ardoise');
+		await expect(page.locator('input[value="ardoise"]')).toBeChecked();
+		await page.locator('input[value="encre"]').check();
+		await expect(palette).toHaveValue('encre');
+		await page.setViewportSize({ width: 390, height: 800 });
+		await page.getByTestId('sidebar-menu-button').click();
+		await expect(palette).toHaveValue('encre');
+		await palette.selectOption('braise');
+		await page.reload();
+		await expect(page.locator('html')).toHaveClass(/dark/);
+		await expect(page.locator('input[value="braise"]')).toBeChecked();
+	});
+
 	test('activity shows a power action in progress, then the recorded update', async ({ page }) => {
 		await useLocale(page, 'en');
 		await signInAlice(page.request);

@@ -6,7 +6,7 @@ créer une.
 
 ## Mode sombre
 
-Dans [votre profil](/profile), choisissez Braise, Ardoise ou Encre. Votre navigateur mémorise la palette et l’applique dès que le mode sombre est actif, y compris si vous suivez le système.
+Dans la barre latérale ou [votre profil](/profile), choisissez Braise, Ardoise ou Encre. Votre navigateur mémorise la palette et l’applique dès que le mode sombre est actif, y compris si vous suivez le système.
 
 ## Se connecter
 

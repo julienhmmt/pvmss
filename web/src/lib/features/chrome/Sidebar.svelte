@@ -14,6 +14,9 @@
 	import { getSessionContext } from '#lib/features/auth/session.svelte.js';
 	import { ADMIN_NAV_GROUPS, adminNavGroups, type SidebarIconName } from './admin-nav-items.svelte';
 	import { SidebarNavigationState } from './sidebar-navigation.svelte';
+	import Select from '#lib/shared/ui/Select.svelte';
+	import ThemeToggle from './ThemeToggle.svelte';
+	import { getThemeContext, PALETTES, type DarkPalette } from './theme.svelte';
 	import { getChromeContext } from './chrome.svelte';
 	import { bannerSeverity, getStatusContext } from './status.svelte';
 	import { STATUS_DOT, statusWord } from './cluster-status';
@@ -28,6 +31,8 @@
 	import { isRecentlyDeletedVm } from '#lib/features/vms/recently-deleted.js';
 
 	const session = getSessionContext();
+	const theme = getThemeContext();
+	const paletteOptions = PALETTES.map((value) => ({ value, label: value.charAt(0).toUpperCase() + value.slice(1) }));
 	const chrome = getChromeContext();
 	const tray = getTaskTrayContext();
 	const powerActions = getPowerActionsContext();
@@ -473,4 +478,20 @@
 			</a>
 		</div>
 	{/if}
+
+	<div class="shrink-0 space-y-2 border-t border-sidebar-border px-3 py-3">
+		<div class="flex items-center justify-between gap-2">
+			<span class="text-sm font-medium">{m['nav.theme']()}</span>
+			<ThemeToggle />
+		</div>
+		<label class="block space-y-1">
+			<span class="block text-xs text-muted-foreground">{m['account.paletteTitle']()}</span>
+			<Select
+				value={theme.palette}
+				options={paletteOptions}
+				onchange={(event: Event) => theme.setPalette((event.currentTarget as HTMLSelectElement).value as DarkPalette)}
+				data-testid="sidebar-palette"
+			/>
+		</label>
+	</div>
 </aside>

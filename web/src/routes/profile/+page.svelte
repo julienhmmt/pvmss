@@ -99,7 +99,7 @@
 
 		<div class="flex flex-wrap items-center justify-between gap-4 border-t border-border px-6 py-5">
 			<div class="min-w-0">
-				<p class="font-medium">{m['account.languageTitle']()}}</p>
+				<p class="font-medium">{m['account.languageTitle']()}</p>
 				<p class="text-sm text-muted-foreground">{m['account.languageBody']()}</p>
 			</div>
 			<label class="flex items-center gap-2">
