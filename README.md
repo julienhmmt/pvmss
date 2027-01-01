@@ -8,34 +8,34 @@ French version: [README.fr.md](README.fr.md)
 
 <!-- markdownlint-disable MD033 -->
 <picture>
-  <source media="(prefers-color-scheme: dark)" srcset="img/pvmss-v1.2.0-index-en-dark.webp">
-  <img src="img/pvmss-v1.2.0-index-en-light.webp" alt="PVMSS landing page showing the VM overview and main features" width="900">
+  <source media="(prefers-color-scheme: dark)" srcset="img/pvmss-v1.3.0-index-en-dark.webp">
+  <img src="img/pvmss-v1.3.0-index-en-light.webp" alt="PVMSS landing page showing the VM overview and main features" width="900">
 </picture>
 <!-- markdownlint-enable MD033 -->
 
 <!-- markdownlint-disable MD033 -->
-![Quick tour of the app](img/pvmss-v1.2.0-app-tour-en.gif)
+![Quick tour of the app](img/pvmss-v1.3.0-app-tour-en.gif)
 
-_Recorded on the demo with made-up data. The Debian installer screens come from a real Proxmox console._
+_Captured on the local demo with fictional machines and accounts._
 
 <details>
 <summary>The administrator side</summary>
 
-![The administrator side](img/pvmss-v1.2.0-admin-tour-en.gif)
+![The administrator side](img/pvmss-v1.3.0-admin-tour-en.gif)
 
 </details>
 
 <details>
-<summary>Create a VM from a template</summary>
+<summary>Create a VM in simple mode</summary>
 
-![Create a VM from a template](img/pvmss-v1.2.0-simple-vm-en.gif)
+![Create a VM in simple mode](img/pvmss-v1.3.0-simple-vm-en.gif)
 
 </details>
 
 <details>
-<summary>Create a VM in detailed mode, up to the console</summary>
+<summary>Choose a node, storage and network in detailed mode</summary>
 
-![Create a VM in detailed mode, up to the console](img/pvmss-v1.2.0-detailed-vm-en.gif)
+![Choose a node, storage and network in detailed mode](img/pvmss-v1.3.0-detailed-vm-en.gif)
 
 </details>
 <!-- markdownlint-enable MD033 -->
@@ -72,7 +72,7 @@ PVMSS is a web application (Go REST API + SvelteKit SPA) that drives every VM ac
 - **Create a VM** from an approved ISO or a Proxmox template, in a simple one-page mode or a detailed five-step one: hardware profiles, auto-placement, multi-NIC, UEFI/TPM, Windows-ready defaults, curated tags. On Linux templates with a cloud-init drive, choose your user name, password and SSH keys. Out of quota? Send a quota request from the same page.
 - **Operate a VM**: power actions, disks, NICs, CPU/RAM, snapshots (manual and scheduled), duplication, leases, metrics, and an activity log you can export to CSV.
 - **Consoles**: noVNC and serial in the browser, proxied through PVMSS.
-- **Everywhere**: a command palette (Cmd/Ctrl+K), an activity page, light/dark themes, and a keyboard-first, WCAG 2.1 AA-targeted interface.
+- **Everywhere**: a command palette (Cmd/Ctrl+K), an activity page, five [color palettes](#appearance), and a keyboard-first, WCAG 2.1 AA-targeted interface.
 
 **For administrators**
 
@@ -87,39 +87,75 @@ The complete, route-by-route inventory lives in [docs/FEATURES.md](docs/FEATURES
 
 <!-- markdownlint-disable MD033 -->
 <picture>
-  <source media="(prefers-color-scheme: dark)" srcset="img/pvmss-v1.2.0-my-vms-en-dark.webp">
-  <img src="img/pvmss-v1.2.0-my-vms-en-light.webp" alt="My machines with filters, allocated resources, status and power controls" width="900">
+  <source media="(prefers-color-scheme: dark)" srcset="img/pvmss-v1.3.0-my-vms-en-dark.webp">
+  <img src="img/pvmss-v1.3.0-my-vms-en-light.webp" alt="My machines with filters, allocated resources, status and power controls" width="900">
 </picture>
 
 <details>
 <summary>VM creation, VM details and administration (demo data)</summary>
 
 <picture>
-  <source media="(prefers-color-scheme: dark)" srcset="img/pvmss-v1.2.0-vm-create-en-dark.webp">
-  <img src="img/pvmss-v1.2.0-vm-create-en-light.webp" alt="Creating a VM from a Debian template with a user name and an SSH key" width="900">
+  <source media="(prefers-color-scheme: dark)" srcset="img/pvmss-v1.3.0-vm-create-en-dark.webp">
+  <img src="img/pvmss-v1.3.0-vm-create-en-light.webp" alt="Simple mode with the Medium hardware profile selected and a summary of the new machine" width="900">
 </picture>
 
 <picture>
-  <source media="(prefers-color-scheme: dark)" srcset="img/pvmss-v1.2.0-vm-details-en-dark.webp">
-  <img src="img/pvmss-v1.2.0-vm-details-en-light.webp" alt="SSH connection details, login account and performance graphs for web-01" width="900">
+  <source media="(prefers-color-scheme: dark)" srcset="img/pvmss-v1.3.0-vm-details-en-dark.webp">
+  <img src="img/pvmss-v1.3.0-vm-details-en-light.webp" alt="SSH connection details, login account and performance graphs for web-01" width="900">
 </picture>
 
 <picture>
-  <source media="(prefers-color-scheme: dark)" srcset="img/pvmss-v1.2.0-admin-en-dark.webp">
-  <img src="img/pvmss-v1.2.0-admin-en-light.webp" alt="Admin dashboard showing the busiest VMs and node capacity" width="900">
+  <source media="(prefers-color-scheme: dark)" srcset="img/pvmss-v1.3.0-admin-en-dark.webp">
+  <img src="img/pvmss-v1.3.0-admin-en-light.webp" alt="Admin dashboard showing the busiest VMs and node capacity" width="900">
 </picture>
 
 <picture>
-  <source media="(prefers-color-scheme: dark)" srcset="img/pvmss-v1.2.0-cloud-images-en-dark.webp">
-  <img src="img/pvmss-v1.2.0-cloud-images-en-light.webp" alt="Cloud images page with the images found on the storages and the templates built from them" width="900">
+  <source media="(prefers-color-scheme: dark)" srcset="img/pvmss-v1.3.0-cloud-images-en-dark.webp">
+  <img src="img/pvmss-v1.3.0-cloud-images-en-light.webp" alt="Cloud images page with the images found on the storages and the templates built from them" width="900">
 </picture>
 
 <picture>
-  <source media="(prefers-color-scheme: dark)" srcset="img/pvmss-v1.2.0-templates-en-dark.webp">
-  <img src="img/pvmss-v1.2.0-templates-en-light.webp" alt="VM templates with their size, node, catalog switch and edit action" width="900">
+  <source media="(prefers-color-scheme: dark)" srcset="img/pvmss-v1.3.0-templates-en-dark.webp">
+  <img src="img/pvmss-v1.3.0-templates-en-light.webp" alt="VM templates with their size, node, catalog switch and edit action" width="900">
 </picture>
 
 </details>
+<!-- markdownlint-enable MD033 -->
+
+### Appearance
+
+Open **Appearance** at the bottom of the sidebar or in your profile. Choose light, dark or system mode. Your browser keeps the same palette when the mode changes.
+
+| Palette | Light mode | Dark mode |
+| --- | --- | --- |
+| **Braise** (default) | Warm paper and orange | Charcoal and orange |
+| **Ardoise** | Blue-gray and orange | Midnight blue and orange |
+| **Encre** | Lilac and violet | Graphite and lavender |
+| **Boréal** | Mint and deep green | Pine and mint |
+| **Obsidienne** | White and orange | Black and orange |
+
+<!-- markdownlint-disable MD033 -->
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="img/pvmss-v1.3.0-palettes-en-dark.webp">
+  <img src="img/pvmss-v1.3.0-palettes-en-light.webp" alt="My machines cut into five strips, one per palette: Braise, Ardoise, Encre, Boréal and Obsidienne" width="900">
+</picture>
+
+Each picture shows light mode on the left and dark mode on the right.
+
+<table>
+  <tr>
+    <td width="50%"><img src="img/pvmss-v1.3.0-palette-braise-en.webp" alt="A machine page with the Braise palette"><br><b>Braise</b></td>
+    <td width="50%"><img src="img/pvmss-v1.3.0-palette-ardoise-en.webp" alt="The machine list with the Ardoise palette"><br><b>Ardoise</b></td>
+  </tr>
+  <tr>
+    <td width="50%"><img src="img/pvmss-v1.3.0-palette-encre-en.webp" alt="Creating a machine with the Encre palette"><br><b>Encre</b></td>
+    <td width="50%"><img src="img/pvmss-v1.3.0-palette-boreal-en.webp" alt="The dashboard with the Boréal palette"><br><b>Boréal</b></td>
+  </tr>
+  <tr>
+    <td width="50%"><img src="img/pvmss-v1.3.0-palette-obsidienne-en.webp" alt="Snapshots with the Obsidienne palette"><br><b>Obsidienne</b></td>
+    <td width="50%"><img src="img/pvmss-v1.3.0-palette-menu-en.webp" alt="The Appearance menu and the palette choice in the profile"><br><b>Where to choose</b></td>
+  </tr>
+</table>
 <!-- markdownlint-enable MD033 -->
 
 ## Quick start

@@ -17,7 +17,8 @@ The complete, route-by-route inventory lives in [docs/FEATURES.md](https://githu
 - **Operate a VM**: 7 power actions (`start`, `shutdown`, `stop`, `reboot`, `reset`, `pause`, `resume`), rename, Markdown description, delete; disk add/grow/detach; NIC edit (bridge, model, VLAN, rate limit); CPU/RAM/tags/CD-ROM; snapshots (create/rollback/delete, optional RAM) plus a daily/weekly automatic schedule with retention; duplicate a VM into a full clone; lease expiry and extension on lease-enabled clusters; historical (hour/day/week) and live streaming metrics; per-VM activity log with CSV export.
 - **Consoles**: Built-in noVNC graphical console and serial (xterm.js) console, both WebSocket-proxied through PVMSS with single-use tickets.
 - **Activity**: Track running and recent operations across your VMs (`/activity`). A command palette (Cmd/Ctrl+K) jumps to any page, machine or documentation article.
-- **Profile & preferences**: Manage your password, theme, and language (**English**, **French**, **German** and **Italian**), with built-in user documentation (`/docs`).
+- **Profile & preferences**: Manage your password and language (**English**, **French**, **German** and **Italian**), with built-in user documentation (`/docs`).
+- **Appearance**: Choose Braise, Ardoise, Encre, Boréal or Obsidienne in the sidebar or profile. Each palette follows light, dark or system mode.
 
 ### For administrators
 

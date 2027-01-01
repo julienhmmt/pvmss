@@ -17,7 +17,8 @@ L'inventaire complet, route par route, est dans [docs/FEATURES.md](https://githu
 - **Exploitation d'une VM** : 7 actions d'alimentation (`start`, `shutdown`, `stop`, `reboot`, `reset`, `pause`, `resume`), renommage, description Markdown, suppression ; ajout/extension/détachement de disque ; édition des cartes réseau (bridge, modèle, VLAN, limite de débit) ; CPU/RAM/tags/CD-ROM ; snapshots (création/restauration/suppression, RAM optionnelle) avec planification automatique quotidienne/hebdomadaire et rétention ; duplication en clone complet ; expiration et prolongation de bail sur les clusters à baux ; métriques historiques (heure/jour/semaine) et en continu ; journal d'activité par VM, exportable en CSV.
 - **Consoles** : console graphique noVNC et console série (xterm.js) intégrées, relayées en WebSocket par PVMSS avec des tickets à usage unique.
 - **Activité** : suivez les opérations en cours et récentes sur vos VM (`/activity`). Une palette de commandes (Cmd/Ctrl+K) mène à n'importe quelle page, machine ou article de documentation.
-- **Profil et préférences** : mot de passe, thème et langue (**anglais**, **français**, **allemand** et **italien**), avec une documentation utilisateur intégrée (`/docs`).
+- **Profil et préférences** : mot de passe et langue (**anglais**, **français**, **allemand** et **italien**), avec une documentation utilisateur intégrée (`/docs`).
+- **Apparence** : choisissez Braise, Ardoise, Encre, Boréal ou Obsidienne dans la barre latérale ou le profil. Chaque palette suit le mode clair, sombre ou système.
 
 ### Pour les administrateurs
 

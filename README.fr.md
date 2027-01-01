@@ -8,34 +8,34 @@ English version: [README.md](README.md)
 
 <!-- markdownlint-disable MD033 -->
 <picture>
-  <source media="(prefers-color-scheme: dark)" srcset="img/pvmss-v1.2.0-index-fr-dark.webp">
-  <img src="img/pvmss-v1.2.0-index-fr-light.webp" alt="Page d'accueil PVMSS avec présentation des VM et des principales fonctionnalités" width="900">
+  <source media="(prefers-color-scheme: dark)" srcset="img/pvmss-v1.3.0-index-fr-dark.webp">
+  <img src="img/pvmss-v1.3.0-index-fr-light.webp" alt="Page d'accueil PVMSS avec présentation des VM et des principales fonctionnalités" width="900">
 </picture>
 <!-- markdownlint-enable MD033 -->
 
 <!-- markdownlint-disable MD033 -->
-![Présentation de l'application](img/pvmss-v1.2.0-app-tour-fr.gif)
+![Présentation de l'application](img/pvmss-v1.3.0-app-tour-fr.gif)
 
-_Filmé sur la démo, avec des données fictives. Les écrans de l’installateur Debian viennent d’une vraie console Proxmox._
+_Captures réalisées sur la démo locale avec des machines et des comptes fictifs._
 
 <details>
 <summary>Côté administrateur</summary>
 
-![Côté administrateur](img/pvmss-v1.2.0-admin-tour-fr.gif)
+![Côté administrateur](img/pvmss-v1.3.0-admin-tour-fr.gif)
 
 </details>
 
 <details>
-<summary>Créer une VM depuis un modèle</summary>
+<summary>Créer une VM en mode simple</summary>
 
-![Créer une VM depuis un modèle](img/pvmss-v1.2.0-simple-vm-fr.gif)
+![Créer une VM en mode simple](img/pvmss-v1.3.0-simple-vm-fr.gif)
 
 </details>
 
 <details>
-<summary>Créer une VM en mode détaillé, jusqu'à la console</summary>
+<summary>Choisir le nœud, le stockage et le réseau en mode détaillé</summary>
 
-![Créer une VM en mode détaillé, jusqu'à la console](img/pvmss-v1.2.0-detailed-vm-fr.gif)
+![Choisir le nœud, le stockage et le réseau en mode détaillé](img/pvmss-v1.3.0-detailed-vm-fr.gif)
 
 </details>
 <!-- markdownlint-enable MD033 -->
@@ -72,7 +72,7 @@ PVMSS est une application web (API REST Go + SPA SvelteKit) qui passe par l'API 
 - **Création de VM** depuis une ISO approuvée ou un template Proxmox, en mode simple (une page) ou détaillé (cinq étapes) : profils matériels, placement automatique, multi-NIC, UEFI/TPM, valeurs par défaut adaptées à Windows, tags curés. Sur les templates Linux dotés d'un lecteur cloud-init, choisissez votre nom d'utilisateur, votre mot de passe et vos clés SSH. Quota atteint ? Envoyez une demande de quota depuis la même page.
 - **Exploitation d'une VM** : alimentation, disques, cartes réseau, CPU/RAM, snapshots (manuels et planifiés), duplication, baux, métriques, et un journal d'activité exportable en CSV.
 - **Consoles** : noVNC et série dans le navigateur, relayées par PVMSS.
-- **Partout** : une palette de commandes (Cmd/Ctrl+K), une page d'activité, thèmes clair/sombre, et une interface pensée pour le clavier et visant le niveau WCAG 2.1 AA.
+- **Partout** : une palette de commandes (Cmd/Ctrl+K), une page d'activité, cinq [palettes de couleurs](#apparence), et une interface pensée pour le clavier et visant le niveau WCAG 2.1 AA.
 
 **Pour les administrateurs**
 
@@ -87,39 +87,75 @@ L'inventaire complet, route par route, est dans [docs/FEATURES.md](docs/FEATURES
 
 <!-- markdownlint-disable MD033 -->
 <picture>
-  <source media="(prefers-color-scheme: dark)" srcset="img/pvmss-v1.2.0-my-vms-fr-dark.webp">
-  <img src="img/pvmss-v1.2.0-my-vms-fr-light.webp" alt="Mes machines avec les filtres, les ressources, le statut et les actions disponibles" width="900">
+  <source media="(prefers-color-scheme: dark)" srcset="img/pvmss-v1.3.0-my-vms-fr-dark.webp">
+  <img src="img/pvmss-v1.3.0-my-vms-fr-light.webp" alt="Mes machines avec les filtres, les ressources, le statut et les actions disponibles" width="900">
 </picture>
 
 <details>
 <summary>Création d'une VM, détails d'une VM et administration (données de démonstration)</summary>
 
 <picture>
-  <source media="(prefers-color-scheme: dark)" srcset="img/pvmss-v1.2.0-vm-create-fr-dark.webp">
-  <img src="img/pvmss-v1.2.0-vm-create-fr-light.webp" alt="Création d'une VM depuis un template Debian avec un nom d'utilisateur et une clé SSH" width="900">
+  <source media="(prefers-color-scheme: dark)" srcset="img/pvmss-v1.3.0-vm-create-fr-dark.webp">
+  <img src="img/pvmss-v1.3.0-vm-create-fr-light.webp" alt="Mode simple avec le profil matériel Medium sélectionné et le récapitulatif de la machine" width="900">
 </picture>
 
 <picture>
-  <source media="(prefers-color-scheme: dark)" srcset="img/pvmss-v1.2.0-vm-details-fr-dark.webp">
-  <img src="img/pvmss-v1.2.0-vm-details-fr-light.webp" alt="Connexion SSH, compte de connexion et graphiques de performances de la VM web-01" width="900">
+  <source media="(prefers-color-scheme: dark)" srcset="img/pvmss-v1.3.0-vm-details-fr-dark.webp">
+  <img src="img/pvmss-v1.3.0-vm-details-fr-light.webp" alt="Connexion SSH, compte de connexion et graphiques de performances de la VM web-01" width="900">
 </picture>
 
 <picture>
-  <source media="(prefers-color-scheme: dark)" srcset="img/pvmss-v1.2.0-admin-fr-dark.webp">
-  <img src="img/pvmss-v1.2.0-admin-fr-light.webp" alt="Tableau de bord administrateur avec les VM les plus chargées et la capacité des nœuds" width="900">
+  <source media="(prefers-color-scheme: dark)" srcset="img/pvmss-v1.3.0-admin-fr-dark.webp">
+  <img src="img/pvmss-v1.3.0-admin-fr-light.webp" alt="Tableau de bord administrateur avec les VM les plus chargées et la capacité des nœuds" width="900">
 </picture>
 
 <picture>
-  <source media="(prefers-color-scheme: dark)" srcset="img/pvmss-v1.2.0-cloud-images-fr-dark.webp">
-  <img src="img/pvmss-v1.2.0-cloud-images-fr-light.webp" alt="Page Images cloud avec les images trouvées sur les stockages et les templates créés à partir d'elles" width="900">
+  <source media="(prefers-color-scheme: dark)" srcset="img/pvmss-v1.3.0-cloud-images-fr-dark.webp">
+  <img src="img/pvmss-v1.3.0-cloud-images-fr-light.webp" alt="Page Images cloud avec les images trouvées sur les stockages et les templates créés à partir d'elles" width="900">
 </picture>
 
 <picture>
-  <source media="(prefers-color-scheme: dark)" srcset="img/pvmss-v1.2.0-templates-fr-dark.webp">
-  <img src="img/pvmss-v1.2.0-templates-fr-light.webp" alt="Templates de VM avec leur taille, leur nœud, l'activation au catalogue et la modification" width="900">
+  <source media="(prefers-color-scheme: dark)" srcset="img/pvmss-v1.3.0-templates-fr-dark.webp">
+  <img src="img/pvmss-v1.3.0-templates-fr-light.webp" alt="Templates de VM avec leur taille, leur nœud, l'activation au catalogue et la modification" width="900">
 </picture>
 
 </details>
+<!-- markdownlint-enable MD033 -->
+
+### Apparence
+
+Ouvrez **Apparence** en bas de la barre latérale ou dans votre profil. Choisissez le mode clair, sombre ou système. Le navigateur conserve votre palette quand le mode change.
+
+| Palette | Mode clair | Mode sombre |
+| --- | --- | --- |
+| **Braise** (par défaut) | Papier chaud et orange | Charbon et orange |
+| **Ardoise** | Gris bleuté et orange | Bleu nuit et orange |
+| **Encre** | Lilas et violet | Anthracite et lavande |
+| **Boréal** | Menthe et vert profond | Vert sapin et menthe |
+| **Obsidienne** | Blanc et orange | Noir et orange |
+
+<!-- markdownlint-disable MD033 -->
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="img/pvmss-v1.3.0-palettes-fr-dark.webp">
+  <img src="img/pvmss-v1.3.0-palettes-fr-light.webp" alt="Mes machines découpée en cinq bandes, une par palette : Braise, Ardoise, Encre, Boréal et Obsidienne" width="900">
+</picture>
+
+Chaque image montre le mode clair à gauche et le mode sombre à droite.
+
+<table>
+  <tr>
+    <td width="50%"><img src="img/pvmss-v1.3.0-palette-braise-fr.webp" alt="Page d’une machine avec la palette Braise"><br><b>Braise</b></td>
+    <td width="50%"><img src="img/pvmss-v1.3.0-palette-ardoise-fr.webp" alt="Liste des machines avec la palette Ardoise"><br><b>Ardoise</b></td>
+  </tr>
+  <tr>
+    <td width="50%"><img src="img/pvmss-v1.3.0-palette-encre-fr.webp" alt="Création d’une machine avec la palette Encre"><br><b>Encre</b></td>
+    <td width="50%"><img src="img/pvmss-v1.3.0-palette-boreal-fr.webp" alt="Tableau de bord avec la palette Boréal"><br><b>Boréal</b></td>
+  </tr>
+  <tr>
+    <td width="50%"><img src="img/pvmss-v1.3.0-palette-obsidienne-fr.webp" alt="Instantanés avec la palette Obsidienne"><br><b>Obsidienne</b></td>
+    <td width="50%"><img src="img/pvmss-v1.3.0-palette-menu-fr.webp" alt="Menu Apparence et choix de la palette dans le profil"><br><b>Où choisir</b></td>
+  </tr>
+</table>
 <!-- markdownlint-enable MD033 -->
 
 ## Démarrage rapide

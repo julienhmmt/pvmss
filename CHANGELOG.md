@@ -1,6 +1,6 @@
 # Changelog
 
-## 1.3.0 (2026-12-30)
+## 1.3.0 (2027-01-01)
 
 ### Upgrading from 1.2
 
@@ -86,7 +86,9 @@
 
 - On wide screens, a button in the header hides the sidebar so pages use the full
   width. The choice is remembered per browser (#369).
-- Dark mode has clearer colors and better contrast (#266).
+- Choose Braise, Ardoise, Encre, Boréal or Obsidienne from Appearance in the
+  sidebar or profile. Each palette adapts to light, dark and system modes.
+  Controls and text have stronger contrast (#266, #374).
 
 ### Administration
 
