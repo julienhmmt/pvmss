@@ -152,6 +152,8 @@ Palette selection persists across light, dark and system modes. Light Braise use
 Ardoise uses blue-gray, Encre uses violet on lilac, Boréal uses teal on mint and
 Obsidienne uses graphite on white. Keep the brand orange on Braise, Ardoise and Obsidienne.
 
+In light mode, use a dedicated field outline with at least 3:1 contrast against the page and card. Reserve lighter borders for separators.
+
 In dark mode, lightness shows height: background, sidebar, card, then popover.
 Keep each step lighter than the one below it. Keep borders opaque. Braise uses warm charcoal and the original orange.
 Ardoise pairs blue-gray surfaces with the same brand orange. Encre pairs neutral surfaces

@@ -8,9 +8,9 @@
 
 <div class={compact ? 'grid gap-0.5' : 'mt-3 grid grid-cols-1 gap-2 @[38rem]:grid-cols-5'}>
 	{#each PALETTES as palette (palette)}
-		<label class="relative flex cursor-pointer items-center rounded-lg text-sm hover:bg-muted has-focus-visible:ring-2 has-focus-visible:ring-ring has-focus-visible:ring-offset-1 has-focus-visible:ring-offset-card {compact
-			? 'gap-2.5 px-2 py-2 has-checked:bg-muted'
-			: 'gap-2 border border-border p-2.5 has-checked:border-primary has-checked:bg-primary/5 @[38rem]:flex-col'}">
+		<label class="relative flex cursor-pointer items-center rounded-lg text-sm transition-colors hover:bg-muted has-focus-visible:ring-2 has-focus-visible:ring-ring has-focus-visible:ring-offset-1 has-focus-visible:ring-offset-card {compact
+			? 'gap-2.5 px-2 py-2 has-checked:bg-primary/10 dark:has-checked:bg-muted'
+			: 'gap-2 border border-border p-2.5 has-checked:border-primary has-checked:bg-primary/5 has-checked:shadow-[inset_0_0_0_1px_var(--primary)] dark:has-checked:shadow-none @[38rem]:flex-col'}">
 			<input
 				type="radio"
 				name={compact ? 'sidebar-palette' : 'palette'}

@@ -73,7 +73,7 @@
   --info-soft-border: oklch(86% 0.05 240deg);
   --border: #e8e4e0;
   --border-subtle: #f1eeeb;
-  --input: #e8e4e0;
+  --input: #90857c;
   --ring: oklch(56% 0.16 51deg);
   --radius: 0.5rem;
   --sidebar: #ffffff;
@@ -88,7 +88,7 @@
   --sidebar-accent: oklch(56% 0.16 51deg);
   --sidebar-accent-foreground: oklch(98.5% 0.012 80deg);
   --sidebar-border: #e8e4e0;
-  --sidebar-ring: oklch(66% 0.185 51deg);
+  --sidebar-ring: var(--primary);
   --backdrop: oklch(0% 0 0deg / 0.4);
   --navbar-height: 3.5rem;
   /* Single control radius. Every interactive control (button, input, select,
@@ -107,7 +107,8 @@
   --font-mono: ui-monospace, "SF Mono", "JetBrains Mono", "Menlo", monospace;
 }
 
-/* Previews start from the same light defaults as the document, independent
+/* Field outlines use a separate tone from decorative dividers for 3:1 contrast.
+   Previews start from the same light defaults as the document, independent
    of the active palette. Dark previews use the existing .dark rules. */
 [data-palette]:not(.dark, [data-palette="braise"]) {
   --card-foreground: var(--foreground);
@@ -116,7 +117,6 @@
   --secondary-foreground: var(--foreground);
   --accent-foreground: var(--foreground);
   --border-subtle: var(--muted);
-  --input: var(--border);
   --sidebar-border: var(--border);
   --sidebar-foreground: var(--foreground);
   --sidebar-accent: var(--primary-solid);
@@ -132,6 +132,7 @@
   --muted: #e2eaf4;
   --accent: #d9e5f3;
   --border: #c5d1e0;
+  --input: #79899d;
   --muted-foreground: #455971;
   --muted-foreground-subtle: #53657b;
 }
@@ -143,6 +144,7 @@
   --muted: #eae4f6;
   --accent: #e3dbf3;
   --border: #d6cce8;
+  --input: #887d9b;
   --muted-foreground: #554769;
   --muted-foreground-subtle: #665879;
   --primary: #6240a2;
@@ -156,6 +158,7 @@
   --muted: #dcefe7;
   --accent: #d1eae0;
   --border: #bbd9cc;
+  --input: #718d82;
   --muted-foreground: #385d52;
   --muted-foreground-subtle: #45685f;
   --primary: #006458;
@@ -169,6 +172,7 @@
   --muted: #efefef;
   --accent: #e5e5e5;
   --border: #c9c9c9;
+  --input: #8a8a8a;
   --muted-foreground: #414141;
   --muted-foreground-subtle: #595959;
 }
