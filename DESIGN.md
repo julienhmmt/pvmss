@@ -175,6 +175,8 @@ Use `PageHeader` for the page title.
   for forms and articles.
 - The sidebar is 236px wide, 248px above 1500px and 204px below 1180px.
   Below 900px it becomes a drawer. Close it when returning to desktop.
+  Above 900px the header button hides it and the content uses the full width;
+  the choice is remembered per browser.
 - Below 700px reduce content padding. Below 640px stack responsive tables.
   Below 370px hide navigation counts and OS marks.
 - Give the active link `aria-current="page"` and the solid `--sidebar-accent`
@@ -218,7 +220,7 @@ capabilities. Avoid invented testimonials, benchmarks and usage figures.
 | Need | Use |
 | --- | --- |
 | Actions | `Button` for commands and `ButtonLink` for navigation. Use primary for the main action, secondary or outline for alternatives, ghost or subtle for dense rows. Text buttons use accent text and underline on hover. Reserve destructive for destructive actions. |
-| Forms | `FormSection` groups fields with a fieldset and legend. `FormField` associates labels, hints and errors. Use `TextField`, native `Select`, `FilePicker` and native radio inputs in `RadioCard`. Show errors after blur or attempted submission. |
+| Forms | `FormSection` groups fields with a fieldset and legend. `FormField` associates labels, hints and errors. Use `TextField`, `DateTimeField` for a date with a time, native `Select`, `FilePicker` and native radio inputs in `RadioCard`. Show errors after blur or attempted submission. |
 | Lists | Use `Toolbar` for filters and `SortButton` for sortable headers. Pair `.pv-table` with `.pv-responsive-table` and set `data-label` on each cell for mobile. |
 | Status pills | Use `Pill` with a dot and a translated state label. Keep list and detail labels consistent. |
 | OS marks | Use `OsMark` with the Proxmox OS family. Use the unknown glyph when unavailable. Never infer a distribution from the VM name. |

@@ -48,6 +48,7 @@ const (
 // Dataset is the content of one mock cluster. Tests may change it before calling New.
 type Dataset struct {
 	Name       string
+	Zone       string // SDN Simple zone holding the VNet bridges, empty for none
 	Nodes      []Node
 	Storages   []Storage
 	Guests     map[int]*Guest
@@ -70,7 +71,7 @@ type Node struct {
 }
 
 // Bridge is a network bridge of a node.
-type Bridge struct{ Name, Comment string }
+type Bridge struct{ Name, Type, Comment string }
 
 // Storage is one storage seen from one node.
 type Storage struct {
@@ -99,7 +100,7 @@ func Demo() Dataset {
 	data.Nodes = []Node{
 		{
 			Name: Node01, CPUs: 32, CPUUsage: 0.42, Memory: 128 * bytesPerGB, MemoryUsed: 64 * bytesPerGB, Disk: 100 * bytesPerGB, DiskUsed: 40 * bytesPerGB,
-			Bridges: []Bridge{{Name: "vmbr0"}, {Name: "vmbr1"}},
+			Bridges: []Bridge{{Name: "vmbr0"}, {Name: "vmbr1"}, {Name: "ovs0", Type: "OVSBridge"}, {Name: "labnet", Type: "vnet", Comment: "Lab"}},
 		},
 		{
 			Name: Node02, CPUs: 16, CPUUsage: 0.15, Memory: 64 * bytesPerGB, MemoryUsed: 16 * bytesPerGB, Disk: 100 * bytesPerGB, DiskUsed: 20 * bytesPerGB,
@@ -119,7 +120,25 @@ func Demo() Dataset {
 
 	seedGuests(&data, demoGuests)
 	seedTemplates(&data)
+	// dev-01 has run idle for a month: the one machine with a size suggestion.
+	data.Guests[123].Idle, data.Guests[123].Started = true, time.Now().Add(-30*day)
 	delete(data.Guests[102].Config, "net0") // a running guest with no address to report
+
+	return data
+}
+
+// Private returns a single-node cluster with a Simple zone of prepared VNets,
+// the only shape on which PVMSS offers private networks.
+func Private() Dataset {
+	data := base("pve-gamma")
+	data.Zone = "pvmss"
+	data.Nodes = []Node{{
+		Name: Node01, CPUs: 16, CPUUsage: 0.1, Memory: 64 * bytesPerGB, MemoryUsed: 8 * bytesPerGB, Disk: 100 * bytesPerGB, DiskUsed: 10 * bytesPerGB,
+		Bridges: []Bridge{{Name: "vmbr0"}, {Name: "pnet1", Type: "vnet"}, {Name: "pnet2", Type: "vnet"}},
+	}}
+	data.Storages = sharedStorages(Node01)
+
+	seedGuests(&data, demoGuests[:3])
 
 	return data
 }
@@ -309,7 +328,7 @@ func (seed guestSeed) guest() *Guest {
 		ostype = "l26"
 	}
 
-	volume := (&Storage{Name: seed.storage}).volume(seed.vmid, 0)
+	volume := (&Storage{Name: seed.storage}).volume(seed.vmid, 0, "")
 	if seed.storage == StorageLocal {
 		volume = fmt.Sprintf("%s:%d/vm-%d-disk-0.qcow2", seed.storage, seed.vmid, seed.vmid)
 	}

@@ -7,7 +7,7 @@
 	import { getTaskTrayContext } from '#lib/features/tasks/tasks.svelte.js';
 	import { getToastContext } from '#lib/shared/ui/toast.svelte.js';
 	import { m } from '#lib/paraglide/messages.js';
-	import { createWarningMessage } from '#lib/features/vm-create/post-submit.js';
+	import NewLeaseHint from './NewLeaseHint.svelte';
 	import { normalizeVmName, willLowercaseVmName } from './vm-name';
 	import { CLONE_NAME_PATTERN, cloneVm, suggestCopyName } from './clone';
 
@@ -18,9 +18,12 @@
 		sourceName: string;
 		/** Names already used in the caller's pool, so the suggestion skips them. */
 		takenNames?: readonly string[];
+		/** The lease the copy gets; absent when the cluster has no leases. */
+		leaseDays?: number | undefined;
+		leaseGraceDays?: number | undefined;
 	}
 
-	let { open = $bindable(false), cluster, vmid, sourceName, takenNames = [] }: Props = $props();
+	let { open = $bindable(false), cluster, vmid, sourceName, takenNames = [], leaseDays, leaseGraceDays }: Props = $props();
 
 	const tray = getTaskTrayContext();
 	const toast = getToastContext();
@@ -45,9 +48,15 @@
 		const requested = normalizeVmName(name);
 		try {
 			const accepted = await cloneVm(cluster, vmid, requested);
-			tray.track({ upid: accepted.upid, kind: 'vm_clone', vmid: accepted.vmid, name: accepted.name, cluster: accepted.cluster });
+			tray.track({
+				upid: accepted.upid,
+				kind: 'vm_clone',
+				vmid: accepted.vmid,
+				name: accepted.name,
+				cluster: accepted.cluster,
+				...(accepted.creationId !== undefined && { creationId: accepted.creationId })
+			});
 			toast.info(m['vms.clone.queued']());
-			for (const warning of accepted.warnings ?? []) toast.warning(createWarningMessage(warning, accepted.name));
 			open = false;
 		} catch (caught: unknown) {
 			if (caught instanceof ApiRequestError && caught.code === 'privileges_unavailable') {
@@ -86,6 +95,7 @@
 				/>
 			{/snippet}
 		</FormField>
+		<div class="mt-4 empty:hidden"><NewLeaseHint {leaseDays} graceDays={leaseGraceDays} /></div>
 		<div class="mt-6 flex justify-end gap-2">
 			<Button type="button" variant="ghost" onclick={close}>{m['common.cancel']()}</Button>
 			<Button type="submit" loading={inFlight} disabled={name.trim() === ''} data-testid="clone-confirm">

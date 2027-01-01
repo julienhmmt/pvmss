@@ -52,6 +52,12 @@ describe('dashboard alerts', () => {
 		expect(alertMessage(failed)).toContain('101');
 	});
 
+	it('links the expiring leases to the filtered machine list', () => {
+		const leases = alert('leases_expiring', { used: 3, clusterKey: 'east' });
+		expect(alertHref(leases)).toBe('/admin/vms?cluster=east&lease=expiring&sortBy=expiry');
+		expect(alertMessage(leases)).toContain('3');
+	});
+
 	it('names the subject and the figure in the message', () => {
 		expect(alertMessage(alert('storage_full', { subject: 'ceph', percent: 96 }))).toContain('ceph');
 		expect(alertMessage(alert('storage_full', { subject: 'ceph', percent: 96 }))).toContain('96');

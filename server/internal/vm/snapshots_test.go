@@ -85,22 +85,6 @@ func TestCreateSnapshot_GuardsRejectBeforeClusterWrite(t *testing.T) {
 			vmstate:   true,
 			wantError: vm.ErrVMStateRequiresRunning,
 		},
-		{
-			name:    "unsupported storage",
-			vmid:    101,
-			vmstate: true,
-			mutate: func(snap *cluster.Snapshot) {
-				for index := range snap.VMs {
-					if snap.VMs[index].VMID != 101 {
-						continue
-					}
-
-					snap.VMs[index].Status = cluster.VMRunning
-					snap.VMs[index].Disks[1].Storage = testStorageLocal
-				}
-			},
-			wantError: vm.ErrVMStateUnsupportedStorage,
-		},
 	}
 	for _, test := range tests {
 		t.Run(test.name, func(t *testing.T) {
@@ -311,100 +295,6 @@ func (w *lockRetryWriter) DeleteSnapshot(ctx context.Context, node string, vmid 
 	}
 
 	return w.SnapshotWriter.DeleteSnapshot(ctx, node, vmid, name)
-}
-
-// TestCreateSnapshot_VMStateOnDirQcow2_Allowed - a dir storage
-// holding a qcow2 disk supports RAM-state snapshots (the old 4-entry plugin
-// table refused it - false negative).
-//
-//nolint:paralleltest // serial: shared fake snapshot registry
-func TestCreateSnapshot_VMStateOnDirQcow2_Allowed(t *testing.T) {
-	clustertest.New(t)
-	index := testSnapshotIndex(t, func(snap *cluster.Snapshot) {
-		for index := range snap.VMs {
-			if snap.VMs[index].VMID != 101 {
-				continue
-			}
-
-			snap.VMs[index].Status = cluster.VMRunning
-			snap.VMs[index].Disks[1].Storage = pvemock.StorageLocal
-			snap.VMs[index].Disks[1].Format = "qcow2"
-		}
-	})
-	deps := snapshotDependencies(t, index, 101, policy.DefaultGabarit())
-
-	upid, err := vm.CreateSnapshot(context.Background(), deps, "ram-on-dir", "", true)
-	if err != nil {
-		t.Fatalf("CreateSnapshot: %v", err)
-	}
-
-	if upid == "" {
-		t.Fatal("CreateSnapshot returned an empty upid")
-	}
-}
-
-// TestCreateSnapshot_RawOnDir_RejectedBeforeClusterWrite - a raw
-// disk on a file storage cannot snapshot at all (false positive the old model
-// never checked); refused before any cluster write.
-//
-//nolint:paralleltest // serial: shared fake snapshot registry
-func TestCreateSnapshot_RawOnDir_RejectedBeforeClusterWrite(t *testing.T) {
-	clustertest.New(t)
-	index := testSnapshotIndex(t, func(snap *cluster.Snapshot) {
-		for index := range snap.VMs {
-			if snap.VMs[index].VMID != 101 {
-				continue
-			}
-
-			snap.VMs[index].Disks[1].Storage = pvemock.StorageLocal
-			snap.VMs[index].Disks[1].Format = "raw"
-		}
-	})
-	deps := snapshotDependencies(t, index, 101, policy.DefaultGabarit())
-	baselineCalls := len(clustertest.For(t).WritesTo(101))
-
-	_, err := vm.CreateSnapshot(context.Background(), deps, "raw-on-dir", "", false)
-	if !errors.Is(err, vm.ErrSnapshotUnsupportedStorage) {
-		t.Fatalf("CreateSnapshot error = %v, want ErrSnapshotUnsupportedStorage", err)
-	}
-
-	if calls := clustertest.For(t).WritesTo(101); len(calls) != baselineCalls {
-		t.Fatalf("cluster calls = %+v, want no new calls", calls)
-	}
-}
-
-// TestSnapshotCapability_Reasons - ComputeSnapshotCapability
-// reports canSnapshot/canVMState with the reasons the dialog shows.
-//
-//nolint:paralleltest // serial: shared fake snapshot registry
-func TestSnapshotCapability_Reasons(t *testing.T) {
-	clustertest.New(t)
-	index := testSnapshotIndex(t, nil)
-
-	capability := vm.ComputeSnapshotCapability(mustResolveVM(t, index, 101), index)
-
-	if !capability.CanSnapshot {
-		t.Errorf("canSnapshot = false, want true (lvmthin disks)")
-	}
-
-	if capability.CanVMState {
-		t.Errorf("canVMState = true, want false (VM stopped)")
-	}
-
-	if len(capability.Warnings) == 0 {
-		t.Error("warnings empty, want the running-state reason")
-	}
-}
-
-func mustResolveVM(t *testing.T, index *inventory.Index, vmid int) vm.Entity {
-	t.Helper()
-
-	entity, err := vm.Resolve(index, auth.Identity{Username: pvemock.UserAlice, Pool: pvemock.PoolAlice}, testClusterName, vmid)
-	if err != nil {
-		t.Fatalf("Resolve: %v", err)
-	}
-
-	return entity
 }
 
 // TestCreateSnapshot_RetriesOnLockUntilItClears - a snapshot

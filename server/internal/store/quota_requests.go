@@ -40,15 +40,64 @@ const quotaRequestColumns = `id, requester, cluster, pool, current_quota, reques
 // CreateQuotaRequest files a pending request. It returns ErrDuplicate when the
 // requester already has a pending request for the same cluster and pool.
 func (s *Store) CreateQuotaRequest(ctx context.Context, row QuotaRequest) error {
-	return execInsertOne(ctx, s.db,
+	tx, err := s.db.BeginTx(ctx, nil)
+	if err != nil {
+		return fmt.Errorf("begin quota request transaction: %w", err)
+	}
+	defer func() { _ = tx.Rollback() }()
+
+	result, err := tx.ExecContext(ctx,
 		`INSERT INTO quota_requests
 			(requester, cluster, pool, current_quota, requested_quota, reason, status, created_at)
 		 VALUES (?, ?, ?, ?, ?, ?, ?, ?) ON CONFLICT DO NOTHING`,
-		[]any{
-			row.Requester, row.Cluster, row.Pool, row.CurrentQuota, row.RequestedQuota,
-			row.Reason, QuotaRequestPending, time.Now().UTC().Format(time.RFC3339),
-		},
+		row.Requester, row.Cluster, row.Pool, row.CurrentQuota, row.RequestedQuota,
+		row.Reason, QuotaRequestPending, time.Now().UTC().Format(time.RFC3339),
 	)
+	if err != nil {
+		return fmt.Errorf("insert quota request: %w", err)
+	}
+
+	if inserted, err := result.RowsAffected(); err != nil {
+		return fmt.Errorf("count inserted quota requests: %w", err)
+	} else if inserted == 0 {
+		return ErrDuplicate
+	}
+
+	id, err := result.LastInsertId()
+	if err != nil {
+		return fmt.Errorf("read quota request id: %w", err)
+	}
+
+	s.enqueueQuota(ctx, tx, EventQuotaRequested, id)
+
+	if err := tx.Commit(); err != nil {
+		return fmt.Errorf("commit quota request: %w", err)
+	}
+
+	return nil
+}
+
+// enqueueQuota queues a quota event from the row as the transaction sees it.
+func (s *Store) enqueueQuota(ctx context.Context, tx *sql.Tx, event string, id int64) {
+	row, err := scanQuotaRequestRow(tx.QueryRowContext(ctx, `SELECT `+quotaRequestColumns+` FROM quota_requests WHERE id = ?`, id))
+	if err != nil {
+		s.log().ErrorContext(ctx, "notification not queued", "component", "notify", "event", "notification_queue_failed",
+			"notification", event, "error", err)
+
+		return
+	}
+
+	data := NotificationData{
+		Cluster: row.Cluster, Pool: row.Pool, User: row.Requester, RequestID: row.ID,
+		CurrentQuota: &row.CurrentQuota, RequestedQuota: &row.RequestedQuota, Status: row.Status,
+		Reason: row.Reason, DecidedBy: row.DecidedBy, Comment: row.AdminComment,
+	}
+
+	if row.Status == QuotaRequestApproved {
+		data.GrantedQuota = &row.GrantedQuota
+	}
+
+	s.enqueue(ctx, tx, Notification{Key: fmt.Sprintf("%s:%d", event, id), Event: event, Data: data})
 }
 
 // PendingQuotaRequest returns the requester's open request on the pool, or
@@ -115,9 +164,45 @@ func (s *Store) ListQuotaRequests(ctx context.Context, status string) ([]QuotaRe
 // It returns sql.ErrNoRows when the request is missing or already decided, so
 // a second admin deciding the same request cannot overwrite the first.
 func (s *Store) DecideQuotaRequest(ctx context.Context, id int64, status, decidedBy, comment string) error {
-	return execUpdateOne(ctx, s.db, quotaDecideSQL,
-		quotaDecideArgs(id, status, decidedBy, nil, comment),
-	)
+	return s.decideQuotaRequest(ctx, id, quotaDecideArgs(id, status, decidedBy, nil, comment), nil)
+}
+
+// decideQuotaRequest commits the decision, its notification and whatever apply
+// adds in one transaction.
+func (s *Store) decideQuotaRequest(ctx context.Context, id int64, args []any, apply func(*sql.Tx) error) error {
+	tx, err := s.db.BeginTx(ctx, nil)
+	if err != nil {
+		return fmt.Errorf("begin quota decision transaction: %w", err)
+	}
+	defer func() { _ = tx.Rollback() }()
+
+	result, err := tx.ExecContext(ctx, quotaDecideSQL, args...)
+	if err != nil {
+		return fmt.Errorf("exec quota decision: %w", err)
+	}
+
+	affected, err := result.RowsAffected()
+	if err != nil {
+		return fmt.Errorf("count decided rows: %w", err)
+	}
+
+	if affected == 0 {
+		return sql.ErrNoRows
+	}
+
+	if apply != nil {
+		if err := apply(tx); err != nil {
+			return err
+		}
+	}
+
+	s.enqueueQuota(ctx, tx, EventQuotaDecided, id)
+
+	if err := tx.Commit(); err != nil {
+		return fmt.Errorf("commit quota decision: %w", err)
+	}
+
+	return nil
 }
 
 const quotaDecideSQL = `UPDATE quota_requests SET status = ?, decided_by = ?, decided_at = ?,
@@ -132,35 +217,9 @@ func quotaDecideArgs(id int64, status, decidedBy string, granted *int, comment s
 // rolls back both writes, so the request and the allowance can never disagree.
 // expected is the override the write must still find (nil = none may exist).
 func (s *Store) DecideQuotaRequestWithPolicy(ctx context.Context, id int64, status, decidedBy, comment string, expected *PoolQuotaOverride, next PoolQuotaOverride) error {
-	tx, err := s.db.BeginTx(ctx, nil)
-	if err != nil {
-		return fmt.Errorf("begin quota decision transaction: %w", err)
-	}
-	defer func() { _ = tx.Rollback() }()
-
-	result, err := tx.ExecContext(ctx, quotaDecideSQL, quotaDecideArgs(id, status, decidedBy, &next.MaxVMs, comment)...)
-	if err != nil {
-		return fmt.Errorf("exec quota decision: %w", err)
-	}
-
-	affected, err := result.RowsAffected()
-	if err != nil {
-		return fmt.Errorf("count decided rows: %w", err)
-	}
-
-	if affected == 0 {
-		return sql.ErrNoRows
-	}
-
-	if err := replacePoolQuotaOverride(ctx, tx, expected, next); err != nil {
-		return err
-	}
-
-	if err := tx.Commit(); err != nil {
-		return fmt.Errorf("commit quota decision: %w", err)
-	}
-
-	return nil
+	return s.decideQuotaRequest(ctx, id, quotaDecideArgs(id, status, decidedBy, &next.MaxVMs, comment), func(tx *sql.Tx) error {
+		return replacePoolQuotaOverride(ctx, tx, expected, next)
+	})
 }
 
 func (s *Store) scanQuotaRequest(row *sql.Row) (QuotaRequest, error) {

@@ -49,7 +49,7 @@ const (
 	// appVersion is the version string surfaced in the dashboard, the admin
 	// app info page, and the public /api/v1/public/version endpoint.
 	// It is a compile-time literal; no runtime discovery is performed.
-	appVersion = "1.2.0"
+	appVersion = "1.3.0"
 )
 
 func main() {
@@ -163,8 +163,16 @@ func run() int {
 			Policy:  policyService,
 			Log:     logger,
 			Now:     time.Now,
+			Notify:  st.EnqueueNotification,
+			Paused:  snapshotSweepPaused(st, logger),
 		})
 	})
+
+	// Outgoing notifications: delivers the queue and reports clusters that
+	// stay unreachable. Off until an administrator configures a webhook.
+	jobs.start(func() { runNotifications(inventoryCtx, st, clusterRegistry, inventoryRegistry, logger) })
+
+	startMaintenanceSignOut(inventoryCtx, cfg.MaintenanceDisabled, st, &jobs, logger)
 
 	sessions, err := auth.NewSessionManager(st, cfg.SessionSecret, cfg.CookieSecure)
 	if err != nil {
@@ -176,13 +184,11 @@ func run() int {
 	deps.runPostCreate = func(job func(context.Context)) {
 		jobs.start(func() { job(postCreateCtx) })
 	}
-	build := func() http.Handler { return buildRouter(deps) }
-	var handler http.Handler
-	if len(clusterRegistry.List()) == 0 {
-		handler = newSetupRouterSwap(buildSetupRouter(deps), clusterRegistry, build)
-	} else {
-		handler = build()
+	deps.holdShutdown = func() (context.Context, func(), bool) {
+		release, ok := jobs.hold()
+		return postCreateCtx, release, ok
 	}
+	handler := initialHandler(deps)
 
 	// Discover cluster display names in the background so a down cluster
 	// cannot block startup. DisplayName calls a GET (retried 3× with a 20s

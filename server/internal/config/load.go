@@ -10,16 +10,19 @@ import (
 )
 
 const (
+	defaultPort                              = 50000
+	defaultLogLevel                          = "info"
+	defaultLogFormat                         = "json"
+	defaultLogOutput                         = "stdout"
 	defaultInventoryRefreshInterval          = 30 * time.Second
 	defaultInventoryManualRefreshMinInterval = 5 * time.Second
 	defaultInventoryRefreshTimeout           = 25 * time.Second
 	defaultMaxListPageSize                   = 100
 	defaultMaxLocalAdmins                    = 5
 	maxLocalAdminsCeiling                    = 50
-	// exampleSessionSecret is the placeholder in README, example.env, the
-	// compose example and the Helm values.
+	// exampleSessionSecret is the placeholder shipped in the examples up to 1.2.
 	exampleSessionSecret = "changeMeWithSomethingElseUniqueMinimum32Chars"
-	// exampleAdminPasswordHash is the bootstrap admin hash in the same examples.
+	// exampleAdminPasswordHash is the bootstrap admin hash from the same examples.
 	exampleAdminPasswordHash = "$2y$10$Ppg7Wl3sNYrmxZmWgcq4reOyznt7AeqMrQucaH4HY.dBrzavhPP1e" //nolint:gosec // G101: public example hash, refused at startup
 )
 
@@ -74,16 +77,9 @@ func Load() (Configuration, error) {
 }
 
 func loadCore(cfg *Configuration) error {
-	portStr, ok := os.LookupEnv("PVMSS_PORT")
-
-	portStr = strings.TrimSpace(portStr)
-	if !ok || portStr == "" {
-		return errors.New("PVMSS_PORT is required")
-	}
-
-	port, err := strconv.Atoi(portStr)
+	port, err := loadInt("PVMSS_PORT", defaultPort)
 	if err != nil {
-		return fmt.Errorf("PVMSS_PORT must be an integer, got %q", portStr)
+		return err
 	}
 
 	if port < 1 || port > 65535 {
@@ -150,28 +146,17 @@ func parseMetricsPort(mainPort int) (int, error) {
 }
 
 func loadLogSettings(cfg *Configuration) error {
-	cfg.LogLevel = strings.TrimSpace(os.Getenv("LOG_LEVEL"))
-	if cfg.LogLevel == "" {
-		return errors.New("LOG_LEVEL is required")
-	}
-
+	cfg.LogLevel = loadString("LOG_LEVEL", defaultLogLevel)
 	if !isValidLogLevel(cfg.LogLevel) {
 		return fmt.Errorf("LOG_LEVEL must be one of debug, info, warn, error, got %q", cfg.LogLevel)
 	}
 
-	cfg.LogFormat = strings.TrimSpace(os.Getenv("LOG_FORMAT"))
-	if cfg.LogFormat == "" {
-		return errors.New("LOG_FORMAT is required")
-	}
-
+	cfg.LogFormat = loadString("LOG_FORMAT", defaultLogFormat)
 	if !isValidLogFormat(cfg.LogFormat) {
 		return fmt.Errorf("LOG_FORMAT must be one of json, console, got %q", cfg.LogFormat)
 	}
 
-	cfg.LogOutput = strings.TrimSpace(os.Getenv("LOG_OUTPUT"))
-	if cfg.LogOutput == "" {
-		return errors.New("LOG_OUTPUT is required")
-	}
+	cfg.LogOutput = loadString("LOG_OUTPUT", defaultLogOutput)
 
 	return nil
 }
@@ -179,7 +164,7 @@ func loadLogSettings(cfg *Configuration) error {
 func loadSecuritySettings(cfg *Configuration) error {
 	cfg.SessionSecret = strings.TrimSpace(os.Getenv("SESSION_SECRET"))
 	if len(cfg.SessionSecret) < 32 {
-		return errors.New("SESSION_SECRET must be at least 32 bytes")
+		return errors.New("SESSION_SECRET must be at least 32 bytes; generate one with: openssl rand -hex 32")
 	}
 
 	// The examples ship this value; anyone can read it, and it keys the
@@ -206,6 +191,11 @@ func loadSecuritySettings(cfg *Configuration) error {
 	cfg.CookieSecure = cookieSecure
 
 	cfg.DBResetOnIncompatible, err = loadBool("PVMSS_DB_RESET_ON_INCOMPATIBLE", false)
+	if err != nil {
+		return err
+	}
+
+	cfg.MaintenanceDisabled, err = loadBool("PVMSS_MAINTENANCE_DISABLED", false)
 
 	return err
 }
@@ -369,6 +359,14 @@ func loadSyslogSettings(cfg *Configuration) error {
 	_, err := cfg.syslogTLSConfig()
 
 	return err
+}
+
+func loadString(envKey, defaultVal string) string {
+	if value := strings.TrimSpace(os.Getenv(envKey)); value != "" {
+		return value
+	}
+
+	return defaultVal
 }
 
 func loadInt(envKey string, defaultVal int) (int, error) {

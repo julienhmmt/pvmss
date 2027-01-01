@@ -13,6 +13,7 @@ import (
 )
 
 type adminBridgeDTO struct {
+	Type    string `json:"type"`
 	Name    string `json:"name"`
 	Node    string `json:"node"`
 	Active  bool   `json:"active"`
@@ -63,13 +64,20 @@ func TestAdminBridges_ListShowsSuperset(t *testing.T) {
 		t.Fatalf("decode bridges: %v", err)
 	}
 
-	if len(bridges) != 4 {
-		t.Fatalf("expected 4 bridges, got %d", len(bridges))
+	if len(bridges) != 6 {
+		t.Fatalf("expected 6 bridges, got %d", len(bridges))
 	}
 
 	enabledByName := make(map[string]bool)
 	for _, b := range bridges {
 		enabledByName[b.Name] = b.Enabled
+		if b.Name == "labnet" && (b.Type != "vnet" || b.Comment != "Lab") {
+			t.Errorf("unexpected VNet metadata: %+v", b)
+		}
+
+		if b.Name == "ovs0" && b.Type != "OVSBridge" {
+			t.Errorf("unexpected OVS metadata: %+v", b)
+		}
 	}
 
 	for name, enabled := range enabledByName {

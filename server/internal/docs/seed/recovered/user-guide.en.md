@@ -81,7 +81,7 @@ actions.
 - **Rename** and edit the **description** (Markdown is rendered).
 - **Duplicate** - clone the VM under a new name, on the same node.
 - **Delete** - permanently delete the VM (confirmation dialog).
-- **Lease** - when your cluster enables leases, the expiry date shows under the header and **Extend lease** pushes it out (capped at the cluster's lease length).
+- **Lease** - when your cluster uses leases, your VM expires on the date shown under **Details**. PVMSS warns you some days before, then on the last day: in the notifications, on the dashboard, in the machine list and on the VM's page. Click **Extend lease** on any of them to push the date out (up to the cluster's lease length). An expired VM is stopped, then deleted with its disks after a grace period. Until then you can still extend the lease and start the VM again. Starting it without extending does not prevent the deletion.
 - **Metrics** - CPU, memory, disk, and network history over the last hour, day, or week, from the creation of the VM.
 
 Prefer **Shutdown** over **Force stop**. If shutdown does nothing, the QEMU guest
@@ -108,6 +108,24 @@ the curated picker.
 - **View**: name, description, creation date, and whether RAM was included; the current state is marked.
 - **Restore**: restores the VM to the snapshot state (the VM is stopped, then restarted). This is destructive - changes made after the snapshot are lost.
 - **Delete**: permanently removes a snapshot and frees its storage.
+
+**When snapshots are unavailable**: the tab names the disk and the storage at
+fault. PVMSS follows the answer of Proxmox.
+
+| Storage | Snapshots |
+|---|---|
+| ZFS, ZFS over iSCSI, LVM-thin, Ceph RBD | Yes |
+| BTRFS | Yes, with raw or qcow2 disks |
+| Directory, NFS, CIFS | With qcow2 disks |
+| LVM | With qcow2 disks, on Proxmox VE 9 with `snapshot-as-volume-chain` enabled on the storage |
+| iSCSI used directly | No |
+
+Every disk counts, EFI and TPM included. On LVM, enabling
+`snapshot-as-volume-chain` only affects disks created afterwards: ask your
+administrator to convert older disks to qcow2.
+
+**Restoring**: ZFS, and storages with `snapshot-as-volume-chain`, only restore the
+most recent snapshot. To go further back, delete the newer ones first.
 
 Your administrator may set a maximum number of snapshots per VM. Snapshots
 consume storage, so delete old ones when no longer needed.

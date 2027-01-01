@@ -1,6 +1,122 @@
 # Changelog
 
-## Unreleased
+## 1.3.0 (2026-12-30)
+
+### Upgrading from 1.2
+
+- Back up SQLite before upgrading. PVMSS migrates the database to schema
+  version 16 at startup, and 1.2 refuses to open it afterwards: the backup is
+  the only way back. Read the [upgrade guide](docs/upgrade.md#from-12-to-13).
+- A database opened by a development image after 1.2 is refused.
+- Leases now stop an expired machine and delete it after a grace period, 7 days
+  by default, also for existing leases. Set it to 0 under **Policy** before a
+  lease expires to keep the old behaviour.
+- Email, webhooks, private networks and pool vCPU and memory limits are off or
+  unlimited until an administrator sets them.
+- API: `POST /api/v1/vms` with a template, and `POST .../clone`, now answer once
+  Proxmox accepts the clone. Follow it with `GET /api/v1/vm-creations`; the
+  `warnings` moved there.
+
+### Proxmox permissions
+
+- The Proxmox service account no longer needs `Permissions.Modify`. Existing
+  installations can [remove it](docs/upgrade.md#any-version-remove-permissionsmodify-from-the-service-account).
+- A script, `tools/pve/permissions.py`, limits the service account to some storages,
+  networks and VMs. `/docs/proxmox-permissions` explains it, and the same steps by hand.
+
+### Installation
+
+- Only `SESSION_SECRET` is required with the Docker image. `PVMSS_PORT`,
+  `LOG_LEVEL`, `LOG_FORMAT` and `LOG_OUTPUT` now default to `50000`, `info`, `json`
+  and `stdout`. Existing settings keep working; set these variables again before
+  going back to 1.2.
+- The Compose, Kubernetes, Helm and systemd examples contain only what you need to
+  set. The setup page creates the administrator and connects Proxmox.
+- The setup page asks for a one-time code that PVMSS prints at startup (`docker
+  logs pvmss`). Before, the first visitor could create the administrator.
+- The examples ship an empty `SESSION_SECRET`, so PVMSS refuses to start until you
+  generate one.
+- The Helm chart no longer sets `TZ`: logs use UTC unless you set
+  `deployment.env.TZ`.
+
+### Creating and using machines
+
+- A machine made from a template, or duplicated, is finished even if you close the
+  page: settings, disks, address, sign-in, start, expiry date and audit entry.
+  When you come back, the bell shows the result and any warning. A restart of
+  PVMSS no longer leaves it half done: the next start runs the missing steps. Only
+  a sign-in with a password cannot be set after a restart, because PVMSS never
+  stores it: the machine then stays stopped with a warning.
+- Leases no longer end by surprise. Owners are warned in the notifications, on
+  the dashboard, in the machine list and on the machine's page, and can extend
+  from there. The creation and Duplicate forms say when the machine expires. The
+  first warning and the grace period are set per cluster under **Policy**, and
+  administrators can filter the machines about to expire (#342).
+- A running machine that has used little CPU or memory for two weeks gets a
+  suggestion for a smaller size under its graphs. Nothing changes on its own
+  (#344).
+
+### Quotas and networks
+
+- Pool limits for vCPUs and memory: defaults per cluster and overrides per pool,
+  checked when a machine is created, cloned, duplicated, edited or rolled back
+  (#341).
+- The bridge catalog also lists Open vSwitch bridges and SDN VNets. VNets need
+  `SDN.Use` and `SDN.Audit`: see
+  [bridge access](docs/configuration.md#bridge-access) (#357).
+- Private networks: on a single-node cluster, each pool can reserve one isolated
+  network with fixed IPv4 addresses. Administrators can use VNets prepared in
+  advance, or let PVMSS create them on demand, which needs `SDN.Allocate`. See
+  [prepared private networks](docs/configuration.md#prepared-private-networks)
+  (#346).
+
+### Notifications
+
+- Send notifications by email through a TLS SMTP relay. Users set their address
+  and can mute quota decisions and snapshot failures in their profile. See
+  [outgoing email](docs/configuration.md#outgoing-email) (#345).
+- Send quota requests and decisions, failed automatic snapshots, cluster outages,
+  and leases about to expire or expired to webhooks, as signed JSON or as a
+  Slack, Teams or Discord message. Up to 10 webhooks, each with its own name and
+  events, under **Admin > Settings > Notifications**. See
+  [outgoing webhook](docs/configuration.md#outgoing-webhook) (#345).
+- New metric `pvmss_notifications_total`.
+
+### Administration
+
+- Announcements: administrators publish a banner with a severity and optional
+  dates, on public pages too if they choose.
+- Maintenance mode: an announcement can block PVMSS for users, by hand or on its
+  dates. Administrators, operators and auditors keep access. Lease deletions and
+  automatic snapshots pause. `PVMSS_MAINTENANCE_DISABLED=true` is the way out
+  when no administrator can sign in.
+
+## 1.2.1 (2026-12-28)
+
+### Upgrading from 1.2.0
+
+- Nothing to do. The database does not change, so going back to 1.2.0 needs no
+  backup. Read the [upgrade guide](docs/upgrade.md#from-120-to-121).
+- New disks on directory, NFS and CIFS storages are now qcow2. Proxmox created
+  them raw. Existing disks do not change.
+
+### Snapshots
+
+- Snapshots work on LVM storages with `snapshot-as-volume-chain` (Proxmox VE 9,
+  qcow2 disks) and on ZFS over iSCSI, where PVMSS refused them. It now asks
+  Proxmox whether a machine can be snapshotted, so third-party storages work too.
+- New machines, added disks, templates built from an image and full copies use
+  qcow2 on directory, NFS and CIFS storages, so they can be snapshotted. On these
+  storages, a machine with a TPM can be snapshotted from Proxmox VE 9.1 on.
+- Full copies to LVM use qcow2 when the storage accepts it, even if the source
+  is raw.
+- When a snapshot is not possible, the Snapshots tab and the dialog name the disk
+  and the storage at fault, EFI and TPM disks included, in the user's language.
+- RAM state is offered whenever Proxmox can store it, not only when every disk
+  sits on a storage that accepts it.
+- The storage picker says whether snapshots are possible.
+
+### Interface
 
 - When the machine list cannot be loaded, the sidebar says so and offers a retry
   instead of "No VMs yet", the dashboard shows a translated message, and a
@@ -15,6 +131,11 @@
 - Stopped machines are readable on the dashboard, and the home page, the machine
   list and the machine pages fit narrow phones.
 - French uses one word per thing: instantané, étiquette, pont, en marche.
+
+### Project
+
+- Try PVMSS without Proxmox: `docker compose -f docker-compose.demo.yml up --build`
+  starts it on two simulated clusters. A security policy is in `SECURITY.md`.
 
 ## 1.2.0 (2026-12-26)
 

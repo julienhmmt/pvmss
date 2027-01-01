@@ -85,3 +85,37 @@ func TestBindIPAddress(t *testing.T) {
 		t.Fatalf("allocations = %+v, %v, want none", rows, err)
 	}
 }
+
+// A restart repeats the binding of an address: it must stay with its VM, and
+// never move to another one.
+func TestHoldIPAddress(t *testing.T) {
+	t.Parallel()
+
+	ctx := context.Background()
+	st := openClusterStore(t)
+	network := store.IPNetwork{Cluster: testStoreCluster, Bridge: catalogTestBridgeName}
+
+	if _, err := st.ReserveIPAddress(ctx, network, "10.0.0.10"); err != nil {
+		t.Fatal(err)
+	}
+
+	for range 2 {
+		if err := st.BindIPAddress(ctx, network, "10.0.0.10", 100); err != nil {
+			t.Fatal(err)
+		}
+	}
+
+	// A held address is recreated if it was released meanwhile.
+	if err := st.HoldIPAddress(ctx, network, "10.0.0.11", 101); err != nil {
+		t.Fatal(err)
+	}
+
+	if err := st.HoldIPAddress(ctx, network, "10.0.0.10", 101); !errors.Is(err, store.ErrIPAddressTaken) {
+		t.Errorf("hold the address of another VM = %v, want ErrIPAddressTaken", err)
+	}
+
+	rows, err := st.ListIPAllocations(ctx, network)
+	if err != nil || len(rows) != 2 || rows[0].VMID != 100 || rows[1].VMID != 101 {
+		t.Fatalf("allocations = %+v, %v, want one per VM", rows, err)
+	}
+}

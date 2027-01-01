@@ -1,6 +1,6 @@
 import { afterAll, describe, expect, it } from 'vitest';
 import { setLocale } from '#lib/paraglide/runtime.js';
-import { dateTimeInputPattern, formatDate, formatDateTime, formatTime, parseDateTimeInput } from './format-date';
+import { dateTimeInputPattern, formatDateTimeInput, formatDate, formatDateTime, formatTime, parseDateTimeInput } from './format-date';
 
 const ISO = '2026-03-04T15:05:00Z';
 
@@ -46,6 +46,15 @@ describe('date-time input', () => {
 		await setLocale('fr', { reload: false });
 		expect(dateTimeInputPattern()).toBe('dd/mm/yyyy hh:mm');
 		expect(parseDateTimeInput('29/10/2026')).toEqual(new Date(2026, 9, 29));
+		await setLocale('en', { reload: false });
+	});
+
+	it('writes a date the same field reads back', async () => {
+		const date = new Date(2026, 9, 9, 4, 5);
+		for (const locale of ['en', 'fr', 'de', 'it'] as const) {
+			await setLocale(locale, { reload: false });
+			expect(parseDateTimeInput(formatDateTimeInput(date))).toEqual(date);
+		}
 		await setLocale('en', { reload: false });
 	});
 

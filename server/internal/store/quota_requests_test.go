@@ -20,15 +20,15 @@ func TestQuotaRequest_OnePendingPerRequesterPool(t *testing.T) {
 	st := openClusterStore(t)
 	ctx := context.Background()
 
-	if err := st.CreateQuotaRequest(ctx, sampleQuotaRequest("alice")); err != nil {
+	if err := st.CreateQuotaRequest(ctx, sampleQuotaRequest(testPool)); err != nil {
 		t.Fatalf("first CreateQuotaRequest: %v", err)
 	}
 
-	if err := st.CreateQuotaRequest(ctx, sampleQuotaRequest("alice")); !errors.Is(err, store.ErrDuplicate) {
+	if err := st.CreateQuotaRequest(ctx, sampleQuotaRequest(testPool)); !errors.Is(err, store.ErrDuplicate) {
 		t.Fatalf("second pending error = %v, want ErrDuplicate", err)
 	}
 
-	pending, err := st.PendingQuotaRequest(ctx, "alice", "default", "pvmss-alice")
+	pending, err := st.PendingQuotaRequest(ctx, testPool, "default", "pvmss-alice")
 	if err != nil {
 		t.Fatalf("PendingQuotaRequest: %v", err)
 	}

@@ -48,12 +48,8 @@ PVMSS is configured entirely through environment variables, validated at startup
 
 Required:
 
-- `PVMSS_PORT` - TCP port the server listens on (the official image uses `50000`).
-- `PVMSS_DB_PATH` - path to the SQLite database file.
-- `SESSION_SECRET` - 32+ bytes used to encrypt user sessions.
-- `LOG_LEVEL` - `debug`, `info`, `warn`, or `error` (lowercase only).
-- `LOG_FORMAT` - `json` or `console`.
-- `LOG_OUTPUT` - `stdout`, `stderr`, or a file path.
+- `SESSION_SECRET` - 32+ bytes used for user sessions and to encrypt the stored Proxmox tokens. Keep a copy.
+- `PVMSS_DB_PATH` - path to the SQLite database file. The official image already sets it to `/data/pvmss.db`.
 
 Optional (all-or-nothing):
 
@@ -63,11 +59,16 @@ Optional (all-or-nothing):
 
 All three set: they seed the `default` cluster on first boot only. All three
 empty: the server boots with no cluster and serves the first-run setup at
-`/setup` until an administrator registers one. A partial set refuses to boot.
+`/setup` until an administrator registers one. To create the first
+administrator, it asks for the setup code printed in the server output at startup. A partial set refuses to boot.
 Additional clusters are added from `/admin/clusters`.
 
 Optional:
 
+- `PVMSS_PORT` - TCP port the server listens on (default `50000`).
+- `LOG_LEVEL` - `debug`, `info`, `warn`, or `error`, lowercase only (default `info`).
+- `LOG_FORMAT` - `json` or `console` (default `json`).
+- `LOG_OUTPUT` - `stdout`, `stderr`, or a file path (default `stdout`).
 - `PVMSS_HOST` - bind address (the image sets `0.0.0.0`).
 - `PVMSS_WEB_DIR` - location of the built SPA (defaults to a path relative to the executable).
 - `ADMIN_PASSWORD_HASH` - if set, must be a bcrypt hash (`$2…`); seeds the bootstrap PVMSS administrator, the only account allowed to manage other local administrators. Its password is rotated by changing this value and restarting.
@@ -78,6 +79,7 @@ Optional:
 - `PVMSS_INVENTORY_REFRESH_TIMEOUT` - per-refresh timeout (default `25s`).
 - `PVMSS_MAX_LIST_PAGE_SIZE` - maximum list page size (default `100`).
 - `PVMSS_MAX_LOCAL_ADMINS` - maximum number of DB local administrator accounts, 1 to 50 (default `5`). The bootstrap administrator is not counted.
+- `PVMSS_MAINTENANCE_DISABLED` - `true` lets users in during a maintenance (default `false`). Use it when no administrator can sign in to turn the maintenance off.
 
 For full deployment instructions (Docker, Kubernetes, Helm), see the project README.
 
@@ -144,6 +146,20 @@ The **Resources** and **Provisioning** groups of the admin nav control what VM c
 ### Stale approvals
 
 Approvals are reconciled with live discovery. When a resource (node, storage, ISO, image, template, bridge) disappears from Proxmox, its row is flagged as missing and offers a **Remove** action so the catalog never references something that no longer exists.
+
+### Storages and snapshots
+
+Users can snapshot a machine only when every one of its disks allows it, EFI and
+TPM included. The user guide lists what each storage type supports.
+
+- **LVM** needs Proxmox VE 9, `snapshot-as-volume-chain` enabled on the storage, and
+  qcow2 disks. The option only affects disks created afterwards.
+- **Directory, NFS and CIFS** need qcow2 disks. PVMSS creates them in qcow2: new
+  machines, added disks, templates built from an image and full copies. Disks made
+  before PVMSS 1.2.1 may be raw. A TPM disk needs Proxmox VE 9.1 to be in qcow2.
+- To convert a disk, use **Disk Action > Move Storage** in Proxmox with the qcow2
+  format, or `qm disk move <vmid> <disk> <storage> --format qcow2`. Shut the
+  machine down first when the disk is the TPM.
 
 ## Network considerations
 
@@ -227,6 +243,7 @@ Other ways:
 
 - **Gabarit** - the ceiling for a single VM: max sockets, max cores, max memory, max disk size per disk, max disks per VM, max network cards, max snapshots, and the isolation VLAN tag. A new cluster starts with 1 socket, 4 cores, 16 GB of memory, 256 GB per disk, 2 disks and 2 network cards per VM; existing clusters keep their values.
 - **Quota** - the default max VMs per pool. A **pool override** gives one pool its own allowance without touching the cluster cap: set or remove it on the pool's details page (`/admin/pools/<name>`), and review every override listed on this page.
+- **Leases** - how long new VMs live unless their owner extends them (0 = off), how many days before the expiry owners get the first warning, and the grace period. PVMSS checks once a day: it stops an expired VM, then deletes it with its disks after the grace period (0 = deleted at expiry). **All machines** has a **Lease expiring** filter, and the dashboard counts these VMs.
 - **VMID range** - optional first and last VM id for new VMs on this cluster (both 0 = Proxmox's next free id). The lowest free id in the range is used, skipping ids in use on the cluster.
 
 Users who reach their quota can file an **increase request** from the create page. Pending requests lead the dashboard alerts and the sidebar count, and are decided on `/admin/quota-requests`: approving one writes an override for the requester's pool (optionally with a different number than asked, always above the current one), denying leaves the allowance unchanged. You can add a comment to either decision; the user sees it. Removing a managed pool removes its override.

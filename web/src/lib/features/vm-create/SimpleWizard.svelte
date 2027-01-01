@@ -1,4 +1,5 @@
 <script lang="ts">
+	import PrivateNetworkChoice from './PrivateNetworkChoice.svelte';
 	import { formatGB } from '#lib/shared/format-bytes.js';
 	import { tick } from 'svelte';
 	import { getVmCreateContext, memoryLabel, type OSType, type SimpleSource } from './create.svelte';
@@ -15,6 +16,7 @@
 	import TemplatePicker from './TemplatePicker.svelte';
 	import CloudInitLoginFields from './CloudInitLoginFields.svelte';
 	import QuotaHint from './QuotaHint.svelte';
+	import NewLeaseHint from '#lib/features/vms/NewLeaseHint.svelte';
 
 	import Card from '#lib/shared/ui/Card.svelte';
 	import Checkbox from '#lib/shared/ui/Checkbox.svelte';
@@ -201,6 +203,7 @@
 
 		<Card as="div" pad="lg" class="creation-form grid gap-8">
 			<QuotaHint {quota} />
+			<NewLeaseHint leaseDays={form.catalog?.gabarit?.leaseDays} graceDays={form.catalog?.gabarit?.leaseGraceDays} />
 			<FormSection step={1} legend={m['vms.create.section.start']()} description={m['vms.create.section.startHelp']()}>
 				{#if sourceCards.length > 1}
 					<div class="grid gap-2" role="radiogroup" aria-label={m['vms.create.section.start']()}>
@@ -316,6 +319,7 @@
 			<CloudInitLoginFields step={3} showErrors={submitted} />
 
 			<FormSection legend={m['vms.create.section.options']()} variant="panel">
+				<PrivateNetworkChoice />
 				<Checkbox label={m['vms.create.startAfterCreate']()} checked={form.startAfterCreate} onToggle={(checked) => (form.startAfterCreate = checked)} />
 			</FormSection>
 

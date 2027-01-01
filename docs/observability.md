@@ -10,9 +10,9 @@ can be enabled independently.
 
 | Variable                      | Effect                                                                                                                                                  |
 | ----------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `LOG_LEVEL`                   | Startup level: `debug`, `info`, `warn`, `error` (lowercase). Required.                                                                                  |
-| `LOG_FORMAT`                  | `json` for production (Loki, ELK, `jq`), `console` for a terminal. Required.                                                                            |
-| `LOG_OUTPUT`                  | `stdout`, `stderr` or a file path. Required.                                                                                                            |
+| `LOG_LEVEL`                   | Startup level: `debug`, `info`, `warn`, `error` (lowercase). Default `info`.                                                                                  |
+| `LOG_FORMAT`                  | `json` (default) for Loki, ELK or `jq`, `console` for a terminal.                                                                            |
+| `LOG_OUTPUT`                  | `stdout`, `stderr` or a file path. Default `stdout`.                                                                                                            |
 | `PVMSS_METRICS_PORT`          | Empty (default): no metrics listener. A port (1-65535, not `PVMSS_PORT`): serve `GET /metrics` on `PVMSS_HOST:<port>`.                                  |
 | `PVMSS_PPROF`                 | `true` adds Go `net/http/pprof` under `/debug/pprof/` on the metrics listener. Needs `PVMSS_METRICS_PORT`. No auth: diagnosis only.                     |
 | `OTEL_EXPORTER_OTLP_ENDPOINT` | Turns on OTLP/HTTP export of traces and metrics (for example `http://otel-collector:4318`). `OTEL_EXPORTER_OTLP_TRACES_ENDPOINT` also works for traces. |
@@ -54,6 +54,10 @@ Proxmox accepts the request. The audit detail records both nodes and
 `pvmss_vm_actions_total` counts the action. A refusal logs `vm migration refused`
 at `warn` with `invalid_target`, `vm_locked` or `migration_blocked` and creates
 no audit row.
+
+Requests refused by [maintenance mode](FEATURES.md#announcements-and-maintenance-mode)
+answer 503 but stay at `debug`: every open page sends some. A refused sign-in
+logs `login refused` at `info` with `result=maintenance`.
 
 The response header `X-Request-Id` carries the request ID, so a user can quote
 it. A valid inbound `X-Request-Id` (1-64 characters of `A-Za-z0-9._-`) is kept.
@@ -107,6 +111,12 @@ sum by (route) (count_over_time({app="pvmss"} | json | message="http request" | 
 {app="pvmss"} | json | message=~"cluster (unreachable|still unreachable|recovered)"
 {app="pvmss"} | json | requestId="3f9c0b1a2d4e4b7a9c1d2e3f4a5b6c7d"
 ```
+
+**Outgoing webhook.** Delivery problems have `component=notify`: a `notification_retry`
+warning per failed attempt, then a `notification_failed` error when PVMSS gives
+up. `reason` is a short code such as `http_404`, `timeout` or `blocked_address`.
+The URL, the message and the receiver's answer are never logged. See
+[outgoing webhook](configuration.md#outgoing-webhook).
 
 ## Ship logs to a SIEM
 
@@ -536,6 +546,7 @@ it with a NetworkPolicy. The main port answers `/metrics` with 404.
 | `pvmss_vms`                                 | gauge             | `cluster`, `status`                                              |
 | `pvmss_vm_actions_total`                    | counter           | `action`, `result`                                               |
 | `pvmss_auth_logins_total`                   | counter           | `result`                                                         |
+| `pvmss_notifications_total`                 | counter           | `action` (the event name), `result`                              |
 | `go_*` (Go runtime: memory, GC, goroutines) | various           | none                                                             |
 
 Labels are limited to a fixed allowlist; `vmid`, `user` and `node` are never

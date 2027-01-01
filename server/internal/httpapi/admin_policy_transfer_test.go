@@ -258,3 +258,31 @@ func countAuditRows(t *testing.T, st *store.Store, action string) int {
 
 	return count
 }
+
+// An export from before the lease timings existed gets the shipped ones: a
+// grace period of 0 would delete VMs at expiry.
+func TestAdminPolicyImport_LegacyWithoutLeaseTimings(t *testing.T) {
+	t.Parallel()
+
+	handler, authHandler := policyHandlerWithStore(t, newAdminStore(t))
+	mux := policyMux(handler, authHandler)
+	cookie := adminCookie(t, authHandler)
+
+	if recorder := postJSON(t, mux, cookie, "/api/v1/admin/policy/import", importPolicyBody); recorder.Code != http.StatusOK {
+		t.Fatalf("import status = %d: %s", recorder.Code, recorder.Body.String())
+	}
+
+	var got struct {
+		Gabarit struct {
+			LeaseWarningDays int `json:"leaseWarningDays"`
+			LeaseGraceDays   int `json:"leaseGraceDays"`
+		} `json:"gabarit"`
+	}
+	if err := json.Unmarshal(getJSON(t, mux, cookie, "/api/v1/admin/policy?cluster="+auditTestCluster).Body.Bytes(), &got); err != nil {
+		t.Fatalf("decode policy: %v", err)
+	}
+
+	if got.Gabarit.LeaseWarningDays != 7 || got.Gabarit.LeaseGraceDays != 7 {
+		t.Fatalf("lease timings = %+v, want 7 and 7", got.Gabarit)
+	}
+}

@@ -243,7 +243,7 @@ func csrfExemptRoutes() map[string]string {
 		"POST /api/v1/auth/login":       "public unauthenticated login endpoint",
 		"POST /api/v1/auth/totp/enroll": "public password check before a session, JSON only",
 		"POST /api/v1/auth/admin-login": "public unauthenticated admin-login endpoint",
-		"POST /api/v1/setup/admin":      "anonymous only while no cluster exists; once one does, the handler itself requires an admin session and CSRF token",
+		"POST /api/v1/setup/admin":      "anonymous only with the setup code and while no cluster exists; once one does, the handler itself requires an admin session and CSRF token",
 	}
 }
 
@@ -394,6 +394,7 @@ var vmRequestBodies = map[string]string{
 	"POST /api/v1/vms/{cluster}/{vmid}/disks":                 `{"bus":"scsi","storage":"local-lvm","sizeGb":10}`,
 	"PUT /api/v1/vms/{cluster}/{vmid}/disks/{diskKey}/resize": `{"sizeGb":20}`,
 	"PATCH /api/v1/vms/{cluster}/{vmid}/cdrom":                `{"action":"eject"}`,
+	"PUT /api/v1/vms/{cluster}/{vmid}/private-network":        `{"attached":true}`,
 	"PUT /api/v1/vms/{cluster}/{vmid}/network":                `{"interfaces":[]}`,
 	"PUT /api/v1/vms/{cluster}/{vmid}/cloudinit":              `{"user":"demo","sshKeys":[]}`,
 	"PUT /api/v1/vms/{cluster}/{vmid}/hardware":               `{"sockets":2}`,
@@ -577,10 +578,12 @@ func newAuthzContractRouter(t *testing.T) (http.Handler, *httpapi.Auth) {
 		AdminOps:         adminOps,
 		AdminClusters:    adminClusters,
 		AdminDocs:        adminDocs,
+		Announcements:    httpapi.NewAnnouncements(authHandler, st, logger),
 		AdminMigration:   adminMigration,
 		AdminAccounts:    adminAccounts,
 		AdminRecovery:    adminRecovery,
 		QuotaRequests:    quotaRequests,
+		Notifications:    httpapi.NewAdminNotifications(authHandler, st, nil, logger),
 		Log:              logger,
 		Store:            st,
 		TrustedProxyHops: 0,

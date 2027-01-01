@@ -8,6 +8,7 @@
 	import PageHeader from '#lib/shared/ui/PageHeader.svelte';
 	import Card from '#lib/shared/ui/Card.svelte';
 	import Select from '#lib/shared/ui/Select.svelte';
+	import ProfileEmailSection from '#lib/features/auth/ProfileEmailSection.svelte';
 	import ProfilePasswordSection from '#lib/features/auth/ProfilePasswordSection.svelte';
 	import ProfileTotpSection from '#lib/features/auth/ProfileTotpSection.svelte';
 	import { accountInitials } from '#lib/shared/initials.js';
@@ -89,6 +90,12 @@
 			</label>
 		</div>
 	</Card>
+
+	{#if session.principal?.pool && session.principal.cluster}
+		{#key JSON.stringify([session.principal.cluster, session.principal.pool, session.principal.username])}
+			<ProfileEmailSection />
+		{/key}
+	{/if}
 
 	{#if session.principal?.provider === 'oidc'}
 		<p class="text-sm text-muted-foreground" data-testid="profile-sso-note">{m['profile.password.ssoNote']()}</p>

@@ -253,7 +253,7 @@
 {/if}
 
 {#if store.entity !== null && !compact && !hideDelete}
-	<CloneVmDialog bind:open={cloneOpen} cluster={store.entity.cluster} vmid={store.entity.vmid} sourceName={store.entity.name} />
+	<CloneVmDialog bind:open={cloneOpen} cluster={store.entity.cluster} vmid={store.entity.vmid} sourceName={store.entity.name} leaseDays={store.entity.leaseDays} leaseGraceDays={store.entity.leaseGraceDays} />
 {/if}
 
 <!-- In header mode the page owns these (rendered once below the header); the

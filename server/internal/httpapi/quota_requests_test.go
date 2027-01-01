@@ -166,6 +166,10 @@ func TestQuotaRequest_AdminListApproveWithOverrideAndAudit(t *testing.T) {
 	user := aliceCookie(t, fixture.auth)
 	admin := adminCookie(t, fixture.auth)
 
+	if err := fixture.service.SetPoolLimits(t.Context(), store.PoolQuotaOverride{Cluster: auditTestCluster, Pool: pvemock.PoolAlice, InheritVMs: true, MaxPoolVCPUs: new(7), MaxPoolMemoryMB: new(0), UpdatedBy: "admin"}); err != nil {
+		t.Fatal(err)
+	}
+
 	_, created := fixture.do(t, http.MethodPost, "/api/v1/quota-requests", `{"requestedQuota":10,"reason":"lab"}`, user)
 	id := requestID(t, created)
 
@@ -181,6 +185,8 @@ func TestQuotaRequest_AdminListApproveWithOverrideAndAudit(t *testing.T) {
 	}
 
 	requireApprovedOverride(t, fixture, 6)
+
+	requireResourceOverrides(t, fixture)
 
 	recorder, _ = fixture.do(t, http.MethodPost, "/api/v1/admin/quota-requests/"+formatID(id)+"/approve", `{}`, admin)
 	if recorder.Code != http.StatusConflict {
@@ -514,4 +520,13 @@ func pendingAdminPath(t *testing.T, fixture quotaFixture, user *http.Cookie) str
 	_, created := fixture.do(t, http.MethodPost, "/api/v1/quota-requests", `{"requestedQuota":10,"reason":"lab"}`, user)
 
 	return "/api/v1/admin/quota-requests/" + formatID(requestID(t, created))
+}
+
+func requireResourceOverrides(t *testing.T, fixture quotaFixture) {
+	t.Helper()
+
+	row, err := fixture.store.PoolQuotaOverride(t.Context(), auditTestCluster, pvemock.PoolAlice)
+	if err != nil || row.MaxPoolVCPUs == nil || *row.MaxPoolVCPUs != 7 || row.MaxPoolMemoryMB == nil || *row.MaxPoolMemoryMB != 0 {
+		t.Fatalf("approval changed resource limits: %+v, %v", row, err)
+	}
 }

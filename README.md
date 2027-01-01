@@ -13,6 +13,44 @@ French version: [README.fr.md](README.fr.md)
 </picture>
 <!-- markdownlint-enable MD033 -->
 
+<!-- markdownlint-disable MD033 -->
+![Quick tour of the app](img/pvmss-v1.2.0-app-tour-en.gif)
+
+_Recorded on the demo with made-up data. The Debian installer screens come from a real Proxmox console._
+
+<details>
+<summary>The administrator side</summary>
+
+![The administrator side](img/pvmss-v1.2.0-admin-tour-en.gif)
+
+</details>
+
+<details>
+<summary>Create a VM from a template</summary>
+
+![Create a VM from a template](img/pvmss-v1.2.0-simple-vm-en.gif)
+
+</details>
+
+<details>
+<summary>Create a VM in detailed mode, up to the console</summary>
+
+![Create a VM in detailed mode, up to the console](img/pvmss-v1.2.0-detailed-vm-en.gif)
+
+</details>
+<!-- markdownlint-enable MD033 -->
+
+## Try it without Proxmox
+
+With Git and Docker, on two simulated clusters:
+
+```bash
+git clone https://github.com/julienhmmt/pvmss && cd pvmss
+docker compose -f docker-compose.demo.yml up --build
+```
+
+The first build takes a few minutes. Open <http://localhost:50101> and sign in as `alice` / `pvmss-alice`. For the administrator side, follow **Administrator sign in** and use the password `pvmss-e2e-admin`. These passwords are public: keep the demo on your own machine.
+
 ## Table of contents
 
 1. [What it does](#what-it-does)
@@ -88,32 +126,25 @@ The complete, route-by-route inventory lives in [docs/FEATURES.md](docs/FEATURES
 
 Requirements: Docker, a Proxmox VE 9.x cluster and an API token (see [Proxmox setup](#proxmox-setup)).
 
-1. Create `docker-compose.yml`:
+1. Generate a secret, and keep a copy of it: PVMSS encrypts the Proxmox tokens with it.
+
+   ```bash
+   openssl rand -hex 32
+   ```
+
+2. Create `docker-compose.yml` and paste the secret:
 
    ```yaml
    services:
      pvmss:
-       image: jhmmt/pvmss:1.2.0
+       image: jhmmt/pvmss:1.3.0
        container_name: pvmss
        restart: unless-stopped
        ports:
-         - "50000:50000/tcp"
+         - "50000:50000"
        environment:
-         PVMSS_CLUSTER_SOURCE: "proxmox"
-         PROXMOX_URL: "https://ip-or-name:8006/api2/json"
-         PROXMOX_API_TOKEN_NAME: "pvmss-svc@pve!pvmss-service-token"
-         PROXMOX_API_TOKEN_VALUE: "aaaaaaaa-0000-44aa-1111-aaaaaaaaaaa"
-         # Generate with: openssl rand -hex 32
-         SESSION_SECRET: "replace-with-output-of-openssl-rand-hex-32"
-         # Bcrypt hash of the bootstrap "admin" password; every "$" doubled for Compose
-         ADMIN_PASSWORD_HASH: "<bcrypt hash - generate your own>"
-         # Plain HTTP with no TLS in front: drop the Secure cookie flag (keep it on behind HTTPS)
-         PVMSS_COOKIE_SECURE: "false"
-         PVMSS_PORT: "50000"
-         LOG_LEVEL: "info"
-         LOG_FORMAT: "console"
-         LOG_OUTPUT: "stdout"
-         TZ: "Europe/Paris"
+         SESSION_SECRET: "" # paste the generated secret
+         PVMSS_COOKIE_SECURE: "false" # plain HTTP only: remove this line behind HTTPS
        volumes:
          - pvmss_data:/data
 
@@ -121,17 +152,15 @@ Requirements: Docker, a Proxmox VE 9.x cluster and an API token (see [Proxmox se
      pvmss_data: {}
    ```
 
-2. Generate your own admin hash and replace the example one:
-
-   ```bash
-   htpasswd -bnBC 10 "" "StrongPassword" | tr -d ':\n'
-   ```
-
 3. Start it and browse to <http://localhost:50000>:
 
    ```bash
    docker compose up -d
    ```
+
+4. Follow the setup page: enter the setup code printed by `docker logs pvmss`, create the administrator, then connect Proxmox with the API token.
+
+To skip the setup page, set `ADMIN_PASSWORD_HASH` and the `PROXMOX_*` variables: see [docs/configuration.md](docs/configuration.md#skip-the-setup-page).
 
 Prefer `docker run`? Pass the same variables with `-e` and mount `-v pvmss_data:/data`. On Kubernetes, use the Helm chart in [`helm/`](helm/) (`helm install pvmss oci://ghcr.io/julienhmmt/charts/pvmss -n pvmss --create-namespace -f my-values.yaml`); [`helm/values.yaml`](helm/values.yaml) documents every value.
 
@@ -145,7 +174,7 @@ Only Proxmox VE 9.x and newer are supported. PVMSS needs a service account with 
 
 ```bash
 # PVMSS_Service: role, user and API token used by PVMSS itself
-pveum roleadd PVMSS_Service -privs "Sys.Audit VM.Audit VM.Allocate VM.PowerMgmt VM.Console VM.Config.CDROM VM.Config.CPU VM.Config.HWType VM.Config.Memory VM.Config.Disk VM.Config.Network VM.Config.Options VM.Config.Cloudinit VM.Snapshot VM.Snapshot.Rollback VM.Clone VM.Migrate VM.GuestAgent.Audit Datastore.Audit Datastore.AllocateSpace Pool.Allocate Pool.Audit User.Modify Permissions.Modify Realm.AllocateUser SDN.Audit SDN.Use"
+pveum roleadd PVMSS_Service -privs "Sys.Audit VM.Audit VM.Allocate VM.PowerMgmt VM.Console VM.Config.CDROM VM.Config.CPU VM.Config.HWType VM.Config.Memory VM.Config.Disk VM.Config.Network VM.Config.Options VM.Config.Cloudinit VM.Snapshot VM.Snapshot.Rollback VM.Clone VM.Migrate VM.GuestAgent.Audit Datastore.Audit Datastore.AllocateSpace Pool.Allocate Pool.Audit User.Modify Realm.AllocateUser SDN.Audit SDN.Use"
 
 pveum useradd pvmss-svc@pve -comment "PVMSS service account" -enable 1
 
@@ -164,13 +193,13 @@ pveum useradd pvmss-admin1@pve -comment "PVMSS administrator <name>" -password "
 pveum aclmod / -user pvmss-admin1@pve -role PVMSS_Admin -propagate 1
 ```
 
-Put the token name (`pvmss-svc@pve!pvmss-service-token`) and its secret in `PROXMOX_API_TOKEN_NAME` / `PROXMOX_API_TOKEN_VALUE`. The same commands, with explanations, are in the in-app page `/docs/proxmox-permissions`.
+Enter the token name (`pvmss-svc@pve!pvmss-service-token`) and its secret in the setup page. The same commands, with explanations, are in the in-app page `/docs/proxmox-permissions`. If the cluster runs other workloads, use [tools/pve/permissions.py](tools/pve/permissions.py) to limit the service account to some storages, networks and VMs.
 
 ## First sign-in
 
 On `/login`, either:
 
-- turn on the **Local administrator** toggle and sign in as `admin` with the password behind `ADMIN_PASSWORD_HASH`. This account works even when no cluster is reachable, and can delegate [local roles](docs/configuration.md#local-administrator-roles);
+- turn on the **Local administrator** toggle and sign in with the administrator created during setup (or as `admin` if you set `ADMIN_PASSWORD_HASH`). This account works even when no cluster is reachable, and can delegate [local roles](docs/configuration.md#local-administrator-roles);
 - or sign in with a Proxmox account holding `Permissions.Modify` on `/` (the `Administrator` or `PVMSS_Admin` role; the built-in `PVEAdmin` role lacks it), realm `pve` or `pam`.
 
 Then, from the Admin area: approve nodes, storages, ISOs, templates and bridges, create hardware profiles, and create your first self-service user. Password recovery and account rules: [docs/configuration.md](docs/configuration.md).
@@ -204,7 +233,7 @@ pveum role modify PVMSS_Service --append 1 -privs "Datastore.AllocateTemplate Sy
 | SSO through a Proxmox OpenID realm                           | [docs/oidc.md](docs/oidc.md)                   |
 | Development stack, tests, contributing                       | [CONTRIBUTING.md](CONTRIBUTING.md)             |
 
-**PVMSS 1.2.0** supports one replica. Breaking changes to
+**PVMSS 1.3.0** supports one replica. Breaking changes to
 `/api/v1/*` or the [documented environment variables](docs/configuration.md)
 require a new major version. Before an upgrade, back up the SQLite database.
 See the [upgrade guide](docs/upgrade.md) and the [changelog](CHANGELOG.md).

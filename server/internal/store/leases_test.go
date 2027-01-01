@@ -98,6 +98,82 @@ func TestPolicyRow_LeaseDaysRoundTrip(t *testing.T) {
 	}
 }
 
+// graceLease stores one expired lease and returns it with a function that tries
+// to start its grace period from a given earlier read.
+func graceLease(t *testing.T, st *store.Store, stopped time.Time) (store.VMLease, func(store.VMLease) bool) {
+	t.Helper()
+
+	lease := store.VMLease{Cluster: testStoreCluster, VMID: 101, ExpiresAt: stopped.Add(-5 * time.Hour), Identity: "uuid:a"}
+	if err := st.SetVMLease(context.Background(), lease); err != nil {
+		t.Fatalf("SetVMLease: %v", err)
+	}
+
+	return lease, func(from store.VMLease) bool {
+		t.Helper()
+
+		started, err := st.StartLeaseGrace(context.Background(), from, stopped)
+		if err != nil {
+			t.Fatalf("StartLeaseGrace: %v", err)
+		}
+
+		return started
+	}
+}
+
+//nolint:paralleltest // serial: shared database fixture
+func TestVMLease_StartGrace(t *testing.T) {
+	st := openClusterStore(t)
+	stopped := time.Date(2030, 1, 1, 5, 0, 0, 0, time.UTC)
+	lease, start := graceLease(t, st, stopped)
+
+	extended, replaced := lease, lease
+	extended.ExpiresAt = lease.ExpiresAt.Add(time.Hour)
+	replaced.Identity = "uuid:b"
+
+	if start(extended) || start(replaced) {
+		t.Fatal("a lease that changed since it was read must not enter its grace period")
+	}
+
+	if !start(lease) {
+		t.Fatal("grace period not started")
+	}
+
+	if start(lease) {
+		t.Error("a running grace period must not restart")
+	}
+
+	all, err := st.ListVMLeases(context.Background(), testStoreCluster)
+	if err != nil || len(all) != 1 || !all[0].GraceStartedAt.Equal(stopped) {
+		t.Fatalf("leases = %+v, err = %v, want the grace start", all, err)
+	}
+}
+
+// An extension and a new lease on the same VMID both end the grace period.
+//
+//nolint:paralleltest // serial: shared database fixture
+func TestVMLease_GraceEnds(t *testing.T) {
+	ctx := context.Background()
+	st := openClusterStore(t)
+	lease, start := graceLease(t, st, time.Date(2030, 1, 1, 5, 0, 0, 0, time.UTC))
+
+	for name, end := range map[string]func() error{
+		"extension": func() error { return st.ExtendVMLease(ctx, lease.Cluster, lease.VMID, lease.ExpiresAt) },
+		"new lease": func() error { return st.SetVMLease(ctx, lease) },
+	} {
+		if !start(lease) {
+			t.Fatalf("%s: grace period not started", name)
+		}
+
+		if err := end(); err != nil {
+			t.Fatalf("%s: %v", name, err)
+		}
+
+		if got, err := st.GetVMLease(ctx, lease.Cluster, lease.VMID); err != nil || !got.GraceStartedAt.IsZero() {
+			t.Errorf("%s: lease = %+v, err = %v, want no grace period", name, got, err)
+		}
+	}
+}
+
 //nolint:paralleltest // serial: shared database fixture
 func TestVMLease_ExtendAndIdentity(t *testing.T) {
 	st := openClusterStore(t)

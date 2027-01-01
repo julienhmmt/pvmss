@@ -78,7 +78,7 @@ type vmStatusCountsDTO struct {
 // dashboardAlertDTO is one thing an administrator should act on. Kind is
 // one of cluster_unreachable, node_offline, node_incomplete,
 // node_unadopted_vms, node_cpu, node_memory, storage_full, pool_at_quota,
-// snapshot_schedule_failed; Subject
+// snapshot_schedule_failed, leases_expiring; Subject
 // names the node, storage, pool or VMID.
 // Cluster is the display label; ClusterKey is the registry key routes use.
 type dashboardAlertDTO struct {
@@ -253,6 +253,7 @@ func foldClusterIntoDashboard(ctx context.Context, st *store.Store, log *slog.Lo
 	}
 
 	dash.Alerts = append(dash.Alerts, poolQuotaAlerts(ctx, st, log, name, label, idx)...)
+	dash.Alerts = append(dash.Alerts, leaseAlerts(ctx, st, log, name, label, idx)...)
 }
 
 func hasPVMSSVM(vms []cluster.VM) bool {
@@ -363,7 +364,9 @@ func poolQuotaAlerts(ctx context.Context, st *store.Store, log *slog.Logger, clu
 
 	overrideByPool := make(map[string]int, len(overrides))
 	for _, override := range overrides {
-		overrideByPool[override.Pool] = override.MaxVMs
+		if !override.InheritVMs {
+			overrideByPool[override.Pool] = override.MaxVMs
+		}
 	}
 
 	var alerts []dashboardAlertDTO

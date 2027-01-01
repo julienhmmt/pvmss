@@ -5,6 +5,7 @@ import (
 	"fmt"
 	"net/http"
 	"pvmss/server/internal/policy"
+	"slices"
 )
 
 const (
@@ -161,15 +162,17 @@ func (handler *AdminPolicy) resolveClusters(names []string) ([]string, error) {
 	return clusters, nil
 }
 
-// importedSettings turns an import body into policy settings. Every field is
-// required: a missing one would silently uncap that dimension.
+// importedSettings turns an import body into policy settings. Legacy files omit
+// pool CPU and memory. Preserve each target cluster's values independently.
 func importedSettings(request policyImportRequest) (policy.Settings, bool) {
 	gabarit, ok := completeGabarit(request.Gabarit)
 	if !ok || request.Quota == nil || request.Quota.MaxVMPerUser == nil {
 		return policy.Settings{}, false
 	}
 
-	return policy.Settings{Gabarit: gabarit, Allowed: *request.Quota.MaxVMPerUser}, true
+	next := policy.Settings{Gabarit: gabarit, KeepCPU: request.Quota.MaxPoolVCPUs == nil, KeepMemory: request.Quota.MaxPoolMemoryMB == nil}
+	applyQuotaPatch(&next, request.Quota)
+	return next, true
 }
 
 func completeGabarit(patch *gabaritFields[*int]) (policy.Gabarit, bool) {
@@ -178,14 +181,18 @@ func completeGabarit(patch *gabaritFields[*int]) (policy.Gabarit, bool) {
 	}
 
 	// maxDisksPerVm postdates older exports; missing means 0, which is
-	// already its "no cap" default, so accepting it uncaps nothing new.
+	// already its "no cap" default, so accepting it uncaps nothing new. The
+	// lease timings postdate them too: missing means the shipped values, since
+	// a grace period of 0 would delete VMs as soon as they expire.
+	optional := []**int{&patch.MaxDisksPerVM, &patch.LeaseWarningDays, &patch.LeaseGraceDays}
+
 	for _, field := range patch.values() {
-		if *field == nil && field != &patch.MaxDisksPerVM {
+		if *field == nil && !slices.Contains(optional, field) {
 			return policy.Gabarit{}, false
 		}
 	}
 
-	var gabarit policy.Gabarit
+	gabarit := policy.Gabarit{LeaseWarningDays: policy.DefaultLeaseWarningDays, LeaseGraceDays: policy.DefaultLeaseGraceDays}
 
 	applyGabaritPatch(&gabarit, patch)
 

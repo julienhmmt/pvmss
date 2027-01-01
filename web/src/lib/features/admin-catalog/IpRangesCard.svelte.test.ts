@@ -27,9 +27,9 @@ async function settle(): Promise<void> {
 	flushSync();
 }
 
-async function render(role: string): Promise<void> {
+async function render(role: string, bridges = ['vmbr1', 'vmbr0', 'vmbr0']): Promise<void> {
 	session.role = role;
-	component = mount(IpRangesCard, { target: document.body, props: { cluster: 'default', bridges: ['vmbr1', 'vmbr0', 'vmbr0'] } });
+	component = mount(IpRangesCard, { target: document.body, props: { cluster: 'default', bridges } });
 	await settle();
 }
 
@@ -56,6 +56,13 @@ afterEach(async () => {
 });
 
 describe('IpRangesCard', () => {
+	it('offers OVS and VNet names for new ranges', async () => {
+		await render('admin', ['ovs0', 'labnet']);
+		byTestId('ip-range-add')?.click();
+		await settle();
+		expect([...document.querySelectorAll('dialog option')].map((o) => o.textContent)).toEqual(expect.arrayContaining(['labnet', 'ovs0']));
+	});
+
 	it('shows each network with its usage, read-only for an auditor', async () => {
 		await render('auditor');
 

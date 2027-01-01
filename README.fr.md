@@ -13,6 +13,44 @@ English version: [README.md](README.md)
 </picture>
 <!-- markdownlint-enable MD033 -->
 
+<!-- markdownlint-disable MD033 -->
+![Présentation de l'application](img/pvmss-v1.2.0-app-tour-fr.gif)
+
+_Filmé sur la démo, avec des données fictives. Les écrans de l’installateur Debian viennent d’une vraie console Proxmox._
+
+<details>
+<summary>Côté administrateur</summary>
+
+![Côté administrateur](img/pvmss-v1.2.0-admin-tour-fr.gif)
+
+</details>
+
+<details>
+<summary>Créer une VM depuis un modèle</summary>
+
+![Créer une VM depuis un modèle](img/pvmss-v1.2.0-simple-vm-fr.gif)
+
+</details>
+
+<details>
+<summary>Créer une VM en mode détaillé, jusqu'à la console</summary>
+
+![Créer une VM en mode détaillé, jusqu'à la console](img/pvmss-v1.2.0-detailed-vm-fr.gif)
+
+</details>
+<!-- markdownlint-enable MD033 -->
+
+## Essayer sans Proxmox
+
+Avec Git et Docker, sur deux clusters simulés :
+
+```bash
+git clone https://github.com/julienhmmt/pvmss && cd pvmss
+docker compose -f docker-compose.demo.yml up --build
+```
+
+La première construction prend quelques minutes. Ouvrez <http://localhost:50101> et connectez-vous avec `alice` / `pvmss-alice`. Pour la partie administration, suivez **Connexion administrateur** et utilisez le mot de passe `pvmss-e2e-admin`. Ces mots de passe sont publics : gardez la démo sur votre machine.
+
 ## Sommaire
 
 1. [Ce que fait PVMSS](#ce-que-fait-pvmss)
@@ -88,32 +126,25 @@ L'inventaire complet, route par route, est dans [docs/FEATURES.md](docs/FEATURES
 
 Prérequis : Docker, un cluster Proxmox VE 9.x et un jeton d'API (voir [Préparer Proxmox](#préparer-proxmox)).
 
-1. Créez `docker-compose.yml` :
+1. Générez un secret et gardez-en une copie : PVMSS chiffre les jetons Proxmox avec.
+
+   ```bash
+   openssl rand -hex 32
+   ```
+
+2. Créez `docker-compose.yml` et collez-y le secret :
 
    ```yaml
    services:
      pvmss:
-       image: jhmmt/pvmss:1.2.0
+       image: jhmmt/pvmss:1.3.0
        container_name: pvmss
        restart: unless-stopped
        ports:
-         - "50000:50000/tcp"
+         - "50000:50000"
        environment:
-         PVMSS_CLUSTER_SOURCE: "proxmox"
-         PROXMOX_URL: "https://ip-ou-nom:8006/api2/json"
-         PROXMOX_API_TOKEN_NAME: "pvmss-svc@pve!pvmss-service-token"
-         PROXMOX_API_TOKEN_VALUE: "aaaaaaaa-0000-44aa-1111-aaaaaaaaaaa"
-         # Générer avec : openssl rand -hex 32
-         SESSION_SECRET: "remplacer-par-la-sortie-de-openssl-rand-hex-32"
-         # Hash bcrypt du mot de passe de "admin" ; chaque "$" doublé pour Compose
-         ADMIN_PASSWORD_HASH: "<bcrypt hash - generate your own>"
-         # HTTP simple sans TLS devant : retirer le drapeau Secure des cookies (le garder derrière HTTPS)
-         PVMSS_COOKIE_SECURE: "false"
-         PVMSS_PORT: "50000"
-         LOG_LEVEL: "info"
-         LOG_FORMAT: "console"
-         LOG_OUTPUT: "stdout"
-         TZ: "Europe/Paris"
+         SESSION_SECRET: "" # coller le secret généré
+         PVMSS_COOKIE_SECURE: "false" # HTTP simple uniquement : retirer cette ligne derrière HTTPS
        volumes:
          - pvmss_data:/data
 
@@ -121,17 +152,15 @@ Prérequis : Docker, un cluster Proxmox VE 9.x et un jeton d'API (voir [Prépare
      pvmss_data: {}
    ```
 
-2. Générez votre propre hash admin et remplacez celui de l'exemple :
-
-   ```bash
-   htpasswd -bnBC 10 "" "MotDePasseFort" | tr -d ':\n'
-   ```
-
 3. Démarrez puis ouvrez <http://localhost:50000> :
 
    ```bash
    docker compose up -d
    ```
+
+4. Suivez l'assistant : saisissez le code affiché par `docker logs pvmss`, créez l'administrateur, puis connectez Proxmox avec le jeton d'API.
+
+Pour vous passer de l'assistant, définissez `ADMIN_PASSWORD_HASH` et les variables `PROXMOX_*` : voir [docs/configuration.md](docs/configuration.md#skip-the-setup-page) (en anglais).
 
 Vous préférez `docker run` ? Passez les mêmes variables avec `-e` et montez `-v pvmss_data:/data`. Sur Kubernetes, utilisez le chart Helm de [`helm/`](helm/) (`helm install pvmss oci://ghcr.io/julienhmmt/charts/pvmss -n pvmss --create-namespace -f my-values.yaml`) ; [`helm/values.yaml`](helm/values.yaml) documente chaque valeur.
 
@@ -145,7 +174,7 @@ Seul Proxmox VE 9.x et plus récent est pris en charge. PVMSS a besoin d'un comp
 
 ```bash
 # PVMSS_Service : rôle, utilisateur et jeton d'API utilisés par PVMSS
-pveum roleadd PVMSS_Service -privs "Sys.Audit VM.Audit VM.Allocate VM.PowerMgmt VM.Console VM.Config.CDROM VM.Config.CPU VM.Config.HWType VM.Config.Memory VM.Config.Disk VM.Config.Network VM.Config.Options VM.Config.Cloudinit VM.Snapshot VM.Snapshot.Rollback VM.Clone VM.Migrate VM.GuestAgent.Audit Datastore.Audit Datastore.AllocateSpace Pool.Allocate Pool.Audit User.Modify Permissions.Modify Realm.AllocateUser SDN.Audit SDN.Use"
+pveum roleadd PVMSS_Service -privs "Sys.Audit VM.Audit VM.Allocate VM.PowerMgmt VM.Console VM.Config.CDROM VM.Config.CPU VM.Config.HWType VM.Config.Memory VM.Config.Disk VM.Config.Network VM.Config.Options VM.Config.Cloudinit VM.Snapshot VM.Snapshot.Rollback VM.Clone VM.Migrate VM.GuestAgent.Audit Datastore.Audit Datastore.AllocateSpace Pool.Allocate Pool.Audit User.Modify Realm.AllocateUser SDN.Audit SDN.Use"
 
 pveum useradd pvmss-svc@pve -comment "PVMSS service account" -enable 1
 
@@ -164,13 +193,13 @@ pveum useradd pvmss-admin1@pve -comment "PVMSS administrator <nom>" -password "m
 pveum aclmod / -user pvmss-admin1@pve -role PVMSS_Admin -propagate 1
 ```
 
-Reportez le nom du jeton (`pvmss-svc@pve!pvmss-service-token`) et son secret dans `PROXMOX_API_TOKEN_NAME` / `PROXMOX_API_TOKEN_VALUE`. Les mêmes commandes, expliquées, sont dans la page intégrée `/docs/proxmox-permissions`.
+Saisissez le nom du jeton (`pvmss-svc@pve!pvmss-service-token`) et son secret dans l'assistant. Les mêmes commandes, expliquées, sont dans la page intégrée `/docs/proxmox-permissions`. Si le cluster héberge autre chose, utilisez [tools/pve/permissions.py](tools/pve/permissions.py) pour limiter le compte de service à certains stockages, réseaux et VM.
 
 ## Première connexion
 
 Sur `/login`, au choix :
 
-- activez l'interrupteur **Administrateur local** et connectez-vous en `admin` avec le mot de passe derrière `ADMIN_PASSWORD_HASH`. Ce compte fonctionne même sans cluster joignable, et lui seul crée d'autres administrateurs locaux (**Admin > Paramètres > Comptes**) ;
+- activez l'interrupteur **Administrateur local** et connectez-vous avec l'administrateur créé par l'assistant (ou en `admin` si vous avez défini `ADMIN_PASSWORD_HASH`). Ce compte fonctionne même sans cluster joignable, et lui seul crée d'autres administrateurs locaux (**Admin > Paramètres > Comptes**) ;
 - ou connectez-vous avec un compte Proxmox détenant `Permissions.Modify` sur `/` (rôle `Administrator` ou `PVMSS_Admin` ; le rôle intégré `PVEAdmin` ne l'a pas), realm `pve` ou `pam`.
 
 Ensuite, depuis l'espace Admin : approuvez nœuds, stockages, ISO, templates et bridges, créez des profils matériels, puis votre premier utilisateur libre-service. Récupération de mot de passe et règles des comptes : [docs/configuration.md](docs/configuration.md).
@@ -203,7 +232,7 @@ pveum role modify PVMSS_Service --append 1 -privs "Datastore.AllocateTemplate Sy
 | Chaque fonctionnalité, route par route                            | [docs/FEATURES.md](docs/FEATURES.md)           |
 | Stack de développement, tests, contribuer                         | [CONTRIBUTING.md](CONTRIBUTING.md)             |
 
-**PVMSS 1.2.0** prend en charge une seule réplique. Toute
+**PVMSS 1.3.0** prend en charge une seule réplique. Toute
 rupture de compatibilité de `/api/v1/*` ou des [variables d’environnement](docs/configuration.md)
 exige une nouvelle version majeure. Avant une mise à jour, sauvegardez la base SQLite.
 Consultez le [guide de mise à jour](docs/upgrade.md) et le [journal des modifications](CHANGELOG.md).

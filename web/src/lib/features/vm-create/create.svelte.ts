@@ -9,6 +9,8 @@ import { loginErrors, loginRequest, NO_LOGIN_ERRORS, type CloudInitRequest, type
 export interface CatalogStorage {
 	name: string;
 	node: string;
+	/** Absent when only Proxmox can tell. */
+	snapshots?: boolean;
 }
 
 /** One approved bridge on one node - bridge approval is per-node, like
@@ -77,6 +79,9 @@ export interface CatalogGabarit {
 	maxNetworkCards: number;
 	maxSnapshots: number;
 	isolationVlanTag: number;
+	/** 0 or absent when a new VM does not expire. */
+	leaseDays?: number;
+	leaseGraceDays?: number;
 }
 
 /** Memory for display: whole gigabytes as GB, anything else in MB. */
@@ -94,6 +99,10 @@ export function gabaritCeiling(value: number | undefined, fallback: number): num
 /** The caller's pool VM count against the cluster's pool allowance.
  *  allowed is -1 for unlimited. */
 export interface CatalogQuota {
+	maxPoolVcpus?: number;
+	maxPoolMemoryMB?: number;
+	usedVcpus?: number;
+	usedMemoryMB?: number;
 	used: number;
 	allowed: number;
 }
@@ -115,6 +124,7 @@ export interface CatalogNodeCapacity {
 }
 
 export interface VmCreateCatalog {
+	privateNetwork?: { name: string; subnet: string };
 	cluster: string;
 	nodes: string[];
 	/** Ready nodes the cluster does not report online: shown, not selectable. */
@@ -191,6 +201,7 @@ export interface VMCreateRequest {
 	uefi?: boolean;
 	tpm?: boolean;
 	startAfterCreate?: boolean;
+	privateNetwork?: boolean;
 	/** First account of the clone (cloud-init templates only). */
 	cloudInit?: CloudInitRequest;
 }
@@ -201,8 +212,8 @@ export interface VmCreateAccepted {
 	name: string;
 	node: string;
 	upid: string;
-	/** Partial post-clone configuration failures (the VM still exists). */
-	warnings?: string[];
+	/** Set for a clone: its id in GET /api/v1/vm-creations. */
+	creationId?: number;
 	expectedStatus?: 'running' | 'stopped';
 }
 
@@ -235,6 +246,8 @@ const FIXED_SUBMIT_ERRORS: Partial<Record<string, () => string>> = {
 	invalid_request: m['vms.create.errorInvalidRequest'],
 	invalid_cloudinit: m['vms.create.login.errorRejected'],
 	no_free_address: m['error.no_free_address'],
+	private_network_unavailable: m['privateNetworks.error'],
+	network_cards_exceed_limit: m['privateNetworks.limit'],
 	disk_reduction: m['vms.create.errorDiskReduction'],
 	bus_full: m['vms.create.errorBusFull'],
 	insufficient_disk_space: m['vms.create.errorInsufficientDiskSpace'],
@@ -329,6 +342,7 @@ function translateOutOfRange(message: string): string {
  *  localized string (the server sends free text, not structured fields). */
 const DYNAMIC_SUBMIT_ERRORS: Record<string, (message: string) => string> = {
 	capacity_exceeded: translateCapacityExceeded,
+	resource_quota_exceeded: () => m['quota.exceeded'](),
 	quota_exceeded: translateQuotaExceeded,
 	gabarit_exceeded: translateGabaritExceeded,
 	out_of_range: translateOutOfRange
@@ -460,6 +474,7 @@ export class VmCreateStore {
 	 *  shrink a clone's source disk). */
 	templateMinDiskGB = $state(0);
 	startAfterCreate = $state(true);
+	privateNetwork = $state(false);
 	/** Login of the clone; only sent when the template supports it. */
 	loginUser = $state('');
 	loginPassword = $state('');
@@ -500,6 +515,7 @@ export class VmCreateStore {
 	setCluster(name: string): void {
 		this.cluster = name;
 		this.catalog = null;
+		this.privateNetwork = false;
 		void this.loadCatalog();
 		void this.loadExistingMachines();
 	}
@@ -598,7 +614,7 @@ export class VmCreateStore {
 	/** Adds a NIC row in detailed mode, up to gabarit.maxNetworkCards (US2/D3a). */
 	addNIC(): void {
 		const max = this.catalog?.gabarit?.maxNetworkCards ?? 4;
-		if (max !== 0 && this.nics.length >= max) return;
+		if (max !== 0 && this.nics.length + Number(this.privateNetwork) >= max) return;
 		this.nics.push({ bridge: '', model: this.ostype === 'l26' ? 'virtio' : 'e1000' });
 	}
 
@@ -781,6 +797,7 @@ export class VmCreateStore {
 			name: normalizeVmName(this.name),
 			startAfterCreate: this.startAfterCreate
 		};
+		if (this.privateNetwork && this.catalog?.privateNetwork) request.privateNetwork = true;
 		// Tags apply to every source and mode, so they are set before the branches.
 		const tags = this.selectedTags();
 		if (tags.length > 0) request.tags = tags;
@@ -880,8 +897,7 @@ export class VmCreateStore {
 		try {
 			const request: VMCreateRequest = this.buildRequest();
 			const accepted: VmCreateAccepted = await post<VmCreateAccepted>('/api/v1/vms', request);
-			const stoppedByWarning = accepted.warnings?.some((warning) => warning.endsWith('the VM was left stopped')) ?? false;
-			return { ...accepted, expectedStatus: stoppedByWarning || !request.startAfterCreate ? 'stopped' : 'running' };
+			return { ...accepted, expectedStatus: request.startAfterCreate ? 'running' : 'stopped' };
 		} catch (error: unknown) {
 			this.submitError = translateSubmitError(error, this.mode);
 			return null;

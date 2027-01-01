@@ -19,8 +19,66 @@ exist. Keep the copy until the new version has run cleanly.
 | 1.0     | 0              |
 | 1.1     | 2              |
 | 1.2     | 3              |
+| 1.3     | 16             |
 
-Coming from 1.0, read both sections below.
+Coming from 1.0, read every section below.
+
+## Any version: remove Permissions.Modify from the service account
+
+Optional but recommended. The documented `PVMSS_Service` role no longer includes
+`Permissions.Modify`, which PVMSS never needed on its service account. The upgrade
+does not change your Proxmox roles: run the command given in the in-app page
+`/docs/proxmox-permissions`. Leave the `PVMSS_Admin` role as it is.
+
+## From 1.2 to 1.3
+
+PVMSS 1.2 refuses to open the database afterwards: the backup is the only way back.
+
+**Development images.** A database already opened by an image built from `main`
+after 1.2 (schema 4 to 15) is refused. Restore a 1.0 to 1.2 backup, or start with
+an empty database.
+
+**Fewer variables.** Only `SESSION_SECRET` is still required (and `PVMSS_DB_PATH`
+outside the Docker image). `PVMSS_PORT`, `LOG_LEVEL`, `LOG_FORMAT` and
+`LOG_OUTPUT` now default to `50000`, `info`, `json` and `stdout`. Your current
+settings keep working: nothing to change. Do not change `SESSION_SECRET`, which
+encrypts the Proxmox tokens. If you remove these variables:
+
+- set them again before going back to 1.2, which refuses to start without them;
+- in your own Kubernetes manifest, add `enableServiceLinks: false`
+  ([why](configuration.md#kubernetes-without-the-helm-chart)).
+
+The Helm chart no longer sets `TZ`: the container uses UTC unless you add
+`deployment.env.TZ`. With the new chart and an older image tag, set the four
+variables above in `deployment.env`.
+
+**Setup code.** Only for an instance with no administrator and no cluster: the
+setup page now asks for the code printed at startup. Scripts that call
+`POST /api/v1/setup/admin` must send it as `code`, or set `ADMIN_PASSWORD_HASH`
+instead.
+
+**Notifications.** Email and webhooks start disabled.
+
+**Prepared networks.** The upgrade adds zone reservations, pool ownership and per-VM IPv4 reservations, disabled by default. Configuration import leaves these live records alone. After restoring a database, check each assignment against the actual guest and snapshot configurations before allowing new claims.
+
+**Private networks.** The upgrade applies no SDN change and requires no new
+privilege. Before a later downgrade or restore, reconcile pending operations,
+back up the database and encryption key together, and check live VNet ownership
+before enabling reservations again. See
+[on-demand configuration](configuration.md#on-demand-private-networks).
+
+**Leases.** An expired VM is no longer deleted at once: PVMSS stops it, then
+deletes it after a grace period of 7 days. This also applies to clusters that
+already use leases, and to leases that expired before the upgrade: the first
+check stops these VMs and starts their grace period. Nothing is deleted at the
+first startup. To keep the old behaviour, set the grace period to 0 under
+**Policy** before a lease expires. Owners are now warned 7 days before the expiry.
+
+## From 1.2.0 to 1.2.1
+
+The database does not change, so you can go back to 1.2.0 without restoring a
+backup. New disks on directory, NFS and CIFS storages are now qcow2 instead of
+raw, which makes snapshots possible. Existing disks keep their format.
 
 ## From 1.1 to 1.2
 

@@ -1,0 +1,31 @@
+# Try PVMSS without Proxmox, on two simulated clusters:
+#
+#   docker compose -f docker-compose.demo.yml up --build
+#
+# Then open http://localhost:50101 and sign in as alice / pvmss-alice (user),
+# or follow "Administrator sign in" and use the password pvmss-e2e-admin.
+# The passwords are public: never expose this stack or reuse its settings.
+
+name: pvmss-demo
+
+services:
+  app:
+    build: .
+    ports:
+      - "127.0.0.1:50101:50000"
+    environment:
+      LOG_FORMAT: "console"
+      PVMSS_COOKIE_SECURE: "false"
+      SESSION_SECRET: "demo-session-secret-with-at-least-thirty-two-bytes"
+      # bcrypt hash of "pvmss-e2e-admin", escaped for Compose.
+      ADMIN_PASSWORD_HASH: "$$2a$$04$$W8Da6bYNWJPztehxCYwifOoPpt0GfHtyMKGBtgy2PWkcCI7In6nee"
+
+  # Shares the app's network: PVMSS accepts plain http clusters on loopback only.
+  mock:
+    build:
+      context: .
+      target: pvemock
+    command: ["-demo", "-seed", "http://127.0.0.1:50000", "-seed-password", "pvmss-e2e-admin"]
+    depends_on:
+      - app
+    network_mode: "service:app"

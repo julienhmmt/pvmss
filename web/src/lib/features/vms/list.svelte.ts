@@ -8,6 +8,7 @@ import { m } from '#lib/paraglide/messages.js';
 import type { VmAction } from './detail.svelte';
 import { optimisticStatus } from './detail.svelte';
 import { convergeBatch } from './converge';
+import type { VmLease } from './lease';
 import { isRecentlyDeletedVm, markVmDeleted } from './recently-deleted';
 
 export type VmStatus = 'running' | 'stopped' | 'paused';
@@ -15,7 +16,7 @@ export type VmStatus = 'running' | 'stopped' | 'paused';
 /** Guest OS family filter, derived server-side from Proxmox's ostype. */
 export type VmOs = 'linux' | 'windows' | 'other';
 export type VmScope = 'mine' | 'all';
-export type VmSortBy = 'vmid' | 'name' | 'node' | 'status' | 'cpu' | 'memory';
+export type VmSortBy = 'vmid' | 'name' | 'node' | 'status' | 'cpu' | 'memory' | 'expiry';
 export type VmSortDir = 'asc' | 'desc';
 export type VmEmptyReason = 'no_vms_owned' | 'no_match';
 
@@ -32,9 +33,15 @@ export interface VmListItem {
 	ostype: string;
 	cpuCores: number;
 	memoryTotal: number;
+	/** Absent when the VM does not expire. */
+	lease?: VmLease;
 }
 
 export interface VmQuota {
+	maxPoolVcpus?: number;
+	maxPoolMemoryMB?: number;
+	usedVcpus?: number;
+	usedMemoryMB?: number;
 	used: number;
 	allowed: number;
 }
@@ -115,6 +122,8 @@ export class VmListStore {
 	 * Mutually exclusive with `status` - the filter row is one select.
 	 */
 	attention = $state(false);
+	/** Machines whose lease expires soon or has expired. Same select as `status`. */
+	expiring = $state(false);
 	node = $state('');
 	os = $state<VmOs | ''>('');
 	/** Pool scope for the admin "all machines" list (one PVMSS user per pool). */
@@ -125,7 +134,7 @@ export class VmListStore {
 	pageSize = $state(DEFAULT_PAGE_SIZE);
 
 	get filtered(): boolean {
-		return this.search !== '' || this.status !== '' || this.node !== '' || this.os !== '' || this.pool !== '' || this.attention;
+		return this.search !== '' || this.status !== '' || this.node !== '' || this.os !== '' || this.pool !== '' || this.attention || this.expiring;
 	}
 
 	/** The user owns no machine at all (first visit), not a filtered-empty list. */
@@ -149,6 +158,7 @@ export class VmListStore {
 		this.search = params.get('search') ?? '';
 		this.status = (params.get('status') ?? '') as VmStatus | '';
 		this.attention = params.get('attention') === '1';
+		this.expiring = params.get('lease') === 'expiring';
 		this.node = params.get('node') ?? '';
 		this.os = (params.get('os') ?? '') as VmOs | '';
 		this.pool = params.get('pool') ?? '';
@@ -165,6 +175,7 @@ export class VmListStore {
 		if (this.search !== '') params.set('search', this.search);
 		if (this.status !== '') params.set('status', this.status);
 		if (this.attention) params.set('attention', '1');
+		if (this.expiring) params.set('lease', 'expiring');
 		if (this.node !== '') params.set('node', this.node);
 		if (this.os !== '') params.set('os', this.os);
 		if (this.pool !== '') params.set('pool', this.pool);
@@ -265,7 +276,8 @@ export class VmListStore {
 			this.status === '' &&
 			this.node === '' &&
 			this.pool === '' &&
-			!this.attention
+			!this.attention &&
+			!this.expiring
 		);
 	}
 
@@ -365,6 +377,7 @@ export class VmListStore {
 		this.search = '';
 		this.status = '';
 		this.attention = false;
+		this.expiring = false;
 		this.node = '';
 		this.os = '';
 		this.pool = '';
@@ -381,13 +394,23 @@ export class VmListStore {
 	setStatus(value: VmStatus | ''): void {
 		this.status = value;
 		this.attention = false;
+		this.expiring = false;
 		this.page = 1;
 		this.#syncAndLoad();
 	}
 
-	/** The filter row is one select, so the two filters clear each other. */
+	/** The filter row is one select, so its filters clear each other. */
 	setAttention(value: boolean): void {
 		this.attention = value;
+		this.expiring = false;
+		this.status = '';
+		this.page = 1;
+		this.#syncAndLoad();
+	}
+
+	setExpiring(): void {
+		this.expiring = true;
+		this.attention = false;
 		this.status = '';
 		this.page = 1;
 		this.#syncAndLoad();

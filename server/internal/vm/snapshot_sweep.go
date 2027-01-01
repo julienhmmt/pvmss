@@ -32,6 +32,11 @@ type SweepDependencies struct {
 	Policy  GabaritSource
 	Log     *slog.Logger
 	Now     func() time.Time
+	// Paused stops the pass while it returns true (maintenance). It is asked
+	// before every schedule. nil never pauses.
+	Paused func(ctx context.Context) bool
+	// Notify queues an outgoing notification; nil sends none.
+	Notify func(context.Context, store.Notification)
 }
 
 // sweepTarget is a VM the sweeper may snapshot or prune right now.
@@ -80,7 +85,8 @@ func SweepSnapshots(ctx context.Context, deps SweepDependencies) {
 
 	now := deps.Now()
 	for _, schedule := range schedules {
-		if ctx.Err() != nil {
+		// Checked first: a paused schedule must not record a failure.
+		if ctx.Err() != nil || (deps.Paused != nil && deps.Paused(ctx)) {
 			return
 		}
 
@@ -350,6 +356,40 @@ func markSweepFailure(ctx context.Context, deps SweepDependencies, schedule stor
 	if err := deps.Store.MarkSnapshotScheduleFailure(ctx, schedule.Cluster, schedule.VMID, failure, now); err != nil {
 		log.ErrorContext(ctx, "snapshot sweep: mark failure failed", "event", "snapshot_sweep_failed", "error", err)
 	}
+
+	notifySweepFailure(ctx, deps, schedule, failure, now)
+}
+
+// notifySweepFailure queues one notification per missed snapshot: the key holds
+// the last successful run and how many intervals have passed since, so the
+// retries of one interval add nothing and the next miss is reported again. An
+// unreachable cluster has its own notification, and a failed prune loses no
+// snapshot.
+func notifySweepFailure(ctx context.Context, deps SweepDependencies, schedule store.SnapshotSchedule, failure string, now time.Time) {
+	if deps.Notify == nil || failure == ScheduleFailurePruneFailed ||
+		(failure == ScheduleFailureUnavailable && !deps.Indexes.IsIndexFresh(schedule.Cluster)) {
+		return
+	}
+
+	interval, ok := scheduleInterval(schedule.Frequency)
+	if !ok {
+		return
+	}
+
+	// In seconds: a time.Duration cannot hold the span since the zero time of a
+	// schedule that never ran.
+	last := schedule.LastRunAt.Unix()
+	missed := (now.Unix() - last) / int64(interval.Seconds())
+
+	data := store.NotificationData{Cluster: schedule.Cluster, Pool: schedule.Pool, VMID: schedule.VMID, Failure: failure}
+	if index, err := deps.Indexes.Index(schedule.Cluster); err == nil && index != nil {
+		data.VMName = index.ByVMID[schedule.VMID].Name
+	}
+
+	deps.Notify(ctx, store.Notification{
+		Key:   fmt.Sprintf("%s:%s:%d:%d:%d", store.EventSnapshotFailed, schedule.Cluster, schedule.VMID, last, missed),
+		Event: store.EventSnapshotFailed, Data: data,
+	})
 }
 
 func recordSweepAction(ctx context.Context, deps SweepDependencies, schedule store.SnapshotSchedule, action string) {

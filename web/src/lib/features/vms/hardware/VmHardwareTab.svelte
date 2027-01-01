@@ -1,4 +1,5 @@
 <script lang="ts">
+	import ResourceQuota from '#lib/shared/ui/ResourceQuota.svelte';
 	import { untrack } from 'svelte';
 	import { SvelteSet } from 'svelte/reactivity';
 	import { getVmDetailContext } from '../detail.svelte';
@@ -111,6 +112,7 @@
 
 	let { readOnly = false }: { readOnly?: boolean } = $props();
 </script>
+<ResourceQuota quota={store.entity?.resources} />
 
 <Card pad="lg" aria-labelledby="hardware-heading" data-testid="vm-hardware">
 	<h2 id="hardware-heading" class="text-lg font-semibold">{m['vms.hardware.heading']()}</h2>

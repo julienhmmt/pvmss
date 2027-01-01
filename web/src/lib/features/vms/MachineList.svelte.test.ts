@@ -188,3 +188,39 @@ describe('MachineList first visit', () => {
 		expect(document.querySelector('[data-testid="vm-empty-provisioning"]')?.textContent).toContain('web-01');
 	});
 });
+
+describe('MachineList leases', () => {
+	beforeAll(() => setLocale('en', { reload: false }));
+	afterEach(() => {
+		document.body.innerHTML = '';
+	});
+
+	const filterValues = (): string[] => [...document.querySelectorAll<HTMLOptionElement>('#vm-status-filter option')].map((option) => option.value);
+
+	it('warns on the row and offers the filter where machines expire', () => {
+		const item: VmListItem = { ...vmItem, lease: { expiresAt: '2030-01-10T12:00:00Z', stage: 'soon' } };
+		vi.mocked(getVmListContext).mockReturnValue(makeStore('', { ...makeResult(1), items: [item] }));
+		mount(MachineList, { target: document.body });
+		expect(document.querySelector('[data-testid="lease-notice"]')?.textContent).toContain('Expires on Jan 10, 2030');
+		expect(filterValues()).toContain('expiring');
+	});
+
+	it('stays quiet on a cluster without leases', () => {
+		vi.mocked(getVmListContext).mockReturnValue(makeStore('', makeResult(1)));
+		mount(MachineList, { target: document.body });
+		expect(document.querySelector('[data-testid="lease-notice"]')).toBeNull();
+		expect(filterValues()).not.toContain('expiring');
+	});
+
+	it('reads and writes the filter in the URL, one status filter at a time', () => {
+		const store = makeStore('?lease=expiring', makeResult(1));
+		expect(store.queryString()).toBe('lease=expiring');
+		expect(store.filtered).toBe(true);
+		vi.stubGlobal('fetch', vi.fn(() => new Promise(() => {})));
+		store.setStatus('running');
+		expect(store.queryString()).toBe('status=running');
+		store.setExpiring();
+		expect(store.queryString()).toBe('lease=expiring');
+		vi.unstubAllGlobals();
+	});
+});

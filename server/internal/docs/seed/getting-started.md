@@ -22,6 +22,8 @@ only in the `pve` realm.
 
 If Proxmox asks for TOTP, enter the current code from your authenticator app. You have two minutes. Retry with a fresh code or cancel to restart. If your administrator requires TOTP, PVMSS shows a QR code to scan with your app. You can also turn it on from your **Profile**. Setting it up gives you recovery keys, shown once: keep them safe. Lost phone: type one of them instead of the code, or contact your administrator.
 
+If PVMSS shows a maintenance page, your administrator has blocked access for a while. Your VMs keep running. The page shows the expected end when there is one and updates when access is back.
+
 ## Finding your VMs
 
 Once signed in, you land on the **My machines** page. It lists every virtual machine
@@ -59,3 +61,29 @@ To move a VM to another node, ask your PVMSS administrator.
 
 For more, see the [VM creation guidelines](/docs/vm-creation-guidelines) and
 the [user guide](/docs/user-guide).
+
+## Reviewing VM size
+
+Under the charts on the Overview tab, a running VM may show a smaller CPU or
+RAM allocation to consider. The suggestion needs at least 14 days of readings
+at the current size in the last 30 days. Brief CPU peaks can still occur.
+Check scheduled jobs and workloads outside this period before deciding.
+Opening Hardware changes nothing. Applying a new size restarts the VM.
+
+## Email notifications
+
+Open [your profile](/profile) and go to **Email notifications**. Enter an address
+you control or leave it blank to use your Proxmox address. Choose whether to
+receive quota decisions and automatic snapshot failures, then save. Settings
+apply to your account on this cluster. When administrators enable email, lease
+warnings and expiration notices always go to your selected address.
+
+## Private networks
+
+If enabled, reserve one named network for your pool under **My VMs**. There is no DHCP or internet access on it. Release it here when no VM, container or snapshot uses it.
+
+Choose a private IPv4 /24 that does not overlap your other networks (default `10.77.0.0/24`). Select the network during creation or attach it later from the VM's **Network** tab. The extra card counts toward the VM limit. Each VM receives a separate address reservation.
+
+For supported Linux cloud-init clones, PVMSS sets the private address before first boot. For ISO installations, other guests and later attachments, copy the address from **Network** and configure it in the guest without a gateway. Keep the default route on the main card. Detach the private card from **Network** before releasing the network. A pending configuration or snapshot can keep an address reserved.
+
+In on-demand mode, reserving or releasing a network reloads cluster networking. Wait for confirmation. If the operation remains pending, contact an administrator before trying again.

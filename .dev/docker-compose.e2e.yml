@@ -8,10 +8,6 @@ services:
     expose:
       - "50000"
     environment:
-      PVMSS_PORT: "50000"
-      LOG_LEVEL: "info"
-      LOG_FORMAT: "json"
-      LOG_OUTPUT: "stdout"
       SESSION_SECRET: "e2e-session-secret-with-at-least-thirty-two-bytes"
       PVMSS_COOKIE_SECURE: "false"
       PVMSS_RATE_LIMIT_MAX: "100000"

@@ -48,6 +48,7 @@ func (h *VMDetail) dispatchBySuffix(w http.ResponseWriter, r *http.Request) bool
 		{"/boot-cdrom", h.handleBootCDROM},
 		{"/cdrom", h.handleCDROM},
 		{"/network", h.handleNetwork},
+		{"/private-network", h.handleNetwork},
 		{"/hardware", h.handleHardware},
 		{"/serial", h.handleEnableSerial},
 		{"/retrofit-seabios", h.handleRetrofitSeaBIOS},
@@ -203,13 +204,15 @@ func (h *VMDetail) guestNetReaderFor(clusterName string) cluster.GuestNetworkRea
 }
 
 type vmDetailDTO struct {
-	Cluster string   `json:"cluster"`
-	VMID    int      `json:"vmid"`
-	Name    string   `json:"name"`
-	Node    string   `json:"node"`
-	Pool    string   `json:"pool"`
-	Status  string   `json:"status"`
-	Tags    []string `json:"tags"`
+	PrivateNetwork *privateNetworkView   `json:"privateNetwork,omitempty"`
+	Cluster        string                `json:"cluster"`
+	VMID           int                   `json:"vmid"`
+	Name           string                `json:"name"`
+	Node           string                `json:"node"`
+	Pool           string                `json:"pool"`
+	Status         string                `json:"status"`
+	Tags           []string              `json:"tags"`
+	Resources      *policy.ResourceUsage `json:"resources,omitempty"`
 	// OSType is Proxmox's kernel family ("l26", "win11"), not a distribution.
 	OSType      string             `json:"ostype"`
 	CPUCores    int                `json:"cpuCores"`
@@ -238,6 +241,13 @@ type vmDetailDTO struct {
 	// ExpiresAt is the lease expiry (RFC3339 UTC). Empty when the VM has no
 	// lease: cluster leases off, or an administrator exempted it.
 	ExpiresAt string `json:"expiresAt,omitempty"`
+	// Lease is the same lease read against the cluster policy. Absent when the
+	// VM does not expire, including while the cluster has leases off.
+	Lease *leaseDTO `json:"lease,omitempty"`
+	// LeaseDays and LeaseGraceDays are what a copy of this VM would get;
+	// absent when the cluster has leases off.
+	LeaseDays      int `json:"leaseDays,omitempty"`
+	LeaseGraceDays int `json:"leaseGraceDays,omitempty"`
 	// GuestAgent explains why networkInterfaces[].ipAddresses is populated or
 	// not, for a running VM: "disabled" (agent=0 in the VM config - known
 	// without probing), "unreachable" (enabled but the agent did not answer
@@ -300,6 +310,8 @@ type hardwareStorageDTO struct {
 	Node    string `json:"node"`
 	Storage string `json:"storage"`
 	Type    string `json:"type"`
+	// Snapshots is absent when only Proxmox can tell.
+	Snapshots *bool `json:"snapshots,omitempty"`
 }
 
 type hardwareBridgeDTO struct {

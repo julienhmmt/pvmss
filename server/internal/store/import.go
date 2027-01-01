@@ -43,10 +43,23 @@ var excludedImportTables = map[string]string{
 	"quota_requests":        "per-user request history, not configuration",
 	"clusters":              "holds Proxmox API token secrets; re-enter clusters by hand",
 	"vm_leases":             "per-VM expiry runtime state; restored VMs come back without a lease",
+	"vm_creations":          "progress of recent VM creations, not configuration",
+	"sdn_ids":               "retired SDN identifiers are local to the cluster",
+	"sdn_pending":           "in-flight operations and encrypted locks must remain local",
+	"private_zones":         "live SDN configuration must be verified before enabling",
+	"private_addresses":     "live addresses belong to local VMs",
+	"private_networks":      "runtime pool ownership must not be overwritten on import",
 	"ip_allocations":        "per-VM runtime state; addresses in use are read back from the cluster",
 	"vm_snapshot_schedules": "per-VM runtime state keyed by cluster VMID; last_run_at is sweeper state",
 	"onboarding_done":       "UI checklist bookkeeping; re-mark steps after a restore",
+	"announcements":         "live notices; restoring an old one could block users",
+	"maintenance_state":     "runtime state of the maintenance mode",
 	"cluster_test_results":  "connection test history, not configuration",
+	"notification_webhook":  "holds webhook URLs and signing secrets; re-enter them in the UI",
+	"email_preferences":     "personal addresses are specific to local accounts",
+	"notification_smtp":     "holds SMTP credentials; re-enter them in the UI",
+	"notification_outbox":   "delivery queue; importing it would send old notifications again",
+	"cluster_incidents":     "runtime state of the cluster outage notifications",
 }
 
 // importTempPattern names staged upload copies next to the live database.

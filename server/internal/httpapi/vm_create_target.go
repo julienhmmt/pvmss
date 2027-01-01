@@ -8,6 +8,7 @@ import (
 	"pvmss/server/internal/catalog"
 	"pvmss/server/internal/cluster"
 	"pvmss/server/internal/policy"
+	"pvmss/server/internal/store"
 	"pvmss/server/internal/vm"
 )
 
@@ -42,26 +43,30 @@ func (h *VMCreate) resolveCreateTarget(ctx context.Context, w http.ResponseWrite
 		return createTarget{}, false
 	}
 
-	creator, ok := client.(cluster.Creator)
-	if !ok {
-		SetError(w, errors.New("cluster client does not implement Creator"))
+	target, err := newCreateTarget(clusterName, client)
+	if err != nil {
+		SetError(w, err)
 		writeAPIError(w, http.StatusInternalServerError, "internal_error", msgInternalServerError)
 
 		return createTarget{}, false
+	}
+
+	return target, true
+}
+
+func newCreateTarget(clusterName string, client cluster.Client) (createTarget, error) {
+	creator, ok := client.(cluster.Creator)
+	if !ok {
+		return createTarget{}, errors.New("cluster client does not implement Creator")
 	}
 
 	writer, ok := client.(vm.HardwareUpdater)
 	if !ok {
-		SetError(w, errors.New("cluster client does not implement HardwareUpdater"))
-		writeAPIError(w, http.StatusInternalServerError, "internal_error", msgInternalServerError)
-
-		return createTarget{}, false
+		return createTarget{}, errors.New("cluster client does not implement HardwareUpdater")
 	}
 
 	// cluster.Client always carries StorageFreeSpace.
-	freeSpace := vm.FreeSpaceChecker(client)
-
-	return createTarget{clusterName: clusterName, creator: creator, writer: writer, freeSpace: freeSpace}, true
+	return createTarget{clusterName: clusterName, creator: creator, writer: writer, freeSpace: client}, nil
 }
 
 // creationOpen refuses create and clone on a cluster the admin closed.
@@ -165,10 +170,16 @@ func (h *VMCreate) writeCreateFailure(w http.ResponseWriter, err error) {
 
 // createErrors are the refusals of a VM creation or clone.
 var createErrors = errorTable{
+	{err: vm.ErrBridgeNotApproved, status: http.StatusBadRequest, code: "bridge_not_approved"},
+	{err: store.ErrNetworkUnavailable, status: http.StatusConflict, code: "private_network_unavailable"},
+	{err: cluster.ErrUnsafeZone, status: http.StatusConflict, code: "private_network_unavailable"},
+	{err: vm.ErrNetworkCardsExceedLimit, status: http.StatusBadRequest, code: "network_cards_exceed_limit"},
 	{err: vm.ErrPrivilegeLookup, status: http.StatusServiceUnavailable, code: "privileges_unavailable", message: "cannot verify VM creation privileges", log: "cluster create failed"},
 	{err: vm.ErrAdminCannotCreate, status: http.StatusForbidden, code: "admin_cannot_create", message: "administrators cannot create VMs"},
 	{err: vm.ErrNoPool, status: http.StatusForbidden, code: "no_pool", message: "this account cannot own VMs"},
+	{err: vm.ErrShuttingDown, status: http.StatusServiceUnavailable, code: "shutting_down", message: "PVMSS is restarting, retry in a minute"},
 	{err: policy.ErrInventoryNotReady, status: http.StatusServiceUnavailable, code: "inventory_not_ready", message: "inventory is still loading, retry in a few seconds"},
+	{err: policy.ErrResourceQuota, status: http.StatusBadRequest, code: "resource_quota_exceeded"},
 	{err: policy.ErrQuotaExceeded, status: http.StatusBadRequest, code: "quota_exceeded"},
 	{err: policy.ErrGabaritExceeded, status: http.StatusBadRequest, code: "gabarit_exceeded"},
 	{err: policy.ErrNodeCapacityExceeded, status: http.StatusBadRequest, code: "capacity_exceeded"},

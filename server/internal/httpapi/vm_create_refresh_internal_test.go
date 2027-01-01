@@ -88,7 +88,7 @@ func TestAwaitCreateThenRefresh_RefreshesAfterTaskOK(t *testing.T) {
 	refresher := &recordingRefresher{events: &events}
 	h := &VMCreate{log: newQuietCreateLog()}
 
-	h.awaitCreateThenRefresh(context.Background(), creator, refresher, "c", "upid")
+	h.awaitCreateThenRefresh(context.Background(), creator, refresher, "c", "upid", nil)
 
 	want := []string{"task:" + string(cluster.TaskOK), evRefresh, evRefresh, evRefresh}
 	if len(events) != len(want) {
@@ -114,7 +114,13 @@ func TestAwaitCreateThenRefresh_SkipsRefreshOnTaskError(t *testing.T) {
 	refresher := &recordingRefresher{events: &events}
 	h := &VMCreate{log: newQuietCreateLog()}
 
-	h.awaitCreateThenRefresh(context.Background(), creator, refresher, "c", "upid")
+	released := false
+
+	h.awaitCreateThenRefresh(context.Background(), creator, refresher, "c", "upid", func() { released = true })
+
+	if !released {
+		t.Fatal("failed task retained reservation")
+	}
 
 	for _, e := range events {
 		if e == evRefresh {
@@ -135,7 +141,7 @@ func TestAwaitCreateThenRefresh_ContinuesOnRefreshError(t *testing.T) {
 	refresher := &recordingRefresher{events: &events, err: errors.New("unreachable")}
 	h := &VMCreate{log: newQuietCreateLog()}
 
-	h.awaitCreateThenRefresh(context.Background(), creator, refresher, "c", "upid")
+	h.awaitCreateThenRefresh(context.Background(), creator, refresher, "c", "upid", nil)
 
 	refreshes := 0
 

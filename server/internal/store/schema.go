@@ -60,18 +60,70 @@ func InitializeSchema(ctx context.Context, db *sql.DB) error {
 
 const applicationID = 0x50564D31 // PVM1
 
-// upgrades[n] takes a database from user_version n to n+1. Append only, and
-// make the same change in schema, which stamps the latest version.
-var upgrades = []string{
-	`ALTER TABLE quota_requests ADD COLUMN granted_quota INTEGER;
-	 ALTER TABLE quota_requests ADD COLUMN admin_comment TEXT NOT NULL DEFAULT '';`,
-	`ALTER TABLE local_accounts ADD COLUMN role TEXT NOT NULL DEFAULT 'admin' CHECK (role IN ('admin', 'operator', 'auditor'));
-	 ALTER TABLE clusters ADD COLUMN require_totp INTEGER NOT NULL DEFAULT 0;
-	 ALTER TABLE clusters ADD COLUMN realm_policy TEXT DEFAULT '{}';
-	 UPDATE clusters SET realm_policy = NULL WHERE removed_at IS NULL;
-	 ALTER TABLE managed_pools ADD COLUMN approved_generation INTEGER NOT NULL DEFAULT 0;`,
-	ipTables,
+// schemaVersion is the user_version of a new database. Versions 4 to 15 were
+// only stamped by unreleased builds; never reuse them.
+const schemaVersion = 16
+
+// upgrades take a released database to the next release, in order. Versions
+// are 0 (PVMSS 1.0), 2 (1.1), 3 (1.2) and 16 (1.3). Append only, make the same
+// change in schema and raise schemaVersion. A release adds at most one entry.
+var upgrades = []struct {
+	from, to int
+	sql      string
+}{
+	{0, 2, upgrade11},
+	{2, 3, ipTables},
+	{3, schemaVersion, upgrade13},
 }
+
+const upgrade11 = `
+ALTER TABLE quota_requests ADD COLUMN granted_quota INTEGER;
+ALTER TABLE quota_requests ADD COLUMN admin_comment TEXT NOT NULL DEFAULT '';
+ALTER TABLE local_accounts ADD COLUMN role TEXT NOT NULL DEFAULT 'admin' CHECK (role IN ('admin', 'operator', 'auditor'));
+ALTER TABLE clusters ADD COLUMN require_totp INTEGER NOT NULL DEFAULT 0;
+ALTER TABLE clusters ADD COLUMN realm_policy TEXT DEFAULT '{}';
+UPDATE clusters SET realm_policy = NULL WHERE removed_at IS NULL;
+ALTER TABLE managed_pools ADD COLUMN approved_generation INTEGER NOT NULL DEFAULT 0;
+`
+
+// upgrade13 changes the 1.2 tables, then creates the new ones.
+const upgrade13 = `
+ALTER TABLE vm_limits ADD COLUMN lease_warning_days INTEGER NOT NULL DEFAULT 7;
+ALTER TABLE vm_limits ADD COLUMN lease_grace_days INTEGER NOT NULL DEFAULT 7;
+ALTER TABLE vm_limits ADD COLUMN max_pool_vcpus INTEGER NOT NULL DEFAULT 0;
+ALTER TABLE vm_limits ADD COLUMN max_pool_memory_mb INTEGER NOT NULL DEFAULT 0;
+ALTER TABLE vm_leases ADD COLUMN grace_started_at TEXT;
+ALTER TABLE pool_quota_overrides ADD COLUMN inherit_vms INTEGER NOT NULL DEFAULT 0;
+ALTER TABLE pool_quota_overrides ADD COLUMN max_pool_vcpus INTEGER;
+ALTER TABLE pool_quota_overrides ADD COLUMN max_pool_memory_mb INTEGER;
+` + tables13
+
+// tables13 are the tables added in 1.3.
+const tables13 = announcementTables + creationsTable + notificationTables + smtpTables +
+	emailPreferencesTable + preparedTables + privateAddresses + demandTables
+
+// announcementTables hold the admin banners and when one last blocked access.
+// Times are RFC 3339 UTC; an empty start or end leaves that side open.
+const announcementTables = `
+CREATE TABLE announcements (
+	id            INTEGER PRIMARY KEY AUTOINCREMENT,
+	message       TEXT NOT NULL,
+	severity      TEXT NOT NULL CHECK (severity IN ('info', 'warning', 'critical')),
+	starts_at     TEXT NOT NULL DEFAULT '',
+	ends_at       TEXT NOT NULL DEFAULT '',
+	enabled       INTEGER NOT NULL DEFAULT 1,
+	show_on_login INTEGER NOT NULL DEFAULT 0,
+	dismissible   INTEGER NOT NULL DEFAULT 0,
+	blocks_access INTEGER NOT NULL DEFAULT 0,
+	updated_by    TEXT NOT NULL,
+	updated_at    TEXT NOT NULL
+);
+CREATE TABLE maintenance_state (
+	id              INTEGER PRIMARY KEY CHECK (id = 1),
+	last_blocked_at TEXT NOT NULL DEFAULT ''
+);
+INSERT INTO maintenance_state (id) VALUES (1);
+`
 
 // ipTables hold the address ranges given to new VMs (vlan 0 = untagged) and the
 // addresses in use (vmid 0 = the VM is being created).
@@ -104,24 +156,26 @@ func upgradeSchema(ctx context.Context, tx *sql.Tx) error {
 		return fmt.Errorf("read schema version: %w", err)
 	}
 
-	if version < 0 {
-		return fmt.Errorf("invalid schema version %d", version)
-	}
-
-	// A newer database is refused, not run against this build's older schema.
-	// This is a rollback from a later release, or a dev database stamped 4.
-	if version > len(upgrades) {
-		return fmt.Errorf("%w: schema version %d is newer than this build supports (%d)", ErrIncompatibleSchema, version, len(upgrades))
-	}
-
-	for ; version < len(upgrades); version++ {
-		if _, err := tx.ExecContext(ctx, upgrades[version]); err != nil {
-			return fmt.Errorf("upgrade schema from version %d: %w", version, err)
+	for _, u := range upgrades {
+		if version != u.from {
+			continue
 		}
 
-		if _, err := tx.ExecContext(ctx, fmt.Sprintf("PRAGMA user_version = %d", version+1)); err != nil {
-			return fmt.Errorf("stamp schema version %d: %w", version+1, err)
+		if _, err := tx.ExecContext(ctx, u.sql); err != nil {
+			return fmt.Errorf("upgrade schema from version %d: %w", u.from, err)
 		}
+
+		if _, err := tx.ExecContext(ctx, fmt.Sprintf("PRAGMA user_version = %d", u.to)); err != nil {
+			return fmt.Errorf("stamp schema version %d: %w", u.to, err)
+		}
+
+		version = u.to
+	}
+
+	// A newer release or an unreleased build: refused, not run against a
+	// schema this build does not know.
+	if version != schemaVersion {
+		return fmt.Errorf("%w: unsupported schema version %d (this build uses %d)", ErrIncompatibleSchema, version, schemaVersion)
 	}
 
 	return nil
@@ -129,7 +183,7 @@ func upgradeSchema(ctx context.Context, tx *sql.Tx) error {
 
 const schema = `
 PRAGMA application_id = 0x50564D31;
-PRAGMA user_version = 3;
+PRAGMA user_version = 16;
 
 CREATE TABLE sessions (
 	token_hash BLOB PRIMARY KEY,
@@ -297,7 +351,9 @@ CREATE TABLE managed_pools (
 );
 
 -- vmid_min/vmid_max bound the optional per-cluster VMID range for new VMs
--- (0/0 = off). lease_days is the per-cluster lease length (0 = leases off).
+-- (0/0 = off). lease_days is the per-cluster lease length (0 = leases off),
+-- lease_warning_days how long before the expiry its owner is warned, and
+-- lease_grace_days how long an expired VM stays stopped before it is deleted.
 CREATE TABLE vm_limits (
 	cluster            TEXT PRIMARY KEY,
 	max_sockets        INTEGER NOT NULL,
@@ -306,11 +362,15 @@ CREATE TABLE vm_limits (
 	max_disk_per_vm_gb INTEGER NOT NULL,
 	max_network_cards  INTEGER NOT NULL,
 	max_snapshots      INTEGER NOT NULL,
+	max_pool_vcpus INTEGER NOT NULL DEFAULT 0,
+	max_pool_memory_mb INTEGER NOT NULL DEFAULT 0,
 	max_vm_per_user    INTEGER NOT NULL,
 	isolation_vlan_tag INTEGER NOT NULL DEFAULT 0,
 	vmid_min           INTEGER NOT NULL DEFAULT 0,
 	vmid_max           INTEGER NOT NULL DEFAULT 0,
 	lease_days         INTEGER NOT NULL DEFAULT 0,
+	lease_warning_days INTEGER NOT NULL DEFAULT 7,
+	lease_grace_days   INTEGER NOT NULL DEFAULT 7,
 	max_disks_per_vm   INTEGER NOT NULL DEFAULT 0
 );
 
@@ -371,12 +431,14 @@ CREATE UNIQUE INDEX quota_requests_one_pending
 
 -- VM leases: an expiry per managed VM (absent row = no lease, the
 -- admin-exempt state). Expiry is RFC3339 UTC so string comparison orders
--- rows.
+-- rows. grace_started_at is when PVMSS stopped the VM for its expired lease;
+-- NULL until then and again after an extension.
 CREATE TABLE vm_leases (
 	cluster     TEXT NOT NULL,
 	vmid        INTEGER NOT NULL,
 	expires_at  TEXT NOT NULL,
 	notified_at TEXT,
+	grace_started_at TEXT,
 	pool        TEXT NOT NULL DEFAULT '',
 	identity    TEXT NOT NULL DEFAULT '',
 	PRIMARY KEY (cluster, vmid)
@@ -402,6 +464,9 @@ CREATE TABLE vm_snapshot_schedules (
 CREATE TABLE pool_quota_overrides (
 	cluster    TEXT NOT NULL,
 	pool       TEXT NOT NULL,
+	inherit_vms INTEGER NOT NULL DEFAULT 0,
+	max_pool_vcpus INTEGER,
+	max_pool_memory_mb INTEGER,
 	max_vms    INTEGER NOT NULL,
 	updated_by TEXT NOT NULL,
 	updated_at TEXT NOT NULL,
@@ -453,4 +518,4 @@ CREATE TABLE cluster_test_results (
 	duration_ms INTEGER
 );
 CREATE INDEX cluster_test_results_cluster ON cluster_test_results (cluster, tested_at DESC, id DESC);
-` + ipTables
+` + ipTables + tables13

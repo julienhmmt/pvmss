@@ -275,6 +275,10 @@ func webFixture(t *testing.T, dir string) string {
 	return webDir
 }
 
+// serverWait bounds each wait on the server under test. Opening the database
+// alone can take several seconds on a busy CI runner.
+const serverWait = 30 * time.Second
+
 func assertCleanShutdown(t *testing.T, done chan int) {
 	t.Helper()
 
@@ -287,7 +291,7 @@ func assertCleanShutdown(t *testing.T, done chan int) {
 		if code != 0 {
 			t.Fatalf("run() returned %d, want 0", code)
 		}
-	case <-time.After(5 * time.Second):
+	case <-time.After(serverWait):
 		t.Fatalf("run() did not stop after signal")
 	}
 }
@@ -313,7 +317,7 @@ func TestRun(t *testing.T) {
 
 	var healthOK bool
 
-	for start := time.Now(); time.Since(start) < 2*time.Second; time.Sleep(50 * time.Millisecond) {
+	for start := time.Now(); time.Since(start) < serverWait; time.Sleep(50 * time.Millisecond) {
 		resp, err := http.Get("http://127.0.0.1:" + strconv.Itoa(port) + "/health")
 		if err == nil {
 			_ = resp.Body.Close()
@@ -337,7 +341,7 @@ func awaitFreshSetupStatus(t *testing.T, base string) {
 
 	var setupBody string
 
-	for start := time.Now(); time.Since(start) < 3*time.Second; time.Sleep(50 * time.Millisecond) {
+	for start := time.Now(); time.Since(start) < serverWait; time.Sleep(50 * time.Millisecond) {
 		resp, err := http.Get(base + "/api/v1/setup")
 		if err != nil {
 			continue
@@ -370,10 +374,50 @@ func awaitFreshSetupStatus(t *testing.T, base string) {
 	}
 }
 
-func createSetupOwner(t *testing.T, base string) {
+// captureStderr sends the server's stderr, where the setup code is printed, to a file.
+func captureStderr(t *testing.T) string {
 	t.Helper()
 
-	create, err := http.Post(base+"/api/v1/setup/admin", "application/json", strings.NewReader(`{"username":"owner","password":"correct horse battery"}`))
+	path := filepath.Join(t.TempDir(), "stderr.log")
+
+	file, err := os.Create(path) //nolint:gosec // G304: path under t.TempDir
+	if err != nil {
+		t.Fatalf("create stderr file: %v", err)
+	}
+
+	original := os.Stderr
+	os.Stderr = file
+
+	t.Cleanup(func() {
+		os.Stderr = original
+		_ = file.Close()
+	})
+
+	return path
+}
+
+func printedSetupCode(t *testing.T, stderrPath string) string {
+	t.Helper()
+
+	output, err := os.ReadFile(stderrPath) //nolint:gosec // G304: path under t.TempDir
+	if err != nil {
+		t.Fatalf("read stderr: %v", err)
+	}
+
+	_, rest, found := strings.Cut(string(output), "setup code: ")
+	if !found {
+		t.Fatalf("no setup code in stderr: %s", output)
+	}
+
+	code, _, _ := strings.Cut(rest, "\n")
+
+	return code
+}
+
+func createSetupOwner(t *testing.T, base, code string) {
+	t.Helper()
+
+	create, err := http.Post(base+"/api/v1/setup/admin", "application/json", strings.NewReader(`{"code":"`+code+`","username":"owner","password":"correct horse battery"}`))
 	if err != nil {
 		t.Fatalf("setup admin request: %v", err)
 	}
@@ -447,7 +491,7 @@ func createFirstCluster(t *testing.T, base, sessionCookies, csrfToken string) {
 func awaitRouterSwap(t *testing.T, base, sessionCookies string) {
 	t.Helper()
 
-	for start := time.Now(); time.Since(start) < 3*time.Second; time.Sleep(50 * time.Millisecond) {
+	for start := time.Now(); time.Since(start) < serverWait; time.Sleep(50 * time.Millisecond) {
 		docsReq, _ := http.NewRequest(http.MethodGet, base+"/api/v1/admin/docs", nil)
 		docsReq.Header.Set("Cookie", sessionCookies)
 
@@ -478,10 +522,13 @@ func TestRun_SetupMode(t *testing.T) {
 	t.Setenv("PVMSS_PORT", strconv.Itoa(port))
 	t.Setenv("PVMSS_DB_PATH", filepath.Join(dir, "pvmss.db"))
 	t.Setenv("PVMSS_WEB_DIR", webDir)
-	t.Setenv("LOG_LEVEL", "info")
+	// The code must be readable even when the logs are almost off.
+	t.Setenv("LOG_LEVEL", "error")
 	t.Setenv("LOG_FORMAT", "json")
 	t.Setenv("LOG_OUTPUT", "stdout")
 	t.Setenv("SESSION_SECRET", strings.Repeat("s", 32))
+
+	stderrPath := captureStderr(t)
 
 	done := make(chan int, 1)
 	go func() { done <- run() }()
@@ -489,7 +536,7 @@ func TestRun_SetupMode(t *testing.T) {
 	base := "http://127.0.0.1:" + strconv.Itoa(port)
 
 	awaitFreshSetupStatus(t, base)
-	createSetupOwner(t, base)
+	createSetupOwner(t, base, printedSetupCode(t, stderrPath))
 	sessionCookies, csrfToken := loginSetupOwner(t, base)
 	createFirstCluster(t, base, sessionCookies, csrfToken)
 	awaitRouterSwap(t, base, sessionCookies)

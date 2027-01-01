@@ -155,12 +155,12 @@ export class PoolDetailStore {
 	}
 
 	/** Sets the pool's cap; throws so the caller can keep the input open. */
-	async saveOverride(maxVms: number): Promise<void> {
+	async saveOverride(maxVms: number | null, cpu?: number, ram?: number): Promise<void> {
 		if (!this.detail) return;
 		this.overrideSaving = true;
 		this.overrideError = null;
 		try {
-			await setQuotaOverride(this.cluster, this.detail.name, maxVms);
+			await setQuotaOverride(this.cluster, this.detail.name, maxVms, cpu, ram);
 			await this.refresh();
 		} catch (err) {
 			this.overrideError = err instanceof ApiRequestError ? err.message : m['admin.poolQuota.saveError']();

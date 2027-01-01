@@ -91,3 +91,22 @@ func checkMetricsSample(t *testing.T, label string, got, want MetricsSample) {
 		t.Errorf("%s I/O = %+v, want netin=%v netout=%v diskread=%v diskwrite=%v", label, got, want.NetInBps, want.NetOutBps, want.DiskReadBps, want.DiskWriteBps)
 	}
 }
+
+func TestSizingHistory(t *testing.T) {
+	t.Parallel()
+	srv := newProxmoxTestServer(t, func(mux *http.ServeMux) {
+		mux.HandleFunc("GET /api2/json/nodes/node01/qemu/101/rrddata", func(w http.ResponseWriter, r *http.Request) {
+			if r.FormValue("cf") != "MAX" || r.FormValue("timeframe") != "month" {
+				t.Error("expected monthly maxima")
+			}
+
+			writeJSONFixture(t, w, `{"data":[{"cpu":null,"maxcpu":3,"memhost":99}]}`)
+		})
+	})
+	p := Proxmox{BaseURL: srv.URL, APITokenName: testTokenName, APITokenValue: testTokenVal}
+
+	rows, err := p.SizingHistory(t.Context(), testNodeName, testVMID)
+	if err != nil || len(rows) != 1 || rows[0].CPU != nil || *rows[0].MaxCPU != 3 || *rows[0].MemHost != 99 {
+		t.Fatalf("invalid sizing history: %v %v", rows, err)
+	}
+}

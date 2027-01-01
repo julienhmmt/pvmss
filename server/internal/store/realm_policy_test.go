@@ -120,11 +120,13 @@ func TestRealmPolicyClusterLifecycle(t *testing.T) {
 func TestRealmPolicyUpgrade(t *testing.T) {
 	t.Parallel()
 	ctx := t.Context()
-	db := openClusterStore(t)
-	realmOK(t, db.CreateCluster(ctx, realmCluster("legacy")))
-	realmOK(t, db.SetClusterOIDCRealm(ctx, "legacy", "sso"))
-	downgradeToV1(ctx, t, db.DB())
-	realmOK(t, store.InitializeSchema(ctx, db.DB()))
+	raw := openRelease(ctx, t, "1.0.0")
+
+	_, err := raw.ExecContext(ctx, `INSERT INTO clusters (name, url, token_id, created_at, oidc_realm) VALUES ('legacy', 'https://pve.example', 'tok', '', 'sso')`)
+	realmOK(t, err)
+	realmOK(t, store.InitializeSchema(ctx, raw))
+
+	db := store.NewFromDB(raw)
 
 	if _, err := db.ReconcileRealms(ctx, "legacy", nil); err == nil {
 		t.Error("accepted unavailable discovery")
@@ -147,7 +149,7 @@ func TestRealmPolicyUpgrade(t *testing.T) {
 	}
 
 	realmChange(t)(db.SetRealmEnabled(ctx, "legacy", testDirectory, false))
-	realmOK(t, store.InitializeSchema(ctx, db.DB()))
+	realmOK(t, store.InitializeSchema(ctx, raw))
 
 	found["later"] = "ad"
 	realmChange(t)(db.ReconcileRealms(ctx, "legacy", found))

@@ -3,40 +3,49 @@
 Environment variables only, validated at startup by
 `server/internal/config/load.go` (fails fast).
 
-For 1.2.0, use one replica. The server creates the SQLite database on first
+For 1.3.0, use one replica. The server creates the SQLite database on first
 start and upgrades that of an earlier 1.x release. Before an upgrade, back it up
 and read the [upgrade guide](upgrade.md).
 
-**Required:**
+**Required:** `SESSION_SECRET`, 32+ bytes, for example from
+`openssl rand -hex 32`. Keep a copy: it also encrypts the Proxmox tokens in the
+database. Outside the Docker image, `PVMSS_DB_PATH` is required too.
 
-| Variable               | Notes                                                       |
-| ---------------------- | ----------------------------------------------------------- |
-| `PVMSS_PORT`           | Integer 1-65535                                             |
-| `PVMSS_DB_PATH`        | SQLite file path (image default `/data/pvmss.db`)           |
-| `SESSION_SECRET`       | 32+ bytes                                                   |
-| `LOG_LEVEL`            | `debug` \| `info` \| `warn` \| `error` - **lowercase only** |
-| `LOG_FORMAT`           | `json` \| `console`                                         |
-| `LOG_OUTPUT`           | `stdout` \| `stderr` \| a file path                         |
+Everything else has a default. The first visit opens the setup page (`/setup`),
+which creates the administrator and connects the first cluster. It asks for the
+setup code that PVMSS prints at startup, so that only someone who can read the
+server output can create the administrator:
 
-**Optional:** `PROXMOX_URL`,
-`PROXMOX_API_TOKEN_NAME`, `PROXMOX_API_TOKEN_VALUE` are all-or-nothing. All
-three set: they seed the `default` cluster on first boot only; afterwards the
-admin UI owns clusters (add, edit, remove, and rename the id - the rename
-rewrites every cluster-keyed row, audit history included, and old
-`?cluster=` links stop working). Without them, the server starts in setup
-mode and `/setup` registers the first cluster.
+```bash
+docker logs pvmss
+```
+
+The code changes at each restart. PVMSS prints it to stderr whatever `LOG_LEVEL`
+and `LOG_OUTPUT` are, and never sends it to the syslog sink. There is no code once
+an administrator or a cluster exists.
+
+### Skip the setup page
+
+- `ADMIN_PASSWORD_HASH` creates the local `admin` account.
+- `PROXMOX_URL`, `PROXMOX_API_TOKEN_NAME` and `PROXMOX_API_TOKEN_VALUE` create the
+  `default` cluster, on first boot only. Set all three or none: a partial set
+  stops startup. Afterwards, manage clusters in the admin pages. Renaming a cluster
+  id rewrites every row keyed by it, audit history included, and old `?cluster=`
+  links stop working.
 
 `PVMSS_CLUSTER_SOURCE` is required by 1.1.0 and older only. Later versions
 accept `proxmox` and refuse any other value: the built-in demo cluster is gone.
 To try PVMSS without Proxmox, run `make demo` from a clone of the repository.
-All three empty: the server boots with zero clusters
-and serves the first-run setup (`/setup`) until an administrator registers the
-first cluster there. A partial set still fails startup.
 
-**Optional:**
+### Optional variables
 
 | Variable                                      | Default                                                                                          |
 | --------------------------------------------- | ------------------------------------------------------------------------------------------------ |
+| `PVMSS_PORT`                                  | `50000`                                                                                          |
+| `PVMSS_DB_PATH`                               | none (image sets `/data/pvmss.db`); SQLite file path                                             |
+| `LOG_LEVEL`                                   | `info`; or `debug`, `warn`, `error` - **lowercase only**                                         |
+| `LOG_FORMAT`                                  | `json`; or `console`, easier to read in a terminal                                               |
+| `LOG_OUTPUT`                                  | `stdout`; or `stderr`, or a file path                                                            |
 | `PVMSS_HOST`                                  | `127.0.0.1` (image sets `0.0.0.0`)                                                               |
 | `PVMSS_WEB_DIR`                               | relative to the executable                                                                       |
 | `ADMIN_PASSWORD_HASH`                         | empty; if set, must be `$2...`; the example hash from the shipped examples is refused at startup |
@@ -49,6 +58,7 @@ first cluster there. A partial set still fails startup.
 | `PVMSS_DB_RESET_ON_INCOMPATIBLE`              | `false` (dev compose: `true`; old DB is renamed, never deleted)                                  |
 | `PVMSS_TRUSTED_PROXY_HOPS`                    | `0`                                                                                              |
 | `PVMSS_RATE_LIMIT_MAX`                        | `0` (built-in ceilings; positive raises them, used by local e2e)                                 |
+| `PVMSS_MAINTENANCE_DISABLED`                  | `false`; `true` lets users in during a maintenance ([way out](#leave-maintenance-mode-without-an-administrator)) |
 | `PVMSS_METRICS_PORT`                          | empty (off); a port != `PVMSS_PORT` enables `GET /metrics`                                       |
 | `PVMSS_PPROF`                                 | `false`; `true` adds `/debug/pprof/*` to the metrics listener (needs `PVMSS_METRICS_PORT`)       |
 | `PVMSS_TLS_CERT_FILE` / `PVMSS_TLS_KEY_FILE`  | empty (plain HTTP); both set = HTTPS listener                                                    |
@@ -86,7 +96,7 @@ provider `bootstrap`); DB-backed accounts (`local_accounts`, capped by
 `PVMSS_MAX_LOCAL_ADMINS`) are created and managed by that owner under Admin >
 Settings > Accounts. When no `ADMIN_PASSWORD_HASH` exists, the account created
 through `/setup` (`created_by = 'setup'`) is the owner instead. `/setup` creates
-it anonymously only while no cluster is registered. With a cluster (including
+it with the setup code, and only while no cluster is registered. With a cluster (including
 one seeded from `PROXMOX_*`), sign in as a Proxmox administrator first, or set
 `ADMIN_PASSWORD_HASH` and restart. Only the owner can manage local accounts.
 See [local roles](#local-administrator-roles) for delegated access. Local passwords are 8+ characters and at most 72
@@ -141,6 +151,21 @@ back and can reset or recreate the locked-out account. Generate a hash with
 `htpasswd -bnBC 10 "" "StrongPassword" | tr -d ':\n'` (escape every `$` as
 `$$` in Compose).
 
+### Leave maintenance mode without an administrator
+
+Administrators are never blocked by
+[maintenance mode](FEATURES.md#announcements-and-maintenance-mode). If none can
+sign in, for example after a lost password:
+
+1. Set `PVMSS_MAINTENANCE_DISABLED=true` and restart. Users can sign in again
+   and startup logs a warning.
+2. Restore an administrator, for example with `ADMIN_PASSWORD_HASH` (above).
+3. Turn the maintenance off in **Admin > Announcements**.
+4. Remove the variable and restart. Until then no maintenance blocks users.
+
+Lease deletions and automatic snapshots stay paused until step 3: the variable
+does not resume actions that cannot be undone.
+
 **Inventory refresh.** `PVMSS_INVENTORY_MANUAL_REFRESH_MIN_INTERVAL` sets
 the cooldown between manual refreshes for each cluster, including clusters
 added through setup or the admin portal while the server is running.
@@ -157,6 +182,127 @@ audit timestamps.
 No longer read (startup warns for the SSH ones): `PVMSS_OFFLINE`, `PVMSS_ENV`,
 `JWT_SECRET`, `PROXMOX_VERIFY_SSL`, `LOG_FILE_PATH`, `PVMSS_SSH_KEY_FILE`,
 `PVMSS_SSH_USER`, `PVMSS_SSH_PORT`.
+
+## Outgoing email
+
+In **Admin > Settings > Notifications**, enter the SMTP host, port, sender and
+an administrator mailbox or distribution list. Save and send a test before
+enabling delivery. The test only goes to the saved administrator address.
+
+- Port 465 uses implicit TLS. Other ports require STARTTLS. Use a certificate
+  trusted by the server and valid for the configured host. TLS 1.2 or newer is required.
+- Leave both credentials blank for a trusted relay or use SMTP AUTH PLAIN over TLS.
+  PVMSS encrypts the password. Re-enter it when changing the host, port or login.
+  Clear the username and password to remove authentication.
+- Allow private addresses only for an internal relay. The same address restrictions
+  as for webhooks apply when connecting.
+- Administrators receive new quota requests and cluster outages. Decisions go to
+  the requester. Lease warnings, expirations and automatic snapshot failures go
+  to the managed pool account (SSO owner or `<pool>@pve`). At delivery time PVMSS uses
+  the address saved in **Profile > Email notifications** or reads the Proxmox
+  address if the field is empty. Missing addresses fail without forwarding to anyone else.
+- Users can disable quota decisions and snapshot failure emails independently.
+  Lease warnings and expirations remain enabled. Preferences apply on every
+  attempt, including retries, and never affect webhooks or the administrator mailbox.
+- Messages are in English. Use a restricted mailbox because quota messages can
+  include user comments. Email is off by default. Each channel has its own queue
+  entries and up to five attempts. Turning off email drops pending emails only.
+
+## Outgoing webhook
+
+PVMSS can send events to up to **10 webhooks**, each with its own name, format,
+URL, secret and events. None is set up by default, and an upgrade sends nothing. Set it up under **Admin > Settings > Notifications**; there is
+no environment variable. Only full administrators can see or change it.
+
+| Event | Sent when |
+| --- | --- |
+| `quota_request.created` | A user asks for a higher quota |
+| `quota_request.decided` | An administrator approves or denies the request |
+| `snapshot.failed` | A due automatic snapshot could not be taken. Sent once per missed snapshot, not on each retry. A cluster outage sends `cluster.unreachable` instead |
+| `cluster.unreachable` | A cluster has not answered for about two minutes. Sent once per outage |
+| `lease.expiring` | A VM lease has reached the cluster's first warning, or its last day. Sent once per lease date |
+| `lease.expired` | PVMSS stopped or deleted a VM because its lease expired. Sent once per lease date, not again when the grace period ends |
+
+**Lease events** come from the lease check, which runs at startup and then once
+a day, so they can arrive up to a day late. `lease.expiring` can be missed when
+the first warning is off and the check cannot run on the last day. A cluster
+that does not answer is skipped until the next check. Like the check itself, they
+wait during a maintenance and for 24 hours after it. Extending a lease sets a new
+date, which is reported again. Selecting an event also reports, at the next check,
+the leases already in that state.
+
+Each webhook receives the events selected for it, with its own queue and retries. Email is configured separately.
+Messages contain user names, pool and VM names, and the reasons and comments
+people typed. Choose a channel only administrators can read.
+
+**Formats.** `JSON` is for your own service. `Slack`, `Microsoft Teams` and
+`Discord` post a readable message in English. For Teams, create the URL with the
+Workflows template that posts to a channel when a webhook request is received.
+
+**JSON body.** Fields that do not apply are left out. `-1` means unlimited.
+
+```json
+{
+  "id": "5f0c6a0e8d5b4c7f9a1e2d3c4b5a6978",
+  "event": "quota_request.decided",
+  "createdAt": "2027-01-04T09:30:00Z",
+  "data": {
+    "cluster": "default",
+    "pool": "pvmss-alice",
+    "user": "pvmss-alice@pve",
+    "requestId": 12,
+    "currentQuota": 3,
+    "requestedQuota": 5,
+    "grantedQuota": 5,
+    "status": "approved",
+    "reason": "Two more lab machines",
+    "decidedBy": "admin"
+  }
+}
+```
+
+`snapshot.failed` adds `vmid`, `vmName` and `failure` (`cap_reached`,
+`create_failed` or `cluster_unavailable`). `cluster.unreachable` adds `since`.
+`lease.expiring` adds `vmid`, `vmName` and `expiresAt`. `lease.expired` adds the
+same fields and `action`: `stopped`, with `deletesAt` for the end of the grace
+period, or `deleted` when there is no grace period or the stop was not reported.
+Dates are in UTC.
+
+**Signature.** The JSON format needs a signing secret of 16 to 256 characters.
+It is optional for chat tools, which do not check it. Each signed request has:
+
+| Header | Value |
+| --- | --- |
+| `X-PVMSS-Signature` | `t=<unix seconds>,v1=<hex>`, the HMAC-SHA256 of `<t>.<raw body>` with the secret |
+| `X-PVMSS-Event` | The event name, or `test` for the test button |
+| `X-PVMSS-Delivery` | The notification id, the same on every retry |
+
+To verify a request, compute the HMAC over the raw body, compare it in constant
+time, and refuse a `t` older than a few minutes.
+
+**Delivery.** Notifications are stored in SQLite and sent in the background, so a
+slow receiver never delays a user. An attempt lasts at most 8 seconds. After a
+network error, a 408, a 429 or a 5xx answer, PVMSS tries again after 1 minute,
+5 minutes, 30 minutes and 2 hours, then gives up. Any other answer, redirects
+included, is final. The settings page lists the latest 10 notifications, and
+PVMSS deletes them after 30 days.
+
+A notification being sent when PVMSS crashes is marked failed and not sent
+again, because it may have arrived. A receiver can still see the same
+notification twice if it handled a request but answered too late: ignore a
+`X-PVMSS-Delivery` you already processed.
+
+**Allowed destinations.** The URL must use `https`. PVMSS checks the address it
+connects to after DNS resolution, follows no redirect and ignores proxy
+variables. Loopback, link-local and cloud metadata addresses are always refused.
+Private networks (`10.0.0.0/8`, `172.16.0.0/12`, `192.168.0.0/16`,
+`100.64.0.0/10`, `fc00::/7`) and `http` need the **Allow private network
+addresses** option. With `http`, the URL and the message travel unencrypted.
+
+**Secrets.** The URL often contains a token, so it is encrypted at rest like the
+signing secret and the cluster tokens, with a key derived from `SESSION_SECRET`.
+The API returns only the host. After changing `SESSION_SECRET`, enter both again.
+A database import does not restore them.
 
 ## Running the binary without Docker
 
@@ -185,3 +331,57 @@ Points that differ from the Docker image:
 
 To build the tarball from a checkout, run `make dist` (or
 `make dist ARCH=arm64`). Output goes to `dist/`.
+
+## Kubernetes without the Helm chart
+
+Set `enableServiceLinks: false` in the pod, as
+[`deployment-pvmss.yaml`](../deployment-pvmss.yaml) does, or set `PVMSS_PORT`.
+Otherwise, with a Service named `pvmss`, Kubernetes sets `PVMSS_PORT` to
+`tcp://<address>:50000` and PVMSS refuses to start.
+
+## Bridge access
+
+Infrastructure > Bridges lists Linux bridges, Open vSwitch bridges and SDN VNets visible to the service on each node. Approve each network separately per node. A VNet alias appears as its comment.
+
+Grant `SDN.Use` on `/sdn/zones/<zone>/<vnet>` for each permitted VNet, or on `/sdn` for all networks. Keep local bridge access on `/sdn/zones/localnetwork`. Reading SDN metadata also requires `SDN.Audit`. Discovery and approval do not create networks or grant Proxmox privileges.
+
+Only approve a VNet for an imposed isolation VLAN if it is VLAN-aware. Otherwise leave the NIC untagged and use VLAN 0 for IP ranges. Proxmox rejects tags on such VNets. Clones retain the source NICs and their tags.
+
+## Prepared private networks
+
+Enable a dedicated single-node Simple zone in **Infrastructure > Bridges** after checking the [preparation requirements](FEATURES.md#prepared-private-networks). PVMSS stores the zone, pool claims and VM addresses in SQLite. The pool's RFC 1918 /24 is used for guest addressing only. Leave the Proxmox VNet without a subnet, DHCP or a gateway.
+
+Grant the service account `SDN.Audit` for the whole dedicated zone and `SDN.Use` for its VNets. PVMSS reads the running zone list and matches the exact name. On PVE 9.3.1 the individual zone endpoint requires `SDN.Allocate` even for GET. Prepared mode does not need this privilege.
+
+### Check repeated SDN NAT rules
+
+On PVE 9.3.1 with libpve-network-perl 1.6.16, the Simple zone plugin writes a pair of IPv4 hooks per SNAT subnet in `/etc/network/interfaces.d/sdn`. Each post-up appends a SNAT rule and inserts a conntrack zone rule. The corresponding post-down removes one copy. An SDN reload can run post-up again without the matching removal, including for unrelated zones. Reserving or attaching an already prepared VNet does not reload SDN.
+
+Run the read-only check from a checkout against the node. It needs Python 3 and permission to read the generated file and both iptables tables.
+
+```sh
+ssh root@NODE 'python3 -B -' < tools/sdn/audit_snat.py
+```
+
+The check compares exact argument sequences for the generated IPv4 SNAT and conntrack hooks with `iptables-save`. It reports counts only. Exit 0 means matching counts, 1 means a difference or execution failure, and 2 means no supported hooks. Inspect errors and rule ordering before drawing conclusions. IPv6, MASQUERADE, native nftables rules and alternate command formats are outside its scope.
+
+In a test with three subnets, one reload raised each of three distinct SNAT rules from one to two copies. The identical conntrack rule went from three copies to six. **Keep the three expected copies** while each subnet still has an independent post-down. Collapsing them to one could break other subnets when one goes down.
+
+- Prefer preparing the whole batch in one maintenance window. Check pending changes, take a protected backup of the rules and compare counts before and after the reload.
+- If there is a surplus, review exact matches, counters, ownership and ordering. During a maintenance window, remove only confirmed surplus entries by position from the end of each chain, checking positions again after every change. Preserve the first effective SNAT rule and the expected conntrack count. Check outbound connectivity and rerun the audit. Do not flush tables or edit the generated file.
+- A durable fix belongs in the SDN generator or reload lifecycle. An existence check (`iptables -C`) before appending can prevent repeated per-subnet SNAT rules. Shared conntrack rules need coordinated creation and removal across subnets. Test repeated reloads and removal of one subnet while the others remain active before enabling on-demand provisioning.
+
+## On-demand private networks
+
+Prepared mode is the default. Keep it on production clusters until a supported fix has been validated for every affected node, including upgrades, IPv6, reboot and partial failures. On demand is an opt-in for tested single-node installations. Each reservation and release applies SDN across the cluster. An apply can interrupt running guests.
+
+1. Meet the prepared mode requirements above. The dedicated Simple zone can start empty. Leave existing VNets and their aliases alone. Keep direct access restricted to administrators and the service account.
+2. Verify repeated applies during maintenance. Compare SNAT and conntrack counts, ordering and outbound connectivity before and after each apply. PVMSS cannot inspect or install a host fix. The confirmation records an operator decision. The IPv4 audit alone cannot certify a fix.
+3. In addition to audit and use permissions, the service token needs `SDN.Allocate` on `/sdn` including the target zone, host network and task visibility (`Sys.Audit`) and access to all guests and snapshots. This grants broad write access. Protect the token, database and encryption key.
+4. Release existing claims, disable reservations and choose **On demand** in **Infrastructure > Bridges**. Confirm the host checks. Avoid simultaneous host network maintenance. The SDN lock cannot prevent concurrent edits to the node interfaces.
+
+PVMSS journals one operation per cluster, checks host changes before locking and again before apply, and requests a lock that rejects pending SDN changes. It checks guest references and the VNet ownership alias before deletion. It checks the global task, node networking reload and live state before publishing. Previously generated identifiers stay retired.
+
+### Interrupted operations
+
+A staging failure can trigger SDN rollback under the original clean lock. An uncertain result blocks further reservations and attachments. Inspect the displayed VNet, host diff, SDN changes and both tasks in Proxmox. Wait for running tasks to finish. Verify guest connectivity and rules. Use the recovery control in **Infrastructure > Bridges** to reconcile the live state without another apply. If staging survived a crash, resolve only the identified PVMSS change in Proxmox before checking again. Never force a lock or discard unrelated work. If ownership or task results remain uncertain, keep the operation blocked and investigate before restoring a database.

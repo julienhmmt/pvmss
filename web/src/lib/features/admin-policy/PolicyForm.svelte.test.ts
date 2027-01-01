@@ -20,9 +20,11 @@ function buildPolicy(overrides: Partial<AdminPolicy['gabarit']> = {}): AdminPoli
 			vmidMin: 0,
 			vmidMax: 0,
 			leaseDays: 0,
+			leaseWarningDays: 7,
+			leaseGraceDays: 7,
 			...overrides
 		},
-		quota: { maxVmPerUser: -1 }
+		quota: { maxPoolVcpus: 0, maxPoolMemoryMB: 0, maxVmPerUser: -1 }
 	};
 }
 
@@ -85,7 +87,7 @@ describe('PolicyForm autosave', () => {
 		expect(onSave).toHaveBeenCalledTimes(1);
 		expect(onSave).toHaveBeenCalledWith({
 			gabarit: expect.objectContaining({ maxSockets: 6 }) as { maxSockets: number },
-			quota: { maxVmPerUser: -1 }
+			quota: { maxPoolVcpus: 0, maxPoolMemoryMB: 0, maxVmPerUser: -1 }
 		});
 	});
 
@@ -115,15 +117,28 @@ describe('PolicyForm autosave', () => {
 		expect(onSave).not.toHaveBeenCalled();
 	});
 
+	it('saves pool CPU and converts fractional GiB to MiB', async () => {
+		const onSave = mountForm(vi.fn());
+		const fields = getNumberInputs();
+		const cpu = fields.at(-3);
+		const ram = fields.at(-2);
+		if (!cpu || !ram) throw new Error('missing pool limits');
+		setInputValue(cpu, '12');
+		setInputValue(ram, '1.5');
+		await tick();
+		vi.advanceTimersByTime(DEBOUNCE_MS);
+		expect(onSave.mock.calls[0]?.[0]).toMatchObject({ quota: { maxPoolVcpus: 12, maxPoolMemoryMB: 1536 } });
+	});
+
 	it('autosaves the quota field through the same path', async () => {
-		const onSave = mountForm(vi.fn(), false, { ...buildPolicy(), quota: { maxVmPerUser: 3 } });
+		const onSave = mountForm(vi.fn(), false, { ...buildPolicy(), quota: { maxPoolVcpus: 0, maxPoolMemoryMB: 0, maxVmPerUser: 3 } });
 		setInputValue(getQuotaInput(), '5');
 		await tick();
 		vi.advanceTimersByTime(DEBOUNCE_MS);
 		expect(onSave).toHaveBeenCalledTimes(1);
 		expect(onSave).toHaveBeenCalledWith({
 			gabarit: expect.objectContaining({ maxSockets: 4 }) as { maxSockets: number },
-			quota: { maxVmPerUser: 5 }
+			quota: { maxPoolVcpus: 0, maxPoolMemoryMB: 0, maxVmPerUser: 5 }
 		});
 	});
 
@@ -154,8 +169,8 @@ describe('PolicyForm autosave', () => {
 		expect(onSave).toHaveBeenCalledTimes(1);
 		expect(onSave).toHaveBeenCalledWith({
 			gabarit: { maxSockets: 4, maxCores: 8, maxMemoryMB: 16384, maxDiskPerVmGb: 500,
-			maxDisksPerVm: 0, maxNetworkCards: 4, maxSnapshots: 5, isolationVlanTag: 0, vmidMin: 0, vmidMax: 0, leaseDays: 0 },
-			quota: { maxVmPerUser: -1 }
+			maxDisksPerVm: 0, maxNetworkCards: 4, maxSnapshots: 5, isolationVlanTag: 0, vmidMin: 0, vmidMax: 0, leaseDays: 0, leaseWarningDays: 7, leaseGraceDays: 7 },
+			quota: { maxPoolVcpus: 0, maxPoolMemoryMB: 0, maxVmPerUser: -1 }
 		});
 	});
 
@@ -195,7 +210,7 @@ describe('PolicyForm unlimited quota and GiB memory', () => {
 	};
 
 	it('switching Unlimited on submits -1 and disables the number input', async () => {
-		const onSave = mountForm(vi.fn(), false, { ...buildPolicy(), quota: { maxVmPerUser: 5 } });
+		const onSave = mountForm(vi.fn(), false, { ...buildPolicy(), quota: { maxPoolVcpus: 0, maxPoolMemoryMB: 0, maxVmPerUser: 5 } });
 		await tick();
 
 		expect(getQuotaInput().disabled).toBe(false);
@@ -204,11 +219,11 @@ describe('PolicyForm unlimited quota and GiB memory', () => {
 
 		expect(getQuotaInput().disabled).toBe(true);
 		vi.advanceTimersByTime(DEBOUNCE_MS);
-		expect(onSave).toHaveBeenCalledWith(expect.objectContaining({ quota: { maxVmPerUser: -1 } }));
+		expect(onSave).toHaveBeenCalledWith(expect.objectContaining({ quota: { maxPoolVcpus: 0, maxPoolMemoryMB: 0, maxVmPerUser: -1 } }));
 	});
 
 	it('switching Unlimited off restores the last positive value', async () => {
-		const onSave = mountForm(vi.fn(), false, { ...buildPolicy(), quota: { maxVmPerUser: 5 } });
+		const onSave = mountForm(vi.fn(), false, { ...buildPolicy(), quota: { maxPoolVcpus: 0, maxPoolMemoryMB: 0, maxVmPerUser: 5 } });
 		await tick();
 
 		quotaSwitch().click();
@@ -285,7 +300,7 @@ describe('PolicyForm save status', () => {
 
 		retry()?.click();
 		expect(onSave).toHaveBeenCalledTimes(1);
-		expect(onSave.mock.calls[0]?.[0]).toMatchObject({ gabarit: { maxSockets: 4 }, quota: { maxVmPerUser: -1 } });
+		expect(onSave.mock.calls[0]?.[0]).toMatchObject({ gabarit: { maxSockets: 4 }, quota: { maxPoolVcpus: 0, maxPoolMemoryMB: 0, maxVmPerUser: -1 } });
 	});
 });
 

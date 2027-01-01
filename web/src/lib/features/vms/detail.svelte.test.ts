@@ -50,6 +50,24 @@ function stubFetchError(): ReturnType<typeof vi.fn> {
 	return fetchMock;
 }
 
+describe('VmDetailStore.setPrivateNetwork', () => {
+	afterEach(() => { vi.unstubAllGlobals(); });
+
+	it.each([true, false])('sets attachment to %s and refreshes the VM', async (attached) => {
+		const store = makeStore();
+		const address = attached ? '10.77.0.1/24' : undefined;
+		const { calls, fetchMock } = stubFetchSequence([
+			{ status: 200, body: {} },
+			{ status: 200, body: { ...baseEntity, privateNetwork: { name: 'lab', subnet: '10.77.0.0/24', address } } }
+		]);
+		await store.setPrivateNetwork(attached);
+		expect(calls.slice(0, 2)).toEqual(['/api/v1/vms/default/100/private-network', '/api/v1/vms/default/100']);
+		expect(fetchMock.mock.calls[0]?.[1]).toMatchObject({ method: 'PUT', body: JSON.stringify({ attached }) });
+		expect(store.entity?.privateNetwork?.address).toBe(address);
+		expect(store.networkInFlight).toBe(false);
+	});
+});
+
 describe('VmDetailStore.action', () => {
 	beforeEach(() => {
 		vi.useFakeTimers();
@@ -458,29 +476,30 @@ describe('VmDetailStore.extendLease', () => {
 		vi.unstubAllGlobals();
 	});
 
-	it('PUTs the requested days and stores the new expiry', async () => {
+	it('asks for 30 days and stores the new lease', async () => {
 		const { fetchMock, calls } = stubFetchSequence([
-			{ status: 200, body: { expiresAt: '2030-01-31T00:00:00Z' } }
+			{ status: 200, body: { expiresAt: '2030-01-31T00:00:00Z', lease: { expiresAt: '2030-01-31T00:00:00Z', stage: 'active' } } }
 		]);
 
 		const store = makeStore();
-		const ok = await store.extendLease(30);
+		const ok = await store.extendLease();
 
 		expect(ok).toBe(true);
 		expect(calls[0]).toContain('/api/v1/vms/default/100/lease');
 		const init = fetchMock.mock.calls[0]?.[1] as RequestInit | undefined;
 		expect(init?.method).toBe('PUT');
-		expect(store.entity?.expiresAt).toBe('2030-01-31T00:00:00Z');
+		expect(init?.body).toBe('{"days":30}');
+		expect(store.entity?.lease).toEqual({ expiresAt: '2030-01-31T00:00:00Z', stage: 'active' });
 	});
 
 	it('keeps the entity and reports the error when the extension is refused', async () => {
 		stubFetchSequence([{ status: 409, body: { error: { code: 'lease_disabled', message: 'off' } } }]);
 
-		const store = makeStore({ ...baseEntity, expiresAt: '2030-01-01T00:00:00Z' });
-		const ok = await store.extendLease(30);
+		const store = makeStore({ ...baseEntity, lease: { expiresAt: '2030-01-01T00:00:00Z', stage: 'soon' } });
+		const ok = await store.extendLease();
 
 		expect(ok).toBe(false);
 		expect(store.leaseError).not.toBeNull();
-		expect(store.entity?.expiresAt).toBe('2030-01-01T00:00:00Z');
+		expect(store.entity?.lease?.expiresAt).toBe('2030-01-01T00:00:00Z');
 	});
 });

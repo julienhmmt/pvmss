@@ -71,6 +71,8 @@ const (
 	SortByStatus SortBy = "status"
 	SortByCPU    SortBy = "cpu"
 	SortByMemory SortBy = "memory"
+	// SortByExpiry orders by lease expiry; VMs without a lease come last.
+	SortByExpiry SortBy = "expiry"
 )
 
 // SortDir is the ordering direction.
@@ -112,11 +114,22 @@ type ListQuery struct {
 	Page     int
 	PageSize int
 	Scope    Scope
+	// ExpiringOnly keeps the VMs whose lease needs attention.
+	ExpiringOnly bool
+	// Leases are the leases per cluster, for ExpiringOnly and SortByExpiry.
+	Leases map[string]Leases
+}
+
+// lease returns the lease status of a listed VM, or false when it has none.
+func (query ListQuery) lease(machine cluster.VM) (LeaseStatus, bool) {
+	return query.Leases[machine.Cluster].Status(machine.VMID, machine.Pool)
 }
 
 // Quota is the caller's VM count against their allowance. Allowed == -1 means
 // unlimited.
 type Quota struct {
+	policy.ResourceUsage
+
 	Used    int
 	Allowed int
 }
@@ -162,7 +175,7 @@ func list(ctx context.Context, source inventory.Source, query ListQuery, identit
 	facetedNodes := nodeFacet(searched)
 	facetedPools := poolFacet(searched)
 	filtered := filterVMs(searched, query)
-	sortVMs(filtered, query.SortBy, query.SortDir)
+	sortVMs(filtered, query)
 
 	result := ListResult{
 		Total:          len(filtered),
@@ -171,6 +184,7 @@ func list(ctx context.Context, source inventory.Source, query ListQuery, identit
 		AvailableNodes: facetedNodes,
 		AvailablePools: facetedPools,
 	}
+	var usage policy.ResourceUsage
 	if service != nil {
 		quotaCluster, _ := TargetCluster(identity, query.Cluster)
 
@@ -179,11 +193,12 @@ func list(ctx context.Context, source inventory.Source, query ListQuery, identit
 			return ListResult{}, fmt.Errorf("read quota: %w", err)
 		}
 
+		usage = quota.ResourceUsage
 		allowedQuota = quota.Allowed
 	}
 
 	if query.Scope != ScopeAll || !identity.IsAdmin {
-		result.Quota = &Quota{Used: len(scoped), Allowed: allowedQuota}
+		result.Quota = &Quota{ResourceUsage: usage, Used: len(scoped), Allowed: allowedQuota}
 	}
 
 	if len(filtered) == 0 {
@@ -231,7 +246,7 @@ func withDefaults(query ListQuery) ListQuery {
 
 func validSortBy(sortBy SortBy) bool {
 	switch sortBy {
-	case SortByVMID, SortByName, SortByNode, SortByStatus, SortByCPU, SortByMemory:
+	case SortByVMID, SortByName, SortByNode, SortByStatus, SortByCPU, SortByMemory, SortByExpiry:
 		return true
 	}
 
@@ -376,7 +391,7 @@ func sortedUnique(names []string) []string {
 }
 
 func filterVMs(vms []cluster.VM, query ListQuery) []cluster.VM {
-	if query.Status == "" && query.Node == "" && query.Pool == "" && query.OS == "" {
+	if query.Status == "" && query.Node == "" && query.Pool == "" && query.OS == "" && !query.ExpiringOnly {
 		return vms
 	}
 
@@ -395,19 +410,32 @@ func matchesQuery(machine cluster.VM, query ListQuery) bool {
 	return (query.Status == "" || machine.Status == query.Status) &&
 		(query.Node == "" || machine.Node == query.Node) &&
 		(query.Pool == "" || machine.Pool == query.Pool) &&
-		(query.OS == "" || osFamilyOf(machine.OSType) == query.OS)
+		(query.OS == "" || osFamilyOf(machine.OSType) == query.OS) &&
+		(!query.ExpiringOnly || expiring(machine, query))
+}
+
+func expiring(machine cluster.VM, query ListQuery) bool {
+	status, leased := query.lease(machine)
+
+	return leased && status.NeedsAttention()
 }
 
 // sortVMs orders in place by the requested column, with VMID as the
 // tiebreaker so pagination is stable.
-func sortVMs(vms []cluster.VM, sortBy SortBy, sortDir SortDir) {
+func sortVMs(vms []cluster.VM, query ListQuery) {
 	slices.SortStableFunc(vms, func(a, b cluster.VM) int {
-		order := compareVMs(a, b, sortBy)
+		if query.SortBy == SortByExpiry {
+			if order := compareLeased(a, b, query); order != 0 {
+				return order
+			}
+		}
+
+		order := compareVMs(a, b, query)
 		if order == 0 {
 			order = cmp.Compare(a.VMID, b.VMID)
 		}
 
-		if sortDir == SortDesc {
+		if query.SortDir == SortDesc {
 			return -order
 		}
 
@@ -415,8 +443,23 @@ func sortVMs(vms []cluster.VM, sortBy SortBy, sortDir SortDir) {
 	})
 }
 
-func compareVMs(a, b cluster.VM, sortBy SortBy) int {
-	switch sortBy {
+// compareLeased puts the VMs without a lease last, whatever the direction.
+func compareLeased(a, b cluster.VM, query ListQuery) int {
+	_, leasedA := query.lease(a)
+	_, leasedB := query.lease(b)
+
+	switch {
+	case leasedA && !leasedB:
+		return -1
+	case leasedB && !leasedA:
+		return 1
+	}
+
+	return 0
+}
+
+func compareVMs(a, b cluster.VM, query ListQuery) int {
+	switch query.SortBy {
 	case SortByVMID:
 		return cmp.Compare(a.VMID, b.VMID)
 	case SortByName:
@@ -429,6 +472,11 @@ func compareVMs(a, b cluster.VM, sortBy SortBy) int {
 		return cmp.Compare(a.CPUCores, b.CPUCores)
 	case SortByMemory:
 		return cmp.Compare(a.MemoryTotal, b.MemoryTotal)
+	case SortByExpiry:
+		leaseA, _ := query.lease(a)
+		leaseB, _ := query.lease(b)
+
+		return leaseA.ExpiresAt.Compare(leaseB.ExpiresAt)
 	}
 
 	return 0

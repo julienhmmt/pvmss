@@ -153,7 +153,7 @@ func (service *Policy) stagePolicy(ctx context.Context, clusterName string, muta
 		row = defaultPolicyRow(clusterName)
 	}
 
-	before := Settings{Gabarit: row.Gabarit, Allowed: row.MaxVMPerUser}
+	before := Settings{Gabarit: row.Gabarit, Allowed: row.MaxVMPerUser, MaxPoolVCPUs: row.MaxPoolVCPUs, MaxPoolMemoryMB: row.MaxPoolMemoryMB}
 	after := mutate(before)
 
 	if err := validateSettings(after); err != nil {
@@ -165,8 +165,9 @@ func (service *Policy) stagePolicy(ctx context.Context, clusterName string, muta
 
 // SetPolicy replaces the global gabarit and quota in one atomic update.
 func (service *Policy) SetPolicy(ctx context.Context, clusterName string, gabarit Gabarit, allowed int) error {
-	_, err := service.UpdatePolicy(ctx, clusterName, func(Settings) Settings {
-		return Settings{Gabarit: gabarit, Allowed: allowed}
+	_, err := service.UpdatePolicy(ctx, clusterName, func(current Settings) Settings {
+		current.Gabarit, current.Allowed = gabarit, allowed
+		return current
 	})
 
 	return err
@@ -175,6 +176,10 @@ func (service *Policy) SetPolicy(ctx context.Context, clusterName string, gabari
 func validateSettings(settings Settings) error {
 	if err := validateGabarit(settings.Gabarit); err != nil {
 		return err
+	}
+
+	if settings.MaxPoolVCPUs < 0 || settings.MaxPoolMemoryMB < 0 {
+		return ErrInvalidPolicy
 	}
 
 	return validatePoolAllowance(settings.Allowed)
@@ -241,14 +246,23 @@ func validateGabarit(gabarit Gabarit) error {
 		return fmt.Errorf("%w: isolationVlanTag must be between 0 and 4094", ErrInvalidPolicy)
 	}
 
-	if gabarit.LeaseDays < 0 || gabarit.LeaseDays > maxLeaseDays {
-		return fmt.Errorf("%w: leaseDays must be between 0 and %d", ErrInvalidPolicy, maxLeaseDays)
+	for _, item := range []struct {
+		name  string
+		value int
+	}{
+		{"leaseDays", gabarit.LeaseDays},
+		{"leaseWarningDays", gabarit.LeaseWarningDays},
+		{"leaseGraceDays", gabarit.LeaseGraceDays},
+	} {
+		if item.value < 0 || item.value > maxLeaseDays {
+			return fmt.Errorf("%w: %s must be between 0 and %d", ErrInvalidPolicy, item.name, maxLeaseDays)
+		}
 	}
 
 	return validateVMIDRange(gabarit.VMIDMin, gabarit.VMIDMax)
 }
 
-// maxLeaseDays bounds the lease length (0 = off): ten years.
+// maxLeaseDays bounds the lease length (0 = off), warning and grace period: ten years.
 const maxLeaseDays = 3650
 
 // validateVMIDRange accepts 0/0 (off) or 100 <= min <= max <= 999999999.

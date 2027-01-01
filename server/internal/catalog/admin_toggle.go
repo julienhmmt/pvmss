@@ -76,6 +76,15 @@ func SetStorageEnabled(ctx context.Context, st *store.Store, client cluster.Clie
 // SetBridgeEnabled upserts the enabled state for one (node, name) pair.
 // See SetNodeEnabled for the discovery-error contract.
 func SetBridgeEnabled(ctx context.Context, st *store.Store, client cluster.Client, clusterName, node, name string, enabled bool) error {
+	private, err := st.PreparedNetworks(ctx, clusterName)
+	if err != nil {
+		return err
+	}
+
+	if private.Reserved(name) {
+		return cluster.ErrNotFound
+	}
+
 	discovered, err := bridgeDiscovered(ctx, client, node, name)
 	if err != nil {
 		return err

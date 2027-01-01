@@ -225,3 +225,22 @@ func (p Proxmox) DeleteUser(ctx context.Context, username string) error {
 
 	return err
 }
+
+// UserEmail reads the current address without persisting it in notification data.
+func (p Proxmox) UserEmail(ctx context.Context, username string) (string, error) {
+	var rows []struct {
+		ID    string `json:"userid"`
+		Email string `json:"email"`
+	}
+	if err := p.rest().read(ctx, http.MethodGet, proxmoxUsersPath, nil, "users", &rows); err != nil {
+		return "", err
+	}
+
+	for _, row := range rows {
+		if row.ID == username {
+			return row.Email, nil
+		}
+	}
+
+	return "", nil
+}

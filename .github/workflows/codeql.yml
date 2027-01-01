@@ -7,12 +7,19 @@ on:
   push:
     branches: ["main"]
   pull_request:
+    types: [opened, synchronize, reopened, closed]
     branches: ["main"]
   schedule:
     - cron: "40 0 * * 1"
 
+# Closing a PR supersedes its checks without starting jobs on the merge commit.
+concurrency:
+  group: codeql-${{ github.event_name }}-${{ github.event.number || github.ref }}
+  cancel-in-progress: true
+
 jobs:
   analyze:
+    if: github.event.action != 'closed'
     name: Analyze (${{ matrix.language }})
     runs-on: ubuntu-26.04
     permissions:

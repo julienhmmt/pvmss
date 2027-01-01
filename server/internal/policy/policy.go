@@ -46,6 +46,12 @@ const (
 	defaultMaxVMPerUser    = -1
 )
 
+// Shipped lease timings, also the ones of a policy exported before they existed.
+const (
+	DefaultLeaseWarningDays = 7
+	DefaultLeaseGraceDays   = 7
+)
+
 // Dimension identifiers used in capacity errors and guards.
 const (
 	dimensionVCPUs = "vcpus"
@@ -60,6 +66,8 @@ type Gabarit = store.Gabarit
 
 // Quota is the actor's pool VM count and the pool allowance.
 type Quota struct {
+	ResourceUsage
+
 	Used    int
 	Allowed int
 }
@@ -116,9 +124,10 @@ type Policy struct {
 	clusters    cluster.ClientProvider // per-cluster node discovery; wins over client when set
 	auditor     adminActionRecorder    // quota-denial audit; nil skips recording
 
-	mu      sync.Mutex // guards pending and nextID (ReserveCreate)
-	pending []pendingCreate
-	nextID  uint64
+	mu        sync.Mutex // guards pending and nextID (ReserveCreate)
+	resources []reservation
+	pending   []pendingCreate
+	nextID    uint64
 }
 
 // ProjectionSource resolves each cluster's inventory projection. The inventory
@@ -190,12 +199,16 @@ func DefaultGabarit() Gabarit {
 		MaxSockets: defaultMaxSockets, MaxCores: defaultMaxCores, MaxMemoryMB: defaultMaxMemoryMB,
 		MaxDiskPerVMGB: defaultMaxDiskPerVMGB, MaxDisksPerVM: defaultMaxDisksPerVM,
 		MaxNetworkCards: defaultMaxNetworkCards, MaxSnapshots: defaultMaxSnapshots,
+		LeaseWarningDays: DefaultLeaseWarningDays, LeaseGraceDays: DefaultLeaseGraceDays,
 	}
 }
 
 // Settings is the stored administrator-edited policy for a cluster: the
 // gabarit plus the pool quota allowance, without usage data.
 type Settings struct {
+	MaxPoolVCPUs, MaxPoolMemoryMB int
+	KeepCPU, KeepMemory           bool
+
 	Gabarit Gabarit
 	// Allowed is the pool VM allowance. -1 means unlimited.
 	Allowed int
@@ -210,7 +223,7 @@ func (service *Policy) Settings(ctx context.Context, clusterName string) (Settin
 		return Settings{}, err
 	}
 
-	return Settings{Gabarit: row.Gabarit, Allowed: row.MaxVMPerUser}, nil
+	return Settings{Gabarit: row.Gabarit, Allowed: row.MaxVMPerUser, MaxPoolVCPUs: row.MaxPoolVCPUs, MaxPoolMemoryMB: row.MaxPoolMemoryMB}, nil
 }
 
 // Gabarit reads the current cluster gabarit from SQLite, falling back to the
@@ -244,7 +257,7 @@ func defaultPolicyRow(clusterName string) store.PolicyRow {
 }
 
 func policyRowFrom(clusterName string, settings Settings) store.PolicyRow {
-	return store.PolicyRow{Cluster: clusterName, Gabarit: settings.Gabarit, MaxVMPerUser: settings.Allowed}
+	return store.PolicyRow{Cluster: clusterName, Gabarit: settings.Gabarit, MaxVMPerUser: settings.Allowed, MaxPoolVCPUs: settings.MaxPoolVCPUs, MaxPoolMemoryMB: settings.MaxPoolMemoryMB}
 }
 
 // Quota reads the cluster allowance and calculates the actor's pool usage
@@ -252,21 +265,20 @@ func policyRowFrom(clusterName string, settings Settings) store.PolicyRow {
 // whole pool: accounts sharing one share its budget. Administrators have no
 // pool and therefore always receive the unlimited allowance.
 func (service *Policy) Quota(ctx context.Context, clusterName string, actor auth.Identity) (Quota, error) {
+	service.mu.Lock()
+	defer service.mu.Unlock()
+
+	return service.quotaLocked(ctx, clusterName, actor)
+}
+
+func (service *Policy) quotaLocked(ctx context.Context, key string, actor auth.Identity) (Quota, error) {
 	if actor.IsAdmin {
 		return Quota{Allowed: defaultMaxVMPerUser}, nil
 	}
 
-	allowed, _, err := service.poolAllowance(ctx, clusterName, actor.Pool)
-	if err != nil {
-		return Quota{}, err
-	}
+	q, _, err := service.poolUsageLocked(ctx, key, actor.Pool)
 
-	index, err := service.indexFor(clusterName)
-	if err != nil {
-		return Quota{}, err
-	}
-
-	return Quota{Used: ManagedPoolVMCount(index, actor.Pool), Allowed: allowed}, nil
+	return q, err
 }
 
 // NodeCapacity reads one node's configured capacité and live usage. Only VMs

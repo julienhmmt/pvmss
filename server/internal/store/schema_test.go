@@ -30,8 +30,9 @@ var baselineTables = []string{
 	"local_accounts",
 	"audit_log",
 	"clusters",
-	"ip_ranges",
+	"sdn_ids", "sdn_pending", "private_zones", "private_networks", "private_addresses", "ip_ranges",
 	"ip_allocations",
+	"vm_creations",
 	"catalog_nodes",
 	"catalog_storages",
 	"catalog_bridges",
@@ -51,6 +52,11 @@ var baselineTables = []string{
 	"onboarding_done",
 	"recovery_dismissals",
 	"cluster_test_results",
+	"notification_webhook",
+	"notification_smtp",
+	"email_preferences",
+	"notification_outbox",
+	"cluster_incidents",
 }
 
 //nolint:paralleltest // serial: shared database fixture
@@ -71,8 +77,8 @@ func TestInitializeSchema_CreatesFinalSchema(t *testing.T) {
 		t.Fatal("fresh database contains a migration ledger")
 	}
 
-	if got := schemaVersion(ctx, t, db); got != 3 {
-		t.Fatalf("fresh user_version = %d, want 3", got)
+	if got := schemaVersion(ctx, t, db); got != 16 {
+		t.Fatalf("fresh user_version = %d, want 16", got)
 	}
 
 	for _, table := range baselineTables {

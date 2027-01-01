@@ -3,6 +3,7 @@ package httpapi_test
 import (
 	"context"
 	"encoding/json"
+	"io"
 	"log/slog"
 	"net/http"
 	"net/http/httptest"
@@ -61,7 +62,7 @@ func setupStatus(t *testing.T, handler *httpapi.Setup, method string) (int, map[
 
 func TestSetupStatus_FreshDatabaseNeedsEverything(t *testing.T) {
 	t.Parallel()
-	handler := httpapi.NewSetup(newSetupStore(t), false, slog.Default())
+	handler := httpapi.NewSetup(newSetupStore(t), false, io.Discard, slog.Default())
 
 	code, body := setupStatus(t, handler, http.MethodGet)
 	if code != http.StatusOK {
@@ -75,7 +76,7 @@ func TestSetupStatus_FreshDatabaseNeedsEverything(t *testing.T) {
 
 func TestSetupStatus_BootstrapHashClearsNeedsAdmin(t *testing.T) {
 	t.Parallel()
-	handler := httpapi.NewSetup(newSetupStore(t), true, slog.Default())
+	handler := httpapi.NewSetup(newSetupStore(t), true, io.Discard, slog.Default())
 
 	_, body := setupStatus(t, handler, http.MethodGet)
 	if body["needsAdmin"] {
@@ -102,7 +103,7 @@ func TestSetupStatus_ClusterAndAccountClearRequirements(t *testing.T) {
 		t.Fatalf("CreateLocalAccount: %v", err)
 	}
 
-	handler := httpapi.NewSetup(st, false, slog.Default())
+	handler := httpapi.NewSetup(st, false, io.Discard, slog.Default())
 
 	_, body := setupStatus(t, handler, http.MethodGet)
 	if body["required"] || body["needsAdmin"] || body["needsCluster"] {
@@ -112,7 +113,7 @@ func TestSetupStatus_ClusterAndAccountClearRequirements(t *testing.T) {
 
 func TestSetupStatus_RejectsNonGet(t *testing.T) {
 	t.Parallel()
-	handler := httpapi.NewSetup(newSetupStore(t), false, slog.Default())
+	handler := httpapi.NewSetup(newSetupStore(t), false, io.Discard, slog.Default())
 
 	code, _ := setupStatus(t, handler, http.MethodPost)
 	if code != http.StatusMethodNotAllowed {
@@ -123,6 +124,23 @@ func TestSetupStatus_RejectsNonGet(t *testing.T) {
 func createSetupAdmin(t *testing.T, handler *httpapi.Setup, body string) (int, map[string]string) {
 	t.Helper()
 
+	return postSetupAdmin(handler, withSetupCode(body, handler.CodeForTest()))
+}
+
+// withSetupCode adds the code to a valid JSON object; other bodies stay as is.
+func withSetupCode(body, code string) string {
+	fields := map[string]string{}
+	if err := json.Unmarshal([]byte(body), &fields); err != nil {
+		return body
+	}
+
+	fields["code"] = code
+	encoded, _ := json.Marshal(fields)
+
+	return string(encoded)
+}
+
+func postSetupAdmin(handler *httpapi.Setup, body string) (int, map[string]string) {
 	request := httptest.NewRequestWithContext(context.Background(), http.MethodPost, "/api/v1/setup/admin", strings.NewReader(body))
 	request.Header.Set("Content-Type", "application/json")
 
@@ -139,7 +157,7 @@ func createSetupAdmin(t *testing.T, handler *httpapi.Setup, body string) (int, m
 func TestSetupCreateAdmin_FirstCallCreatesSetupAccount(t *testing.T) {
 	t.Parallel()
 	st := newSetupStore(t)
-	handler := httpapi.NewSetup(st, false, slog.Default())
+	handler := httpapi.NewSetup(st, false, io.Discard, slog.Default())
 
 	code, _ := createSetupAdmin(t, handler, `{"username":"owner","password":"correct horse battery"}`)
 	if code != http.StatusCreated {
@@ -160,7 +178,7 @@ func TestSetupCreateAdmin_ClosesOnceAnAccountExists(t *testing.T) {
 	t.Parallel()
 	st := newSetupStore(t)
 
-	handler := httpapi.NewSetup(st, false, slog.Default())
+	handler := httpapi.NewSetup(st, false, io.Discard, slog.Default())
 	if code, _ := createSetupAdmin(t, handler, `{"username":"owner","password":"correct horse battery"}`); code != http.StatusCreated {
 		t.Fatalf("first call status = %d, want 201", code)
 	}
@@ -177,7 +195,7 @@ func TestSetupCreateAdmin_ClosesOnceAnAccountExists(t *testing.T) {
 
 func TestSetupCreateAdmin_RefusedWhenBootstrapConfigured(t *testing.T) {
 	t.Parallel()
-	handler := httpapi.NewSetup(newSetupStore(t), true, slog.Default())
+	handler := httpapi.NewSetup(newSetupStore(t), true, io.Discard, slog.Default())
 
 	code, body := createSetupAdmin(t, handler, `{"username":"owner","password":"correct horse battery"}`)
 	if code != http.StatusForbidden || body["code"] != "setup_complete" {
@@ -418,7 +436,7 @@ func TestAdminAccounts_SetupOwnerUnprotectedWithBootstrap(t *testing.T) {
 func TestSetupCreateAdmin_RejectsBadInput(t *testing.T) {
 	t.Parallel()
 
-	handler := httpapi.NewSetup(newSetupStore(t), false, slog.Default())
+	handler := httpapi.NewSetup(newSetupStore(t), false, io.Discard, slog.Default())
 	for name, body := range map[string]string{
 		"reserved username": `{"username":"admin","password":"correct horse battery"}`,
 		"short password":    `{"username":"owner","password":"short"}`,
@@ -444,7 +462,7 @@ func TestSetupCreateAdmin_BodyValidation(t *testing.T) {
 	} {
 		t.Run(testCase.name, func(t *testing.T) {
 			t.Parallel()
-			handler := httpapi.NewSetup(newSetupStore(t), false, slog.Default())
+			handler := httpapi.NewSetup(newSetupStore(t), false, io.Discard, slog.Default())
 
 			code, body := createSetupAdmin(t, handler, testCase.body)
 			if code != http.StatusBadRequest || body["code"] == "" {
@@ -458,11 +476,12 @@ func TestSetupCreateAdmin_AuditsForwardedClient(t *testing.T) {
 	t.Parallel()
 	st := newSetupStore(t)
 	logger := slog.Default()
+	setup := httpapi.NewSetup(st, false, io.Discard, logger)
 	router := httpapi.NewRouter(httpapi.RouterConfig{
 		Health: http.NotFoundHandler(), Store: st, Log: logger,
-		Setup: httpapi.NewSetup(st, false, logger), TrustedProxyHops: 1,
+		Setup: setup, TrustedProxyHops: 1,
 	})
-	req := httptest.NewRequestWithContext(t.Context(), http.MethodPost, "/api/v1/setup/admin", strings.NewReader(`{"username":"owner","password":"correct horse battery"}`))
+	req := httptest.NewRequestWithContext(t.Context(), http.MethodPost, "/api/v1/setup/admin", strings.NewReader(withSetupCode(`{"username":"owner","password":"correct horse battery"}`, setup.CodeForTest())))
 	req.Header.Set("Content-Type", "application/json")
 	req.Header.Set("X-Forwarded-For", "192.0.2.90")
 
@@ -494,7 +513,7 @@ func TestSetupCreateAdmin_ClusterPresentRequiresAdminSession(t *testing.T) {
 	authHandler, _ := newSetupAuth(t, st, "")
 	router := httpapi.NewRouter(httpapi.RouterConfig{
 		Health: http.NotFoundHandler(), Store: st, Log: slog.Default(), Auth: authHandler,
-		Setup: httpapi.NewSetup(st, false, slog.Default()),
+		Setup: httpapi.NewSetup(st, false, io.Discard, slog.Default()),
 	})
 
 	signIn := func(isAdmin bool) []*http.Cookie {

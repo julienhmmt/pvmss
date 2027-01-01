@@ -22,6 +22,18 @@ func TestCreate_PolicyGuardsRejectBeforeAllocation(t *testing.T) {
 		wantErr error
 	}{
 		{
+			name: "pool memory",
+			prepare: func(service *policy.Policy, ctx context.Context) error {
+				_, err := service.UpdatePolicy(ctx, testClusterName, func(v policy.Settings) policy.Settings {
+					v.MaxPoolMemoryMB = 1
+					return v
+				})
+
+				return err
+			},
+			wantErr: policy.ErrResourceQuota,
+		},
+		{
 			name: "quota",
 			prepare: func(service *policy.Policy, ctx context.Context) error {
 				return service.SetPolicy(ctx, testClusterName, policy.DefaultGabarit(), 0)

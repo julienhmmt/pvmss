@@ -1,6 +1,7 @@
 package pvemock
 
 import (
+	"cmp"
 	"crypto/sha1" //nolint:gosec // Proxmox's config digest, not a security feature
 	"encoding/hex"
 	"fmt"
@@ -40,6 +41,9 @@ type Guest struct {
 	Config    map[string]string
 	Snapshots []Snapshot
 
+	// Idle keeps the load low, so PVMSS suggests a smaller size.
+	Idle bool
+
 	base int // template whose disks this linked clone shares, or 0
 }
 
@@ -59,16 +63,17 @@ type Snapshot struct {
 }
 
 var (
-	diskKey     = regexp.MustCompile(`^(scsi|virtio|sata|ide|efidisk|tpmstate)\d+$`)
-	netKey      = regexp.MustCompile(`^net\d+$`)
-	netModel    = regexp.MustCompile(`^(virtio|e1000e?|rtl8139|vmxnet3)(=.*)?$`)
-	macAddress  = regexp.MustCompile(`^(\w+)=[0-9A-Fa-f:]+`)
-	diskVolume  = regexp.MustCompile(`vm-\d+-(disk-\d+|cloudinit)`)
-	imageFile   = regexp.MustCompile(`^[a-zA-Z0-9_.-]+\.(ova|qcow2|raw|vmdk)$`)
-	importFrom  = regexp.MustCompile(`,import-from=([^:,]+):import/([^,]+)`)
-	dnsName     = regexp.MustCompile(`^[A-Za-z0-9]([A-Za-z0-9-]*[A-Za-z0-9])?(\.[A-Za-z0-9]([A-Za-z0-9-]*[A-Za-z0-9])?)*$`)
-	diskSize    = regexp.MustCompile(`size=(\d+)([KMGT])`)
-	resizeValue = regexp.MustCompile(`^(\+?)(\d+)G$`)
+	diskKey      = regexp.MustCompile(`^(scsi|virtio|sata|ide|efidisk|tpmstate)\d+$`)
+	netKey       = regexp.MustCompile(`^net\d+$`)
+	netModel     = regexp.MustCompile(`^(virtio|e1000e?|rtl8139|vmxnet3)(=.*)?$`)
+	macAddress   = regexp.MustCompile(`^(\w+)=[0-9A-Fa-f:]+`)
+	diskVolume   = regexp.MustCompile(`vm-\d+-(disk-\d+|cloudinit)`)
+	imageFile    = regexp.MustCompile(`^[a-zA-Z0-9_.-]+\.(ova|qcow2|raw|vmdk)$`)
+	importFrom   = regexp.MustCompile(`,import-from=([^:,]+):import/([^,]+)`)
+	dnsName      = regexp.MustCompile(`^[A-Za-z0-9]([A-Za-z0-9-]*[A-Za-z0-9])?(\.[A-Za-z0-9]([A-Za-z0-9-]*[A-Za-z0-9])?)*$`)
+	formatOption = regexp.MustCompile(`,format=(\w+)`)
+	diskSize     = regexp.MustCompile(`size=(\d+)([KMGT])`)
+	resizeValue  = regexp.MustCompile(`^(\+?)(\d+)G$`)
 )
 
 func (g *Guest) number(key string, fallback int) int {
@@ -124,6 +129,10 @@ func sizeOf(value string) int64 {
 
 // load gives each running guest its own smooth, repeatable activity between 0 and 1.
 func (g *Guest) load(at time.Time) float64 {
+	if g.Idle {
+		return 0.1
+	}
+
 	return (math.Sin(float64(g.VMID%97)+float64(at.Unix())/360) + 1) / 2
 }
 
@@ -353,7 +362,17 @@ func (s *Server) newVolume(g *Guest, storage *Storage, config map[string]string,
 		options, text = strings.TrimPrefix(strings.Replace(","+options, match[0], "", 1), ","), "size=3G"
 	}
 
-	return joinOptions(storage.volume(g.VMID, freeDiskIndex(g.VMID, config)), options, text), nil
+	format := ""
+	if match := formatOption.FindStringSubmatch("," + options); match != nil {
+		format = match[1]
+		options = strings.TrimPrefix(strings.Replace(","+options, match[0], "", 1), ",")
+	}
+
+	if format == "qcow2" && !storage.fileBased() {
+		return "", dief("unsupported format '%s' for storage '%s'", format, storage.Name)
+	}
+
+	return joinOptions(storage.volume(g.VMID, freeDiskIndex(g.VMID, config), format), options, text), nil
 }
 
 func joinOptions(parts ...string) string {
@@ -361,9 +380,9 @@ func joinOptions(parts ...string) string {
 }
 
 // volume names a disk the way the storage type does: a file with an extension, or a block volume.
-func (st *Storage) volume(vmid, index int) string {
+func (st *Storage) volume(vmid, index int, format string) string {
 	if st.fileBased() {
-		return fmt.Sprintf("%s:%d/vm-%d-disk-%d.raw", st.Name, vmid, vmid, index)
+		return fmt.Sprintf("%s:%d/vm-%d-disk-%d.%s", st.Name, vmid, vmid, index, cmp.Or(format, "raw"))
 	}
 
 	return fmt.Sprintf("%s:vm-%d-disk-%d", st.Name, vmid, index)
@@ -457,7 +476,7 @@ func (s *Server) currentStatus(_ call, g *Guest) (any, error) {
 
 func (s *Server) metrics(c call, g *Guest) (any, error) {
 	steps := map[string]time.Duration{
-		"hour": time.Minute, "day": 30 * time.Minute, "week": 3 * time.Hour, "month": 12 * time.Hour, "year": 7 * 24 * time.Hour,
+		"hour": time.Minute, "day": time.Minute, "week": 30 * time.Minute, "month": 30 * time.Minute, "year": 6 * time.Hour,
 	}
 
 	step, ok := steps[c.Form.Get("timeframe")]
@@ -465,7 +484,8 @@ func (s *Server) metrics(c call, g *Guest) (any, error) {
 		return nil, badParam("timeframe", "value '"+c.Form.Get("timeframe")+"' does not have a value in the enumeration 'hour, day, week, month, year'")
 	}
 
-	const points = 60
+	points := map[string]int{"hour": 60, "day": 1440, "week": 336, "month": 1440, "year": 1460}[c.Form.Get("timeframe")]
+	maximum := c.Form.Get("cf") == "MAX"
 
 	rows := make([]map[string]any, points)
 	end := time.Now().Truncate(step)
@@ -482,7 +502,15 @@ func (s *Server) metrics(c call, g *Guest) (any, error) {
 		// Proxmox leaves the values out while the guest is down.
 		if (g.Running && !at.Before(g.Started)) || source != g {
 			load := source.load(at)
-			rows[i]["cpu"], rows[i]["mem"] = load*0.7, source.usedMemory(at)
+
+			if maximum {
+				for offset := time.Minute; offset < step; offset += time.Minute {
+					load = max(load, source.load(at.Add(-offset)))
+				}
+			}
+
+			rows[i]["memhost"] = source.memory()
+			rows[i]["cpu"], rows[i]["mem"] = load*0.7, int64(float64(source.memory())*(0.3+load*0.4))
 			rows[i]["netin"], rows[i]["netout"] = load*500_000, load*250_000
 			rows[i]["diskread"], rows[i]["diskwrite"] = load*2_000_000, load*1_000_000
 		}

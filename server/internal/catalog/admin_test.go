@@ -257,8 +257,8 @@ func TestAdminListBridges_IncludesSuperset(t *testing.T) {
 		t.Fatalf("AdminListBridges: %v", err)
 	}
 
-	if len(bridges) != 4 {
-		t.Fatalf("expected 4 bridges, got %d: %+v", len(bridges), bridges)
+	if len(bridges) != 6 {
+		t.Fatalf("expected 6 bridges, got %d: %+v", len(bridges), bridges)
 	}
 
 	for _, b := range bridges {

@@ -5,7 +5,7 @@ on amd64 or arm64 with systemd and a Proxmox VE 9.x cluster with an API token.
 The full setup is in the project README (Proxmox setup) and in
 `docs/configuration.md`.
 
-Replace `1.2.0` with your version and `amd64` with your architecture below.
+Replace `1.3.0` with your version and `amd64` with your architecture below.
 
 ## 1. Check the download (optional, recommended)
 
@@ -17,7 +17,7 @@ sha256sum -c SHA256SUMS
 
 ```bash
 sudo mkdir -p /opt/pvmss
-sudo tar --no-same-owner -xzf pvmss-1.2.0-linux-amd64.tar.gz -C /opt/pvmss
+sudo tar --no-same-owner -xzf pvmss-1.3.0-linux-amd64.tar.gz -C /opt/pvmss
 sudo useradd --system --home-dir /var/lib/pvmss --no-create-home --shell /usr/sbin/nologin pvmss
 sudo install -d -m 0750 -o root -g pvmss /etc/pvmss
 sudo install -m 0640 -o root -g pvmss /opt/pvmss/pvmss.env.example /etc/pvmss/pvmss.env
@@ -30,13 +30,13 @@ sudo install -m 0644 /opt/pvmss/pvmss.service /etc/systemd/system/pvmss.service
 sudoedit /etc/pvmss/pvmss.env
 ```
 
-- Set `PROXMOX_URL`, `PROXMOX_API_TOKEN_NAME` and `PROXMOX_API_TOKEN_VALUE`.
-- Replace `SESSION_SECRET` with `openssl rand -base64 48`. The server only
-  checks the length, so it accepts the template text as a secret.
-- Optional: `ADMIN_PASSWORD_HASH`. It is a bcrypt hash. Keep it in single
-  quotes. systemd does not expand `$`, so do not double it.
+- Set `SESSION_SECRET` to the output of `openssl rand -base64 48`. It is the only
+  required setting. Keep a copy: it also encrypts the Proxmox tokens.
+- Optional: `ADMIN_PASSWORD_HASH` and the three `PROXMOX_*` variables replace the
+  setup page. Keep the bcrypt hash in single quotes. systemd does not expand `$`,
+  so do not double it.
 
-Keep the file mode at 0640. It holds the API token and the session secret.
+Keep the file mode at 0640. It holds the session secret.
 
 ## 4. Start the service
 
@@ -56,8 +56,13 @@ host, put a TLS reverse proxy in front (see `docs/tls.md`) or set
 Sessions use Secure cookies, so sign-in needs HTTPS. Terminate TLS in a
 reverse proxy, or enable the native listener with `PVMSS_TLS_*` (see
 `docs/tls.md`). For a local plain-HTTP test only, set
-`PVMSS_COOKIE_SECURE=false` and restart. Then sign in with a Proxmox
-administrator account.
+`PVMSS_COOKIE_SECURE=false` and restart. Then open PVMSS and
+follow the setup page: enter the setup code, create the administrator and
+connect Proxmox. The code is in the service output:
+
+```bash
+sudo journalctl -u pvmss | grep "setup code" | tail -1
+```
 
 ## 6. Upgrade
 

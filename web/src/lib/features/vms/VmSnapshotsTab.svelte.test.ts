@@ -27,9 +27,9 @@ function json(status: number, body: unknown): Response {
 }
 
 /** Mounts the tab with the given stored schedule; `write` answers the PUT/DELETE. */
-async function setup(schedule: unknown, write: Response) {
+async function setup(schedule: unknown, write: Response, capability?: unknown) {
 	vi.stubGlobal('fetch', vi.fn((_url: string, init?: RequestInit) =>
-		Promise.resolve((init?.method ?? 'GET') === 'GET' ? json(200, { snapshots: [], maxSnapshots: 5, schedule }) : write)
+		Promise.resolve((init?.method ?? 'GET') === 'GET' ? json(200, { snapshots: [], maxSnapshots: 5, schedule, capability }) : write)
 	));
 	const target = document.createElement('div');
 	document.body.append(target);
@@ -68,6 +68,17 @@ describe('VmSnapshotsTab schedule feedback', () => {
 		flushSync();
 		await submit();
 		expect(toast.items.at(-1)).toMatchObject({ variant: 'success', message: m['toast.snapshotScheduleCleared']() });
+		await unmount(tab);
+	});
+
+	it('says why snapshots are unavailable and offers no creation', async () => {
+		const reason = { code: 'storage_unsupported', disk: 'scsi0', storage: 'lun' };
+		const { pick, target, tab } = await setup(null, json(200, {}), { canSnapshot: false, canVMState: false, reasons: [reason], vmStateReasons: [] });
+		expect(target.querySelector('[data-testid="snapshot-blocked"]')?.textContent).toContain(m['vms.snapshots.blockedStorage']({ disk: 'scsi0', storage: 'lun' }));
+		expect(target.querySelector<HTMLButtonElement>('[data-testid="snapshot-create-open"]')!.disabled).toBe(true);
+		pick('schedule-daily').click();
+		flushSync();
+		expect(target.querySelector<HTMLButtonElement>('[data-testid="schedule-save"]')!.disabled).toBe(true);
 		await unmount(tab);
 	});
 

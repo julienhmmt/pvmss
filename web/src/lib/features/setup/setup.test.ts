@@ -140,13 +140,13 @@ describe('setup API calls', () => {
 		const fetchMock = vi.fn().mockResolvedValue(jsonResponse(200, { username: 'admin' }));
 		vi.stubGlobal('fetch', fetchMock);
 
-		const result = await createSetupAdmin({ username: 'admin', password: 'pw' });
+		const result = await createSetupAdmin({ code: 'ABCD-EFGH-2345', username: 'admin', password: 'pw' });
 
 		expect(result.username).toBe('admin');
 		const [path, init] = (fetchMock.mock.calls[0] ?? []) as [string, RequestInit | undefined];
 		expect(path).toBe('/api/v1/setup/admin');
 		expect(init?.method).toBe('POST');
-		expect(JSON.parse(init?.body as string)).toEqual({ username: 'admin', password: 'pw' });
+		expect(JSON.parse(init?.body as string)).toEqual({ code: 'ABCD-EFGH-2345', username: 'admin', password: 'pw' });
 	});
 
 	it('adminLogin omits the username when blank', async () => {

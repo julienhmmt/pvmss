@@ -36,6 +36,9 @@ func TestPolicyReads_SeededDefaults(t *testing.T) {
 		MaxDisksPerVM:   2,
 		MaxNetworkCards: 2,
 		MaxSnapshots:    5,
+		// Leases stay off; their timings are ready for when they are turned on.
+		LeaseWarningDays: 7,
+		LeaseGraceDays:   7,
 	}
 	if gabarit != want {
 		t.Fatalf("gabarit = %+v, want %+v", gabarit, want)

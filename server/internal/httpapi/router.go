@@ -49,6 +49,11 @@ const (
 	// proxy that spends an upstream round trip per request.
 	tracesRateLimitMaxRequests = 60
 	tracesRateLimitWindow      = time.Minute
+	// announcementRateLimitMaxRequests: every open page polls this route twice
+	// a minute, and a maintenance signs everyone out, so a whole office behind
+	// one IP shares the budget.
+	announcementRateLimitMaxRequests = 1200
+	announcementRateLimitWindow      = time.Minute
 )
 
 // errorResponse is the public error shape for unknown API paths.
@@ -88,6 +93,7 @@ type RouterConfig struct {
 	AdminCatalog    *AdminCatalog
 	AdminPolicy     *AdminPolicy
 	QuotaRequests   *QuotaRequests
+	Notifications   *AdminNotifications
 	AdminPools      *AdminPools
 	AdminRecovery   *AdminRecovery
 	AdminOps        *AdminOps
@@ -96,6 +102,7 @@ type RouterConfig struct {
 	AdminAccounts   *AdminAccounts
 	Docs            *DocsAPIHandler
 	AdminDocs       *AdminDocs
+	Announcements   *Announcements
 	// Traces proxies browser OTLP exports to the collector. nil means the
 	// route is not registered and POST /api/v1/traces falls through to the
 	// API 404 - which is exactly what the client checks for.
@@ -192,7 +199,20 @@ func registerRoutes(mux routeRegistrar, cfg RouterConfig) {
 		mux.Handle("POST /api/v1/cluster/refresh", protect(cfg.Auth.Require(cfg.ClusterRefresh), clusterTestLimiter))
 	}
 
+	if cfg.AdminCatalog != nil {
+		networks := cfg.Auth.Require(http.HandlerFunc(cfg.AdminCatalog.ServePrivateNetworks))
+		mux.Handle("GET /api/v1/private-networks", networks)
+		mux.Handle("POST /api/v1/private-networks", protect(networks, vmWriteLimiter))
+		mux.Handle("DELETE /api/v1/private-networks", protect(networks, vmWriteLimiter))
+	}
+
 	registerVMRoutes(mux, cfg, protect, vmWriteLimiter, vmStatusLimiter)
+
+	if cfg.Notifications != nil {
+		prefs := cfg.Auth.Require(http.HandlerFunc(cfg.Notifications.emailPreferences))
+		mux.Handle("GET /api/v1/profile/email", prefs)
+		mux.Handle("PUT /api/v1/profile/email", protect(prefs, authWriteLimiter))
+	}
 
 	if cfg.QuotaRequests != nil {
 		registerQuotaRequestRoutes(mux, protect, vmWriteLimiter, cfg.QuotaRequests)
@@ -207,6 +227,11 @@ func registerRoutes(mux routeRegistrar, cfg RouterConfig) {
 	if cfg.Docs != nil {
 		mux.Handle("GET /api/v1/docs", http.HandlerFunc(cfg.Docs.ServeDocsList))
 		mux.Handle("GET /api/v1/docs/{id}", http.HandlerFunc(cfg.Docs.ServeDoc))
+	}
+
+	if cfg.Announcements != nil {
+		announcementLimiter := newIPRateLimiter(cfg.limitMax(announcementRateLimitMaxRequests), announcementRateLimitWindow, hops, cfg.Store)
+		mux.Handle("GET /api/v1/announcements", announcementLimiter.middleware(http.HandlerFunc(cfg.Announcements.ServeActive)))
 	}
 
 	// Admin-only route groups. Each group is
@@ -249,6 +274,9 @@ func registerVMRoutes(mux routeRegistrar, cfg RouterConfig, protect protectFunc,
 	if cfg.VMCreate != nil {
 		mux.Handle("POST /api/v1/vms", protect(cfg.VMCreate, vmWriteLimiter))
 		mux.Handle("GET /api/v1/vm-create/catalog", http.HandlerFunc(cfg.VMCreate.ServeCatalog))
+		// Polled by the task tray: rate limit only, no CSRF.
+		creationPollLimiter := newUserRateLimiter(cfg.limitMax(taskPollRateLimitMaxRequests), taskPollRateLimitWindow, cfg.TrustedProxyHops, cfg.Store)
+		mux.Handle("GET /api/v1/vm-creations", creationPollLimiter.middleware(cfg.Auth, http.HandlerFunc(cfg.VMCreate.ServeCreations)))
 		mux.Handle("POST /api/v1/vms/{cluster}/{vmid}/clone", protect(http.HandlerFunc(cfg.VMCreate.ServeClone), vmWriteLimiter))
 	}
 
@@ -273,6 +301,7 @@ func registerVMRoutes(mux routeRegistrar, cfg RouterConfig, protect protectFunc,
 		mux.Handle("DELETE /api/v1/vms/{cluster}/{vmid}/disks/{diskKey}", protect(cfg.VMDetail, vmWriteLimiter))
 		mux.Handle("PATCH /api/v1/vms/{cluster}/{vmid}/cdrom", protect(cfg.VMDetail, vmWriteLimiter))
 		mux.Handle("POST /api/v1/vms/{cluster}/{vmid}/boot-cdrom", protect(cfg.VMDetail, vmWriteLimiter))
+		mux.Handle("PUT /api/v1/vms/{cluster}/{vmid}/private-network", protect(cfg.VMDetail, vmWriteLimiter))
 		mux.Handle("PUT /api/v1/vms/{cluster}/{vmid}/network", protect(cfg.VMDetail, vmWriteLimiter))
 		mux.Handle("PUT /api/v1/vms/{cluster}/{vmid}/hardware", protect(cfg.VMDetail, vmWriteLimiter))
 		mux.Handle("POST /api/v1/vms/{cluster}/{vmid}/serial", protect(cfg.VMDetail, vmWriteLimiter))
@@ -300,6 +329,7 @@ func registerVMRoutes(mux routeRegistrar, cfg RouterConfig, protect protectFunc,
 	registerConsoleRoutes(mux, cfg, protect, vmWriteLimiter)
 
 	if cfg.VMMetrics != nil {
+		mux.Handle("GET /api/v1/vms/{cluster}/{vmid}/sizing", cfg.VMMetrics)
 		mux.Handle("GET /api/v1/vms/{cluster}/{vmid}/metrics/history", cfg.VMMetrics)
 		mux.Handle("GET /api/v1/vms/{cluster}/{vmid}/metrics/stream", cfg.VMMetrics)
 	}

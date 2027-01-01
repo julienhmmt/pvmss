@@ -36,7 +36,8 @@ IdP -> /api/v1/auth/oidc/callback   -> Proxmox /access/openid/login   -> PVMSS s
 - **Pool**: the user's own ACL with the `PVMSSUser` role on a `/pool/pvmss-*`
   path. Group and inherited grants are ignored on purpose. Several matches
   keep the first by name (logged at `warn`). The service token reads `GET /access/acl`, which needs
-  `Permissions.Modify` on those pool paths (it already writes them).
+  `Sys.Audit` on `/access` or `Pool.Allocate` on those pool paths. The documented
+  `PVMSS_Service` role has both.
 - **Self-service exclusion**: Root Administrator, PVEAdmin and effective
   Permissions.Modify holders cannot be granted a pool. PVEAdmin alone grants no
   portal administrator rights.

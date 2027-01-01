@@ -128,6 +128,9 @@ const ACTION_LABELS: Record<string, () => string> = {
 	'auth.admin_denied': () => m['activity.action.auth_admin_denied'](),
 	'auth.csrf_rejected': () => m['activity.action.auth_csrf_rejected'](),
 	'auth.rate_limited': () => m['activity.action.auth_rate_limited'](),
+	'announcement.created': () => m['activity.action.announcement_created'](),
+	'announcement.updated': () => m['activity.action.announcement_updated'](),
+	'announcement.deleted': () => m['activity.action.announcement_deleted'](),
 	'quota.exceeded': () => m['activity.action.quota_exceeded']()
 };
 
@@ -165,7 +168,8 @@ const TARGET_LABELS: Record<string, () => string> = {
 	auth: () => m['activity.target.auth'](),
 	db: () => m['activity.target.db'](),
 	audit_config: () => m['activity.target.audit_config'](),
-	log_level: () => m['activity.target.log_level']()
+	log_level: () => m['activity.target.log_level'](),
+	announcement: () => m['activity.target.announcement']()
 };
 
 /** An audit target as words ("VM 123"), not the stored "vm:123" pair. Unknown

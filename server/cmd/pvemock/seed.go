@@ -32,6 +32,8 @@ type object = map[string]any
 type seeder struct {
 	base   *url.URL
 	client *http.Client
+	// demo approves enough to create a VM at once and leaves out the dead cluster.
+	demo bool
 }
 
 func newSeeder(target, certFile, keyFile string) (*seeder, error) {
@@ -60,8 +62,8 @@ func newSeeder(target, certFile, keyFile string) (*seeder, error) {
 }
 
 // run registers the clusters, approves a small catalog and gives alice and bob
-// their pools. No bridge or ISO is approved, so the rejection paths stay
-// visible. An instance that already has the main cluster is left alone.
+// their pools. Without demo, no bridge or ISO is approved, so the rejection
+// paths stay visible. An instance that already has the main cluster is left alone.
 func (s *seeder) run(ctx context.Context, password, mainURL, secondaryURL string) error {
 	ctx, cancel := context.WithTimeout(ctx, seedTimeout)
 	defer cancel()
@@ -91,7 +93,50 @@ func (s *seeder) run(ctx context.Context, password, mainURL, secondaryURL string
 		return err
 	}
 
-	return s.approveCatalog(ctx)
+	if err := s.approveCatalog(ctx); err != nil {
+		return err
+	}
+
+	if !s.demo {
+		return nil
+	}
+
+	return s.approveDemoCatalog(ctx)
+}
+
+// approveDemoCatalog adds what a visitor needs to create a VM from an ISO or a
+// template.
+func (s *seeder) approveDemoCatalog(ctx context.Context) error {
+	bridge := func(node string) object {
+		return object{"cluster": mainCluster, "node": node, "name": "vmbr0", "enabled": true}
+	}
+	iso := func(node, file string) object {
+		return object{"cluster": mainCluster, "node": node, "storage": pvemock.StorageLocal, "file": file, "enabled": true}
+	}
+	template := func(vmid int) object {
+		return object{"cluster": mainCluster, "vmid": vmid, "enabled": true}
+	}
+
+	steps := []struct {
+		path string
+		body object
+	}{
+		{"/api/v1/admin/storages/toggle", object{"cluster": mainCluster, "name": pvemock.StorageLocalLVM, "node": pvemock.Node02, "enabled": true}},
+		{"/api/v1/admin/bridges/toggle", bridge(pvemock.Node01)},
+		{"/api/v1/admin/bridges/toggle", bridge(pvemock.Node02)},
+		{"/api/v1/admin/isos/toggle", iso(pvemock.Node01, "debian-12-generic-amd64.iso")},
+		{"/api/v1/admin/isos/toggle", iso(pvemock.Node01, "ubuntu-24.04-server-amd64.iso")},
+		{"/api/v1/admin/isos/toggle", iso(pvemock.Node02, "rocky-9-generic-x86_64.iso")},
+		{"/api/v1/admin/templates/toggle", template(9000)},
+		{"/api/v1/admin/templates/toggle", template(9001)},
+	}
+	for _, step := range steps {
+		if err := s.call(ctx, http.MethodPost, step.path, step.body, nil); err != nil {
+			return err
+		}
+	}
+
+	return nil
 }
 
 func (s *seeder) addClusters(ctx context.Context, mainURL, secondaryURL string) error {
@@ -101,7 +146,7 @@ func (s *seeder) addClusters(ctx context.Context, mainURL, secondaryURL string) 
 		{"offline-demo", "Offline Demo", deadURL},
 	}
 	for _, row := range clusters {
-		if row.url == "" {
+		if row.url == "" || (s.demo && row.url == deadURL) {
 			continue
 		}
 

@@ -5,12 +5,19 @@ on:
   push:
     branches: ["main"]
   pull_request:
+    types: [opened, synchronize, reopened, closed]
     branches: ["main"]
 
 permissions: {}
 
+# Closing a PR supersedes its checks without starting jobs on the merge commit.
+concurrency:
+  group: lint-${{ github.event_name }}-${{ github.event.number || github.ref }}
+  cancel-in-progress: true
+
 jobs:
     super-linter:
+      if: github.event.action != 'closed'
       name: Super Linter
       runs-on: ubuntu-26.04
       timeout-minutes: 15
@@ -44,9 +51,18 @@ jobs:
             FILTER_REGEX_EXCLUDE: '.*helm/templates/.*'
 
     golangci-lint:
+      if: github.event.action != 'closed'
       name: Go Lint
-      runs-on: ubuntu-26.04
-      timeout-minutes: 10
+      # Only owner pushes and owner PRs from this repository can use ARC.
+      runs-on: >-
+        ${{ github.repository == 'julienhmmt/pvmss' &&
+            github.actor == github.repository_owner &&
+            ((github.event_name == 'push' && github.ref_type == 'branch') ||
+             (github.event_name == 'pull_request' &&
+              github.event.pull_request.head.repo.full_name == github.repository &&
+              github.event.pull_request.user.login == github.repository_owner)) &&
+            'glenlivet-pvmss' || 'ubuntu-26.04' }}
+      timeout-minutes: 30
 
       permissions:
         contents: read
@@ -63,7 +79,16 @@ jobs:
           uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
           with:
             go-version-file: server/go.mod
-            cache-dependency-path: server/go.sum
+            # Keep linter builds separate from the race-test cache.
+            cache-dependency-path: |
+              server/go.sum
+              .github/workflows/lint.yml
+
+        - name: Cache golangci-lint analysis
+          uses: actions/cache@caa296126883cff596d87d8935842f9db880ef25 # v5
+          with:
+            path: ~/.cache/golangci-lint
+            key: golangci-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('server/go.sum', '.github/workflows/lint.yml', 'server/.golangci*') }}
 
         - name: Run golangci-lint
           working-directory: server

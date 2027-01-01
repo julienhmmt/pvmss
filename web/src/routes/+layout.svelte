@@ -19,7 +19,7 @@
 	import Alert from '#lib/shared/ui/Alert.svelte';
 	import Button from '#lib/shared/ui/Button.svelte';
 	import AuthRequired from '#lib/features/auth/AuthRequired.svelte';
-	import { get, UNAUTHORIZED_EVENT } from '#lib/shared/api/client.js';
+	import { get, MAINTENANCE_EVENT, UNAUTHORIZED_EVENT } from '#lib/shared/api/client.js';
 	import { setLocaleContext } from '#lib/features/chrome/locale.svelte.js';
 	import { clickCreateShortcut } from '#lib/features/chrome/create-shortcut.js';
 	import { setThemeContext } from '#lib/features/chrome/theme.svelte.js';
@@ -28,6 +28,9 @@
 	import Sidebar from '#lib/features/chrome/Sidebar.svelte';
 	import AppHeader from '#lib/features/chrome/AppHeader.svelte';
 	import HeaderLite from '#lib/features/chrome/HeaderLite.svelte';
+	import { setAnnouncementsContext } from '#lib/features/announcements/announcements.svelte.js';
+	import AnnouncementBanner from '#lib/features/announcements/AnnouncementBanner.svelte';
+	import MaintenanceScreen from '#lib/features/announcements/MaintenanceScreen.svelte';
 	import StatusBanner from '#lib/features/chrome/StatusBanner.svelte';
 	import MotionToggle from '#lib/features/chrome/MotionToggle.svelte';
 	import ShortcutsDialog from '#lib/features/chrome/ShortcutsDialog.svelte';
@@ -70,14 +73,19 @@
 	const locale = setLocaleContext();
 	const theme = setThemeContext();
 	const status = setStatusContext();
+	const announcements = setAnnouncementsContext();
 	const chrome = setChromeContext();
 	const toasts = setToastContext();
 	onMount(() => {
 		locale.init();
 		theme.init();
 		status.start();
+		announcements.start();
 	});
-	onDestroy(() => status.stop());
+	onDestroy(() => {
+		status.stop();
+		announcements.stop();
+	});
 
 	// A 401 while signed in means the session expired mid-use: one toast and
 	// one trip to sign in, coming back here. expire() is false for anonymous
@@ -90,6 +98,22 @@
 		};
 		globalThis.addEventListener(UNAUTHORIZED_EVENT, onUnauthorized);
 		return () => globalThis.removeEventListener(UNAUTHORIZED_EVENT, onUnauthorized);
+	});
+
+	// A refused request shows the maintenance at once instead of at the next poll.
+	onMount(() => {
+		const onMaintenance = (): void => void announcements.refresh();
+		globalThis.addEventListener(MAINTENANCE_EVENT, onMaintenance);
+		return () => globalThis.removeEventListener(MAINTENANCE_EVENT, onMaintenance);
+	});
+
+	// A sign-in or sign-out changes which announcements the server returns.
+	let announcedTo: string | null = null;
+	$effect(() => {
+		const username = session.principal?.username ?? null;
+		if (username === announcedTo) return;
+		announcedTo = username;
+		void announcements.refresh();
 	});
 
 	if (typeof onNavigate === 'function' && typeof document !== 'undefined' && 'startViewTransition' in document) {
@@ -139,6 +163,7 @@
 		'/account-disabled',
 		'/admin/clusters',
 		'/admin/settings',
+		'/admin/announcements',
 		'/admin/appinfo',
 		'/admin/docs',
 		'/admin/tags',
@@ -199,6 +224,16 @@
 	const isLoginPage = $derived(page.route.id === '/login' || page.route.id === '/admin/login' || page.route.id === '/account-disabled');
 	const isSetupPage = $derived(page.route.id === '/setup');
 
+	// The server refuses everything else, so the shell and its polls go too.
+	// The sign-in pages stay: administrators come in through them.
+	const blocked = $derived(routeChecked && announcements.maintenance !== null && !session.isAdmin && !isLoginPage && !isSetupPage);
+	let wasBlocked = false;
+	$effect(() => {
+		// The maintenance signed this browser out: ask the server again once it ends.
+		if (wasBlocked && !blocked) void session.load();
+		wasBlocked = blocked;
+	});
+
 	// First-run guard: while the instance reports setup required, every page
 	// lands on the wizard; once nothing is needed the wizard hands visitors
 	// back to the app. An undecided status (null, fetch failed) never traps.
@@ -238,7 +273,9 @@
 	});
 </script>
 
-{#if signedIn && !isSetupPage}
+{#if blocked && announcements.maintenance}
+	<MaintenanceScreen maintenance={announcements.maintenance} />
+{:else if signedIn && !isSetupPage}
 	<div class="min-h-screen bg-background text-foreground">
 		<a
 			href="#main-content"
@@ -250,7 +287,8 @@
 		<AppHeader />
 		<div class="flex min-h-[calc(100dvh-3.5rem)]">
 			{#if desktop.current}
-				<div class="sticky top-14 flex h-[calc(100dvh-3.5rem)]">
+				<!-- Hidden, not removed: the sidebar keeps its loaded lists and open groups. -->
+				<div class="sticky top-14 flex h-[calc(100dvh-3.5rem)] {chrome.sidebarCollapsed ? 'hidden' : ''}">
 					<Sidebar />
 				</div>
 			{:else}
@@ -267,8 +305,9 @@
 
 			<div class="flex min-w-0 flex-1 flex-col">
 				<StatusBanner />
+				<AnnouncementBanner />
 				<main id="main-content" class="flex-1 px-5 pb-5 pt-7 min-[700px]:px-11 min-[700px]:pt-11">
-					<div class="mx-auto max-w-collection">
+					<div class="mx-auto {desktop.current && chrome.sidebarCollapsed ? '' : 'max-w-collection'}">
 						{#if allowed}
 							{#if status.allClustersDown && !isClusterIndependent(page.url.pathname)}
 								<ClusterDownOverlay>
@@ -306,6 +345,7 @@
 			{m['chrome.skipToContent']()}
 		</a>
 		<StatusBanner />
+		<AnnouncementBanner />
 		{#if !isLoginPage}
 			<HeaderLite />
 		{/if}
@@ -344,7 +384,7 @@
 	</div>
 {/if}
 
-{#if signedIn}
+{#if signedIn && !blocked}
 	<ShortcutsDialog canCreate={!session.restricted} bind:open={shortcutsOpen} onClose={() => (shortcutsOpen = false)} />
 	<CommandPalette />
 {/if}

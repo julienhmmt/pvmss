@@ -16,12 +16,29 @@
 	import { formatDateTime, formatTime } from '#lib/shared/format-date.js';
 	import { m } from '#lib/paraglide/messages.js';
 
+	import { get } from '#lib/shared/api/client.js';
+	import { getLocale } from '#lib/paraglide/runtime.js';
+
+	interface Sizing {
+		cores?: number;
+		currentCores?: number;
+		cpu99?: number;
+		peakCpu?: number;
+		memoryGB?: number;
+		currentGB?: number;
+		peakGB?: number;
+	}
+
+	let { onHardware }: { onHardware: (() => void) | undefined } = $props();
+	let ready = $state(false);
+	const number = (value = 0) => new Intl.NumberFormat(getLocale(), { maximumFractionDigits: 1, roundingMode: 'ceil' }).format(value);
+
 	const detail = getVmDetailContext();
 	const isRunning = $derived(detail.entity?.status === 'running');
 	const store = new MetricsStore(detail.cluster, detail.vmid, () => isRunning);
 
 	onMount(() => {
-		void store.loadHistory();
+		void store.loadHistory().then(() => { ready = true; });
 	});
 
 	$effect(() => {
@@ -148,5 +165,28 @@
 				{@render metricTile(m['vms.detail.metricsNetworkIO'](), netValues, formatMetricRate, 'net', rateFloor)}
 			</div>
 		</div>
+		{#if ready && isRunning && detail.entity}
+			{#key [detail.entity.cpuCores, detail.entity.memoryTotal].join('/')}
+				{#await get<Sizing>(`/api/v1/vms/${encodeURIComponent(detail.cluster)}/${detail.vmid}/sizing`) then hint}
+					{#if hint.cores || hint.memoryGB}
+						<p class="mt-4 text-sm text-muted-foreground" data-testid="vm-sizing">
+							{#if hint.cores}
+								{m['vms.detail.sizingCpu']({ used: number(hint.cpu99), total: number(hint.currentCores), target: hint.cores })}
+								{#if hint.peakCpu}{m['vms.detail.sizingPeak']({ peak: number(hint.peakCpu) })}{/if}
+							{/if}
+							{#if hint.memoryGB}
+								{m['vms.detail.sizingRam']({ used: number(hint.peakGB), total: number(hint.currentGB), target: hint.memoryGB })}
+							{/if}
+							{#if onHardware}
+								<button type="button" class="underline" onclick={onHardware}>{m['vms.detail.sizingAction']()}</button>
+								{m['vms.detail.sizingRestart']()}
+							{/if}
+						</p>
+					{/if}
+				{:catch}
+					<!-- A missing suggestion should not interrupt the charts. -->
+				{/await}
+			{/key}
+		{/if}
 	{/if}
 </Card>

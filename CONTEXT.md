@@ -37,12 +37,14 @@ for the audience and [features and workflows](docs/FEATURES.md) for user actions
 ## Policy and provisioning
 
 - **Gabarit** caps CPU, memory and disk size per VM.
-- **Quota** caps VM count per pool. A pool override replaces the cluster default.
+- **Quota** caps VM count, total vCPUs and configured RAM per pool within one cluster. Each dimension can inherit or override its cluster default. Unlimited is -1 for VM count and 0 for CPU and RAM.
 - **Node capacity** limits aggregate VM resources on one node. Use "limits" only when the distinction between these three policies is irrelevant.
 - **VMID range** bounds allocation within a cluster. Use the lowest free ID in range, or Proxmox's next free ID when both bounds are zero. Exhaustion returns 409 `vmid_range_exhausted`.
 - **Shared storage** is a datastore Proxmox marks shared. Approve it once per cluster for all nodes that see it.
 - **Node readiness** requires approved storage, a bridge and an ISO or template on the node. The dashboard and creation form use `catalog.NodeReadiness`. An offline node can still meet these catalog requirements.
 - **Profile description** is an optional escaped Markdown note of up to 500 characters on the size picker. It changes neither the profile label nor the requested resources.
+- **Lease** is a VM's expiry date, given at creation or duplication when the cluster has a lease length. The owner extends it. Its **stage** (`active`, `soon`, `last_day`, `expired`, `grace`) comes from `vm.LeaseStatusOf`, for every page and notification.
+- **Grace period (délai de grâce)** is the time between the stop of an expired VM and its deletion. It counts from the stop, and an extension ends it.
 - **Disk bus** is the controller family (`virtio`, `scsi`, `sata` or `ide`). It determines drivers and [slot limits](docs/FEATURES.md#installation-choices).
 - **Disk slot** is a numbered attachment point such as `scsi0`. Extra disks take the next free slot on their bus. Reserve `ide2` for CD-ROM and `ide3` for cloud-init.
 - **Boot disk** is the first disk in the creation layout. ISO installs place it at slot zero. Clones retain the template's boot bus. Extra disks never replace it.
@@ -55,9 +57,17 @@ for the audience and [features and workflows](docs/FEATURES.md) for user actions
 - **Migration** moves a managed VM between nodes in one cluster, live or offline. Local disks travel with it. Proxmox acceptance triggers the `vm.migrate` audit event.
 - **Migration preflight** checks live state, locks, local resources and approved online targets. Capacity warnings are advisory. The server repeats the check at [dispatch](docs/FEATURES.md#migrate-a-vm-to-another-node).
 - **Rollback** stops the VM, restores snapshot disks and restarts it. Explain this interruption before confirmation. Without saved RAM the guest boots afresh.
-- **Snapshot with RAM state (vmstate)** lets rollback resume execution at the captured point. It requires a running VM and compatible storage for every disk. Explain why the option is unavailable.
+- **Snapshot with RAM state (vmstate)** lets rollback resume execution at the captured point. It requires a running VM, a VM that can be snapshotted and one storage that accepts RAM state. Explain why the option is unavailable.
+- **Snapshot capability** is Proxmox's own answer (`GET .../feature?feature=snapshot`) on whether every volume of a VM, EFI and TPM included, can be snapshotted. Local storage rules only name the disk at fault, or decide when Proxmox does not answer.
+
+## Announcements and maintenance
+
+- **Announcement** is an admin-authored banner in plain text, with an optional start and end. It is shown to signed-in users, and on public pages when chosen.
+- **Maintenance mode** is the state while an enabled announcement that blocks access is within its dates. The server refuses everyone without an administrator, operator or auditor role. It covers the whole instance.
+- **Lease hold** keeps expired leases from being acted on (no stop, no deletion) during a maintenance and for 24 hours after it ends. It is not the grace period.
 
 ## Diagnostics
 
 - **Request ID (requestId)** identifies one HTTP request in `X-Request-Id` and [request logs](docs/observability.md#reading-the-logs). A trace ID identifies an OpenTelemetry trace.
+- **Outgoing notification** is one event queued in SQLite and sent to the administrator's [webhook](docs/configuration.md#outgoing-webhook) or by [SMTP](docs/configuration.md#outgoing-email). The header bell is separate: it shows notices inside PVMSS to pool users.
 - **Audit mirror** is the single `event=audit` log record emitted per SQLite audit row. The table remains authoritative for activity and retention.

@@ -35,7 +35,7 @@ secrets:
   # Proxmox API token secret (the value matching proxmox.tokenName).
   pveApiToken: ""
   # Required, 32+ bytes. Generate with: openssl rand -hex 32
-  # (the server refuses the README example value).
+  # Keep a copy: it also encrypts the Proxmox tokens in the database.
   sessionSecret: ""
 
 # PERSISTENCE (PVCs)
@@ -94,40 +94,23 @@ deployment:
   extraEnvFrom: []
   extraVolumes: []
   extraVolumeMounts: []
-  # Every variable is validated at boot by server/internal/config/load.go;
-  # the pod crash-loops if a required one is missing or malformed.
+  # Plain variables, all optional: PVMSS has a default for each one. See
+  # docs/configuration.md for the full list. An invalid value stops the pod.
   env:
-    # Read by PVMSS 1.1.0 and older. Later versions ignore it.
-    PVMSS_CLUSTER_SOURCE: "proxmox"
-    PVMSS_PORT: "50000"
-    PVMSS_DB_PATH: "/data/pvmss.db"
-    # Bind all interfaces inside the container; the Service controls exposure.
-    PVMSS_HOST: "0.0.0.0"
-    PVMSS_WEB_DIR: "/app/web/build"
-    # Lowercase only: debug | info | warn | error
-    LOG_LEVEL: "info"
-    # json (SIEM/Loki) | console
-    LOG_FORMAT: "json"
-    # stdout | stderr | a writable file path (e.g. /data/logs/pvmss.log with persistence.logs.enabled=true)
-    LOG_OUTPUT: "stdout"
-    # Set to "false" only when the HTTPRoute/Ingress does not terminate TLS.
-    PVMSS_COOKIE_SECURE: "true"
     # Number of reverse proxies that append to X-Forwarded-For in front of PVMSS
     # (client IP for rate limits / audit). Set "0" when nothing proxies.
     PVMSS_TRUSTED_PROXY_HOPS: "1"
-    # Optional tuning (uncomment to override defaults):
-    # PVMSS_INVENTORY_REFRESH_INTERVAL: "30s"
-    # PVMSS_INVENTORY_MANUAL_REFRESH_MIN_INTERVAL: "5s"
-    # PVMSS_INVENTORY_REFRESH_TIMEOUT: "25s"
-    # PVMSS_MAX_LIST_PAGE_SIZE: "100"
-    # PVMSS_MAX_LOCAL_ADMINS: "5"
-    # PVMSS_RATE_LIMIT_MAX: "0"
-    # PVMSS_DB_RESET_ON_INCOMPATIBLE: "false"
-    # Optional OpenTelemetry OTLP/HTTP export (see docs/observability.md):
+    # Set to "false" only when the HTTPRoute/Ingress does not terminate TLS.
+    # PVMSS_COOKIE_SECURE: "false"
+    # debug | info | warn | error (lowercase only)
+    # LOG_LEVEL: "info"
+    # json | console
+    # LOG_FORMAT: "json"
+    # A file path, e.g. /data/logs/pvmss.log with persistence.logs.enabled=true
+    # LOG_OUTPUT: "stdout"
+    # OpenTelemetry OTLP/HTTP export (see docs/observability.md)
     # OTEL_EXPORTER_OTLP_ENDPOINT: "http://otel-collector:4318"
-    # OTEL_SERVICE_NAME: "pvmss"
-    # OTEL_SDK_DISABLED: "false"
-    TZ: "Europe/Paris"
+    # TZ: "Europe/Paris"
 
 # NATIVE TLS / MUTUAL TLS (docs/tls.md)
 # Encrypts the Gateway-to-PVMSS hop. Mutual TLS is recommended: only clients

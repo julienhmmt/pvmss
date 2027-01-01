@@ -25,6 +25,8 @@ uniquement dans le realm `pve`.
 
 Si Proxmox demande un code TOTP, saisissez le code actuel de votre application d’authentification dans les deux minutes. Réessayez avec un nouveau code ou annulez pour recommencer. Si votre administrateur exige le TOTP, PVMSS affiche un QR code à scanner avec votre application. Vous pouvez aussi l’activer depuis votre **Profil**. La configuration vous donne des clés de récupération, affichées une seule fois : conservez-les. Téléphone perdu : saisissez l’une d’elles à la place du code, ou contactez votre administrateur.
 
+Si PVMSS affiche une page de maintenance, votre administrateur a bloqué l'accès pour un moment. Vos VM continuent de tourner. La page indique la fin prévue s'il y en a une et se met à jour dès que l'accès est rétabli.
+
 ## Retrouver ses VM
 
 Une fois connecté, vous arrivez sur la page **Mes machines**. Elle liste toutes les
@@ -65,3 +67,31 @@ Pour déplacer une VM vers un autre nœud, demandez à votre administrateur PVMS
 
 Pour aller plus loin, consultez les [règles de création de VM](/docs/vm-creation-guidelines)
 et le [guide utilisateur](/docs/user-guide).
+
+## Vérifier la taille d’une VM
+
+Sous les graphiques de la vue d’ensemble, une VM en marche peut afficher une
+suggestion de réduction du nombre de processeurs ou de la mémoire. Il faut au
+moins 14 jours de mesures à la taille actuelle sur les 30 derniers jours.
+Des pics de charge CPU restent possibles. Tenez compte des tâches planifiées
+et des besoins en dehors de cette période avant de décider.
+Ouvrir l’onglet Matériel ne change rien. Appliquer une nouvelle taille redémarre la VM.
+
+## Notifications par courriel
+
+Dans [votre profil](/profile), ouvrez **Notifications par courriel**. Indiquez
+une adresse qui vous appartient ou laissez le champ vide pour utiliser votre
+adresse Proxmox. Choisissez de recevoir ou non les décisions de quota et les
+échecs de snapshot automatique, puis enregistrez. Ces réglages concernent votre
+compte sur ce cluster. Si les administrateurs activent les courriels, les alertes
+et avis d’expiration de bail sont toujours envoyés à l’adresse choisie.
+
+## Réseaux privés
+
+Si la fonction est activée, réservez un réseau nommé pour votre pool dans **Mes VM**. Il ne dispose ni de DHCP ni d’accès Internet. Libérez-le au même endroit quand aucune VM, aucun conteneur ni aucun instantané ne l’utilise.
+
+Choisissez un sous-réseau IPv4 privé en /24 qui ne chevauche pas vos autres réseaux (par défaut `10.77.0.0/24`). Sélectionnez-le à la création ou rattachez-le ensuite dans l’onglet **Réseau** de la VM. La carte supplémentaire compte dans la limite de cartes de la VM. Chaque VM dispose de sa propre adresse réservée.
+
+Pour les clones Linux compatibles avec cloud-init, PVMSS configure l’adresse privée avant le premier démarrage. Pour les installations ISO, les autres systèmes et les rattachements ultérieurs, copiez l’adresse depuis **Réseau** et configurez-la dans la VM sans passerelle. Conservez la route par défaut sur la carte principale. Détachez la carte privée depuis **Réseau** avant de libérer le réseau. Une configuration en attente ou un instantané peut maintenir la réservation d’une adresse.
+
+En mode à la demande, réserver ou libérer un réseau recharge le réseau du cluster. Attendez la confirmation. Si l’opération reste en attente, contactez un administrateur avant de réessayer.

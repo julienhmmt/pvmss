@@ -4,11 +4,14 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"pvmss/server/internal/auth"
 	"pvmss/server/internal/cluster"
-	"pvmss/server/internal/inventory"
 	"pvmss/server/internal/policy"
+	"pvmss/server/internal/store"
 	"regexp"
 	"slices"
+	"strconv"
+	"time"
 )
 
 // Snapshot is a live snapshot entry owned by the cluster, not PVMSS.
@@ -26,9 +29,8 @@ var (
 	// ErrVMStateUnsupportedStorage reports a disk on incompatible storage.
 	ErrVMStateUnsupportedStorage = errors.New("vmstate storage is unsupported")
 	// ErrSnapshotUnsupportedStorage reports a disk on storage that cannot
-	// hold snapshots at all (plain lvm, iscsi, raw on file storage). Proxmox rejects such a create
-	// outright, so PVMSS refuses before
-	// dispatching.
+	// hold snapshots (iscsi, raw on lvm or file storage). Proxmox rejects such
+	// a create outright, so PVMSS refuses before dispatching.
 	ErrSnapshotUnsupportedStorage = errors.New("snapshot storage is unsupported")
 	// ErrSnapshotNotFound reports a missing snapshot on an otherwise resolved VM.
 	ErrSnapshotNotFound = errors.New("snapshot not found")
@@ -62,6 +64,7 @@ var snapshotNamePattern = regexp.MustCompile(`^[A-Za-z][A-Za-z0-9_-]+$`)
 
 // SnapshotDependencies contains the resolved read, write, policy, and audit dependencies.
 type SnapshotDependencies struct {
+	Store *store.Store
 	Target
 
 	Reader  cluster.SnapshotReader
@@ -98,7 +101,7 @@ func ListSnapshots(ctx context.Context, deps SnapshotDependencies) ([]Snapshot, 
 		return nil, 0, SnapshotCapability{}, err
 	}
 
-	return visibleSnapshots(snapshots), gabarit.MaxSnapshots, ComputeSnapshotCapability(entity, deps.Index), nil
+	return visibleSnapshots(snapshots), gabarit.MaxSnapshots, deps.capability(ctx, entity), nil
 }
 
 // CreateSnapshot validates and dispatches an asynchronous snapshot creation.
@@ -130,16 +133,8 @@ func CreateSnapshot(ctx context.Context, deps SnapshotDependencies, name, descri
 	if maxSnapshots != 0 && len(snapshots) >= maxSnapshots {
 		return "", fmt.Errorf("%w: this VM already holds the maximum of %d snapshots", ErrMaxSnapshotsReached, maxSnapshots)
 	}
-	if err := validateVMState(entity, deps.Index, vmstate); err != nil {
+	if err := deps.capability(ctx, entity).refusal(vmstate); err != nil {
 		return "", err
-	}
-
-	// Refuse before dispatching when any disk sits on storage that
-	// cannot hold snapshots (Proxmox rejects outright) - the UI already
-	// greys the create button via the capability field of the list response.
-	capability := ComputeSnapshotCapability(entity, deps.Index)
-	if !capability.CanSnapshot {
-		return "", fmt.Errorf("%w: %s", ErrSnapshotUnsupportedStorage, capability.Warnings[0])
 	}
 
 	upid, err := snapshotWithLockRetry(ctx, deps, func() (string, error) {
@@ -169,9 +164,40 @@ func changeSnapshot(ctx context.Context, deps SnapshotDependencies, name, action
 		return "", err
 	}
 
+	if action == "vm_snapshot_rollback" && deps.Store != nil {
+		defer deps.Store.LockPrivateNetworks()()
+
+		if err := deps.authorizeRollback(ctx, entity, name); err != nil {
+			return "", err
+		}
+	}
+
+	var free func()
+	if action == "vm_snapshot_rollback" && deps.Policy != nil {
+		free, err = reserveRollback(ctx, deps, entity, name)
+		if err != nil {
+			return "", err
+		}
+	}
+
 	upid, err := snapshotWithLockRetry(ctx, deps, func() (string, error) {
 		return change(ctx, entity.Node, entity.VMID, name)
 	})
+	if free != nil {
+		if err != nil {
+			free()
+		} else if reader, ok := deps.Reader.(TaskReader); ok {
+			go func() {
+				bounded, cancel := context.WithTimeout(context.WithoutCancel(ctx), MaxCreateTaskWait+time.Second)
+				defer cancel()
+
+				if errors.Is(WaitCreateTask(bounded, reader, upid), ErrCreateTaskFailed) {
+					free()
+				}
+			}()
+		}
+	}
+
 	if err != nil {
 		return "", err
 	}
@@ -251,77 +277,6 @@ func findSnapshotTarget(ctx context.Context, deps SnapshotDependencies, name str
 	return entity, nil
 }
 
-//nolint:wsl_v5 // snapshot guards remain ordered within each domain operation
-func validateVMState(entity Entity, index *inventory.Index, vmstate bool) error {
-	if !vmstate {
-		return nil
-	}
-	if entity.Status != cluster.VMRunning {
-		return ErrVMStateRequiresRunning
-	}
-	for _, disk := range entity.Disks {
-		if _, canVMState := diskStorageCapability(index, entity.Node, disk); !canVMState {
-			return fmt.Errorf("%w: disk %q is on a storage that does not support RAM state", ErrVMStateUnsupportedStorage, disk.Key)
-		}
-	}
-
-	return nil
-}
-
-// SnapshotCapability describes whether this VM can take snapshots and
-// RAM-state snapshots right now, with human-readable reasons.
-// Computed from the projection only - no cluster call.
-type SnapshotCapability struct {
-	CanSnapshot bool
-	CanVMState  bool
-	Warnings    []string
-}
-
-// ComputeSnapshotCapability derives the snapshot capability from the VM
-// entity and the storage index. canVMState requires the VM to be running and
-// every disk on storage that can hold RAM state; canSnapshot requires every
-// disk on snapshot-capable storage. Warnings carry the reasons, in display
-// order.
-func ComputeSnapshotCapability(entity Entity, index *inventory.Index) SnapshotCapability {
-	capability := SnapshotCapability{CanSnapshot: true, CanVMState: entity.Status == cluster.VMRunning}
-
-	if !capability.CanVMState {
-		capability.Warnings = append(capability.Warnings, "the VM must be running to capture RAM state")
-	}
-
-	for _, disk := range entity.Disks {
-		canSnapshot, canVMState := diskStorageCapability(index, entity.Node, disk)
-
-		if !canSnapshot {
-			capability.CanSnapshot = false
-			capability.Warnings = append(capability.Warnings, fmt.Sprintf("disk %s is on storage %s which does not support snapshots", disk.Key, disk.Storage))
-		}
-
-		if !canVMState {
-			capability.CanVMState = false
-			capability.Warnings = append(capability.Warnings, fmt.Sprintf("disk %s is on storage %s which cannot hold RAM state", disk.Key, disk.Storage))
-		}
-	}
-
-	return capability
-}
-
-func diskStorageCapability(index *inventory.Index, node string, disk cluster.Disk) (canSnapshot, canVMState bool) {
-	if index == nil {
-		return false, false
-	}
-
-	for _, storage := range index.StoragesByNode[node] {
-		if storage.Name == disk.Storage {
-			canSnapshot, canVMState = cluster.StorageSnapshotCapability(storage.PluginType, disk.Format)
-
-			return canSnapshot, canVMState && cluster.StorageAllowsVMState(storage.Content)
-		}
-	}
-
-	return false, false
-}
-
 func (deps SnapshotDependencies) readGabarit(ctx context.Context) (policy.Gabarit, error) {
 	if deps.Policy != nil {
 		return deps.Policy.Gabarit(ctx, deps.ClusterName)
@@ -351,4 +306,55 @@ func snapshotNameExists(snapshots []Snapshot, name string) bool {
 
 func recordSnapshotAction(ctx context.Context, deps SnapshotDependencies, action string) {
 	deps.Audit.RecordAction(ctx, deps.Actor.Username, deps.ClusterName, deps.VMID, action)
+}
+
+func (deps SnapshotDependencies) authorizeRollback(ctx context.Context, entity Entity, name string) error {
+	cfg, err := deps.Store.PreparedNetworks(ctx, deps.ClusterName)
+	if err != nil || len(cfg.VNets) == 0 {
+		return err
+	}
+
+	if err := checkLivePrivateNICs(ctx, deps.Reader, entity, cfg, "current"); err != nil {
+		return err
+	}
+
+	return checkLivePrivateNICs(ctx, deps.Reader, entity, cfg, name)
+}
+
+func reserveRollback(ctx context.Context, deps SnapshotDependencies, e Entity, name string) (func(), error) {
+	q, err := deps.Policy.Quota(ctx, deps.ClusterName, auth.Identity{Pool: e.Pool})
+	if err != nil || q.Unlimited() {
+		return nil, err
+	}
+
+	reader, ok := deps.Reader.(cluster.SnapshotConfigReader)
+	if !ok {
+		if deps.Actor.IsAdmin {
+			return nil, nil
+		}
+
+		return nil, cluster.ErrNotImplemented
+	}
+
+	cfg, err := reader.SnapshotConfig(ctx, e.Node, e.VMID, name)
+	if err != nil && deps.Actor.IsAdmin {
+		return nil, nil
+	}
+
+	if err != nil {
+		return nil, err
+	}
+
+	value := func(key string, fallback int) int {
+		raw, exists := cfg[key]
+		if !exists {
+			return fallback
+		}
+
+		n, _ := strconv.Atoi(raw)
+
+		return n
+	}
+
+	return deps.Policy.ReserveResources(ctx, deps.ClusterName, e.Pool, e.Name, e.VMID, value("sockets", 1)*value("cores", 1), value("memory", 512), deps.Actor.IsAdmin)
 }

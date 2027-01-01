@@ -3,6 +3,7 @@ package httpapi_test
 import (
 	"context"
 	"encoding/json"
+	"io"
 	"log/slog"
 	"net/http"
 	"net/http/httptest"
@@ -22,7 +23,7 @@ func credentialRouter(t *testing.T) http.Handler {
 	return httpapi.NewRouter(httpapi.RouterConfig{
 		Health: httpapi.NewHealth(fakeHealthPinger{}, slog.Default(), nil, time.Minute),
 		Auth:   newAuthHandler(t),
-		Setup:  httpapi.NewSetup(newSetupStore(t), false, slog.Default()),
+		Setup:  httpapi.NewSetup(newSetupStore(t), false, io.Discard, slog.Default()),
 		Log:    slog.Default(),
 	})
 }

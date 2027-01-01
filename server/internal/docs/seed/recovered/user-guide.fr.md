@@ -84,7 +84,7 @@ menu avec les autres actions.
 - **Renommer** et modifier la **description** (le Markdown est rendu).
 - **Dupliquer** - clone la VM sous un nouveau nom, sur le même nœud.
 - **Supprimer** - supprime définitivement la VM (boîte de confirmation).
-- **Bail** - quand le cluster active les baux, la date d'expiration s'affiche sous l'en-tête et **Prolonger le bail** la repousse (plafonnée à la durée de bail du cluster).
+- **Bail** - quand le cluster utilise les baux, votre VM expire à la date affichée dans **Détails**. PVMSS vous avertit quelques jours avant, puis le dernier jour : dans les notifications, sur le tableau de bord, dans la liste des machines et sur la page de la VM. Cliquez sur **Prolonger le bail** à l'un de ces endroits pour repousser la date (dans la limite de la durée de bail du cluster). Une VM expirée est arrêtée, puis supprimée avec ses disques après un délai de grâce. D'ici là, vous pouvez encore prolonger le bail et redémarrer la VM. La démarrer sans prolonger n'empêche pas la suppression.
 - **Métriques** - historique CPU, mémoire, disque et réseau sur la dernière heure, le dernier jour ou la dernière semaine, à partir de la création de la VM.
 
 Préférez **Éteindre** à **Forcer l'arrêt**. Si l'extinction ne fait rien, l'agent
@@ -113,6 +113,25 @@ CD-ROM.
 - **Consulter** : nom, description, date de création et présence de la RAM ; l'état courant est marqué.
 - **Restaurer** : ramène la VM à l'état du snapshot (la VM est arrêtée puis redémarrée). Opération destructive - les changements postérieurs sont perdus.
 - **Supprimer** : retire définitivement un snapshot et libère son stockage.
+
+**Quand les snapshots sont indisponibles** : l'onglet nomme le disque et le
+stockage en cause. PVMSS suit la réponse de Proxmox.
+
+| Stockage | Snapshots |
+|---|---|
+| ZFS, ZFS over iSCSI, LVM-thin, Ceph RBD | Oui |
+| BTRFS | Oui, avec des disques raw ou qcow2 |
+| Répertoire, NFS, CIFS | Avec des disques qcow2 |
+| LVM | Avec des disques qcow2, sur Proxmox VE 9 avec `snapshot-as-volume-chain` activé sur le stockage |
+| iSCSI utilisé directement | Non |
+
+Tous les disques comptent, EFI et TPM compris. Sur LVM, activer
+`snapshot-as-volume-chain` n'agit que sur les disques créés ensuite : demandez à
+votre administrateur de convertir les anciens disques en qcow2.
+
+**Restauration** : ZFS et les stockages avec `snapshot-as-volume-chain` ne
+restaurent que le snapshot le plus récent. Pour remonter plus loin, supprimez
+d'abord les plus récents.
 
 Votre administrateur peut fixer un nombre maximal de snapshots par VM. Les
 snapshots consomment du stockage : supprimez les anciens devenus inutiles.

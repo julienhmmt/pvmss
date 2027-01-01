@@ -4,11 +4,14 @@ import { STALE_REFRESH_MS } from '#lib/shared/visibility-refresh.js';
 import { m } from '#lib/paraglide/messages.js';
 import type { VmStatus } from './list.svelte';
 import { convergeSingle } from './converge';
+import { extendVmLease, type VmLease } from './lease';
 import { markVmDeleted } from './recently-deleted';
 
 export type VmAction = 'start' | 'stop' | 'shutdown' | 'reboot' | 'reset' | 'pause' | 'resume';
 
 export interface VmDetailEntity {
+	privateNetwork?: { name: string; subnet: string; bridge?: string; address?: string; readOnly?: boolean };
+	resources?: Partial<import('./list.svelte').VmQuota>;
 	cluster: string;
 	vmid: number;
 	name: string;
@@ -24,8 +27,11 @@ export interface VmDetailEntity {
 	uptimeSeconds?: number;
 	description?: string;
 	descriptionHtml?: string;
-	/** Lease expiry (RFC3339 UTC). Absent when the VM has no lease. */
-	expiresAt?: string;
+	/** Absent when the VM does not expire. */
+	lease?: VmLease;
+	/** The lease a copy of this VM would get. Absent when leases are off. */
+	leaseDays?: number;
+	leaseGraceDays?: number;
 	/** Proxmox lock name (e.g. "snapshot-delete", "backup") from the live
 	 *  status - non-empty means the VM rejects most operations. */
 	lock?: string;
@@ -74,7 +80,7 @@ export interface VmNetworkInterface {
 }
 
 export interface HardwareOptions {
-	storages: { node: string; storage: string; type: string }[];
+	storages: { node: string; storage: string; type: string; snapshots?: boolean }[];
 	bridges: { node: string; bridge: string; comment?: string }[];
 	isos: { volId: string; node: string; storage: string; name: string; sizeBytes: number }[];
 	/** Admin-curated tags users may toggle (the protected pvmss tag is excluded). */
@@ -425,6 +431,21 @@ export class VmDetailStore {
 		}
 	}
 
+	async setPrivateNetwork(attached: boolean): Promise<void> {
+		if (this.networkInFlight) return;
+		this.networkInFlight = true;
+		this.writeError = null;
+		try {
+			await put(this.#basePath + '/private-network', { attached });
+			await this.load();
+		} catch (err) {
+			this.writeError = err instanceof ApiRequestError && err.code === 'network_cards_exceed_limit'
+				? m['privateNetworks.limit']() : m['privateNetworks.error']();
+		} finally {
+			this.networkInFlight = false;
+		}
+	}
+
 	async updateNetwork(interfaces: Omit<VmNetworkInterface, 'mac' | 'ipAddresses'>[]): Promise<void> {
 		if (this.networkInFlight) return;
 		this.networkInFlight = true;
@@ -545,17 +566,18 @@ export class VmDetailStore {
 		}
 	}
 
-	/**
-	 * Extends the lease by `days` (the server clamps to the cluster's lease
-	 * length). Returns true on success so the page can refresh the expiry.
-	 */
-	async extendLease(days: number): Promise<boolean> {
+	/** Shows a lease extended by the notice above the tabs. */
+	applyLease(lease: VmLease): void {
+		if (this.entity !== null) this.entity = { ...this.entity, lease };
+	}
+
+	/** Extends the lease. Returns true on success. */
+	async extendLease(): Promise<boolean> {
 		if (this.leaseInFlight || this.entity === null) return false;
 		this.leaseError = null;
 		this.leaseInFlight = true;
 		try {
-			const result = await put<{ expiresAt: string }>(`${this.#basePath}/lease`, { days });
-			this.entity = { ...this.entity, expiresAt: result.expiresAt };
+			this.applyLease(await extendVmLease(this.cluster, this.vmid));
 			return true;
 		} catch (err) {
 			this.leaseError = errorMessage(err, () => m['vms.lease.errorExtend']());

@@ -2,6 +2,7 @@ package httpapi
 
 import (
 	"context"
+	"errors"
 	"log/slog"
 	"net/http"
 	"pvmss/server/internal/cluster"
@@ -10,11 +11,6 @@ import (
 	"pvmss/server/internal/vm"
 	"time"
 )
-
-// createWriteDeadlineMargin covers the post-clone/create configuration steps
-// (hardware overrides, disk resize, cloud-init push) that run after
-// vm.WaitCreateTask returns, before the response is written.
-const createWriteDeadlineMargin = 2 * time.Minute
 
 // VMCreate serves POST /api/v1/vms (the single creation endpoint for both
 // simple and detailed modes) and GET /api/v1/vm-create/catalog.
@@ -32,6 +28,7 @@ type VMCreate struct {
 	// tray's poll landing after the list load.
 	refreshers    ClusterRefresherResolver
 	runPostCreate func(func(context.Context))
+	hold          vm.ShutdownHold
 	// resolver serves the clone route's source lookup (SetInventorySource).
 	resolver vm.ClusterIndexResolver
 }
@@ -44,6 +41,11 @@ func (h *VMCreate) SetInventoryRefreshers(refreshers ClusterRefresherResolver) {
 // SetPostCreateRunner joins detached jobs to the server shutdown lifecycle.
 func (h *VMCreate) SetPostCreateRunner(run func(func(context.Context))) {
 	h.runPostCreate = run
+}
+
+// SetShutdownHold makes the server shutdown wait for running creations.
+func (h *VMCreate) SetShutdownHold(hold vm.ShutdownHold) {
+	h.hold = hold
 }
 
 func (h *VMCreate) postCreate(ctx context.Context, job func(context.Context)) {
@@ -75,35 +77,58 @@ var createRefreshBackoff = []time.Duration{0, 2 * time.Second, 4 * time.Second}
 // of vm.MaxCreateTaskWait.
 const createRefreshSlack = 30 * time.Second
 
+// settleCreate runs the background work of a created VM. The user may have left
+// the page during the clone, so it never reads the request's cancellation.
+func (h *VMCreate) settleCreate(ctx context.Context, target createTarget, result vm.CreateResult) {
+	ctx = context.WithoutCancel(ctx)
+
+	h.refreshAfterCreate(ctx, target.creator, target.clusterName, result.UPID, result.ReleaseOnFailure)
+	h.bindLeaseAfterCreate(ctx, target, result)
+}
+
 // refreshAfterCreate hands the post-create projection rebuild to a background
 // goroutine. The create task is still running when the handler has the UPID,
 // so the rebuild waits for it first. The goroutine is detached from the request
 // and bounded by vm.MaxCreateTaskWait plus createRefreshSlack. Best-effort: a
 // failure only delays visibility to the next automatic cycle.
-func (h *VMCreate) refreshAfterCreate(ctx context.Context, creator cluster.Creator, clusterName, upid string) {
-	if h.refreshers == nil {
-		return
+func (h *VMCreate) refreshAfterCreate(ctx context.Context, creator cluster.Creator, clusterName, upid string, failure func()) {
+	var refresher vm.IndexRefresher
+
+	if h.refreshers != nil {
+		var err error
+
+		refresher, err = h.refreshers.RefresherFor(clusterName)
+		if err != nil {
+			h.log.WarnContext(ctx, "post-create inventory refresh skipped", "component", "vm", "cluster", clusterName, "error", err)
+
+			refresher = nil
+		}
 	}
 
-	refresher, err := h.refreshers.RefresherFor(clusterName)
-	if err != nil {
-		h.log.WarnContext(ctx, "post-create inventory refresh skipped", "component", "httpapi", "cluster", clusterName, "error", err)
-
+	if refresher == nil && failure == nil {
 		return
 	}
 
 	h.postCreate(ctx, func(bounded context.Context) {
-		h.awaitCreateThenRefresh(bounded, creator, refresher, clusterName, upid)
+		h.awaitCreateThenRefresh(bounded, creator, refresher, clusterName, upid, failure)
 	})
 }
 
 // awaitCreateThenRefresh waits for upid to finish and then rebuilds the
 // projection on the createRefreshBackoff schedule. A failed task is not
 // refreshed: nothing new exists in the cluster.
-func (h *VMCreate) awaitCreateThenRefresh(ctx context.Context, creator cluster.Creator, refresher vm.IndexRefresher, clusterName, upid string) {
-	if err := vm.WaitCreateTask(ctx, creator, upid); err != nil {
+func (h *VMCreate) awaitCreateThenRefresh(ctx context.Context, creator cluster.Creator, refresher vm.IndexRefresher, clusterName, upid string, failure func()) {
+	if err := awaitCreate(ctx, creator, upid); err != nil {
+		if errors.Is(err, vm.ErrCreateTaskFailed) && failure != nil {
+			failure()
+		}
+
 		h.log.WarnContext(ctx, "create task did not complete; inventory not refreshed", "component", "httpapi", "cluster", clusterName, "upid", upid, "error", err)
 
+		return
+	}
+
+	if refresher == nil {
 		return
 	}
 
@@ -134,17 +159,21 @@ func NewVMCreateWithRegistry(
 }
 
 type createResultDTO struct {
-	Cluster  string   `json:"cluster"`
-	VMID     int      `json:"vmid"`
-	Name     string   `json:"name"`
-	Node     string   `json:"node"`
-	UPID     string   `json:"upid"`
-	Warnings []string `json:"warnings,omitempty"`
+	Cluster string `json:"cluster"`
+	VMID    int    `json:"vmid"`
+	Name    string `json:"name"`
+	Node    string `json:"node"`
+	UPID    string `json:"upid"`
+	// CreationID follows a clone in GET /api/v1/vm-creations. Absent for an ISO
+	// creation, which has no step after its Proxmox task.
+	CreationID int64 `json:"creationId,omitempty"`
 }
 
 type catalogStorageDTO struct {
 	Name string `json:"name"`
 	Node string `json:"node"`
+	// Snapshots is absent when only Proxmox can tell.
+	Snapshots *bool `json:"snapshots,omitempty"`
 }
 
 // catalogBridgeDTO is one approved bridge on one node - bridge approval is
@@ -212,11 +241,15 @@ type catalogGabaritDTO struct {
 	MaxNetworkCards  int `json:"maxNetworkCards"`
 	MaxSnapshots     int `json:"maxSnapshots"`
 	IsolationVLANTag int `json:"isolationVlanTag"`
+	// LeaseDays is 0 when a new VM does not expire.
+	LeaseDays      int `json:"leaseDays"`
+	LeaseGraceDays int `json:"leaseGraceDays"`
 }
 
 // catalogQuotaDTO is the caller's own VM count against the cluster's
 // per-user allowance. Allowed is -1 for unlimited (policy.Quota contract).
 type catalogQuotaDTO struct {
+	policy.ResourceUsage
 	Used    int `json:"used"`
 	Allowed int `json:"allowed"`
 }
@@ -239,8 +272,9 @@ type catalogNodeCapacityDTO struct {
 }
 
 type catalogDTO struct {
-	Cluster string   `json:"cluster"`
-	Nodes   []string `json:"nodes"`
+	PrivateNetwork *privateNetworkView `json:"privateNetwork,omitempty"`
+	Cluster        string              `json:"cluster"`
+	Nodes          []string            `json:"nodes"`
 	// UnavailableNodes are ready nodes the cluster does not report online.
 	UnavailableNodes []string                 `json:"unavailableNodes"`
 	Storages         []catalogStorageDTO      `json:"storages"`
@@ -266,16 +300,9 @@ func (h *VMCreate) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	// Creation blocks on vm.WaitCreateTask (up to vm.MaxCreateTaskWait) before
-	// writing any response - the server's global WriteTimeout (10s,
-	// cmd/pvmss/main.go) is nowhere near enough for a template clone or image
-	// import. Extend just this response's write deadline so a slow clone
-	// still reaches the client instead of the connection dying underneath a
-	// creation that actually succeeded (report: VM created in Proxmox, PVMSS
-	// showed "Échec de la création").
-	if rc := http.NewResponseController(w); rc != nil {
-		_ = rc.SetWriteDeadline(time.Now().Add(vm.MaxCreateTaskWait + createWriteDeadlineMargin))
-	}
+	// The checks before a clone read the live cluster, which can outlast the
+	// server's global WriteTimeout (10s, cmd/pvmss/main.go).
+	_ = http.NewResponseController(w).SetWriteDeadline(time.Now().Add(longWriteDeadline))
 
 	var req vm.CreateRequest
 	if err := decodeJSONLimit(w, r, &req, maxLoginRequestBytes); err != nil {
@@ -296,34 +323,13 @@ func (h *VMCreate) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 
 	ctx := policy.ContextWithAuditIP(r.Context(), h.auth.clientIP(r))
 
-	// The cluster client also serves the clone-time template reads (the
-	// freshness backstop and the isolation VLAN gate); nil if it cannot.
-	templates, _ := target.creator.(vm.TemplateReader)
-
-	result, err := vm.Create(ctx, identity, target.clusterName, req, vm.CreateDeps{
-		Store:     h.store,
-		Creator:   target.creator,
-		Writer:    target.writer,
-		FreeSpace: target.freeSpace,
-		Audit:     h.store,
-		Log:       h.log,
-		Policy:    h.policy,
-		Templates: templates,
+	result, err := h.launch(ctx, identity, target, "vm_create", func(ctx context.Context, deps vm.CreateDeps) (vm.CreateResult, error) {
+		return vm.Create(ctx, identity, target.clusterName, req, deps)
 	})
 	if err != nil {
 		h.writeCreateFailure(w, err)
 		return
 	}
 
-	h.refreshAfterCreate(r.Context(), target.creator, target.clusterName, result.UPID)
-	h.bindLeaseAfterCreate(r.Context(), target, result)
-
-	writeJSON(w, http.StatusAccepted, createResultDTO{
-		Cluster:  result.Cluster,
-		VMID:     result.VMID,
-		Name:     result.Name,
-		Node:     result.Node,
-		UPID:     result.UPID,
-		Warnings: result.Warnings,
-	})
+	writeJSON(w, http.StatusAccepted, result)
 }

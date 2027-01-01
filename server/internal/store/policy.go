@@ -27,14 +27,21 @@ type Gabarit struct {
 	// LeaseDays is the lease length given to new VMs and the cap on owner
 	// extensions; 0 = no lease (VMs never expire).
 	LeaseDays int
+	// LeaseWarningDays is how many days before the expiry the first warning
+	// shows; 0 = only the reminder on the last day.
+	LeaseWarningDays int
+	// LeaseGraceDays is how many days an expired VM stays stopped before it is
+	// deleted; 0 = deleted at expiry.
+	LeaseGraceDays int
 }
 
 // PolicyRow is the persisted per-cluster gabarit and quota row.
 type PolicyRow struct {
 	Gabarit
 
-	Cluster      string
-	MaxVMPerUser int
+	Cluster                       string
+	MaxPoolVCPUs, MaxPoolMemoryMB int
+	MaxVMPerUser                  int
 }
 
 // policyColumns lists the vm_limits columns besides the cluster key. Every
@@ -42,6 +49,7 @@ type PolicyRow struct {
 var policyColumns = []string{
 	"max_sockets", "max_cores", "max_memory_mb", "max_disk_per_vm_gb", "max_disks_per_vm", "max_network_cards",
 	"max_snapshots", "max_vm_per_user", "isolation_vlan_tag", "vmid_min", "vmid_max", "lease_days",
+	"lease_warning_days", "lease_grace_days", "max_pool_vcpus", "max_pool_memory_mb",
 }
 
 // values points at the fields behind policyColumns, for a Scan or as arguments.
@@ -49,6 +57,7 @@ func (row *PolicyRow) values() []any {
 	return []any{
 		&row.MaxSockets, &row.MaxCores, &row.MaxMemoryMB, &row.MaxDiskPerVMGB, &row.MaxDisksPerVM, &row.MaxNetworkCards,
 		&row.MaxSnapshots, &row.MaxVMPerUser, &row.IsolationVLANTag, &row.VMIDMin, &row.VMIDMax, &row.LeaseDays,
+		&row.LeaseWarningDays, &row.LeaseGraceDays, &row.MaxPoolVCPUs, &row.MaxPoolMemoryMB,
 	}
 }
 
