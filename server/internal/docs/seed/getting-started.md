@@ -5,7 +5,15 @@ This guide covers logging in, finding your VMs and creating a new one.
 
 ## Appearance
 
-Open Appearance (paintbrush) at the bottom of the sidebar, then choose Braise, Ardoise, Encre, Boréal or Obsidienne. You can also change the palette in [your profile](/profile). Your browser remembers the palette and applies it in both light and dark modes, including when following the system.
+Open **Appearance** at the bottom of the sidebar or in [your profile](/profile).
+Choose light, dark or system mode. Your browser remembers the palette when
+the mode changes.
+
+- **Braise** (default) pairs orange with warm neutrals.
+- **Ardoise** keeps orange on blue-gray surfaces.
+- **Encre** shifts from violet to lavender.
+- **Boréal** pairs deep green with mint.
+- **Obsidienne** keeps orange on white or black.
 
 ## Logging in
 

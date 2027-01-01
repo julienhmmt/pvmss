@@ -6,7 +6,15 @@ créer une.
 
 ## Apparence
 
-Ouvrez le menu Apparence (pinceau) en bas de la barre latérale, puis choisissez Braise, Ardoise, Encre, Boréal ou Obsidienne. Vous pouvez aussi changer la palette dans [votre profil](/profile). Votre navigateur mémorise la palette et l’applique en mode clair et en mode sombre, y compris si vous suivez le système.
+Ouvrez **Apparence** en bas de la barre latérale ou dans [votre profil](/profile).
+Choisissez le mode clair, sombre ou système. Le navigateur conserve votre palette
+lorsque le mode change.
+
+- **Braise** (par défaut) associe l’orange à des tons chauds.
+- **Ardoise** garde l’orange sur des fonds bleutés.
+- **Encre** passe du violet au mauve clair.
+- **Boréal** associe le vert sapin et la menthe.
+- **Obsidienne** garde l’orange sur fond blanc ou noir.
 
 ## Se connecter
 
