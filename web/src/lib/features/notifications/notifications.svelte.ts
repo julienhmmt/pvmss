@@ -66,7 +66,6 @@ export function leaseNotification(vm: VmListItem, href: string): AppNotification
 		kind: vm.lease.stage === 'grace' ? 'error' : 'info',
 		message: leaseMessage(vm.lease, vm.name),
 		// Same format as the last-look time it is compared with.
-		// eslint-disable-next-line svelte/prefer-svelte-reactivity -- a one-off timestamp, never mutated
 		at: new Date(vm.lease.since ?? vm.lease.expiresAt).toISOString(),
 		href
 	};
@@ -81,7 +80,6 @@ export function isoEjectedNotification(ejected: EjectedIso, vm: string): AppNoti
 		message: ejected.reason === 'missing'
 			? m['toast.isoEjectedMissing'](params)
 			: m['toast.isoEjectedDisabled'](params),
-		// eslint-disable-next-line svelte/prefer-svelte-reactivity -- a one-off timestamp, never mutated
 		at: new Date().toISOString()
 	};
 }
@@ -145,7 +143,6 @@ export class NotificationsState {
 		this.items = this.items.filter((item) => !item.id.startsWith(idPrefix));
 	}
 
-	// eslint-disable-next-line svelte/prefer-svelte-reactivity -- a one-off timestamp, never mutated
 	markSeen(now: string = new Date().toISOString()): void {
 		this.#seenAt = now;
 		try {
