@@ -46,8 +46,8 @@
 	>
 		<span
 			class={[
-				'pointer-events-none block h-4 w-4 rounded-full bg-background shadow-sm dark:bg-foreground transition-transform',
-				checked ? 'translate-x-4' : 'translate-x-0.5'
+				'pointer-events-none block h-4 w-4 rounded-full shadow-sm transition-transform',
+				checked ? 'translate-x-4 bg-primary-foreground' : 'translate-x-0.5 bg-foreground dark:bg-background'
 			]}
 		></span>
 	</span>
