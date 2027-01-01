@@ -2,7 +2,7 @@ import { test, expect, type Page } from '@playwright/test';
 import AxeBuilder from '@axe-core/playwright';
 
 // Ticket 31: text contrast stays at WCAG AA on the screens that failed the
-// 2026-10-21 audit, in light mode and each dark palette.
+// 2026-10-21 audit, in both modes for each palette.
 // Named to run after admin-catalog.spec.ts, which approves the template whose
 // "Recommended" badge failed; each route asserts its audited element is shown,
 // so a pass is never a pass on a page without it.
@@ -38,13 +38,13 @@ const ROUTES: Route[] = [
 	{ path: '/admin/policy/nodes', signIn: signInAdmin, ready: '[data-testid="node-details-link"]' }
 ];
 
-for (const palette of ['light', 'braise', 'ardoise', 'encre', 'boreal', 'obsidienne']) {
-	test.describe(palette, () => {
+const palettes = ['braise', 'ardoise', 'encre', 'boreal', 'obsidienne'];
+const modes = ['light', 'dark'] as const;
+for (const { palette, colorScheme } of modes.flatMap((colorScheme) => palettes.map((palette) => ({ palette, colorScheme })))) {
+	test.describe(`${colorScheme} / ${palette}`, () => {
 		test.beforeEach(async ({ page }) => {
-			await page.emulateMedia({ colorScheme: palette === 'light' ? 'light' : 'dark' });
-			if (palette !== 'light') {
-				await page.addInitScript((name) => localStorage.setItem('pvmss-dark-palette-v1', name), palette);
-			}
+			await page.emulateMedia({ colorScheme });
+			await page.addInitScript((name) => localStorage.setItem('pvmss-dark-palette-v1', name), palette);
 		});
 
 		test('switch thumb contrasts with its track in both positions', async ({ page }) => {
@@ -52,7 +52,7 @@ for (const palette of ['light', 'braise', 'ardoise', 'encre', 'boreal', 'obsidie
 			await page.goto('/admin/policy');
 			const toggle = page.getByRole('switch', { name: 'Unlimited' });
 			await expect(toggle).toBeVisible();
-			if (palette !== 'light') await expect(page.locator('html')).toHaveAttribute('data-palette', palette);
+			await expect(page.locator('html')).toHaveAttribute('data-palette', palette);
 
 			// Exercise the local draft only, without saving a policy change.
 			const initial = await toggle.isChecked();

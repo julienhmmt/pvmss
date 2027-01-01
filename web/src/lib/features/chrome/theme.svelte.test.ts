@@ -141,18 +141,19 @@ describe('ThemeState theme-color meta', () => {
 	});
 
 	it.each([
-		['braise', THEME_COLOR_DARK],
-		['ardoise', '#101720'],
-		['encre', '#101113'],
-		['boreal', '#091211'],
-		['obsidienne', '#000000']
-	] as const)('restores %s independently of the appearance', (palette, color) => {
+		['braise', '#f7f6f4', THEME_COLOR_DARK],
+		['ardoise', '#edf2f8', '#101720'],
+		['encre', '#f3f0fa', '#101113'],
+		['boreal', '#eaf5f0', '#091211'],
+		['obsidienne', '#ffffff', '#000000']
+	] as const)('restores %s independently of the appearance', (palette, light, color) => {
 		const os = stubMatchMedia(false);
 		const meta = insertThemeColorMeta();
 		const theme = new ThemeState();
 		theme.init();
 		theme.setPalette(palette);
-		expect(meta.content).toBe(THEME_COLOR_LIGHT);
+		expect(meta.content).toBe(light);
+		expect(appHtml).toContain(light);
 		expect(localStorage.getItem(THEME_STORAGE_KEY)).toBeNull();
 		const restored = new ThemeState();
 		restored.init();

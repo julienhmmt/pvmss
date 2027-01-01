@@ -26,8 +26,8 @@
 			title={option.name()}
 			onclick={() => theme.set(option.value)}
 			class="inline-flex h-7 w-8 items-center justify-center rounded-md transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring {theme.preference === option.value
-				? 'bg-muted text-foreground'
-				: 'text-muted-foreground hover:text-foreground'}"
+				? 'bg-primary-solid text-primary-foreground dark:bg-muted dark:text-foreground'
+				: 'text-muted-foreground hover:bg-muted hover:text-foreground'}"
 		>
 			<option.icon class="h-4 w-4" />
 		</button>
