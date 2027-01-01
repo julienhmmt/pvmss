@@ -1,6 +1,6 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import appHtml from '../../../app.html?raw';
-import { THEME_COLOR_DARK, THEME_COLOR_LIGHT, THEME_STORAGE_KEY, ThemeState } from './theme.svelte';
+import { PALETTE_STORAGE_KEY, THEME_COLOR_DARK, THEME_COLOR_LIGHT, THEME_STORAGE_KEY, ThemeState } from './theme.svelte';
 
 interface MatchMediaStub {
 	osPrefersDark: { value: boolean };
@@ -140,6 +140,38 @@ describe('ThemeState theme-color meta', () => {
 		expect(meta.getAttribute('content')).toBe(expected);
 	});
 
+	it.each([
+		['braise', THEME_COLOR_DARK],
+		['ardoise', '#101720'],
+		['encre', '#101113'],
+		['boreal', '#091211'],
+		['obsidienne', '#000000']
+	] as const)('restores %s independently of the appearance', (palette, color) => {
+		const os = stubMatchMedia(false);
+		const meta = insertThemeColorMeta();
+		const theme = new ThemeState();
+		theme.init();
+		theme.setPalette(palette);
+		expect(meta.content).toBe(THEME_COLOR_LIGHT);
+		expect(localStorage.getItem(THEME_STORAGE_KEY)).toBeNull();
+		const restored = new ThemeState();
+		restored.init();
+		expect(restored.palette).toBe(palette);
+		os.osPrefersDark.value = true;
+		os.changeListeners.forEach((listen) => listen());
+		expect(document.documentElement.dataset.palette).toBe(palette);
+		expect(meta.content).toBe(color);
+		expect(appHtml).toContain(color);
+	});
+
+	it('falls back to Braise for unknown palettes', () => {
+		setPrefersDark(true);
+		localStorage.setItem(PALETTE_STORAGE_KEY, 'unknown');
+		const theme = new ThemeState();
+		theme.init();
+		expect(theme.palette).toBe('braise');
+	});
+
 	it('updates meta[name=theme-color] on set', () => {
 		setPrefersDark(false);
 		const meta = insertThemeColorMeta();
@@ -216,6 +248,7 @@ describe('app.html theme bootstrap', () => {
 	});
 
 	it('repaints theme-color with the dark surface before hydration', () => {
-		expect(appHtml).toContain(`setAttribute('content', '${THEME_COLOR_DARK}')`);
+		expect(appHtml).toContain(`localStorage.getItem('${PALETTE_STORAGE_KEY}')`);
+		expect(appHtml).toContain(THEME_COLOR_DARK);
 	});
 });

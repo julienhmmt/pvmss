@@ -74,7 +74,7 @@
 		outline: 'border border-border bg-transparent text-foreground hover:border-muted-foreground-subtle hover:bg-muted/60',
 		ghost: 'text-muted-foreground hover:bg-accent hover:text-accent-foreground',
 		subtle: 'bg-muted text-foreground hover:bg-border',
-		destructive: 'bg-destructive text-destructive-foreground hover:bg-destructive/90',
+		destructive: 'bg-destructive-solid text-destructive-foreground hover:bg-destructive-solid/90',
 		// Caution without destruction: the inline graceful-shutdown confirm.
 		warning: 'bg-warning text-warning-foreground hover:bg-warning/90',
 		// DESIGN.md §8 "Text button": accent text, underline on hover, for

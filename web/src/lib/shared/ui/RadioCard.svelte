@@ -68,7 +68,7 @@
 	/>
 	<span
 		class="mt-0.5 flex h-4 w-4 shrink-0 items-center justify-center rounded-full border transition-colors
-			{selected ? 'border-primary' : 'border-muted-foreground/40'}"
+			{selected ? 'border-primary' : 'border-muted-foreground/40 dark:border-input'}"
 		aria-hidden="true"
 	>
 		{#if selected}

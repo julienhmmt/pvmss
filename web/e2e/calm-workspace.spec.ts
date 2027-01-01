@@ -49,13 +49,43 @@ test.describe('Calm workspace', () => {
 		await page.getByTestId('account-theme').getByRole('button', { name: 'Dark', exact: true }).click();
 		await expect(html).toHaveClass(/\bdark\b/);
 
+		for (const palette of ['braise', 'ardoise', 'encre', 'boreal', 'obsidienne']) {
+			await page.locator(`input[name="palette"][value="${palette}"]`).check();
+			await expect(html).toHaveAttribute('data-palette', palette);
+		}
+
 		await page.getByTestId('account-language').selectOption('fr');
 		await expect(html).toHaveAttribute('lang', 'fr');
 		await expect(page.getByRole('heading', { name: 'Votre compte' })).toBeVisible();
 
 		await page.reload();
+		await expect(page.locator('input[name="palette"][value="obsidienne"]')).toBeChecked();
 		await expect(page.getByRole('heading', { name: 'Votre compte' })).toBeVisible();
 		await expect(html).toHaveClass(/\bdark\b/);
+	});
+
+	test('sidebar appearance and palette stay in sync with the profile and mobile drawer', async ({ page }) => {
+		await useLocale(page, 'en');
+		await signInAlice(page.request);
+		await page.setViewportSize({ width: 1280, height: 800 });
+		await page.goto('/profile');
+		const sidebar = page.getByTestId('app-sidebar');
+		const toggle = sidebar.getByRole('button', { name: /Appearance/ });
+		await toggle.click();
+		const encre = sidebar.locator('input[value="encre"]');
+		await sidebar.getByRole('button', { name: 'Dark', exact: true }).click();
+		await sidebar.locator('label').filter({ hasText: 'Ardoise' }).click();
+		await expect(page.locator('input[name="palette"][value="ardoise"]')).toBeChecked();
+		await page.locator('input[name="palette"][value="encre"]').check();
+		await expect(encre).toBeChecked();
+		await page.setViewportSize({ width: 390, height: 800 });
+		await page.getByTestId('sidebar-menu-button').click();
+		await toggle.click();
+		await expect(encre).toBeChecked();
+		await sidebar.locator('label').filter({ hasText: 'Braise' }).click();
+		await page.reload();
+		await expect(page.locator('html')).toHaveClass(/dark/);
+		await expect(page.locator('input[name="palette"][value="braise"]')).toBeChecked();
 	});
 
 	test('activity shows a power action in progress, then the recorded update', async ({ page }) => {

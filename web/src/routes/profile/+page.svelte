@@ -2,6 +2,7 @@
 	// Account preferences reuse the shell theme and locale stores, so changes
 	// here persist exactly like the sidebar controls (DESIGN.md §6.7).
 	import { getSessionContext } from '#lib/features/auth/session.svelte.js';
+	import PalettePicker from '#lib/features/chrome/PalettePicker.svelte';
 	import ThemeToggle from '#lib/features/chrome/ThemeToggle.svelte';
 	import { getLocaleContext, LOCALE_NAMES, SUPPORTED_LOCALES } from '#lib/features/chrome/locale.svelte.js';
 	import type { Locale } from '#lib/paraglide/runtime.js';
@@ -72,6 +73,13 @@
 				<ThemeToggle />
 			</div>
 		</div>
+
+		<fieldset class="@container min-w-0 border-t border-border px-6 py-5">
+			<legend class="sr-only">{m['account.paletteTitle']()}</legend>
+			<p class="font-medium" aria-hidden="true">{m['account.paletteTitle']()}</p>
+			<p class="text-sm text-muted-foreground">{m['account.paletteBody']()}</p>
+			<PalettePicker />
+		</fieldset>
 
 		<div class="flex flex-wrap items-center justify-between gap-4 border-t border-border px-6 py-5">
 			<div class="min-w-0">

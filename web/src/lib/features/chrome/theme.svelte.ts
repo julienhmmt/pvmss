@@ -20,7 +20,24 @@ export const THEME_STORAGE_KEY = 'pvmss-theme-v1';
  * statically and the dark one in its first-paint bootstrap.
  */
 export const THEME_COLOR_LIGHT = '#f7f6f4';
-export const THEME_COLOR_DARK = '#2a2826';
+export const THEME_COLOR_DARK = '#171615';
+export const PALETTE_STORAGE_KEY = 'pvmss-dark-palette-v1';
+export const PALETTES = ['braise', 'ardoise', 'encre', 'boreal', 'obsidienne'] as const;
+export type DarkPalette = (typeof PALETTES)[number];
+export const PALETTE_NAMES = {
+	braise: 'Braise',
+	ardoise: 'Ardoise',
+	encre: 'Encre',
+	boreal: 'Boréal',
+	obsidienne: 'Obsidienne'
+} satisfies Record<DarkPalette, string>;
+const backgrounds = {
+	braise: THEME_COLOR_DARK,
+	ardoise: '#101720',
+	encre: '#101113',
+	boreal: '#091211',
+	obsidienne: '#000000'
+} satisfies Record<DarkPalette, string>;
 
 /**
  * ThemeState owns the light/dark preference: a $state-backed current theme,
@@ -30,6 +47,22 @@ export const THEME_COLOR_DARK = '#2a2826';
  */
 export class ThemeState {
 	#preference = $state<ThemePreference>('system');
+	#palette = $state<DarkPalette>('braise');
+
+	get palette(): DarkPalette {
+		return this.#palette;
+	}
+
+	setPalette(palette: DarkPalette): void {
+		this.#palette = palette;
+		try {
+			localStorage.setItem(PALETTE_STORAGE_KEY, palette);
+		} catch {
+			// Keep the in-memory selection when storage is disabled.
+		}
+		this.apply();
+	}
+
 	#current = $state<Theme>('light');
 
 	get preference(): ThemePreference {
@@ -46,6 +79,12 @@ export class ThemeState {
 	 * live OS flips.
 	 */
 	init(): void {
+		try {
+			const stored = localStorage.getItem(PALETTE_STORAGE_KEY);
+			this.#palette = PALETTES.find((palette) => palette === stored) ?? 'braise';
+		} catch {
+			this.#palette = 'braise';
+		}
 		this.#preference = this.#readStored() ?? 'system';
 		this.#resolve();
 		this.#watchSystemTheme();
@@ -65,8 +104,9 @@ export class ThemeState {
 	apply(): void {
 		const dark = this.#current === 'dark';
 		document.documentElement.classList.toggle('dark', dark);
+		document.documentElement.dataset.palette = this.#palette;
 		const meta = document.querySelector<HTMLMetaElement>('meta[name="theme-color"]');
-		if (meta !== null) meta.setAttribute('content', dark ? THEME_COLOR_DARK : THEME_COLOR_LIGHT);
+		if (meta !== null) meta.setAttribute('content', dark ? backgrounds[this.#palette] : THEME_COLOR_LIGHT);
 	}
 
 	#resolve(): void {

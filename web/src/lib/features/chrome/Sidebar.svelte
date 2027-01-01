@@ -1,6 +1,6 @@
 <script lang="ts">
 	/**
-	 * Workspace rail (DESIGN.md §5). Active nav uses a solid orange fill;
+	 * Workspace rail (DESIGN.md §5). Active nav uses a solid accent fill;
 	 * chips and the avatar stay transparent with an outline because a white
 	 * wash would lose AA contrast. Below 900px the same markup becomes the
 	 * drawer driven by ChromeState.sidebarOpen. Brand, search, notifications and
@@ -14,6 +14,10 @@
 	import { getSessionContext } from '#lib/features/auth/session.svelte.js';
 	import { ADMIN_NAV_GROUPS, adminNavGroups, type SidebarIconName } from './admin-nav-items.svelte';
 	import { SidebarNavigationState } from './sidebar-navigation.svelte';
+	import ChevronDownIcon from '#lib/shared/ui/icons/ChevronDownIcon.svelte';
+	import PalettePicker from './PalettePicker.svelte';
+	import ThemeToggle from './ThemeToggle.svelte';
+	import { getThemeContext, PALETTE_NAMES } from './theme.svelte';
 	import { getChromeContext } from './chrome.svelte';
 	import { bannerSeverity, getStatusContext } from './status.svelte';
 	import { STATUS_DOT, statusWord } from './cluster-status';
@@ -28,6 +32,8 @@
 	import { isRecentlyDeletedVm } from '#lib/features/vms/recently-deleted.js';
 
 	const session = getSessionContext();
+	const theme = getThemeContext();
+	let themeOpen = $state(false);
 	const chrome = getChromeContext();
 	const tray = getTaskTrayContext();
 	const powerActions = getPowerActionsContext();
@@ -473,4 +479,32 @@
 			</a>
 		</div>
 	{/if}
+
+	<div class="flex shrink-0 flex-col-reverse border-t border-sidebar-border p-3">
+		<button
+			type="button"
+			class="flex w-full items-center gap-1.5 rounded-lg px-1 py-2 text-sm font-medium hover:bg-muted focus-visible:ring-2 focus-visible:ring-ring"
+			aria-expanded={themeOpen}
+			aria-controls="sidebar-theme-options"
+			data-testid="sidebar-theme"
+			onclick={() => (themeOpen = !themeOpen)}
+		>
+			<svg class="size-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+				<path d="M9 13 18.5 3.5a2.1 2.1 0 0 1 3 3L12 16M9 13l3 3M9 13c-5-1-3 5-7 7 6 2 11-1 10-4" />
+			</svg>
+			{m['account.appearanceTitle']()}
+			<span class="ml-auto text-xs font-normal capitalize text-muted-foreground">{theme.current === 'dark' ? PALETTE_NAMES[theme.palette] : m['nav.theme.light']()}</span>
+			<ChevronDownIcon class="size-4 {themeOpen ? '' : 'rotate-180'}" />
+		</button>
+		<div id="sidebar-theme-options" hidden={!themeOpen} class="mb-2 max-h-[55dvh] overflow-y-auto rounded-xl border border-sidebar-border bg-card p-2">
+			<div class="flex items-center justify-between gap-1 border-b border-border pb-2">
+				<span class="text-xs font-medium">{m['nav.theme.mode']()}</span>
+				<ThemeToggle />
+			</div>
+			<fieldset class="mt-3">
+				<legend class="mb-1 text-xs text-muted-foreground">{m['account.paletteTitle']()}</legend>
+				<PalettePicker compact />
+			</fieldset>
+		</div>
+	</div>
 </aside>

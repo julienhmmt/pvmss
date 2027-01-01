@@ -162,7 +162,7 @@
 		tabindex="-1"
 		aria-label={label}
 		onkeydown={handleMenuKeydown}
-		class="fixed z-[9999] min-w-40 rounded-xl border border-border bg-card p-1 text-card-foreground shadow-overlay"
+		class="fixed z-[9999] min-w-40 rounded-xl border border-border bg-popover p-1 text-popover-foreground shadow-overlay"
 		style="left: {left}px; top: {top}px;"
 	>
 		{#each items as item (item.id ?? item.label)}
@@ -173,7 +173,7 @@
 				disabled={item.disabled ?? false}
 				onclick={() => select(item)}
 				data-testid={item.testId}
-				class="flex w-full cursor-pointer items-center gap-2 rounded-control px-2 py-1.5 text-left text-sm outline-none pv-focus select-none hover:bg-muted focus-visible:bg-muted disabled:pointer-events-none disabled:opacity-50 {item.destructive
+				class="flex w-full cursor-pointer items-center gap-2 rounded-control px-2 py-1.5 text-left text-sm outline-none pv-focus select-none hover:bg-accent focus-visible:bg-accent disabled:pointer-events-none disabled:opacity-50 {item.destructive
 					? 'text-destructive'
 					: 'text-foreground'}"
 			>

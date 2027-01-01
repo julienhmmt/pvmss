@@ -48,7 +48,7 @@
 	}
 </script>
 
-<Card pad="lg" title={m['profile.email.title']()} description={m['profile.email.description']()}>
+<Card pad="lg" class="mt-6" title={m['profile.email.title']()} description={m['profile.email.description']()}>
 	{#if stored}
 		<form onsubmit={save}>
 			<fieldset disabled={saving} class="grid max-w-xl gap-4">
