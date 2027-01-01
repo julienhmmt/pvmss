@@ -82,6 +82,11 @@
   [outgoing webhook](docs/configuration.md#outgoing-webhook) (#345).
 - New metric `pvmss_notifications_total`.
 
+### Interface
+
+- On wide screens, a button in the header hides the sidebar so pages use the full
+  width. The choice is remembered per browser (#369).
+
 ### Administration
 
 - Announcements: administrators publish a banner with a severity and optional

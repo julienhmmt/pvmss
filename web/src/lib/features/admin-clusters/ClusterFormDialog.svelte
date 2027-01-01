@@ -155,7 +155,7 @@
 			<div class="grid gap-4 sm:grid-cols-2">
 				<FormField label={m['common.name']()} required hint={m['admin.clusters.idHint']()}>
 					{#snippet children({ id, describedBy, invalid })}
-						<TextField {id} {describedBy} {invalid} bind:value={name} disabled={editing !== null} pattern="[a-z0-9-]+" required />
+						<TextField {id} {describedBy} {invalid} bind:value={name} disabled={editing !== null} pattern="[a-z0-9\-]+" required />
 					{/snippet}
 				</FormField>
 				<FormField label={m['admin.clusters.displayName']()} hint={m['admin.clusters.displayNameHint']()}>
@@ -173,7 +173,7 @@
 					<FormField label={m['admin.clusters.newId']()} hint={m['admin.clusters.newIdHint']()}>
 						{#snippet children({ id, describedBy, invalid })}
 							<div class="flex gap-2">
-								<TextField {id} {describedBy} {invalid} bind:value={renameTo} pattern="[a-z0-9-]+" placeholder={editing.name} />
+								<TextField {id} {describedBy} {invalid} bind:value={renameTo} pattern="[a-z0-9\-]+" placeholder={editing.name} />
 								<Button variant="secondary" disabled={!renameValid || renaming} onclick={() => (renameConfirmOpen = true)}>{m['admin.clusters.rename']()}</Button>
 							</div>
 						{/snippet}
