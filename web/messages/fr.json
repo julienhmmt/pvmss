@@ -2747,6 +2747,8 @@
 	"account.heading": "Votre compte",
 	"account.personal": "Compte personnel",
 	"account.signedInOn": "Connecté à {cluster}",
+	"account.paletteTitle": "Palette du mode sombre",
+	"account.paletteBody": "Cette palette s’applique dès que le mode sombre est actif.",
 	"account.appearanceTitle": "Apparence",
 	"account.appearanceBody": "Un espace clair et chaleureux, plus sombre et apaisé, ou celui de votre système.",
 	"account.languageTitle": "Langue",

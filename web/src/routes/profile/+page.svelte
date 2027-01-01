@@ -2,6 +2,7 @@
 	// Account preferences reuse the shell theme and locale stores, so changes
 	// here persist exactly like the sidebar controls (DESIGN.md §6.7).
 	import { getSessionContext } from '#lib/features/auth/session.svelte.js';
+	import { getThemeContext, PALETTES } from '#lib/features/chrome/theme.svelte.js';
 	import ThemeToggle from '#lib/features/chrome/ThemeToggle.svelte';
 	import { getLocaleContext, LOCALE_NAMES, SUPPORTED_LOCALES } from '#lib/features/chrome/locale.svelte.js';
 	import type { Locale } from '#lib/paraglide/runtime.js';
@@ -14,6 +15,7 @@
 	import { accountInitials } from '#lib/shared/initials.js';
 	import { m } from '#lib/paraglide/messages.js';
 
+	const theme = getThemeContext();
 	const session = getSessionContext();
 	const locale = getLocaleContext();
 
@@ -73,9 +75,31 @@
 			</div>
 		</div>
 
+		<fieldset class="min-w-0 border-t border-border px-6 py-5">
+			<legend class="sr-only">{m['account.paletteTitle']()}</legend>
+			<p class="font-medium" aria-hidden="true">{m['account.paletteTitle']()}</p>
+			<p class="text-sm text-muted-foreground">{m['account.paletteBody']()}</p>
+			<div class="mt-3 grid grid-cols-1 gap-2 sm:grid-cols-3">
+				{#each PALETTES as palette (palette)}
+					<label class="flex cursor-pointer items-center gap-3 rounded-lg border border-border p-3 hover:bg-muted has-checked:border-primary has-checked:bg-primary/5 has-focus-visible:ring-2 has-focus-visible:ring-ring">
+						<span aria-hidden="true" data-palette={palette} class="dark flex h-9 w-14 shrink-0 gap-1 overflow-hidden rounded-md border border-border bg-background p-1">
+							<span class="w-2 rounded-sm bg-sidebar"></span>
+							<span class="flex flex-1 flex-col justify-center gap-1 rounded-sm bg-card px-1">
+								<span class="h-1 w-3/4 rounded bg-primary"></span>
+								<span class="h-0.5 rounded bg-muted-foreground"></span>
+							</span>
+						</span>
+						<span class="text-sm font-medium capitalize">{palette}</span>
+						<input type="radio" name="palette" value={palette} checked={theme.palette === palette}
+							onchange={() => theme.setPalette(palette)} class="ml-auto size-4 accent-primary" />
+					</label>
+				{/each}
+			</div>
+		</fieldset>
+
 		<div class="flex flex-wrap items-center justify-between gap-4 border-t border-border px-6 py-5">
 			<div class="min-w-0">
-				<p class="font-medium">{m['account.languageTitle']()}</p>
+				<p class="font-medium">{m['account.languageTitle']()}}</p>
 				<p class="text-sm text-muted-foreground">{m['account.languageBody']()}</p>
 			</div>
 			<label class="flex items-center gap-2">

@@ -2747,6 +2747,8 @@
 	"account.heading": "Ihr Konto",
 	"account.personal": "Persönliches Konto",
 	"account.signedInOn": "Angemeldet bei {cluster}",
+	"account.paletteTitle": "Farbpalette für den Dunkelmodus",
+	"account.paletteBody": "Diese Farben gelten, sobald der Dunkelmodus aktiv ist.",
 	"account.appearanceTitle": "Darstellung",
 	"account.appearanceBody": "Warmes Hell, ein ruhigeres Dunkel oder was Ihr System verwendet.",
 	"account.languageTitle": "Sprache",

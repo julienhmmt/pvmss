@@ -19,9 +19,9 @@ colors:
   warning: "oklch(78% 0.14 88deg)"
   info: "oklch(58% 0.1 240deg)"
   sidebar: "#ffffff"
-  background-dark: "oklch(17.5% 0.011 64deg)"
-  card-dark: "oklch(23.5% 0.013 64deg)"
-  popover-dark: "oklch(28% 0.014 64deg)"
+  background-dark: "#171615"
+  card-dark: "#272421"
+  popover-dark: "#35302c"
 typography:
   heading:
     fontFamily: "'Archivo Variable', sans-serif"
@@ -149,8 +149,9 @@ Keep buttons flat at rest. Use `.shadow-card` for cards, `.shadow-raised`
 for raised surfaces and `.shadow-overlay` for menus and dialogs.
 
 In dark mode, lightness shows height: background, sidebar, card, then popover.
-Keep each step lighter than the one below it. Tint dark neutrals toward the
-brand hue and keep borders opaque.
+Keep each step lighter than the one below it. Keep borders opaque. Braise uses warm charcoal and the original orange.
+Ardoise pairs blue-gray surfaces with apricot. Encre pairs neutral surfaces
+with lavender. Preserve status colors across palettes.
 
 ## 4. Motion
 

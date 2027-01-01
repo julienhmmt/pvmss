@@ -114,12 +114,12 @@
      opaque: a translucent one changes contrast with whatever sits behind it. */
   color-scheme: dark;
 
-  --background: oklch(17.5% 0.011 64deg);
-  --foreground: oklch(95.5% 0.008 75deg);
-  --card: oklch(23.5% 0.013 64deg);
-  --card-foreground: oklch(95.5% 0.008 75deg);
-  --popover: oklch(28% 0.014 64deg);
-  --popover-foreground: oklch(95.5% 0.008 75deg);
+  --background: #171615;
+  --foreground: #f5eee7;
+  --card: #272421;
+  --card-foreground: var(--foreground);
+  --popover: #35302c;
+  --popover-foreground: var(--foreground);
   /* The lifted accent for text, dots, meters and focus rings. A fill dark
      enough for a white label is too dark to read as accent text, so labeled
      fills use --primary-solid instead. */
@@ -133,14 +133,14 @@
      against the near-black ground (a dark fill would vanish into it). */
   --ink: oklch(90% 0.012 80deg);
   --ink-foreground: oklch(25% 0.012 52deg);
-  --secondary: oklch(30.5% 0.014 64deg);
-  --secondary-foreground: oklch(95.5% 0.008 75deg);
-  --muted: oklch(30.5% 0.014 64deg);
-  --muted-foreground: oklch(79% 0.016 68deg);
-  --muted-foreground-subtle: oklch(73% 0.016 66deg);
+  --secondary: var(--muted);
+  --secondary-foreground: var(--foreground);
+  --muted: #3a3530;
+  --muted-foreground: #cdc2b8;
+  --muted-foreground-subtle: #b9afa6;
   /* A step above --muted so a hovered row still shows on a popover. */
-  --accent: oklch(35% 0.016 64deg);
-  --accent-foreground: oklch(95.5% 0.008 75deg);
+  --accent: #48413a;
+  --accent-foreground: var(--foreground);
   /* Same split as the brand orange: the lifted red is for error text, icons
      and dots, the deep one carries the white label of delete buttons. */
   --destructive: oklch(75% 0.15 25deg);
@@ -164,22 +164,22 @@
   --info-soft: oklch(28% 0.04 245deg);
   --info-soft-foreground: oklch(89% 0.055 240deg);
   --info-soft-border: oklch(46% 0.07 243deg);
-  --border: oklch(37% 0.015 64deg);
-  --border-subtle: oklch(31.5% 0.013 64deg);
+  --border: #514941;
+  --border-subtle: var(--muted);
   /* Stronger than --border: the edge of a field needs 3:1 to mark it as one. */
-  --input: oklch(56% 0.018 64deg);
-  --ring: oklch(74% 0.165 53deg);
-  --sidebar: oklch(20% 0.012 64deg);
-  --sidebar-foreground: oklch(95.5% 0.008 75deg);
-  --sidebar-primary: oklch(74% 0.165 53deg);
-  --sidebar-primary-foreground: oklch(98.5% 0.012 80deg);
+  --input: #9d9087;
+  --ring: var(--primary);
+  --sidebar: #201e1c;
+  --sidebar-foreground: var(--foreground);
+  --sidebar-primary: var(--primary);
+  --sidebar-primary-foreground: var(--primary-foreground);
   /* Same solid orange as light mode (see the light-theme note): a primary
      button keeps its fill across themes, and the selected nav state is the
      same role - the label stays warm white rather than flipping. */
-  --sidebar-accent: oklch(56% 0.16 51deg);
-  --sidebar-accent-foreground: oklch(98.5% 0.012 80deg);
-  --sidebar-border: oklch(32% 0.014 64deg);
-  --sidebar-ring: oklch(74% 0.165 53deg);
+  --sidebar-accent: var(--primary-solid);
+  --sidebar-accent-foreground: var(--primary-foreground);
+  --sidebar-border: var(--muted);
+  --sidebar-ring: var(--primary);
   --backdrop: oklch(0% 0 0deg / 0.65);
   /* The inset line is the light catching the top edge of a raised surface. */
   --elev-rest:
@@ -191,6 +191,40 @@
   --elev-overlay:
     inset 0 1px 0 oklch(100% 0 0deg / 0.06),
     0 12px 32px oklch(0% 0 0deg / 0.55), 0 2px 6px oklch(0% 0 0deg / 0.4);
+}
+
+.dark[data-palette="ardoise"] {
+  --background: #101720;
+  --sidebar: #161f2b;
+  --card: #1c2735;
+  --popover: #283647;
+  --accent: #35465b;
+  --muted: #2c3949;
+  --border: #405267;
+  --input: #8ca1bb;
+  --foreground: #e9f1fb;
+  --muted-foreground: #bfccdc;
+  --muted-foreground-subtle: #aabbd1;
+  --primary: #ffad76;
+  --primary-solid: #ffad76;
+  --primary-foreground: #301b0c;
+}
+
+.dark[data-palette="encre"] {
+  --background: #101113;
+  --sidebar: #151618;
+  --card: #1b1c20;
+  --popover: #27282e;
+  --accent: #35363d;
+  --muted: #303136;
+  --border: #42444b;
+  --input: #8b8d99;
+  --foreground: #f0eff5;
+  --muted-foreground: #c7c6d0;
+  --muted-foreground-subtle: #b5b4bf;
+  --primary: #c2b2ff;
+  --primary-solid: #c2b2ff;
+  --primary-foreground: #231843;
 }
 
 @theme inline {

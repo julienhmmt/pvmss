@@ -2747,6 +2747,8 @@
 	"account.heading": "Il tuo account",
 	"account.personal": "Account personale",
 	"account.signedInOn": "Accesso effettuato su {cluster}",
+	"account.paletteTitle": "Palette per la modalità scura",
+	"account.paletteBody": "Questi colori si applicano quando la modalità scura è attiva.",
 	"account.appearanceTitle": "Aspetto",
 	"account.appearanceBody": "Chiaro caldo, scuro più tranquillo, o quello che usa il tuo sistema.",
 	"account.languageTitle": "Lingua",

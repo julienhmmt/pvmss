@@ -3,6 +3,10 @@
 Welcome to PVMSS, the self-service portal for your Proxmox virtual machines.
 This guide covers logging in, finding your VMs and creating a new one.
 
+## Dark mode
+
+In [your profile](/profile), choose Braise, Ardoise or Encre. Your browser remembers the palette and applies it whenever dark mode is active, including when following the system.
+
 ## Logging in
 
 Pick your cluster and use your Proxmox credentials on the [login page](/login),

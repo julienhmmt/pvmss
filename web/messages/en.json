@@ -2747,6 +2747,8 @@
 	"account.heading": "Your account",
 	"account.personal": "Personal account",
 	"account.signedInOn": "Signed in on {cluster}",
+	"account.paletteTitle": "Dark mode palette",
+	"account.paletteBody": "This palette applies whenever dark mode is active.",
 	"account.appearanceTitle": "Appearance",
 	"account.appearanceBody": "Warm light, a quieter dark, or whatever your system uses.",
 	"account.languageTitle": "Language",

@@ -15,10 +15,13 @@
 				var dark = stored === 'dark' || (stored !== 'light' && matchMedia('(prefers-color-scheme: dark)').matches);
 				if (dark) document.documentElement.classList.add('dark');
 				if (localStorage.getItem('pvmss-motion-v1') === 'off') document.documentElement.setAttribute('data-motion-off', '');
-				// Both literals mirror THEME_COLOR_LIGHT / THEME_COLOR_DARK in theme.svelte.ts.
+				// Mirror the palette backgrounds in theme.svelte.ts before hydration.
+				var palette = localStorage.getItem('pvmss-dark-palette-v1');
+				if (palette !== 'ardoise' && palette !== 'encre') palette = 'braise';
+				document.documentElement.dataset.palette = palette;
 				if (dark) {
 					var meta = document.querySelector('meta[name="theme-color"]');
-					if (meta) meta.setAttribute('content', '#14100c');
+					if (meta) meta.setAttribute('content', palette === 'ardoise' ? '#101720' : palette === 'encre' ? '#101113' : '#171615');
 				}
 			} catch {
 				// localStorage or matchMedia may be unavailable in restricted contexts.

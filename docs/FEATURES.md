@@ -290,9 +290,9 @@ cache can hide opportunities. Missing data or a failed request leaves no hint.
 - **Audience** end user
 - **Entry** The account menu in the top bar, then the name entry
 - **Route** `/profile`
-- **API** none - identity comes from the session (`GET /api/v1/auth/me`, already loaded by the shell); preferences persist in `localStorage` (`pvmss-theme-v1`, `pvmss-locale`)
-- **Steps** 1. See who is signed in and on which cluster. 2. Switch between light and dark. 3. Pick the interface language.
-- **States** None beyond the shell's own loading; both preferences apply immediately and survive a reload
+- **API** none - identity comes from the session (`GET /api/v1/auth/me`, already loaded by the shell); preferences persist in `localStorage` (`pvmss-theme-v1`, `pvmss-dark-palette-v1`, `pvmss-locale`)
+- **Steps** 1. See who is signed in and on which cluster. 2. Choose light, dark or system and select a dark palette (Braise, Ardoise or Encre). 3. Pick the interface language.
+- **States** None beyond the shell's own loading; preferences apply immediately and survive a reload
 - **Safety nets** Nothing destructive. Sign-in is the user's Proxmox account; the page says so and there is no API-token screen: PVMSS has no personal API tokens.
 
 ### Set pool CPU and memory limits

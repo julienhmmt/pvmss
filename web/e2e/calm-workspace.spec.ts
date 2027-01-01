@@ -49,11 +49,17 @@ test.describe('Calm workspace', () => {
 		await page.getByTestId('account-theme').getByRole('button', { name: 'Dark', exact: true }).click();
 		await expect(html).toHaveClass(/\bdark\b/);
 
+		for (const palette of ['braise', 'ardoise', 'encre']) {
+			await page.locator(`input[name="palette"][value="${palette}"]`).check();
+			await expect(html).toHaveAttribute('data-palette', palette);
+		}
+
 		await page.getByTestId('account-language').selectOption('fr');
 		await expect(html).toHaveAttribute('lang', 'fr');
 		await expect(page.getByRole('heading', { name: 'Votre compte' })).toBeVisible();
 
 		await page.reload();
+		await expect(page.locator('input[name="palette"][value="encre"]')).toBeChecked();
 		await expect(page.getByRole('heading', { name: 'Votre compte' })).toBeVisible();
 		await expect(html).toHaveClass(/\bdark\b/);
 	});
