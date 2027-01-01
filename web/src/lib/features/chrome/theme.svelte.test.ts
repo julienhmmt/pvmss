@@ -143,7 +143,9 @@ describe('ThemeState theme-color meta', () => {
 	it.each([
 		['braise', THEME_COLOR_DARK],
 		['ardoise', '#101720'],
-		['encre', '#101113']
+		['encre', '#101113'],
+		['boreal', '#091211'],
+		['obsidienne', '#000000']
 	] as const)('restores %s independently of the appearance', (palette, color) => {
 		const os = stubMatchMedia(false);
 		const meta = insertThemeColorMeta();

@@ -17,7 +17,7 @@
 	import ChevronDownIcon from '#lib/shared/ui/icons/ChevronDownIcon.svelte';
 	import PalettePreview from './PalettePreview.svelte';
 	import ThemeToggle from './ThemeToggle.svelte';
-	import { getThemeContext, PALETTES } from './theme.svelte';
+	import { getThemeContext, PALETTE_NAMES, PALETTES } from './theme.svelte';
 	import { getChromeContext } from './chrome.svelte';
 	import { bannerSeverity, getStatusContext } from './status.svelte';
 	import { STATUS_DOT, statusWord } from './cluster-status';
@@ -483,7 +483,7 @@
 	<div class="flex shrink-0 flex-col-reverse border-t border-sidebar-border p-3">
 		<button
 			type="button"
-			class="flex w-full items-center gap-2 rounded-lg px-3 py-2 text-sm font-medium hover:bg-muted focus-visible:ring-2 focus-visible:ring-ring"
+			class="flex w-full items-center gap-1.5 rounded-lg px-1 py-2 text-sm font-medium hover:bg-muted focus-visible:ring-2 focus-visible:ring-ring"
 			aria-expanded={themeOpen}
 			aria-controls="sidebar-theme-options"
 			data-testid="sidebar-theme"
@@ -493,10 +493,10 @@
 				<path d="M9 13 18.5 3.5a2.1 2.1 0 0 1 3 3L12 16M9 13l3 3M9 13c-5-1-3 5-7 7 6 2 11-1 10-4" />
 			</svg>
 			{m['account.appearanceTitle']()}
-			<span class="ml-auto text-xs font-normal capitalize text-muted-foreground">{theme.current === 'dark' ? theme.palette : m['nav.theme.light']()}</span>
+			<span class="ml-auto text-xs font-normal capitalize text-muted-foreground">{theme.current === 'dark' ? PALETTE_NAMES[theme.palette] : m['nav.theme.light']()}</span>
 			<ChevronDownIcon class="size-4 {themeOpen ? '' : 'rotate-180'}" />
 		</button>
-		<div id="sidebar-theme-options" hidden={!themeOpen} class="mb-2 rounded-xl border border-sidebar-border bg-card p-2">
+		<div id="sidebar-theme-options" hidden={!themeOpen} class="mb-2 max-h-[50dvh] overflow-y-auto rounded-xl border border-sidebar-border bg-card p-2">
 			<div class="flex items-center justify-between gap-1">
 				<span class="text-xs font-medium">{m['nav.theme.mode']()}</span>
 				<ThemeToggle />
@@ -509,7 +509,7 @@
 							<input class="sr-only peer" type="radio" name="sidebar-palette" value={palette}
 								checked={theme.palette === palette} onchange={() => theme.setPalette(palette)} />
 							<PalettePreview {palette} compact />
-							<span class="text-muted-foreground peer-checked:font-semibold peer-checked:text-foreground">{palette}</span>
+							<span class="text-muted-foreground peer-checked:font-semibold peer-checked:text-foreground">{PALETTE_NAMES[palette]}</span>
 							{#if theme.palette === palette}
 								<svg class="ml-auto size-4 text-primary" aria-hidden="true" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
 									<path d="m3 8 3 3 7-7" />

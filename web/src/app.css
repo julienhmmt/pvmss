@@ -224,6 +224,38 @@
   --primary-foreground: #231843;
 }
 
+/* Mint actions stay distinct from green status indicators on cool graphite. */
+.dark[data-palette="boreal"] {
+  --background: #091211;
+  --sidebar: #101f1d;
+  --card: #1c302d;
+  --popover: #29413d;
+  --accent: #395752;
+  --muted: #304944;
+  --border: #587a73;
+  --input: #a0beb8;
+  --foreground: #f5fffc;
+  --muted-foreground: #d3e6e2;
+  --muted-foreground-subtle: #bfd5cf;
+  --primary: #82f4db;
+  --primary-solid: #82f4db;
+  --primary-foreground: #04221e;
+}
+
+.dark[data-palette="obsidienne"] {
+  --background: #000000;
+  --sidebar: #080808;
+  --card: #121212;
+  --popover: #222222;
+  --accent: #333333;
+  --muted: #242424;
+  --border: #383838;
+  --input: #8b8b8b;
+  --foreground: #f3f3f3;
+  --muted-foreground: #c5c5c5;
+  --muted-foreground-subtle: #adadad;
+}
+
 @theme inline {
   /* Page widths: collections (lists, admin) use the wide cap, forms and
      reading pages the narrow one. The shell caps at --container-collection. */

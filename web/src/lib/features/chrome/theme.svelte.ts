@@ -22,9 +22,22 @@ export const THEME_STORAGE_KEY = 'pvmss-theme-v1';
 export const THEME_COLOR_LIGHT = '#f7f6f4';
 export const THEME_COLOR_DARK = '#171615';
 export const PALETTE_STORAGE_KEY = 'pvmss-dark-palette-v1';
-export const PALETTES = ['braise', 'ardoise', 'encre'] as const;
+export const PALETTES = ['braise', 'ardoise', 'encre', 'boreal', 'obsidienne'] as const;
 export type DarkPalette = (typeof PALETTES)[number];
-const backgrounds = { braise: THEME_COLOR_DARK, ardoise: '#101720', encre: '#101113' };
+export const PALETTE_NAMES = {
+	braise: 'Braise',
+	ardoise: 'Ardoise',
+	encre: 'Encre',
+	boreal: 'Boréal',
+	obsidienne: 'Obsidienne'
+} satisfies Record<DarkPalette, string>;
+const backgrounds = {
+	braise: THEME_COLOR_DARK,
+	ardoise: '#101720',
+	encre: '#101113',
+	boreal: '#091211',
+	obsidienne: '#000000'
+} satisfies Record<DarkPalette, string>;
 
 /**
  * ThemeState owns the light/dark preference: a $state-backed current theme,

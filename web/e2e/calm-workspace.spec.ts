@@ -49,7 +49,7 @@ test.describe('Calm workspace', () => {
 		await page.getByTestId('account-theme').getByRole('button', { name: 'Dark', exact: true }).click();
 		await expect(html).toHaveClass(/\bdark\b/);
 
-		for (const palette of ['braise', 'ardoise', 'encre']) {
+		for (const palette of ['braise', 'ardoise', 'encre', 'boreal', 'obsidienne']) {
 			await page.locator(`input[name="palette"][value="${palette}"]`).check();
 			await expect(html).toHaveAttribute('data-palette', palette);
 		}
@@ -59,7 +59,7 @@ test.describe('Calm workspace', () => {
 		await expect(page.getByRole('heading', { name: 'Votre compte' })).toBeVisible();
 
 		await page.reload();
-		await expect(page.locator('input[name="palette"][value="encre"]')).toBeChecked();
+		await expect(page.locator('input[name="palette"][value="obsidienne"]')).toBeChecked();
 		await expect(page.getByRole('heading', { name: 'Votre compte' })).toBeVisible();
 		await expect(html).toHaveClass(/\bdark\b/);
 	});
@@ -74,7 +74,7 @@ test.describe('Calm workspace', () => {
 		await toggle.click();
 		const encre = sidebar.locator('input[value="encre"]');
 		await sidebar.getByRole('button', { name: 'Dark', exact: true }).click();
-		await sidebar.locator('label').filter({ hasText: 'ardoise' }).click();
+		await sidebar.locator('label').filter({ hasText: 'Ardoise' }).click();
 		await expect(page.locator('input[name="palette"][value="ardoise"]')).toBeChecked();
 		await page.locator('input[name="palette"][value="encre"]').check();
 		await expect(encre).toBeChecked();
@@ -82,7 +82,7 @@ test.describe('Calm workspace', () => {
 		await page.getByTestId('sidebar-menu-button').click();
 		await toggle.click();
 		await expect(encre).toBeChecked();
-		await sidebar.locator('label').filter({ hasText: 'braise' }).click();
+		await sidebar.locator('label').filter({ hasText: 'Braise' }).click();
 		await page.reload();
 		await expect(page.locator('html')).toHaveClass(/dark/);
 		await expect(page.locator('input[name="palette"][value="braise"]')).toBeChecked();
