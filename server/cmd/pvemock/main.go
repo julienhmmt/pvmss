@@ -21,6 +21,7 @@ const readyPath = "/ready"
 func main() {
 	listen := flag.String("listen", "127.0.0.1:18006", "address of the main cluster")
 	secondary := flag.String("secondary", "127.0.0.1:18007", "address of the second cluster, empty to disable")
+	private := flag.String("private", "127.0.0.1:18008", "address of the single-node cluster with private networks, empty to disable; not registered by -seed")
 	taskDuration := flag.Duration("task-duration", time.Second, "how long asynchronous tasks run")
 	seed := flag.String("seed", "", "address of a PVMSS to configure with these clusters, empty to skip")
 	password := flag.String("seed-password", "", "local administrator password of that PVMSS")
@@ -66,6 +67,10 @@ func main() {
 
 	if *secondary != "" {
 		secondaryURL = start(*secondary, pvemock.Secondary())
+	}
+
+	if *private != "" {
+		start(*private, pvemock.Private())
 	}
 
 	fmt.Printf("API token: %s=%s\n", pvemock.TokenID, pvemock.TokenSecret)

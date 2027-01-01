@@ -48,6 +48,7 @@ const (
 // Dataset is the content of one mock cluster. Tests may change it before calling New.
 type Dataset struct {
 	Name       string
+	Zone       string // SDN Simple zone holding the VNet bridges, empty for none
 	Nodes      []Node
 	Storages   []Storage
 	Guests     map[int]*Guest
@@ -119,7 +120,25 @@ func Demo() Dataset {
 
 	seedGuests(&data, demoGuests)
 	seedTemplates(&data)
+	// dev-01 has run idle for a month: the one machine with a size suggestion.
+	data.Guests[123].Idle, data.Guests[123].Started = true, time.Now().Add(-30*day)
 	delete(data.Guests[102].Config, "net0") // a running guest with no address to report
+
+	return data
+}
+
+// Private returns a single-node cluster with a Simple zone of prepared VNets,
+// the only shape on which PVMSS offers private networks.
+func Private() Dataset {
+	data := base("pve-gamma")
+	data.Zone = "pvmss"
+	data.Nodes = []Node{{
+		Name: Node01, CPUs: 16, CPUUsage: 0.1, Memory: 64 * bytesPerGB, MemoryUsed: 8 * bytesPerGB, Disk: 100 * bytesPerGB, DiskUsed: 10 * bytesPerGB,
+		Bridges: []Bridge{{Name: "vmbr0"}, {Name: "pnet1", Type: "vnet"}, {Name: "pnet2", Type: "vnet"}},
+	}}
+	data.Storages = sharedStorages(Node01)
+
+	seedGuests(&data, demoGuests[:3])
 
 	return data
 }
