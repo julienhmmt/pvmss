@@ -63,7 +63,7 @@
 						bind:value={name}
 						maxLength={40}
 						required
-						pattern={ '[A-Za-z][A-Za-z0-9_-]{1,39}' }
+						pattern={'[A-Za-z][A-Za-z0-9_\\-]{1,39}'}
 						data-testid="snapshot-name"
 					/>
 				{/snippet}
