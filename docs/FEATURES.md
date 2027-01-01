@@ -120,6 +120,8 @@ Password change on `/profile` (`ProfilePasswordSection`) goes through `POST /api
 - **Safety nets** Ownership (pool and sign-in cluster) is enforced by `vm.Resolve()`, not the list filter. The list DTO carries no address, so a row never offers Connect (no readiness claim without connection data).
 
 Search and status filters persist in the URL on `/vms` and `/search`.
+On wide screens the header button hides the sidebar so pages use the full width;
+the choice is remembered per browser.
 The sidebar puts pinned machines first on this browser. Deleted machines
 stay hidden while inventory catches up.
 

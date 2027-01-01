@@ -2017,6 +2017,8 @@
 	"chrome.sidebar.quotaExhausted": "Quota reached",
 	"chrome.sidebar.quotaUnavailable": "Quota unavailable",
 	"chrome.sidebar.drawerOpen": "Open navigation",
+	"chrome.sidebar.hide": "Hide sidebar",
+	"chrome.sidebar.show": "Show sidebar",
 	"chrome.header.ariaLabel": "App header",
 	"chrome.cluster.statusHealthy": "Healthy",
 	"chrome.cluster.statusDegraded": "Degraded",

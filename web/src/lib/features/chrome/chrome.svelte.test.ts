@@ -1,5 +1,5 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest';
-import { ChromeState } from './chrome.svelte';
+import { ChromeState, SIDEBAR_STORAGE_KEY } from './chrome.svelte';
 
 function stubViewport(width: number): void {
 	vi.stubGlobal('matchMedia', (query: string) => ({
@@ -38,5 +38,17 @@ describe('ChromeState', () => {
 		expect(state.sidebarOpen).toBe(true);
 		state.closeSidebar();
 		expect(state.sidebarOpen).toBe(false);
+	});
+});
+
+describe('ChromeState sidebar collapse', () => {
+	it('toggles and is remembered', () => {
+		localStorage.clear();
+		const state = new ChromeState();
+		expect(state.sidebarCollapsed).toBe(false);
+		state.toggleSidebarCollapsed();
+		expect(new ChromeState().sidebarCollapsed).toBe(true);
+		state.toggleSidebarCollapsed();
+		expect(localStorage.getItem(SIDEBAR_STORAGE_KEY)).toBeNull();
 	});
 });

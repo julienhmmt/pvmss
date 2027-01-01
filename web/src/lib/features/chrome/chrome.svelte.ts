@@ -19,6 +19,14 @@ export class ChromeState {
 		this.sidebarOpen = false;
 	}
 
+	/** Desktop only: the sidebar is hidden and pages use the full width, remembered per browser. */
+	sidebarCollapsed = $state(readFlag(SIDEBAR_STORAGE_KEY, 'collapsed'));
+
+	toggleSidebarCollapsed(): void {
+		this.sidebarCollapsed = !this.sidebarCollapsed;
+		writeFlag(SIDEBAR_STORAGE_KEY, 'collapsed', this.sidebarCollapsed);
+	}
+
 	/** Command palette (ticket 06), opened by Cmd/Ctrl+K or a header button. */
 	paletteOpen = $state(false);
 
@@ -31,17 +39,12 @@ export class ChromeState {
 	}
 
 	/** "Stop motion": freezes every animation app-wide (`html[data-motion-off]`), remembered per browser. */
-	motionOff = $state(readMotionOff());
+	motionOff = $state(readFlag(MOTION_STORAGE_KEY, 'off'));
 
 	toggleMotion(): void {
 		this.motionOff = !this.motionOff;
 		document.documentElement.toggleAttribute('data-motion-off', this.motionOff);
-		try {
-			if (this.motionOff) localStorage.setItem(MOTION_STORAGE_KEY, 'off');
-			else localStorage.removeItem(MOTION_STORAGE_KEY);
-		} catch {
-			// Storage blocked: the choice still holds for this page view.
-		}
+		writeFlag(MOTION_STORAGE_KEY, 'off', this.motionOff);
 	}
 
 	/** Pool users' notifications, owned by AppHeader (mounted on every viewport). */
@@ -51,11 +54,22 @@ export class ChromeState {
 /** Also read by the first-paint script in app.html. */
 export const MOTION_STORAGE_KEY = 'pvmss-motion-v1';
 
-function readMotionOff(): boolean {
+export const SIDEBAR_STORAGE_KEY = 'pvmss-sidebar-v1';
+
+function readFlag(key: string, value: string): boolean {
 	try {
-		return localStorage.getItem(MOTION_STORAGE_KEY) === 'off';
+		return localStorage.getItem(key) === value;
 	} catch {
 		return false;
+	}
+}
+
+function writeFlag(key: string, value: string, on: boolean): void {
+	try {
+		if (on) localStorage.setItem(key, value);
+		else localStorage.removeItem(key);
+	} catch {
+		// Storage blocked: the choice still holds for this page view.
 	}
 }
 
