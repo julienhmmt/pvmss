@@ -493,7 +493,7 @@
 				<path d="M9 13 18.5 3.5a2.1 2.1 0 0 1 3 3L12 16M9 13l3 3M9 13c-5-1-3 5-7 7 6 2 11-1 10-4" />
 			</svg>
 			{m['account.appearanceTitle']()}
-			<span class="ml-auto text-xs font-normal capitalize text-muted-foreground">{theme.current === 'dark' ? PALETTE_NAMES[theme.palette] : m['nav.theme.light']()}</span>
+			<span class="ml-auto text-xs font-normal capitalize text-muted-foreground">{PALETTE_NAMES[theme.palette]}</span>
 			<ChevronDownIcon class="size-4 {themeOpen ? '' : 'rotate-180'}" />
 		</button>
 		<div id="sidebar-theme-options" hidden={!themeOpen} class="mb-2 max-h-[55dvh] overflow-y-auto rounded-xl border border-sidebar-border bg-card p-2">

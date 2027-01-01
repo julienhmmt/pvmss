@@ -54,6 +54,14 @@ test.describe('Calm workspace', () => {
 			await expect(html).toHaveAttribute('data-palette', palette);
 		}
 
+		const mode = page.getByTestId('account-theme');
+		await mode.getByRole('button', { name: 'Light', exact: true }).click();
+		await expect(html).not.toHaveClass(/dark/);
+		await expect(html).toHaveAttribute('data-palette', 'obsidienne');
+		await expect(page.locator('meta[name="theme-color"]')).toHaveAttribute('content', '#ffffff');
+		await mode.getByRole('button', { name: 'Dark', exact: true }).click();
+		await expect(page.locator('meta[name="theme-color"]')).toHaveAttribute('content', '#000000');
+
 		await page.getByTestId('account-language').selectOption('fr');
 		await expect(html).toHaveAttribute('lang', 'fr');
 		await expect(page.getByRole('heading', { name: 'Votre compte' })).toBeVisible();

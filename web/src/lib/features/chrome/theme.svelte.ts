@@ -16,44 +16,43 @@ export const THEME_STORAGE_KEY = 'pvmss-theme-v1';
 
 /**
  * Surface tokens (DESIGN.md) mirrored into <meta name="theme-color"> so the
- * browser chrome matches the page background. app.html carries the light value
- * statically and the dark one in its first-paint bootstrap.
+ * browser chrome matches the page background. app.html starts with light Braise
+ * and applies the stored palette and resolved mode before first paint.
  */
 export const THEME_COLOR_LIGHT = '#f7f6f4';
 export const THEME_COLOR_DARK = '#171615';
+// Keep the original key so existing preferences carry over to light mode.
 export const PALETTE_STORAGE_KEY = 'pvmss-dark-palette-v1';
 export const PALETTES = ['braise', 'ardoise', 'encre', 'boreal', 'obsidienne'] as const;
-export type DarkPalette = (typeof PALETTES)[number];
+export type Palette = (typeof PALETTES)[number];
 export const PALETTE_NAMES = {
 	braise: 'Braise',
 	ardoise: 'Ardoise',
 	encre: 'Encre',
 	boreal: 'Boréal',
 	obsidienne: 'Obsidienne'
-} satisfies Record<DarkPalette, string>;
+} satisfies Record<Palette, string>;
 const backgrounds = {
-	braise: THEME_COLOR_DARK,
-	ardoise: '#101720',
-	encre: '#101113',
-	boreal: '#091211',
-	obsidienne: '#000000'
-} satisfies Record<DarkPalette, string>;
+	braise: { light: THEME_COLOR_LIGHT, dark: THEME_COLOR_DARK },
+	ardoise: { light: '#edf2f8', dark: '#101720' },
+	encre: { light: '#f3f0fa', dark: '#101113' },
+	boreal: { light: '#eaf5f0', dark: '#091211' },
+	obsidienne: { light: '#ffffff', dark: '#000000' }
+} satisfies Record<Palette, Record<Theme, string>>;
 
 /**
- * ThemeState owns the light/dark preference: a $state-backed current theme,
- * persisted under a versioned localStorage key, applied by toggling the
- * `dark` class on <html> (the OKLCH tokens themselves are
- * untouched). Instantiated once in +layout.svelte and provided via context.
+ * The layout provides one context for both preferences. The dark class
+ * controls the mode and data-palette selects its colors.
  */
 export class ThemeState {
 	#preference = $state<ThemePreference>('system');
-	#palette = $state<DarkPalette>('braise');
+	#palette = $state<Palette>('braise');
 
-	get palette(): DarkPalette {
+	get palette(): Palette {
 		return this.#palette;
 	}
 
-	setPalette(palette: DarkPalette): void {
+	setPalette(palette: Palette): void {
 		this.#palette = palette;
 		try {
 			localStorage.setItem(PALETTE_STORAGE_KEY, palette);
@@ -106,7 +105,7 @@ export class ThemeState {
 		document.documentElement.classList.toggle('dark', dark);
 		document.documentElement.dataset.palette = this.#palette;
 		const meta = document.querySelector<HTMLMetaElement>('meta[name="theme-color"]');
-		if (meta !== null) meta.setAttribute('content', dark ? backgrounds[this.#palette] : THEME_COLOR_LIGHT);
+		if (meta !== null) meta.setAttribute('content', backgrounds[this.#palette][this.#current]);
 	}
 
 	#resolve(): void {

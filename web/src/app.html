@@ -17,13 +17,14 @@
 				if (localStorage.getItem('pvmss-motion-v1') === 'off') document.documentElement.setAttribute('data-motion-off', '');
 				// Mirror the palette backgrounds in theme.svelte.ts before hydration.
 				var palette = localStorage.getItem('pvmss-dark-palette-v1');
-				var backgrounds = { braise: '#171615', ardoise: '#101720', encre: '#101113', boreal: '#091211', obsidienne: '#000000' };
+				var backgrounds = {
+					braise: ['#f7f6f4', '#171615'], ardoise: ['#edf2f8', '#101720'],
+					encre: ['#f3f0fa', '#101113'], boreal: ['#eaf5f0', '#091211'], obsidienne: ['#ffffff', '#000000']
+				};
 				if (!Object.prototype.hasOwnProperty.call(backgrounds, palette)) palette = 'braise';
 				document.documentElement.dataset.palette = palette;
-				if (dark) {
-					var meta = document.querySelector('meta[name="theme-color"]');
-					if (meta) meta.setAttribute('content', backgrounds[palette]);
-				}
+				var meta = document.querySelector('meta[name="theme-color"]');
+				if (meta) meta.setAttribute('content', backgrounds[palette][dark ? 1 : 0]);
 			} catch {
 				// localStorage or matchMedia may be unavailable in restricted contexts.
 			}

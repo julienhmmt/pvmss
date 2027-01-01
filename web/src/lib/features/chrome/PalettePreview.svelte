@@ -1,13 +1,14 @@
 <script lang="ts">
-	import type { DarkPalette } from './theme.svelte';
+	import { getThemeContext, type Palette } from './theme.svelte';
 
-	let { palette, compact = false }: { palette: DarkPalette; compact?: boolean } = $props();
+	const theme = getThemeContext();
+	let { palette, compact = false }: { palette: Palette; compact?: boolean } = $props();
 </script>
 
 <span
 	aria-hidden="true"
 	data-palette={palette}
-	class="dark flex shrink-0 overflow-hidden rounded-md border border-border bg-background {compact ? 'h-7 w-11' : 'h-14 w-22 @[38rem]:w-full'}"
+	class="{theme.current === 'dark' ? 'dark' : 'palette-preview'} flex shrink-0 overflow-hidden rounded-md border border-border bg-background {compact ? 'h-7 w-11' : 'h-14 w-22 @[38rem]:w-full'}"
 >
 	<span class="flex w-[28%] flex-col bg-sidebar {compact ? 'gap-1 p-0.5' : 'gap-1.5 p-1'}">
 		<span class="rounded-sm bg-primary-solid {compact ? 'h-1' : 'h-2'}"></span>

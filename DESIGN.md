@@ -148,6 +148,10 @@ Use 1px warm borders and `--border-subtle` between rows.
 Keep buttons flat at rest. Use `.shadow-card` for cards, `.shadow-raised`
 for raised surfaces and `.shadow-overlay` for menus and dialogs.
 
+Palette selection persists across light, dark and system modes. Light Braise uses warm paper,
+Ardoise uses blue-gray, Encre uses violet on lilac, Boréal uses teal on mint and
+Obsidienne uses graphite on white. Keep the brand orange on Braise, Ardoise and Obsidienne.
+
 In dark mode, lightness shows height: background, sidebar, card, then popover.
 Keep each step lighter than the one below it. Keep borders opaque. Braise uses warm charcoal and the original orange.
 Ardoise pairs blue-gray surfaces with the same brand orange. Encre pairs neutral surfaces
