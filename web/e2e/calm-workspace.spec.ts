@@ -70,7 +70,7 @@ test.describe('Calm workspace', () => {
 		await page.setViewportSize({ width: 1280, height: 800 });
 		await page.goto('/profile');
 		const sidebar = page.getByTestId('app-sidebar');
-		const toggle = sidebar.getByTestId('sidebar-theme');
+		const toggle = sidebar.getByRole('button', { name: /Appearance/ });
 		await toggle.click();
 		const encre = sidebar.locator('input[value="encre"]');
 		await sidebar.getByRole('button', { name: 'Dark', exact: true }).click();

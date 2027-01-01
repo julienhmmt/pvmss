@@ -23,6 +23,7 @@
 	"nav.motion.play": "Relancer les animations",
 	"nav.theme": "Thème",
 	"nav.theme.light": "Clair",
+	"nav.theme.mode": "Mode",
 	"nav.theme.dark": "Sombre",
 	"nav.theme.system": "Système",
 	"banner.degraded.clusters": "Certains clusters sont actuellement injoignables.",

@@ -288,7 +288,7 @@ cache can hide opportunities. Missing data or a failed request leaves no hint.
 ### Account and preferences
 
 - **Audience** end user
-- **Entry** The Theme button (paintbrush) at the bottom of the sidebar for appearance and palette, or the account menu in the top bar, then the name entry
+- **Entry** The Appearance button (paintbrush) at the bottom of the sidebar for appearance and palette, or the account menu in the top bar, then the name entry
 - **Route** `/profile`
 - **API** none - identity comes from the session (`GET /api/v1/auth/me`, already loaded by the shell); preferences persist in `localStorage` (`pvmss-theme-v1`, `pvmss-dark-palette-v1`, `pvmss-locale`)
 - **Steps** 1. See who is signed in and on which cluster. 2. Choose light, dark or system and select a dark palette (Braise, Ardoise or Encre). 3. Pick the interface language.

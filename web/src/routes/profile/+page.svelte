@@ -3,6 +3,7 @@
 	// here persist exactly like the sidebar controls (DESIGN.md §6.7).
 	import { getSessionContext } from '#lib/features/auth/session.svelte.js';
 	import { getThemeContext, PALETTES } from '#lib/features/chrome/theme.svelte.js';
+	import PalettePreview from '#lib/features/chrome/PalettePreview.svelte';
 	import ThemeToggle from '#lib/features/chrome/ThemeToggle.svelte';
 	import { getLocaleContext, LOCALE_NAMES, SUPPORTED_LOCALES } from '#lib/features/chrome/locale.svelte.js';
 	import type { Locale } from '#lib/paraglide/runtime.js';
@@ -79,16 +80,10 @@
 			<legend class="sr-only">{m['account.paletteTitle']()}</legend>
 			<p class="font-medium" aria-hidden="true">{m['account.paletteTitle']()}</p>
 			<p class="text-sm text-muted-foreground">{m['account.paletteBody']()}</p>
-			<div class="mt-3 grid grid-cols-1 gap-2 sm:grid-cols-3">
+			<div class="mt-3 grid grid-cols-[repeat(auto-fit,minmax(min(100%,13rem),1fr))] gap-2">
 				{#each PALETTES as palette (palette)}
 					<label class="flex cursor-pointer items-center gap-3 rounded-lg border border-border p-3 hover:bg-muted has-checked:border-primary has-checked:bg-primary/5 has-focus-visible:ring-2 has-focus-visible:ring-ring">
-						<span aria-hidden="true" data-palette={palette} class="dark flex h-9 w-14 shrink-0 gap-1 overflow-hidden rounded-md border border-border bg-background p-1">
-							<span class="w-2 rounded-sm bg-sidebar"></span>
-							<span class="flex flex-1 flex-col justify-center gap-1 rounded-sm bg-card px-1">
-								<span class="h-1 w-3/4 rounded bg-primary"></span>
-								<span class="h-0.5 rounded bg-muted-foreground"></span>
-							</span>
-						</span>
+						<PalettePreview {palette} />
 						<span class="text-sm font-medium capitalize">{palette}</span>
 						<input type="radio" name="palette" value={palette} checked={theme.palette === palette}
 							onchange={() => theme.setPalette(palette)} class="ml-auto size-4 accent-primary" />

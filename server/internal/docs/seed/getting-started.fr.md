@@ -6,7 +6,7 @@ créer une.
 
 ## Mode sombre
 
-Ouvrez le menu Thème (pinceau) en bas de la barre latérale, puis choisissez la pastille Braise, Ardoise ou Encre. Vous pouvez aussi changer la palette dans [votre profil](/profile). Votre navigateur mémorise la palette et l’applique dès que le mode sombre est actif, y compris si vous suivez le système.
+Ouvrez le menu Apparence (pinceau) en bas de la barre latérale, puis choisissez Braise, Ardoise ou Encre. Vous pouvez aussi changer la palette dans [votre profil](/profile). Votre navigateur mémorise la palette et l’applique dès que le mode sombre est actif, y compris si vous suivez le système.
 
 ## Se connecter
 
