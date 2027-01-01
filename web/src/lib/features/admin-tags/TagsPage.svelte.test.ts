@@ -77,7 +77,9 @@ vi.mock('./tag-vms', () => ({ fetchTagVMs: vi.fn().mockResolvedValue([]) }));
 const pvmss: AdminTag = { name: 'pvmss', color: '#4f46e5', vmCount: 2, protected: true };
 
 function clickCard(name: string): void {
-	document.querySelector<HTMLButtonElement>(`button[aria-label="Open tag ${name}"]`)!.click();
+	Array.from(document.querySelectorAll('button'))
+		.find((button) => button.querySelector('.sr-only')?.textContent === `Open tag ${name}`)!
+		.click();
 }
 
 describe('TagsPage groups and drawer', () => {

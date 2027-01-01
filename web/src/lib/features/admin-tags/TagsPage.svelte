@@ -154,9 +154,9 @@
 							<button
 								type="button"
 								class="pv-focus flex w-full items-center justify-between gap-3 rounded-xl border border-border bg-card p-4 text-left transition-colors hover:border-primary/60 hover:bg-muted/40"
-								aria-label={m['admin.tags.openTagLabel']({ name: tag.name })}
 								onclick={() => openDrawer(tag)}
 							>
+								<span class="sr-only">{m['admin.tags.openTagLabel']({ name: tag.name })}</span>
 								<span class="min-w-0 space-y-2">
 									<span class="block truncate rounded-full px-3 py-1 font-mono text-sm" style="background: {tag.color}; color: {tagTextColor(tag.color)}">{tag.name}</span>
 									<span class="block font-mono text-xs text-muted-foreground">{tag.color}</span>
