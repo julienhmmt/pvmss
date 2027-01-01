@@ -84,8 +84,8 @@ test.describe('T11 admin catalog', () => {
 
 		// Bridges: vmbr2 starts unapproved.
 		await page.goto('/admin/bridges');
-		// The name cell also says what kind of bridge it is.
-		const bridgeRow = page.locator('tr').filter({ has: page.locator('td', { hasText: /^\s*vmbr2\s*Linux bridge\s*$/ }) });
+		// The name cell also carries the bridge type, so find the row by its switch.
+		const bridgeRow = page.locator('tr').filter({ has: page.getByRole('switch', { name: /vmbr2 \(pve-node-02\)/ }) });
 		const bridgeNode = await bridgeRow.locator('td').nth(1).textContent();
 		const bridgeSwitch = bridgeRow.getByRole('switch');
 		await expect(bridgeSwitch).toHaveAttribute('aria-checked', 'false');

@@ -37,13 +37,12 @@
 <button
 	type="button"
 	popovertarget="user-menu"
-	aria-label={m['chrome.sidebar.accountLink']({ name })}
+	aria-label={`${m['chrome.sidebar.accountLink']({ name })}, ${roleLabel}`}
 	class="inline-flex h-10 pointer-coarse:h-11 items-center gap-1.5 rounded-control px-1.5 text-muted-foreground transition-colors hover:bg-accent hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
 	data-testid="user-menu-button"
 >
-	<span class="flex h-8 w-8 items-center justify-center rounded-full bg-muted text-xs font-semibold text-foreground" aria-hidden="true">
-		{accountInitials(name)}
-	</span>
+	<!-- The initials are drawn by CSS: as text they would count as part of the visible label (WCAG 2.5.3). -->
+	<span data-initials={accountInitials(name)} class="flex h-8 w-8 items-center justify-center rounded-full bg-muted text-xs font-semibold text-foreground before:content-[attr(data-initials)]" aria-hidden="true"></span>
 	<span class="hidden min-w-0 flex-col text-left leading-tight min-[900px]:flex" aria-hidden="true">
 		<span class="max-w-36 truncate text-sm font-medium text-foreground">{name}</span>
 		<span class="max-w-36 truncate text-xs text-muted-foreground">{roleLabel}</span>
